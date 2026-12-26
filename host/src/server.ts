@@ -72,6 +72,42 @@ export function detectLanIp(): string {
   return candidates[0] ?? '127.0.0.1';
 }
 
+/**
+ * Renders a crisp, reliably scannable terminal QR code using Unicode half-blocks
+ * with a full white quiet zone on all 4 sides and even row padding (avoids the
+ * trailing `▀` stripe bug in qrcode's built-in `small: true` renderer on odd matrices).
+ */
+export function renderTerminalQr(text: string): string {
+  const qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
+  const size = qr.modules.size;
+  const margin = 2;
+  const totalCols = size + margin * 2;
+  const rawRows = size + margin * 2;
+  const totalRows = rawRows % 2 === 0 ? rawRows : rawRows + 1;
+
+  const isDark = (r: number, c: number): boolean => {
+    const qrR = r - margin;
+    const qrC = c - margin;
+    if (qrR < 0 || qrR >= size || qrC < 0 || qrC >= size) return false;
+    return Boolean(qr.modules.get(qrR, qrC));
+  };
+
+  const lines: string[] = [];
+  for (let r = 0; r < totalRows; r += 2) {
+    let row = '';
+    for (let c = 0; c < totalCols; c++) {
+      const top = isDark(r, c);
+      const bot = isDark(r + 1, c);
+      if (top && bot) row += '█';
+      else if (top) row += '▀';
+      else if (bot) row += '▄';
+      else row += ' ';
+    }
+    lines.push(`\x1b[107m\x1b[30m${row}\x1b[0m`);
+  }
+  return lines.join('\n');
+}
+
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const bytes = crypto.randomBytes(4);
@@ -325,8 +361,8 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   });
 
   joinUrl = `http://${lanIp}:${actualPort}/?room=${roomCode}`;
-  qrSvg = await QRCode.toString(joinUrl, { type: 'svg', margin: 1, width: 220 });
-  qrTerminal = await QRCode.toString(joinUrl, { type: 'terminal', small: true });
+  qrSvg = await QRCode.toString(joinUrl, { type: 'svg', margin: 2, width: 220 });
+  qrTerminal = renderTerminalQr(joinUrl);
 
   const tickTimer = setInterval(() => {
     const events = sim.tick(tickIntervalMs);

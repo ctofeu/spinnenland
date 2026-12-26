@@ -7,7 +7,7 @@ import { validateSaveFile } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import type { ServerMessage } from '@shared/types';
 import { SaveManager } from '../saveManager';
-import { createSpinnenlandHost, type SpinnenlandHost } from '../server';
+import { createSpinnenlandHost, renderTerminalQr, type SpinnenlandHost } from '../server';
 
 const tempDirs: string[] = [];
 
@@ -157,5 +157,26 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
     // 7. Clean close writes final save and deletes temp file
     expect(fs.existsSync(savePath)).toBe(true);
     expect(fs.existsSync(`${savePath}.tmp`)).toBe(false);
+  });
+
+  it('renders a clean even-padded console QR code without a trailing stripe', () => {
+    const out = renderTerminalQr('http://192.168.10.132:8080/?room=S3DB');
+    const lines = out.split('\n');
+    expect(lines.length).toBeGreaterThan(10);
+
+    const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+    const expectedWidth = stripAnsi(lines[0]).length;
+
+    for (const line of lines) {
+      expect(line.startsWith('\x1b[107m\x1b[30m')).toBe(true);
+      expect(line.endsWith('\x1b[0m')).toBe(true);
+      const inner = line.slice('\x1b[107m\x1b[30m'.length, -'\x1b[0m'.length);
+      expect(inner.includes('\x1b')).toBe(false);
+      expect(inner.length).toBe(expectedWidth);
+    }
+
+    // Top and bottom quiet-zone rows are pure spaces (no trailing half-block stripe)
+    expect(stripAnsi(lines[0]).trim()).toBe('');
+    expect(stripAnsi(lines[lines.length - 1]).trim()).toBe('');
   });
 });
