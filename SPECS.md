@@ -30,7 +30,7 @@
   - Auf Desktop schaltet das Modus-Symbol oben links den **Luanti-Blick-Modus** (Pointer Lock / Mouse-Look mit Fadenkreuz) ein/aus; `Esc` beendet den Modus und gibt den Zeiger zurück.
   - Zusätzliche Touch-Steuerkreuze/Aktionsbuttons werden **nur auf mobilen Touch-Geräten** angezeigt (inkl. Automatik-Fallback in den Einfach-Modus bei wiederholt blockierten Aktionen oder Inaktivität).
 - **Tastatur & Maus:**
-  - `WASD`/Pfeile laufen kontinuierlich **an der aktuellen Blick-/Kamerarichtung ausgerichtet** (mit sanftem Wall-Sliding, kein Raster-Zwang); `S`/`↓` läuft rückwärts, ohne die Figur oder Kamera umzudrehen.
+  - `W`/`S` (bzw. `↑`/`↓`) gehen vorwärts/rückwärts entlang der **aktuellen Orientierung der Figur**; `A`/`D` (bzw. `←`/`→`) gehen weiche **Links-/Rechts-Kurven** (mit sanftem Wall-Sliding, kein Raster-Zwang). `S`/`↓` läuft rückwärts, ohne Figur oder Kamera umzudrehen.
   - Rechte Maustaste wird abgefangen (kein Browser-Kontextmenü).
   - **Mausrad** (sowie `+`/`-`) zoomt die Kamera direkt; `1–9` wählen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, `[`/`]` wechseln durchs Inventar.
 - **Kamera:** Umschaltbar zwischen Follow-Cam (schwenkt beim Laufen sanft schräg oben hinter die Figur, mit Reset) und freier Kamera.
@@ -56,7 +56,9 @@
   - In tieferen Becken (`2+` Blöcke) treibt die Figur ruhig an der Wasseroberfläche und steigt mühelos auf `1` Block höheres trockenes Ufer aus.
   - Doppelklick / `Space` im Wasser macht einen normalen fröhlichen Hüpfer ans Ufer; kein Ertrinken, kein Fallschaden.
 - **3D-Ballonflug:**
-  - Smooth geglättete 60-FPS-Geschwindigkeitsphysik mit gleichzeitigem horizontalen und vertikalen Fliegen (kein Aussteigen durch `WASD`).
+  - Smooth geglättete 60-FPS-Geschwindigkeitsphysik mit gleichzeitigem horizontalen und vertikalen Fliegen (kein Aussteigen durch `WASD`); die **Körperausrichtung bleibt beim Fliegen fix** (reine Bewegungsrichtung).
+  - Hoch-/Runtersteigen und Landen funktionieren immer; für **horizontale Bewegung in der Luft** braucht die Figur einen von der eigenen Spinne gewebten **Seiden-Fächer** (`silk_fan`, `1× Seide`). Ohne Fächer sind die horizontalen Pfeile ausgegraut und das Spinnen-Icon pulsiert als Hinweis.
+  - Statt mit den Beinen zu zappeln, bleiben die Beine ruhig und die Figur fächert mit den Armen und dem 3D-Seiden-Fächer in der Luft.
   - Im Ballon erscheinen ruhige, per Pointer-Capture gehaltene kamera-relative Pfeil-Icons nahe der Figur (horizontal, höher, tiefer/landen, absteigen), zusätzlich Tastatur (`WASD`/Pfeile, `E`/`Space` hoch, `Q`/`Shift` runter).
   - Sanftes automatisches Landen/Absteigen bei Bodenkontakt.
 - **HUD-Komfort & Feedback:**
@@ -83,7 +85,8 @@
 - **Persönliche Spinne (farbig wachsend: Lavendel → Türkis → Gold → Regenbogen):**
   - Jeder Spieler darf maximal **1** persönliche Spinne besitzen.
   - **Spielen & Streicheln** entwickelt die Spinne sichtbar weiter und wechselt ihre Farbe über 4 Stufen (auf Stufe 3 mit animiertem Regenbogen-Leuchten).
-  - Klare, kompakte Optionen: **Folgen / Warten**, **Spinnen-Hüpfer** (Extra-Sprung ohne Fallschaden, ab Türkis) und **1× Seide → Seide-Ballon spinnen** (gibt der Seide direkten spielerischen Nutzen, ab Gold).
+  - Klare, kompakte Optionen: **Folgen / Warten**, **Seiden-Fächer weben** (`1× Seide → Seiden-Fächer` ab Stufe 0, schaltet horizontale Luftsteuerung im Ballon frei), **Spinnen-Hüpfer** (Extra-Sprung ohne Fallschaden, ab Türkis) und **1× Seide → Seide-Ballon spinnen** (ab Gold).
+  - **Mitfliegen am Seidenfaden:** Wenn die Spinne im Modus `Folgen` mit dem Ballon mitfliegt, wirft sie einen sichtbaren Seidenfaden zur Figur und hängt leicht pendelnd darunter.
 - **Welt-/Netz-Spinnen:** Nicht spielergebunden; sitzen im Netz und werfen periodisch Seidenbälle ab.
 - **Seidenball-Limit:** Harte Obergrenze für Seidenbälle in der Nähe einer Spinne (Radius + Max-Anzahl), damit kein Spam/Overdraw entsteht; überschüssige Bälle werden nicht erzeugt bzw. älteste recycelt.
 
