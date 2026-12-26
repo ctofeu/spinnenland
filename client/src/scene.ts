@@ -123,6 +123,19 @@ export class GameScene {
     return { x: dir.x, z: dir.z };
   }
 
+  intersectHorizontalPlane(
+    clientX: number,
+    clientY: number,
+    planeY: number
+  ): THREE.Vector3 | null {
+    this.ndc.x = (clientX / window.innerWidth) * 2 - 1;
+    this.ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    const target = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(plane, target);
+  }
+
   raycast(
     clientX: number,
     clientY: number,

@@ -3,14 +3,14 @@ import {
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
   HOLD_MINE_DURATION_MS,
-  PLACEABLE_BLOCK_ITEMS,
   PLACE_RADIUS,
-  PLAYER_HEIGHT,
   PLAYER_PALETTE,
   RECIPE_ORDER,
-  isSolidBlock,
+  WORLD_HEIGHT,
+  WORLD_WIDTH_X,
+  WORLD_WIDTH_Z,
 } from '@shared/constants';
-import { getAutoTool, isDualActionTarget } from '@shared/simulation';
+import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
 import type {
   ActionMode,
   CameraMode,
@@ -50,9 +50,12 @@ async function bootstrap(): Promise<void> {
   let selectedItem: ItemType | null = null;
   let controlMode: ControlMode = 'one-button';
   let actionMode: ActionMode = 'interact';
+  let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
   let colorIndex = 0;
 
+  let hoverClientX = window.innerWidth / 2;
+  let hoverClientY = window.innerHeight / 2;
   let hoverHit: RayHitResult = { kind: 'none', point: gameScene.camera.position.clone() };
   let lastTapTime = 0;
   let lastTapX = 0;
@@ -81,6 +84,97 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  const inWorldBounds = (x: number, y: number, z: number): boolean =>
+    x >= 0 && x < WORLD_WIDTH_X && z >= 0 && z < WORLD_WIDTH_Z && y >= 0 && y < WORLD_HEIGHT;
+
+  const hasAdjacentSupport = (vx: number, vy: number, vz: number): boolean => {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          if (dx === 0 && dy === 0 && dz === 0) continue;
+          const b = adapter.getBlock(vx + dx, vy + dy, vz + dz);
+          if (b !== 'air' && b !== 'water') return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  /**
+   * Single source of truth for BOTH ghost preview AND click placement.
+   * Ensures the block ALWAYS lands exactly where the ghost is displayed.
+   */
+  const resolvePlacementTarget = (
+    clientX: number,
+    clientY: number,
+    hit: RayHitResult,
+    p: PlayerState,
+    item: ItemType
+  ): { x: number; y: number; z: number } | null => {
+    const isBalloon = item === 'rubber_balloon' || item === 'silk_balloon';
+    const feetY = Math.floor(p.y + 0.01);
+
+    // Explicit step-down mode (↘ icon) for effortless downward stairs & ladders
+    if (buildDownMode && !isBalloon) {
+      if (hit.kind === 'terrain' && hit.voxel) {
+        if (item === 'ladder') {
+          const below = { x: hit.voxel.x, y: hit.voxel.y - 1, z: hit.voxel.z };
+          if (inWorldBounds(below.x, below.y, below.z) && adapter.getBlock(below.x, below.y, below.z) === 'air') {
+            return below;
+          }
+          if (hit.placeVoxel) {
+            return { x: hit.placeVoxel.x, y: Math.max(1, hit.placeVoxel.y - 1), z: hit.placeVoxel.z };
+          }
+        }
+        if (hit.placeVoxel) {
+          return { x: hit.placeVoxel.x, y: Math.max(1, hit.placeVoxel.y - 1), z: hit.placeVoxel.z };
+        }
+      }
+      // Looking past a ledge into air -> snap to feetY - 1 plane
+      const planePt = gameScene.intersectHorizontalPlane(clientX, clientY, feetY);
+      if (planePt) {
+        const vx = Math.floor(planePt.x);
+        const vy = Math.max(1, feetY - 1);
+        const vz = Math.floor(planePt.z);
+        if (inWorldBounds(vx, vy, vz)) return { x: vx, y: vy, z: vz };
+      }
+      return null;
+    }
+
+    // Standard placement on hit face adjacent voxel
+    if (hit.kind === 'terrain' && hit.placeVoxel) {
+      const dist = Math.hypot(
+        hit.placeVoxel.x + 0.5 - p.x,
+        hit.placeVoxel.y + 0.5 - (p.y + 0.6),
+        hit.placeVoxel.z + 0.5 - p.z
+      );
+      if (dist <= PLACE_RADIUS || isBalloon) {
+        return hit.placeVoxel;
+      }
+    }
+
+    // Automatic ledge step-down snap: if ray misses terrain or hits far ground while
+    // looking down over an edge, snap to y = feetY - 1 next to any solid/ladder support
+    if (!isBalloon) {
+      const planePt = gameScene.intersectHorizontalPlane(clientX, clientY, feetY);
+      if (planePt) {
+        const vx = Math.floor(planePt.x);
+        const vy = Math.max(1, feetY - 1);
+        const vz = Math.floor(planePt.z);
+        if (
+          inWorldBounds(vx, vy, vz) &&
+          adapter.getBlock(vx, vy, vz) === 'air' &&
+          hasAdjacentSupport(vx, vy, vz) &&
+          Math.hypot(vx + 0.5 - p.x, vy + 0.5 - (p.y + 0.6), vz + 0.5 - p.z) <= PLACE_RADIUS
+        ) {
+          return { x: vx, y: vy, z: vz };
+        }
+      }
+    }
+
+    return hit.kind === 'terrain' && hit.placeVoxel ? hit.placeVoxel : null;
+  };
+
   const checkPlacementPreview = (
     p: PlayerState,
     vx: number,
@@ -91,25 +185,15 @@ async function bootstrap(): Promise<void> {
     if (item === 'rubber_balloon' || item === 'silk_balloon') {
       return (p.inventory[item] ?? 0) > 0 && Math.hypot(vx + 0.5 - p.x, vz + 0.5 - p.z) <= PLACE_RADIUS + 1;
     }
-    if (!PLACEABLE_BLOCK_ITEMS.has(item)) return false;
-    if ((p.inventory[item] ?? 0) <= 0) return false;
-    const dist = Math.hypot(vx + 0.5 - p.x, vy + 0.5 - (p.y + PLAYER_HEIGHT * 0.5), vz + 0.5 - p.z);
-    if (dist > PLACE_RADIUS) return false;
-    const cur = adapter.getBlock(vx, vy, vz);
-    const replaceable = cur === 'air' || (item !== 'ladder' && item !== 'water' && cur === 'water');
-    if (!replaceable) return false;
-    // Pillar headroom check for own feet voxel
-    if (isSolidBlock(item as Parameters<typeof isSolidBlock>[0])) {
-      const feetY = Math.floor(p.y + 0.01);
-      const overlaps =
-        vx === Math.floor(p.x) && vz === Math.floor(p.z) && vy === feetY;
-      if (overlaps) {
-        const a1 = adapter.getBlock(vx, vy + 1, vz);
-        const a2 = adapter.getBlock(vx, vy + 2, vz);
-        if (isSolidBlock(a1) || isSolidBlock(a2)) return false;
-      }
-    }
-    return true;
+    return evaluatePlacement(
+      p,
+      vx,
+      vy,
+      vz,
+      item,
+      (bx, by, bz) => adapter.getBlock(bx, by, bz),
+      inWorldBounds
+    ).ok;
   };
 
   const triggerFallbackIfNeeded = (reason: 'blocked' | 'inactivity'): void => {
@@ -139,6 +223,11 @@ async function bootstrap(): Promise<void> {
     onToggleActionMode() {
       sound.unlock();
       actionMode = actionMode === 'interact' ? 'mine' : 'interact';
+      syncHud();
+    },
+    onToggleBuildDown() {
+      sound.unlock();
+      buildDownMode = !buildDownMode;
       syncHud();
     },
     onToggleCameraMode() {
@@ -230,6 +319,7 @@ async function bootstrap(): Promise<void> {
       availableRecipes: getAvailableRecipes(inv),
       controlMode,
       actionMode,
+      buildDownMode,
       cameraMode,
       colorIndex: p?.look.colorIndex ?? colorIndex,
       hasPersonalSpider: Boolean(p?.personalSpiderId),
@@ -330,6 +420,8 @@ async function bootstrap(): Promise<void> {
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    hoverClientX = e.clientX;
+    hoverClientY = e.clientY;
     if (pointerDown && e.pointerId === pointerId) {
       const dx = e.clientX - downX;
       const dy = e.clientY - downY;
@@ -391,35 +483,29 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 1-Button placement flow: item selected -> click target -> place (or reject red ghost)
-    if (selectedItem && hit.kind === 'terrain' && hit.placeVoxel) {
-      if (selectedItem === 'rubber_balloon' || selectedItem === 'silk_balloon') {
-        adapter.sendCommand({
-          type: 'placeBalloon',
-          x: hit.placeVoxel.x + 0.5,
-          y: hit.placeVoxel.y,
-          z: hit.placeVoxel.z + 0.5,
-          kind: selectedItem === 'silk_balloon' ? 'silk' : 'rubber',
-        });
-      } else {
-        // If clicking directly under own feet top face, attempt pillar lift slot
-        const feetY = Math.floor(p.y + 0.01);
-        const target =
-          hit.voxel &&
-          hit.voxel.x === Math.floor(p.x) &&
-          hit.voxel.z === Math.floor(p.z) &&
-          hit.voxel.y === feetY - 1
-            ? { x: hit.voxel.x, y: feetY, z: hit.voxel.z }
-            : hit.placeVoxel;
-        adapter.sendCommand({
-          type: 'placeBlock',
-          x: target.x,
-          y: target.y,
-          z: target.z,
-          item: selectedItem,
-        });
+    // 1-Button placement flow: ALWAYS place at exact same voxel as ghost preview
+    if (selectedItem) {
+      const target = resolvePlacementTarget(e.clientX, e.clientY, hit, p, selectedItem);
+      if (target) {
+        if (selectedItem === 'rubber_balloon' || selectedItem === 'silk_balloon') {
+          adapter.sendCommand({
+            type: 'placeBalloon',
+            x: target.x + 0.5,
+            y: target.y,
+            z: target.z + 0.5,
+            kind: selectedItem === 'silk_balloon' ? 'silk' : 'rubber',
+          });
+        } else {
+          adapter.sendCommand({
+            type: 'placeBlock',
+            x: target.x,
+            y: target.y,
+            z: target.z,
+            item: selectedItem,
+          });
+        }
+        return;
       }
-      return;
     }
 
     // Entity interaction (spiders, silk balls, balloons)
@@ -543,15 +629,20 @@ async function bootstrap(): Promise<void> {
       const me = getLocalPlayer();
       if (me) {
         gameScene.updateCamera(me, dtSec);
-        if (selectedItem && hoverHit.kind === 'terrain' && hoverHit.placeVoxel) {
-          const valid = checkPlacementPreview(
-            me,
-            hoverHit.placeVoxel.x,
-            hoverHit.placeVoxel.y,
-            hoverHit.placeVoxel.z,
-            selectedItem
-          );
-          entities.setGhost(hoverHit.placeVoxel, valid, timeSec);
+        if (selectedItem) {
+          const ghostTarget = resolvePlacementTarget(hoverClientX, hoverClientY, hoverHit, me, selectedItem);
+          if (ghostTarget) {
+            const valid = checkPlacementPreview(
+              me,
+              ghostTarget.x,
+              ghostTarget.y,
+              ghostTarget.z,
+              selectedItem
+            );
+            entities.setGhost(ghostTarget, valid, timeSec);
+          } else {
+            entities.setGhost(null, true, timeSec);
+          }
         } else {
           entities.setGhost(null, true, timeSec);
         }

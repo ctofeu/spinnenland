@@ -12,11 +12,11 @@ import {
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
-  PLACE_RADIUS,
   PLAYER_HEIGHT,
   PLAYER_PALETTE,
   PLAYER_RADIUS,
   PLAYER_SPEED,
+  PLACE_RADIUS,
   RECIPE_ORDER,
   SILK_BALL_MAX_GLOBAL,
   SILK_BALL_MAX_NEARBY,
@@ -78,6 +78,70 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
 
 export function isDualActionTarget(block: BlockType): boolean {
   return block === 'rubber_tree' || block === 'ladder';
+}
+
+/**
+ * Pure placement validator shared identically by server/simulation and client ghost preview.
+ * Pillar-lift ONLY applies when placing directly into the player's exact feet voxel
+ * (`ix === Math.floor(player.x) && iz === Math.floor(player.z) && iy === feetY`).
+ * Adjacent voxels never redirect under the player or trigger pillar-lift.
+ */
+export function evaluatePlacement(
+  player: PlayerState,
+  x: number,
+  y: number,
+  z: number,
+  item: ItemType,
+  getBlock: (bx: number, by: number, bz: number) => BlockType,
+  inBounds: (bx: number, by: number, bz: number) => boolean
+): PlacementCheckResult {
+  if (player.frozen) return { ok: false, reason: 'player_frozen' };
+  if (!PLACEABLE_BLOCK_ITEMS.has(item)) return { ok: false, reason: 'invalid_item' };
+
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+
+  if (!inBounds(ix, iy, iz)) return { ok: false, reason: 'out_of_bounds' };
+  if ((player.inventory[item] ?? 0) <= 0) return { ok: false, reason: 'no_item' };
+
+  const dist = Math.hypot(
+    ix + 0.5 - player.x,
+    iy + 0.5 - (player.y + PLAYER_HEIGHT * 0.5),
+    iz + 0.5 - player.z
+  );
+  if (dist > PLACE_RADIUS) return { ok: false, reason: 'out_of_range' };
+
+  const incoming = item as BlockType;
+  const current = getBlock(ix, iy, iz);
+  if (!isBlockReplaceable(current, incoming)) {
+    return { ok: false, reason: 'occupied' };
+  }
+
+  // Note: Other players' figures NEVER block placement!
+  // Only check pillar collision for the placing player's exact OWN feet cell.
+  if (isSolidBlock(incoming)) {
+    const pxCell = Math.floor(player.x);
+    const pzCell = Math.floor(player.z);
+    const feetY = Math.floor(player.y + 0.01);
+    const headY = Math.floor(player.y + PLAYER_HEIGHT - 0.01);
+
+    if (ix === pxCell && iz === pzCell && iy >= feetY && iy <= headY) {
+      if (iy === feetY) {
+        const above1 = getBlock(ix, iy + 1, iz);
+        const above2 = getBlock(ix, iy + 2, iz);
+        const headroomOk =
+          inBounds(ix, iy + 2, iz) && !isSolidBlock(above1) && !isSolidBlock(above2);
+        if (!headroomOk) {
+          return { ok: false, reason: 'pillar_blocked' };
+        }
+        return { ok: true, pillarLift: true };
+      }
+      return { ok: false, reason: 'pillar_blocked' };
+    }
+  }
+
+  return { ok: true, pillarLift: false };
 }
 
 export class WorldSimulation {
@@ -295,58 +359,15 @@ export class WorldSimulation {
   ): PlacementCheckResult {
     const player = this.players.get(playerId);
     if (!player) return { ok: false, reason: 'player_missing' };
-    if (player.frozen) return { ok: false, reason: 'player_frozen' };
-    if (!PLACEABLE_BLOCK_ITEMS.has(item)) return { ok: false, reason: 'invalid_item' };
-
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    const iz = Math.floor(z);
-
-    if (!this.inBounds(ix, iy, iz)) return { ok: false, reason: 'out_of_bounds' };
-    if ((player.inventory[item] ?? 0) <= 0) return { ok: false, reason: 'no_item' };
-
-    const dist = Math.hypot(
-      ix + 0.5 - player.x,
-      iy + 0.5 - (player.y + PLAYER_HEIGHT * 0.5),
-      iz + 0.5 - player.z
+    return evaluatePlacement(
+      player,
+      x,
+      y,
+      z,
+      item,
+      (bx, by, bz) => this.getBlock(bx, by, bz),
+      (bx, by, bz) => this.inBounds(bx, by, bz)
     );
-    if (dist > PLACE_RADIUS) return { ok: false, reason: 'out_of_range' };
-
-    const incoming = item as BlockType;
-    const current = this.getBlock(ix, iy, iz);
-    if (!isBlockReplaceable(current, incoming)) {
-      return { ok: false, reason: 'occupied' };
-    }
-
-    // Note: Other players' figures NEVER block placement!
-    // Only check pillar collision for the placing player's OWN feet voxel.
-    if (isSolidBlock(incoming)) {
-      const pMinX = player.x - PLAYER_RADIUS * 0.8;
-      const pMaxX = player.x + PLAYER_RADIUS * 0.8;
-      const pMinZ = player.z - PLAYER_RADIUS * 0.8;
-      const pMaxZ = player.z + PLAYER_RADIUS * 0.8;
-      const overlapsHoriz = ix + 1 > pMinX && ix < pMaxX && iz + 1 > pMinZ && iz < pMaxZ;
-      const feetY = Math.floor(player.y + 0.01);
-      const headY = Math.floor(player.y + PLAYER_HEIGHT - 0.01);
-
-      if (overlapsHoriz && iy >= feetY && iy <= headY) {
-        // Placing directly at player's feet voxel: allow pillar lift ONLY if headroom directly above is free
-        if (iy === feetY) {
-          const above1 = this.getBlock(ix, iy + 1, iz);
-          const above2 = this.getBlock(ix, iy + 2, iz);
-          const headroomOk =
-            this.inBounds(ix, iy + 2, iz) && !isSolidBlock(above1) && !isSolidBlock(above2);
-          if (!headroomOk) {
-            return { ok: false, reason: 'pillar_blocked' };
-          }
-          return { ok: true, pillarLift: true };
-        }
-        // Placing directly inside player's head space without feet lift slot
-        return { ok: false, reason: 'pillar_blocked' };
-      }
-    }
-
-    return { ok: true, pillarLift: false };
   }
 
   enqueueCommand(playerId: string, command: ClientCommand): void {
@@ -492,6 +513,29 @@ export class WorldSimulation {
           player.y = iy + 1;
           player.vy = 0;
           player.onGround = true;
+        } else if (isSolidBlock(block)) {
+          // If player's horizontal radius slightly clipped an adjacent newly placed block,
+          // gently nudge them horizontally outside without changing Y.
+          const pCellX = Math.floor(player.x);
+          const pCellZ = Math.floor(player.z);
+          const feetY = Math.floor(player.y + 0.01);
+          if ((ix !== pCellX || iz !== pCellZ) && iy >= feetY && iy <= Math.floor(player.y + PLAYER_HEIGHT - 0.01)) {
+            const minClearX = ix - PLAYER_RADIUS;
+            const maxClearX = ix + 1 + PLAYER_RADIUS;
+            const minClearZ = iz - PLAYER_RADIUS;
+            const maxClearZ = iz + 1 + PLAYER_RADIUS;
+            if (player.x > minClearX && player.x < maxClearX && player.z > minClearZ && player.z < maxClearZ) {
+              const dxLeft = player.x - minClearX;
+              const dxRight = maxClearX - player.x;
+              const dzBack = player.z - minClearZ;
+              const dzFront = maxClearZ - player.z;
+              const minPush = Math.min(dxLeft, dxRight, dzBack, dzFront);
+              if (minPush === dxLeft) player.x = minClearX - 0.01;
+              else if (minPush === dxRight) player.x = maxClearX + 0.01;
+              else if (minPush === dzBack) player.z = minClearZ - 0.01;
+              else player.z = maxClearZ + 0.01;
+            }
+          }
         }
         this.pendingEvents.push({
           type: 'placed',
@@ -845,10 +889,16 @@ export class WorldSimulation {
       }
     }
 
-    // Check ladder state
+    // Check ladder state (including ladder directly under feet when descending)
+    const ladderBelow = this.getBlock(Math.floor(player.x), Math.floor(player.y - 0.25), Math.floor(player.z)) === 'ladder';
+    const wantDescendFromTop =
+      ladderBelow &&
+      ((player.moveTarget !== null && player.moveTarget.y < player.y - 0.3) ||
+        (this.moveDirByPlayer.get(player.id)?.dz ?? 0) > 0.5);
     const touchingLadder =
       this.isLadderAt(player.x, player.y, player.z) ||
-      this.isLadderAt(player.x, player.y + 0.6, player.z);
+      this.isLadderAt(player.x, player.y + 0.6, player.z) ||
+      wantDescendFromTop;
 
     // Airborne jump physics (ignore click-to-move while in air!)
     if (!player.onGround && !touchingLadder) {
@@ -893,9 +943,31 @@ export class WorldSimulation {
       return;
     }
 
-    // Ladder climbing
+    // Ladder climbing (both UP and DOWN)
     if (touchingLadder) {
       player.onLadder = true;
+      const wantClimbDown =
+        (player.moveTarget !== null && player.moveTarget.y < player.y - 0.3) ||
+        (this.moveDirByPlayer.get(player.id)?.dz ?? 0) > 0.5;
+      if (wantClimbDown) {
+        const nextY = player.y - CLIMB_SPEED * dtSec;
+        if (this.hasFloorAt(player.x, nextY, player.z) && !this.isLadderAt(player.x, nextY - 0.1, player.z)) {
+          player.y = Math.max(1, Math.floor(nextY - 0.05) + 1);
+          player.vy = 0;
+          player.onGround = true;
+          player.onLadder = false;
+          if (player.moveTarget && Math.abs(player.moveTarget.y - player.y) < 0.8) {
+            player.moveTarget = null;
+          }
+        } else {
+          player.y = Math.max(1, nextY);
+          player.vy = 0;
+          player.onGround = false;
+          player.moving = true;
+        }
+        return;
+      }
+
       const ladderTopClear = !this.isLadderAt(player.x, player.y + 0.9, player.z);
       const nextY = player.y + CLIMB_SPEED * dtSec;
       if (

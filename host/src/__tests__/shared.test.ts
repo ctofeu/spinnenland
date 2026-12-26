@@ -203,6 +203,60 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(checkBlocked.reason).toBe('pillar_blocked');
   });
 
+  it('never redirects adjacent near-player placement underneath the player', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const fx = Math.floor(p.x);
+    const fy = Math.floor(p.y);
+    const fz = Math.floor(p.z);
+    // Stand very close to the +X voxel boundary
+    p.x = fx + 0.92;
+    sim.setBlock(fx + 1, fy, fz, 'air');
+    sim.setBlock(fx, fy, fz, 'air');
+
+    const check = sim.canPlaceBlock(p.id, fx + 1, fy, fz, 'dirt');
+    expect(check).toEqual({ ok: true, pillarLift: false });
+
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: fx + 1, y: fy, z: fz, item: 'dirt' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(fx + 1, fy, fz)).toBe('dirt');
+    expect(sim.getBlock(fx, fy, fz)).toBe('air');
+    expect(p.y).toBe(fy);
+    expect(p.x).toBeLessThan(fx + 1);
+  });
+
+  it('supports placing downward stair/ladder steps and climbing down a ladder', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y) + 2;
+    const sz = Math.floor(p.z);
+    // Build a small platform at sy with a ladder descending downward
+    sim.setBlock(sx, sy - 1, sz, 'stone');
+    p.y = sy;
+    p.onGround = true;
+
+    sim.setBlock(sx + 1, sy - 1, sz, 'air');
+    sim.setBlock(sx + 1, sy - 2, sz, 'air');
+    const stepCheck = sim.canPlaceBlock(p.id, sx + 1, sy - 1, sz, 'ladder');
+    expect(stepCheck.ok).toBe(true);
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy - 1, z: sz, item: 'ladder' });
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy - 2, z: sz, item: 'ladder' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx + 1, sy - 1, sz)).toBe('ladder');
+    expect(sim.getBlock(sx + 1, sy - 2, sz)).toBe('ladder');
+
+    // Climb down the ladder toward a lower target
+    p.x = sx + 1.5;
+    p.z = sz + 0.5;
+    p.y = sy - 0.1;
+    p.onGround = false;
+    p.onLadder = true;
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 1.5, y: sy - 2, z: sz + 0.5 });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeLessThan(sy - 0.6);
+  });
+
   it('enforces max 1 personal spider per player', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');

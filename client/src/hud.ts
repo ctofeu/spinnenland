@@ -71,6 +71,7 @@ const ICONS = {
   interact: `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="7" fill="currentColor"/><path d="M11 13V8M15 11V6M19 11V7M22 14v-4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`,
   mine: `<svg viewBox="0 0 32 32"><path d="M7 25L21 11" stroke="#8d6e63" stroke-width="3.5" stroke-linecap="round"/><path d="M11 7c6-2 11 0 14 6l-4 2c-2-3-5-4-10-3z" fill="currentColor"/></svg>`,
   jump: `<svg viewBox="0 0 32 32"><path d="M16 25V9M8 16l8-8 8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  buildDown: `<svg viewBox="0 0 32 32"><path d="M7 7l17 17M24 12v12H12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   arrowUp: `<svg viewBox="0 0 32 32"><path d="M16 24V8M9 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   arrowDown: `<svg viewBox="0 0 32 32"><path d="M16 8v16M9 17l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   arrowLeft: `<svg viewBox="0 0 32 32"><path d="M24 16H8M15 9l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -82,6 +83,7 @@ export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
   onToggleControlMode(): void;
   onToggleActionMode(): void;
+  onToggleBuildDown(): void;
   onToggleCameraMode(): void;
   onResetCamera(): void;
   onCycleColor(): void;
@@ -102,6 +104,7 @@ export interface HudRenderState {
   availableRecipes: RecipeId[];
   controlMode: ControlMode;
   actionMode: ActionMode;
+  buildDownMode: boolean;
   cameraMode: CameraMode;
   colorIndex: number;
   hasPersonalSpider: boolean;
@@ -135,6 +138,7 @@ export class HudUI {
   private netDot!: HTMLSpanElement;
 
   private actionModeBtn!: HTMLButtonElement;
+  private buildDownBtn!: HTMLButtonElement;
   private toolWrap!: HTMLDivElement;
   private itemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private noneBtn!: HTMLButtonElement;
@@ -240,10 +244,11 @@ export class HudUI {
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
     this.actionModeBtn = this.makeBtn(ICONS.interact, () => this.cb.onToggleActionMode(), 'mode-interact');
+    this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden');
     this.toolWrap = document.createElement('div');
     this.toolWrap.className = 'tool-badge-wrap';
     this.toolWrap.innerHTML = toolSvg('hand');
-    modeGroup.append(this.actionModeBtn, this.toolWrap);
+    modeGroup.append(this.actionModeBtn, this.buildDownBtn, this.toolWrap);
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
@@ -424,6 +429,11 @@ export class HudUI {
     this.actionModeBtn.innerHTML = state.actionMode === 'interact' ? ICONS.interact : ICONS.mine;
     this.actionModeBtn.classList.toggle('mode-interact', state.actionMode === 'interact');
     this.actionModeBtn.classList.toggle('mode-mine', state.actionMode === 'mine');
+
+    // Step-down build toggle (visible when a placeable item is selected)
+    const showBuildDown = state.selectedItem !== null && state.selectedItem !== 'rubber_balloon' && state.selectedItem !== 'silk_balloon';
+    this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
+    this.buildDownBtn.classList.toggle('active', state.buildDownMode);
 
     // Auto tool indicator
     this.toolWrap.innerHTML = toolSvg(state.autoTool);
