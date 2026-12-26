@@ -149,14 +149,15 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     }
   }
 
-  // Deep swimming & diving pond east of the meadow (3 blocks deep: y=3,4,5 inside sandy rim)
-  for (let z = 22; z <= 29; z++) {
-    for (let x = 30; x <= 36; x++) {
-      const isEdge = z === 22 || z === 29 || x === 30 || x === 36;
+  // Deep swimming & diving pond east of the meadow (4x4, 3 blocks deep: y=3,4,5 inside sandy rim)
+  for (let z = 22; z <= 27; z++) {
+    for (let x = 30; x <= 35; x++) {
+      const isEdge = z === 22 || z === 27 || x === 30 || x === 35;
       if (isEdge) {
-        if (z === 22 && x >= 32 && x <= 34) {
-          setVoxel(x, baseHeight, z, 'water');
+        if (z === 22 && x === 32) {
+          // Waterfall entry channel
           setVoxel(x, baseHeight - 1, z, 'sand');
+          setVoxel(x, baseHeight, z, 'water_flow');
         } else {
           setVoxel(x, baseHeight, z, 'sand');
           setVoxel(x, baseHeight - 1, z, 'sand');
@@ -169,6 +170,15 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       }
     }
   }
+  // Elevated waterfall spring (3 total water sources: 1 spring + 2 pond sources)
+  setVoxel(32, baseHeight, 21, 'stone');
+  setVoxel(31, baseHeight + 1, 21, 'sand');
+  setVoxel(33, baseHeight + 1, 21, 'sand');
+  setVoxel(32, baseHeight + 1, 20, 'sand');
+  setVoxel(32, baseHeight + 1, 21, 'water');
+  // Pond sources keeping the entire 4x4 pond permanently full & calm at equilibrium
+  setVoxel(32, baseHeight, 24, 'water');
+  setVoxel(33, baseHeight, 25, 'water');
 
   // Flat sunny building meadow near center (20..28, 20..28)
   for (let z = 20; z <= 28; z++) {

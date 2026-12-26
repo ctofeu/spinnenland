@@ -408,7 +408,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     // Water spread horizontally and filled downward into the pit
     expect(sim.getBlock(11, 7, 10)).toBe('water_flow');
-    expect(sim.getWaterLevel(11, 7, 10)).toBe(4);
+    expect(sim.getWaterLevel(11, 7, 10)).toBe(5);
     expect(sim.getBlock(12, 6, 10)).toBe('water_flow');
     expect(sim.getBlock(12, 5, 10)).toBe('water_flow');
 
@@ -433,28 +433,43 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(limited.reason).toBe('water_source_limit');
   });
 
-  it('supports swimming and diving underwater without damage', () => {
+  it('supports 1-click swimming, diving, shore exit, and sleep-on-equilibrium water physics', () => {
     const sim = new WorldSimulation(42);
+    // Let starter waterfall + pond settle to equilibrium
+    for (let i = 0; i < WATER_TICK_INTERVAL * 40; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.isWaterDirty()).toBe(false);
+    // Entire 4x4 pond remains full after equilibrium
+    expect(sim.getBlock(31, 5, 23)).toBe('water_flow');
+    expect(sim.getBlock(34, 3, 26)).toBe('water_flow');
+
     const p = sim.connectPlayer('p1');
-    // Put player inside the 3-block-deep starter pond (x=32, z=26, y=5)
+    // Put player inside the 3-block-deep starter pond (x=32.5, z=24.5, y=5)
     p.x = 32.5;
     p.y = 5.0;
-    p.z = 26.5;
+    p.z = 24.5;
     p.onGround = false;
     sim.tick(TICK_INTERVAL_MS);
     expect(p.inWater).toBe(true);
 
-    // Dive downward using move3d
-    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
-    for (let i = 0; i < 18; i++) sim.tick(TICK_INTERVAL_MS);
+    // 1-Click moveTo targeting underwater floor dives smoothly
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 33.5, y: 3.0, z: 25.5 });
+    for (let i = 0; i < 22; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(32.9);
     expect(p.y).toBeLessThan(4.2);
     expect(p.submerged).toBe(true);
 
-    // Swim back up to the surface
-    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: 1, dz: 0 });
-    for (let i = 0; i < 22; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.y).toBeGreaterThan(4.8);
-    expect(p.submerged).toBe(false);
+    // Double-click in water gives upward swim impulse toward surface
+    const deepY = p.y;
+    sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeGreaterThan(deepY + 0.5);
+
+    // 1-Click moveTo targeting dry shore swims up & climbs onto land
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 30.2, y: 6.0, z: 24.5 });
+    for (let i = 0; i < 45; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.inWater).toBe(false);
+    expect(p.onGround).toBe(true);
+    expect(p.x).toBeLessThan(31.1);
   });
 
   it('allows full 3D balloon flight and safe landing dismount', () => {

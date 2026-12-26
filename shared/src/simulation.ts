@@ -165,13 +165,15 @@ export class WorldSimulation {
   worldSpiders = new Map<string, WorldSpider>();
   silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
-  waterLevels = new Map<string, number>();
+  waterLevels = new Map<number, number>();
   spawnPoint: { x: number; y: number; z: number };
 
   private commandQueue: QueuedCommand[] = [];
   private pendingEvents: SimEvent[] = [];
   private pendingChunkUpdates: { x: number; y: number; z: number; block: BlockType }[] = [];
   private dirtyChunks = new Set<string>();
+  private waterDirty = true;
+  private waterChangedThisTick = true;
   private simTimeMs = 0;
   private nextEntitySeq = 1;
   private jumpDirByPlayer = new Map<string, { x: number; z: number }>();
@@ -189,8 +191,25 @@ export class WorldSimulation {
     this.initWaterLevels();
   }
 
-  private waterKey(x: number, y: number, z: number): string {
-    return `${x},${y},${z}`;
+  private packWaterIdx(x: number, y: number, z: number): number {
+    return (y * WORLD_WIDTH_Z + z) * WORLD_WIDTH_X + x;
+  }
+
+  private serializeWaterLevels(): Record<string, number> {
+    const out: Record<string, number> = {};
+    const layer = WORLD_WIDTH_X * WORLD_WIDTH_Z;
+    for (const [idx, lvl] of this.waterLevels.entries()) {
+      const y = Math.floor(idx / layer);
+      const rem = idx - y * layer;
+      const z = Math.floor(rem / WORLD_WIDTH_X);
+      const x = rem - z * WORLD_WIDTH_X;
+      out[`${x},${y},${z}`] = lvl;
+    }
+    return out;
+  }
+
+  isWaterDirty(): boolean {
+    return this.waterDirty;
   }
 
   private initWaterLevels(): void {
@@ -200,10 +219,26 @@ export class WorldSimulation {
         for (let x = 0; x < WORLD_WIDTH_X; x++) {
           const b = this.getBlock(x, y, z);
           if (b === 'water' || b === 'water_flow') {
-            this.waterLevels.set(this.waterKey(x, y, z), MAX_WATER_LEVEL);
+            this.waterLevels.set(this.packWaterIdx(x, y, z), MAX_WATER_LEVEL);
           }
         }
       }
+    }
+    this.waterDirty = true;
+    this.waterChangedThisTick = true;
+  }
+
+  private markWaterDirtyIfAdjacent(x: number, y: number, z: number): void {
+    if (this.waterDirty) return;
+    if (
+      isWaterBlock(this.getBlock(x, y + 1, z)) ||
+      isWaterBlock(this.getBlock(x, y - 1, z)) ||
+      isWaterBlock(this.getBlock(x + 1, y, z)) ||
+      isWaterBlock(this.getBlock(x - 1, y, z)) ||
+      isWaterBlock(this.getBlock(x, y, z + 1)) ||
+      isWaterBlock(this.getBlock(x, y, z - 1))
+    ) {
+      this.waterDirty = true;
     }
   }
 
@@ -211,9 +246,10 @@ export class WorldSimulation {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     const iz = Math.floor(z);
+    if (!this.inBounds(ix, iy, iz)) return 0;
     const b = this.getBlock(ix, iy, iz);
     if (b === 'water') return MAX_WATER_LEVEL;
-    if (b === 'water_flow') return this.waterLevels.get(this.waterKey(ix, iy, iz)) ?? 1;
+    if (b === 'water_flow') return this.waterLevels.get(this.packWaterIdx(ix, iy, iz)) ?? 1;
     return 0;
   }
 
@@ -264,14 +300,26 @@ export class WorldSimulation {
     if (!chunk) return false;
     const nextId = BLOCK_TO_ID[block];
     const idx = voxelIndex(lx, iy, lz);
-    const keyW = this.waterKey(ix, iy, iz);
+    const prevId = chunk.blocks[idx];
+    const keyW = this.packWaterIdx(ix, iy, iz);
+    const touchesWater =
+      block === 'water' ||
+      block === 'water_flow' ||
+      prevId === BLOCK_TO_ID.water ||
+      prevId === BLOCK_TO_ID.water_flow;
     if (block === 'water') {
       this.waterLevels.set(keyW, MAX_WATER_LEVEL);
     } else if (block !== 'water_flow') {
       this.waterLevels.delete(keyW);
     }
-    if (chunk.blocks[idx] === nextId) return false;
+    if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
+    if (touchesWater) {
+      this.waterDirty = true;
+      this.waterChangedThisTick = true;
+    } else {
+      this.markWaterDirtyIfAdjacent(ix, iy, iz);
+    }
     this.dirtyChunks.add(key);
     this.pendingChunkUpdates.push({ x: ix, y: iy, z: iz, block });
     return true;
@@ -489,8 +537,8 @@ export class WorldSimulation {
 
     switch (command.type) {
       case 'moveTo': {
-        // While airborne (and not on ladder), clicks have NO effect per SPECS.md
-        if (!player.onGround && !player.onLadder && !player.ridingBalloonId) {
+        // While airborne (and not on ladder or in water), clicks have NO effect per SPECS.md
+        if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
           return;
         }
         // Dismount balloon if clicking somewhere on ground
@@ -498,10 +546,12 @@ export class WorldSimulation {
           this.dismountBalloon(player);
         }
         const tx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, command.x));
+        const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, command.y));
         const tz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, command.z));
-        player.moveTarget = { x: tx, y: command.y, z: tz };
+        player.moveTarget = { x: tx, y: ty, z: tz };
         player.atChasmEdge = false;
         this.moveDirByPlayer.delete(playerId);
+        this.move3dByPlayer.delete(playerId);
         return;
       }
 
@@ -509,6 +559,7 @@ export class WorldSimulation {
         player.moveTarget = null;
         player.moving = false;
         this.moveDirByPlayer.delete(playerId);
+        this.move3dByPlayer.delete(playerId);
         return;
       }
 
@@ -533,7 +584,7 @@ export class WorldSimulation {
       }
 
       case 'moveDir': {
-        if (!player.onGround && !player.onLadder && !player.ridingBalloonId) {
+        if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
           return;
         }
         if (Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
@@ -547,10 +598,26 @@ export class WorldSimulation {
         const len = Math.hypot(command.dx, command.dz);
         this.moveDirByPlayer.set(playerId, { dx: command.dx / len, dz: command.dz / len });
         player.moveTarget = null;
+        this.move3dByPlayer.delete(playerId);
         return;
       }
 
       case 'doubleClickJump': {
+        // Double-click in water gives a cheerful swim-upward impulse toward surface / shore
+        if (player.inWater) {
+          const dirX = command.dirX ?? 0;
+          const dirZ = command.dirZ ?? 0;
+          const len = Math.hypot(dirX, dirZ);
+          this.move3dByPlayer.set(playerId, {
+            dx: len > 0.01 ? dirX / len : 0,
+            dy: 1.0,
+            dz: len > 0.01 ? dirZ / len : 0,
+            expiresAtMs: this.simTimeMs + 360,
+          });
+          player.moveTarget = null;
+          this.pendingEvents.push({ type: 'jumped', playerId });
+          return;
+        }
         // While airborne, clicks have NO effect per SPECS.md
         if (!player.onGround && !player.onLadder) {
           return;
@@ -962,112 +1029,131 @@ export class WorldSimulation {
   }
 
   /**
-   * Flowing water simulation:
-   * - `'water'` source blocks always stay at level MAX_WATER_LEVEL (5).
-   * - Water falling into air below fills downward at full level 5 ("füllt nach unten hin").
-   * - Water supported below spreads horizontally with level - 1 ("fliesst leicht abwärts").
-   * - Unsupported `'water_flow'` decays by 1 per water step until returning to `'air'`.
+   * Optimized flowing water simulation with integer voxel keys & sleep-on-equilibrium:
+   * - Returns immediately when `waterDirty === false` (0 CPU when water is calm).
+   * - `'water'` source blocks always stay at MAX_WATER_LEVEL (6).
+   * - Falling water fills downward at full level 6.
+   * - Supported water spreads horizontally with level - 1.
+   * - Unsupported `'water_flow'` decays by 1 per step until returning to `'air'`.
    */
   stepWaterPhysics(): void {
-    const nextLevels = new Map<string, number>();
-    const activeCells: [number, number, number, number, BlockType][] = [];
+    if (!this.waterDirty) return;
 
-    // Gather all current water cells
-    for (const [k, level] of this.waterLevels.entries()) {
-      const [xs, ys, zs] = k.split(',');
-      const x = Number(xs);
-      const y = Number(ys);
-      const z = Number(zs);
+    const layer = WORLD_WIDTH_X * WORLD_WIDTH_Z;
+    const activeCells: [number, number, number, number, BlockType][] = [];
+    const proposedFlow = new Map<number, number>();
+    let changed = false;
+
+    for (const [idx, level] of this.waterLevels.entries()) {
+      const y = Math.floor(idx / layer);
+      const rem = idx - y * layer;
+      const z = Math.floor(rem / WORLD_WIDTH_X);
+      const x = rem - z * WORLD_WIDTH_X;
       const b = this.getBlock(x, y, z);
       if (b === 'water') {
         activeCells.push([x, y, z, MAX_WATER_LEVEL, 'water']);
-        nextLevels.set(k, MAX_WATER_LEVEL);
       } else if (b === 'water_flow') {
         activeCells.push([x, y, z, level, 'water_flow']);
+      } else {
+        this.waterLevels.delete(idx);
+        changed = true;
       }
     }
 
-    // Pass 1: Propagate from every water cell downward & horizontally
     const dirs: [number, number][] = [
       [1, 0],
       [-1, 0],
       [0, 1],
       [0, -1],
     ];
-    const proposedFlow = new Map<string, number>();
 
-    for (const [x, y, z, lvl] of activeCells) {
-      // Check below: fill downward with full level
+    // Pass 1: Propagate from every water cell downward & horizontally
+    for (let i = 0; i < activeCells.length; i++) {
+      const [x, y, z, lvl] = activeCells[i];
+      let belowIsAir = false;
+      let belowIsWaterFlow = false;
       if (y > 1) {
         const below = this.getBlock(x, y - 1, z);
         if (below === 'air' || below === 'water_flow') {
-          const bk = this.waterKey(x, y - 1, z);
+          const bk = this.packWaterIdx(x, y - 1, z);
           if ((proposedFlow.get(bk) ?? 0) < MAX_WATER_LEVEL) {
             proposedFlow.set(bk, MAX_WATER_LEVEL);
           }
-          // If below is empty air, prefer falling straight down before wide horizontal spread
-          if (below === 'air') continue;
+          belowIsAir = below === 'air';
+          belowIsWaterFlow = below === 'water_flow';
+          // Pure falling air column drops straight down first
+          if (belowIsAir) continue;
         }
       }
 
-      // Supported below (solid or water/water_flow): spread horizontally
       if (lvl > 1) {
         const spreadLvl = lvl - 1;
-        for (const [dx, dz] of dirs) {
-          const nx = x + dx;
-          const nz = z + dz;
+        const isSource = this.getBlock(x, y, z) === 'water';
+        for (let d = 0; d < 4; d++) {
+          const nx = x + dirs[d][0];
+          const nz = z + dirs[d][1];
           if (!this.inBounds(nx, y, nz)) continue;
           const nb = this.getBlock(nx, y, nz);
-          if (nb === 'air' || nb === 'water_flow') {
-            const nk = this.waterKey(nx, y, nz);
-            if ((proposedFlow.get(nk) ?? 0) < spreadLvl) {
-              proposedFlow.set(nk, spreadLvl);
-            }
+          if (nb !== 'air' && nb !== 'water_flow') continue;
+          // If this flowing cell sits on top of water below (not a source),
+          // only spread horizontally across water (pond surface), never onto higher dry rims!
+          if (belowIsWaterFlow && !isSource && !isWaterBlock(this.getBlock(nx, y - 1, nz))) {
+            continue;
+          }
+          const nk = this.packWaterIdx(nx, y, nz);
+          if ((proposedFlow.get(nk) ?? 0) < spreadLvl) {
+            proposedFlow.set(nk, spreadLvl);
           }
         }
       }
     }
 
     // Pass 2: Apply new/increased flow levels
-    for (const [k, propLvl] of proposedFlow.entries()) {
-      const [xs, ys, zs] = k.split(',');
-      const x = Number(xs);
-      const y = Number(ys);
-      const z = Number(zs);
+    for (const [idx, propLvl] of proposedFlow.entries()) {
+      const y = Math.floor(idx / layer);
+      const rem = idx - y * layer;
+      const z = Math.floor(rem / WORLD_WIDTH_X);
+      const x = rem - z * WORLD_WIDTH_X;
       const curBlock = this.getBlock(x, y, z);
-      if (curBlock === 'water') continue; // Sources stay sources
+      if (curBlock === 'water') continue;
       if (curBlock === 'air') {
-        this.waterLevels.set(k, propLvl);
+        this.waterLevels.set(idx, propLvl);
         this.setBlock(x, y, z, 'water_flow');
-        nextLevels.set(k, propLvl);
+        changed = true;
       } else if (curBlock === 'water_flow') {
-        const curLvl = this.waterLevels.get(k) ?? 1;
+        const curLvl = this.waterLevels.get(idx) ?? 1;
         if (propLvl > curLvl) {
-          this.waterLevels.set(k, propLvl);
+          this.waterLevels.set(idx, propLvl);
           this.dirtyChunks.add(chunkIndex(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
-          nextLevels.set(k, propLvl);
-        } else if (propLvl === curLvl) {
-          nextLevels.set(k, curLvl);
+          changed = true;
         }
       }
     }
 
     // Pass 3: Drain any water_flow whose upstream support dropped
-    for (const [x, y, z, curLvl, b] of activeCells) {
+    for (let i = 0; i < activeCells.length; i++) {
+      const [x, y, z, curLvl, b] = activeCells[i];
       if (b !== 'water_flow') continue;
-      const k = this.waterKey(x, y, z);
-      const supported = proposedFlow.get(k) ?? 0;
+      const idx = this.packWaterIdx(x, y, z);
+      const supported = proposedFlow.get(idx) ?? 0;
       if (supported < curLvl) {
         const decayed = curLvl - 1;
         if (decayed <= 0) {
-          this.waterLevels.delete(k);
+          this.waterLevels.delete(idx);
           this.setBlock(x, y, z, 'air');
         } else {
-          this.waterLevels.set(k, decayed);
+          this.waterLevels.set(idx, decayed);
           this.dirtyChunks.add(chunkIndex(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
-          nextLevels.set(k, decayed);
         }
+        changed = true;
       }
+    }
+
+    if (changed) {
+      this.waterDirty = true;
+      this.waterChangedThisTick = true;
+    } else {
+      this.waterDirty = false;
     }
   }
 
@@ -1191,11 +1277,11 @@ export class WorldSimulation {
           if (distH > 0.18) {
             dx = tdx / distH;
             dz = tdz / distH;
-          } else if (Math.abs(tdy) <= 0.35) {
+          } else if (Math.abs(tdy) <= 0.3) {
             player.moveTarget = null;
           }
-          if (tdy < -0.35) dy = -1;
-          else if (tdy > 0.45) dy = 1;
+          if (tdy < -0.25) dy = -1;
+          else if (tdy > 0.25) dy = 1;
         }
       }
 
@@ -1209,14 +1295,24 @@ export class WorldSimulation {
         if (!this.isColumnBlocked(nx, player.y, nz)) {
           player.x = nx;
           player.z = nz;
-        } else if (!this.isColumnBlocked(nx, player.y + 1, nz)) {
-          // Effortlessly swim onto a 1-block-higher dry shore!
+        } else if (
+          !this.isColumnBlocked(nx, Math.floor(player.y) + 1, nz) &&
+          (!player.moveTarget || player.moveTarget.y >= Math.floor(player.y) + 0.4)
+        ) {
+          // Effortlessly swim up and climb onto a 1-block-higher dry shore!
           player.x = nx;
           player.z = nz;
           player.y = Math.floor(player.y) + 1;
           player.onGround = true;
           player.inWater = false;
           player.submerged = false;
+          if (player.moveTarget && Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) < 0.8) {
+            player.moveTarget = null;
+          }
+          return;
+        } else if (player.moveTarget && player.moveTarget.y > player.y + 0.25) {
+          // Pressed against shore wall while aiming above: keep rising so next tick climbs out!
+          dy = 1;
         }
         player.moving = true;
       } else {
@@ -1229,10 +1325,23 @@ export class WorldSimulation {
         const hitFloor = dy < 0 && this.hasFloorAt(player.x, ny, player.z) && !isWaterBlock(this.getBlock(Math.floor(player.x), Math.floor(ny - 0.05), Math.floor(player.z)));
         if (!hitRoof && !hitFloor) {
           player.y = ny;
+        } else if (hitFloor && player.moveTarget && player.moveTarget.y <= player.y) {
+          player.y = Math.max(1, Math.floor(player.y));
+          if (Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) <= 0.35) {
+            player.moveTarget = null;
+          }
         }
         player.vy = 0;
-      } else {
-        // Gentle float check: keep resting safely if touching bottom, otherwise slight buoy near surface
+      } else if (!player.moveTarget) {
+        // Gentle surface buoyancy only when head is near the top water layer
+        const cellY = Math.floor(player.y + 0.15);
+        const blockAbove = this.getBlock(Math.floor(player.x), cellY + 1, Math.floor(player.z));
+        if (!isWaterBlock(blockAbove)) {
+          const surfaceY = cellY + 0.15;
+          if (player.y < surfaceY) {
+            player.y = Math.min(surfaceY, player.y + 0.8 * dtSec);
+          }
+        }
         player.vy = 0;
       }
       // Update submerged after moving
@@ -1588,9 +1697,16 @@ export class WorldSimulation {
       worldSpiders: Array.from(this.worldSpiders.values()).map((s) => ({ ...s })),
       silkBalls: Array.from(this.silkBalls.values()).map((b) => ({ ...b })),
       balloons: Array.from(this.balloons.values()).map((b) => ({ ...b })),
-      waterLevels: Object.fromEntries(this.waterLevels),
+      waterLevels:
+        includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
       events,
     };
+  }
+
+  consumeWaterChanged(): boolean {
+    const changed = this.waterChangedThisTick;
+    this.waterChangedThisTick = false;
+    return changed;
   }
 
   exportSave(): SpinnenlandSaveFile {
@@ -1602,7 +1718,7 @@ export class WorldSimulation {
       worldSpiders: Array.from(this.worldSpiders.values()),
       silkBalls: Array.from(this.silkBalls.values()),
       balloons: Array.from(this.balloons.values()),
-      waterLevels: Object.fromEntries(this.waterLevels),
+      waterLevels: this.serializeWaterLevels(),
     });
   }
 
@@ -1626,8 +1742,16 @@ export class WorldSimulation {
     this.waterLevels.clear();
     if (loaded.waterLevels && Object.keys(loaded.waterLevels).length > 0) {
       for (const [k, v] of Object.entries(loaded.waterLevels)) {
-        this.waterLevels.set(k, v);
+        const [xs, ys, zs] = k.split(',');
+        const x = Number(xs);
+        const y = Number(ys);
+        const z = Number(zs);
+        if (this.inBounds(x, y, z)) {
+          this.waterLevels.set(this.packWaterIdx(x, y, z), v);
+        }
       }
+      this.waterDirty = true;
+      this.waterChangedThisTick = true;
     } else {
       this.initWaterLevels();
     }
