@@ -453,14 +453,36 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'crafted':
+          sound.playCraft();
+          fallback.recordSuccess();
+          break;
         case 'spiderWorkDone':
+          entities.triggerSpiderInteraction('deliver', ev.playerId, ev.spiderId, '#ffca28');
           sound.playCraft();
           fallback.recordSuccess();
           break;
         case 'spiderAdopted':
-        case 'spiderPetted':
-        case 'spiderReleased':
+          entities.triggerSpiderInteraction(
+            'feed',
+            ev.playerId,
+            ev.spiderId,
+            SPIDER_COLOR_HEX[ev.flowerColor ?? 'purple']
+          );
+          sound.playSpider();
+          fallback.recordSuccess();
+          break;
         case 'spiderOrdered':
+          entities.triggerSpiderInteraction('order', ev.playerId, ev.spiderId, '#ce93d8');
+          sound.playSpider();
+          fallback.recordSuccess();
+          break;
+        case 'spiderReleased':
+          entities.triggerSpiderInteraction('release', ev.playerId, ev.spiderId, '#f48fb1');
+          sound.playSpider();
+          fallback.recordSuccess();
+          break;
+        case 'spiderPetted':
+          entities.triggerSpiderInteraction('release', ev.playerId, ev.spiderId, '#ff80ab');
           sound.playSpider();
           fallback.recordSuccess();
           break;

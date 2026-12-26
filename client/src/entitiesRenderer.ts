@@ -28,6 +28,17 @@ interface PlayerRig {
   hatStyle: HatStyle;
   faceStyle: FaceStyle;
   currentOpacity: number;
+  waveUntilSec?: number;
+}
+
+interface InteractionCue {
+  mesh: THREE.Mesh;
+  kind: 'arc' | 'float_up' | 'orbit';
+  startPos: THREE.Vector3;
+  endPos: THREE.Vector3;
+  startSec: number;
+  durationSec: number;
+  angle: number;
 }
 
 interface SpiderRig {
@@ -55,6 +66,9 @@ export class EntitiesRenderer {
   private balloons = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; untilSec: number }>();
+  private activeCues: InteractionCue[] = [];
+  private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
+  private cueOrbGeo = new THREE.SphereGeometry(0.14, 10, 8);
   private lastTimeSec = 0;
 
   private fountainJetGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
@@ -441,6 +455,109 @@ export class EntitiesRenderer {
     this.wantedFlowerTimers.set(spiderId, { color, untilSec: this.lastTimeSec + 2.4 });
   }
 
+  /** Plays a sweet, loving 3D interaction animation between player and spider (feed / order / deliver / release). */
+  triggerSpiderInteraction(
+    kind: 'feed' | 'order' | 'deliver' | 'release',
+    playerId: string,
+    spiderId: string,
+    hexColor = '#ff80ab'
+  ): void {
+    const pRig = this.players.get(playerId);
+    const sRig = this.spiders.get(spiderId);
+    if (!pRig && !sRig) return;
+
+    const pPos = pRig
+      ? pRig.group.position.clone().add(new THREE.Vector3(0, 0.72, 0))
+      : sRig!.group.position.clone().add(new THREE.Vector3(0, 0.7, 0));
+    const sPos = sRig
+      ? sRig.group.position.clone().add(new THREE.Vector3(0, 0.42, 0))
+      : pPos.clone();
+    const mid = pPos.clone().lerp(sPos, 0.5);
+
+    if (pRig) {
+      pRig.waveUntilSec = this.lastTimeSec + 0.95;
+    }
+
+    const spawn = (
+      geo: THREE.BufferGeometry,
+      color: string,
+      cueKind: InteractionCue['kind'],
+      startPos: THREE.Vector3,
+      endPos: THREE.Vector3,
+      delaySec: number,
+      durationSec: number,
+      angle = 0
+    ) => {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(startPos);
+      mesh.visible = delaySec <= 0;
+      this.scene.add(mesh);
+      this.activeCues.push({
+        mesh,
+        kind: cueKind,
+        startPos,
+        endPos,
+        startSec: this.lastTimeSec + delaySec,
+        durationSec,
+        angle,
+      });
+    };
+
+    if (kind === 'feed') {
+      spawn(this.cueOrbGeo, hexColor, 'arc', pPos.clone(), sPos.clone(), 0, 0.55);
+      for (let i = 0; i < 3; i++) {
+        spawn(
+          this.cueHeartGeo,
+          i === 1 ? '#ff4081' : '#ff80ab',
+          'float_up',
+          sPos.clone().add(new THREE.Vector3((i - 1) * 0.22, 0.15, 0)),
+          sPos.clone().add(new THREE.Vector3((i - 1) * 0.35, 1.35, 0)),
+          0.35 + i * 0.14,
+          0.95
+        );
+      }
+    } else if (kind === 'order') {
+      for (let i = 0; i < 3; i++) {
+        spawn(
+          this.cueHeartGeo,
+          i % 2 === 0 ? '#ce93d8' : '#ffe082',
+          'orbit',
+          mid.clone(),
+          mid.clone().add(new THREE.Vector3(0, 0.5, 0)),
+          0,
+          0.9,
+          (i / 3) * Math.PI * 2
+        );
+      }
+    } else if (kind === 'deliver') {
+      spawn(this.cueOrbGeo, '#ffeb3b', 'arc', sPos.clone(), pPos.clone(), 0, 0.55);
+      for (let i = 0; i < 3; i++) {
+        spawn(
+          this.cueHeartGeo,
+          i === 1 ? '#ffca28' : '#ff80ab',
+          'float_up',
+          pPos.clone().add(new THREE.Vector3((i - 1) * 0.24, 0.15, 0)),
+          pPos.clone().add(new THREE.Vector3((i - 1) * 0.36, 1.3, 0)),
+          0.35 + i * 0.14,
+          0.95
+        );
+      }
+    } else if (kind === 'release') {
+      for (let i = 0; i < 3; i++) {
+        spawn(
+          this.cueHeartGeo,
+          i === 1 ? '#f48fb1' : '#ffe082',
+          'float_up',
+          mid.clone().add(new THREE.Vector3((i - 1) * 0.26, 0.05, 0)),
+          mid.clone().add(new THREE.Vector3((i - 1) * 0.4, 1.4, 0)),
+          i * 0.18,
+          1.2
+        );
+      }
+    }
+  }
+
   private createSpiderMesh(color: string, hat: SpiderHat = 'none'): SpiderRig {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshLambertMaterial({ color });
@@ -610,9 +727,15 @@ export class EntitiesRenderer {
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
-        rig.rightArm.rotation.x = swing * 0.7;
         rig.leftArm.rotation.z = 0;
-        rig.rightArm.rotation.z = 0;
+        if (rig.waveUntilSec && timeSec < rig.waveUntilSec) {
+          // Warm friendly wave toward spider during feed/order/deliver/release!
+          rig.rightArm.rotation.x = -1.6 + Math.sin(timeSec * 14) * 0.25;
+          rig.rightArm.rotation.z = -0.35 + Math.cos(timeSec * 14) * 0.2;
+        } else {
+          rig.rightArm.rotation.x = swing * 0.7;
+          rig.rightArm.rotation.z = 0;
+        }
         rig.silkFan.visible = false;
       }
 
@@ -692,15 +815,18 @@ export class EntitiesRenderer {
       const ps = isPersonal ? (sp as PersonalSpider) : null;
       const ownerRig = ps ? this.players.get(ps.ownerId) : undefined;
       const isTethered = Boolean(ps?.tethered && ownerRig);
+      const isClimbingUp = sp.locomotion === 'climb_up';
+      const isRappelling = sp.locomotion === 'rappel_down' && Boolean(sp.rappelAnchor);
+      const isHappy = Boolean(ps && ps.happyTimerMs > 0);
       const distSp = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
 
-      if (isTethered) {
-        rig.tetherProgress = Math.min(1, rig.tetherProgress + dtSec * 3.2);
+      if (isTethered || isRappelling) {
+        rig.tetherProgress = Math.min(1, rig.tetherProgress + dtSec * 4.0);
       } else {
         rig.tetherProgress = Math.max(0, rig.tetherProgress - dtSec * 5.0);
       }
-      const swayX = isTethered ? Math.sin(timeSec * 3.1) * 0.14 * rig.tetherProgress : 0;
-      const swayZ = isTethered ? Math.cos(timeSec * 2.6) * 0.1 * rig.tetherProgress : 0;
+      const swayX = isTethered || isRappelling ? Math.sin(timeSec * 3.1) * 0.1 * rig.tetherProgress : 0;
+      const swayZ = isTethered || isRappelling ? Math.cos(timeSec * 2.6) * 0.08 * rig.tetherProgress : 0;
 
       if (distSp > 4) {
         rig.group.position.set(sp.x + swayX, sp.y, sp.z + swayZ);
@@ -711,12 +837,38 @@ export class EntitiesRenderer {
         rig.group.position.y += (sp.y - rig.group.position.y) * Math.min(1, dtSec * 18);
       }
 
+      // Expressive poses: vertical wall climb UP, silk-thread rappel DOWN, happy wiggle (NO jumping!)
       rig.group.rotation.y = sp.yaw ?? 0;
-      rig.group.rotation.z = isTethered ? swayX * 1.3 : 0;
-      rig.group.rotation.x = isTethered ? -swayZ * 1.1 : 0;
+      if (isClimbingUp) {
+        rig.group.rotation.x = -Math.PI * 0.44;
+        rig.group.rotation.z = Math.sin(timeSec * 16) * 0.08;
+      } else if (isTethered || isRappelling) {
+        rig.group.rotation.x = -swayZ * 1.1;
+        rig.group.rotation.z = swayX * 1.4;
+      } else if (isHappy) {
+        rig.group.rotation.x = 0;
+        rig.group.rotation.z = Math.sin(timeSec * 14) * 0.18;
+      } else {
+        rig.group.rotation.x = 0;
+        rig.group.rotation.z = 0;
+      }
 
       if (rig.threadMesh) {
-        if (rig.tetherProgress > 0.01 && ownerRig) {
+        if (isRappelling && sp.rappelAnchor) {
+          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.3, rig.group.position.z);
+          this.tmpThreadEnd.set(sp.rappelAnchor.x, sp.rappelAnchor.y, sp.rappelAnchor.z);
+          this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
+          const len = this.tmpThreadDelta.length();
+          if (len > 0.06) {
+            rig.threadMesh.visible = true;
+            rig.threadMesh.position.addVectors(this.tmpThreadStart, this.tmpThreadEnd).multiplyScalar(0.5);
+            rig.threadMesh.scale.set(1, len, 1);
+            this.tmpThreadDelta.divideScalar(len);
+            rig.threadMesh.quaternion.setFromUnitVectors(this.upVec, this.tmpThreadDelta);
+          } else {
+            rig.threadMesh.visible = false;
+          }
+        } else if (rig.tetherProgress > 0.01 && ownerRig && isTethered) {
           this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.3, rig.group.position.z);
           this.tmpThreadEnd.set(
             ownerRig.group.position.x,
@@ -740,8 +892,8 @@ export class EntitiesRenderer {
         }
       }
 
-      const legSpeed = distSp > 0.04 ? 12 : 3;
-      const legAmp = distSp > 0.04 ? 0.18 : 0.05;
+      const legSpeed = isClimbingUp ? 20 : distSp > 0.04 ? 12 : isHappy ? 15 : 3;
+      const legAmp = isClimbingUp ? 0.3 : isRappelling ? 0.06 : distSp > 0.04 ? 0.18 : isHappy ? 0.24 : 0.05;
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * legSpeed + i) * legAmp);
@@ -865,6 +1017,45 @@ export class EntitiesRenderer {
         d.mesh.position.set(Math.cos(d.angle) * r, y, Math.sin(d.angle) * r);
         const s = (1.0 - t * 0.35) * (0.75 + rig.strength * 0.14);
         d.mesh.scale.set(s, s, s);
+      }
+    }
+
+    // 7. Animate loving spider-player interaction cues (flower/gift arcs, hearts, orbit stars)
+    for (let i = this.activeCues.length - 1; i >= 0; i--) {
+      const c = this.activeCues[i];
+      if (timeSec < c.startSec) {
+        c.mesh.visible = false;
+        continue;
+      }
+      const t = (timeSec - c.startSec) / c.durationSec;
+      if (t >= 1) {
+        this.scene.remove(c.mesh);
+        (c.mesh.material as THREE.Material).dispose();
+        this.activeCues.splice(i, 1);
+        continue;
+      }
+      c.mesh.visible = true;
+      const mat = c.mesh.material as THREE.MeshBasicMaterial;
+      if (c.kind === 'arc') {
+        c.mesh.position.lerpVectors(c.startPos, c.endPos, t);
+        c.mesh.position.y += 4 * t * (1 - t) * 0.65;
+        c.mesh.scale.setScalar(1.1 - t * 0.35);
+        mat.opacity = 1 - Math.max(0, t - 0.7) / 0.3;
+      } else if (c.kind === 'float_up') {
+        c.mesh.position.lerpVectors(c.startPos, c.endPos, t);
+        c.mesh.rotation.y = timeSec * 4;
+        c.mesh.scale.setScalar(0.8 + Math.sin(t * Math.PI) * 0.45);
+        mat.opacity = 1 - t * t;
+      } else {
+        const a = c.angle + t * Math.PI * 2.5;
+        const r = 0.42 + Math.sin(t * Math.PI) * 0.15;
+        c.mesh.position.set(
+          c.startPos.x + Math.cos(a) * r,
+          c.startPos.y + t * 0.55,
+          c.startPos.z + Math.sin(a) * r
+        );
+        c.mesh.rotation.y = timeSec * 6;
+        mat.opacity = 1 - t * t;
       }
     }
   }

@@ -4,7 +4,8 @@ import {
   CRAFTING_RECIPES,
   FACE_STYLES,
   HAT_STYLES,
-  HOTBAR_ITEMS,
+  HOTBAR_BUILD_ITEMS,
+  HOTBAR_EXTRA_ITEMS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SKIN_TONES,
@@ -301,6 +302,10 @@ export class HudUI {
   private toolWrap!: HTMLDivElement;
   private crosshairEl!: HTMLDivElement;
   private itemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private extraItemSet = new Set<ItemType>(HOTBAR_EXTRA_ITEMS);
+  private showExtraItems = false;
+  private bagBtn!: HTMLButtonElement;
+  private bagBadge!: HTMLSpanElement;
   private noneBtn!: HTMLButtonElement;
   private craftButtons = new Map<RecipeId, HTMLButtonElement>();
 
@@ -620,8 +625,33 @@ export class HudUI {
     );
     hotbarGroup.appendChild(this.noneBtn);
 
-    for (const item of HOTBAR_ITEMS) {
+    for (const item of HOTBAR_BUILD_ITEMS) {
       const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item), '', ITEM_LABELS[item]);
+      const badge = document.createElement('span');
+      badge.className = 'count-badge';
+      badge.textContent = '0';
+      btn.appendChild(badge);
+      hotbarGroup.appendChild(btn);
+      this.itemButtons.set(item, { btn, badge });
+    }
+
+    this.bagBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="17" rx="5" fill="#8d6e63" stroke="#4e342e" stroke-width="2"/><path d="M11 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#4e342e" stroke-width="2.4"/><rect x="13" y="16" width="6" height="5" rx="1.5" fill="#ffca28"/></svg>`,
+      () => {
+        this.showExtraItems = !this.showExtraItems;
+        this.syncExtraVisibility();
+      },
+      '',
+      'Weitere Gegenstände (Blumen, Farbbasis, Fächer)'
+    );
+    this.bagBadge = document.createElement('span');
+    this.bagBadge.className = 'count-badge zero';
+    this.bagBadge.textContent = '0';
+    this.bagBtn.appendChild(this.bagBadge);
+    hotbarGroup.appendChild(this.bagBtn);
+
+    for (const item of HOTBAR_EXTRA_ITEMS) {
+      const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item), 'hidden', ITEM_LABELS[item]);
       const badge = document.createElement('span');
       badge.className = 'count-badge';
       badge.textContent = '0';
@@ -877,6 +907,20 @@ export class HudUI {
 
   private hasSpiderCurrent = false;
 
+  private syncExtraVisibility(): void {
+    this.bagBtn.classList.toggle('active', this.showExtraItems);
+    this.setTooltip(
+      this.bagBtn,
+      this.showExtraItems
+        ? 'Weitere Gegenstände ausblenden (Blumen, Farbbasis, Fächer)'
+        : 'Weitere Gegenstände anzeigen (Blumen, Farbbasis, Fächer)'
+    );
+    for (const item of this.extraItemSet) {
+      const entry = this.itemButtons.get(item);
+      if (entry) entry.btn.classList.toggle('hidden', !this.showExtraItems);
+    }
+  }
+
   setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
     this.figureArrows.classList.toggle('hidden', !visible);
     if (!visible) {
@@ -1115,15 +1159,23 @@ export class HudUI {
       entry.btn.classList.toggle('craft-disabled', cnt <= 0);
     }
 
-    // Hotbar
+    // Hotbar (auto-expand bag if user picked a non-building item via hotkey)
+    if (state.selectedItem && this.extraItemSet.has(state.selectedItem) && !this.showExtraItems) {
+      this.showExtraItems = true;
+    }
     this.noneBtn.classList.toggle('active', state.selectedItem === null && state.activeBrushColor === null);
+    let extraTotal = 0;
     for (const [item, { btn, badge }] of this.itemButtons.entries()) {
       const count = state.inventory[item] ?? 0;
+      if (this.extraItemSet.has(item)) extraTotal += count;
       badge.textContent = `${count}`;
       badge.classList.toggle('zero', count <= 0);
       btn.classList.toggle('active', state.selectedItem === item);
       this.setTooltip(btn, `${ITEM_LABELS[item]} (${count})`);
     }
+    this.bagBadge.textContent = `${extraTotal}`;
+    this.bagBadge.classList.toggle('zero', extraTotal <= 0);
+    this.syncExtraVisibility();
 
     // Crafting tiles (only valid recipes active; dimmed tiles remain hoverable for tooltips!)
     this.readyRecipes = new Set(state.availableRecipes);
