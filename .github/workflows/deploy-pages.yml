@@ -1,0 +1,86 @@
+name: Deploy Browser Client to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'client/**'
+      - 'shared/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.check.outputs.has_client }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if browser client exists
+        id: check
+        shell: bash
+        run: |
+          if [ -f client/package.json ]; then
+            echo "has_client=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_client=false" >> "$GITHUB_OUTPUT"
+            echo "client/package.json not found yet — skipping build and GitHub Pages deploy."
+          fi
+
+      - name: Set up Node.js
+        if: steps.check.outputs.has_client == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configure GitHub Pages
+        if: steps.check.outputs.has_client == 'true'
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install client dependencies
+        if: steps.check.outputs.has_client == 'true'
+        working-directory: client
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build browser client
+        if: steps.check.outputs.has_client == 'true'
+        working-directory: client
+        env:
+          VITE_BASE: ${{ steps.pages.outputs.base_path }}/
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+        run: npm run build
+
+      - name: Upload Pages artifact
+        if: steps.check.outputs.has_client == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: client/dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
