@@ -353,9 +353,14 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
     sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(pet.workState).toBe('going_to_work');
+    const orderEv = sim.tick(TICK_INTERVAL_MS);
+    expect(orderEv.some((e) => e.type === 'spiderOrdered')).toBe(true);
+    expect(pet.workState).toBe('briefing');
     expect(pet.workTarget).not.toBeNull();
+
+    // Advance past briefing pause -> transitions cleanly into going_to_work
+    for (let i = 0; i < 12; i++) sim.tick(100);
+    expect(['going_to_work', 'working', 'delivering']).toContain(pet.workState);
 
     let sawWorking = false;
     let sawDelivering = false;
@@ -664,7 +669,6 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     const startX = p.x;
     const startY = p.y;
-    const fixedYaw = p.yaw;
 
     // Without silk_fan: vertical ascent WORKS, horizontal flight is BLOCKED
     sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 1, dz: 0 });
@@ -711,10 +715,11 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(spider.y).toBeLessThan(p.y);
 
     // With silk_fan: horizontal flight works while keeping body orientation (yaw) fixed
+    const flightYaw = p.yaw;
     sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 0, dz: 0 });
     for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.x).toBeLessThan(startX - 1.5);
-    expect(p.yaw).toBe(fixedYaw);
+    expect(p.yaw).toBe(flightYaw);
 
     // Descend cleanly to land, auto-dismount, and untether spider
     sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
@@ -988,6 +993,94 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: bx, y: by, z: bz });
     sim.tick(TICK_INTERVAL_MS);
     expect(sim.blockColors.has(`${bx},${by},${bz}`)).toBe(false);
+  });
+
+  it('regrows picked flowers elsewhere, auto-feeds spiders via click, and climbs/rappels vertically without jumping', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+
+    // 1. Flower regrowth: count red flowers before & after picking
+    const countFlower = (f: string) => {
+      let c = 0;
+      for (let y = 0; y < 24; y++) {
+        for (let z = 0; z < 48; z++) {
+          for (let x = 0; x < 48; x++) {
+            if (sim.getBlock(x, y, z) === f) c++;
+          }
+        }
+      }
+      return c;
+    };
+    const redBefore = countFlower('flower_red');
+    expect(sim.getBlock(21, 6, 22)).toBe('flower_red');
+    p.x = 21.5;
+    p.y = 6;
+    p.z = 22.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: 21.5, y: 6, z: 22.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(21, 6, 22)).toBe('air');
+    expect(countFlower('flower_red')).toBe(redBefore);
+
+    // 2. Auto-feed wild spider by clicking it when matching flower is in inventory (not selected!)
+    const wild = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[wild.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = wild.x + 0.5;
+    p.y = wild.y;
+    p.z = wild.z;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: wild.x,
+      y: wild.y,
+      z: wild.z,
+      targetType: 'world_spider',
+      targetId: wild.id,
+    });
+    const adoptEv = sim.tick(TICK_INTERVAL_MS);
+    expect(adoptEv.some((e) => e.type === 'spiderAdopted' && e.flowerColor === wild.spiderColor)).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // 3. Spider climbs straight UP a 3-block vertical wall (never jumps/teleports)
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    pet.x = 22.5;
+    pet.y = 6;
+    pet.z = 24.5;
+    pet.locomotion = 'walk';
+    for (let y = 6; y <= 8; y++) {
+      sim.setBlock(23, y, 24, 'stone');
+      sim.setBlock(24, y, 24, 'stone');
+    }
+    p.x = 24.5;
+    p.y = 9;
+    p.z = 24.5;
+    pet.mode = 'follow';
+    let sawClimb = false;
+    for (let i = 0; i < 40; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'climb_up') sawClimb = true;
+      if (pet.y >= 8.99) break;
+    }
+    expect(sawClimb).toBe(true);
+    expect(pet.y).toBeCloseTo(9, 1);
+
+    // 4. Spider rappels straight DOWN on a silk thread over a drop
+    p.x = 20.5;
+    p.y = 6;
+    p.z = 24.5;
+    p.yaw = 0;
+    let sawRappel = false;
+    let sawAnchor = false;
+    for (let i = 0; i < 50; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'rappel_down') {
+        sawRappel = true;
+        if (pet.rappelAnchor) sawAnchor = true;
+      }
+      if (pet.y <= 6.05 && sawRappel) break;
+    }
+    expect(sawRappel).toBe(true);
+    expect(sawAnchor).toBe(true);
+    expect(pet.y).toBeCloseTo(6, 1);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

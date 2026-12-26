@@ -23,9 +23,13 @@ import {
   PLAYER_TURN_SPEED,
   PLACE_RADIUS,
   RECIPE_ORDER,
+  SPIDER_BRIEF_DURATION_MS,
+  SPIDER_CLIMB_SPEED,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
+  SPIDER_RAPPEL_SPEED,
   SPIDER_ROLE_HATS,
+  SPIDER_WALK_SPEED,
   SPIDER_WORK_SPECS,
   STARTER_INVENTORY,
   WADE_SPEED,
@@ -55,6 +59,7 @@ import type {
   RecipeId,
   SilkBall,
   SimEvent,
+  SpiderBase,
   SpinnenlandSaveFile,
   ToolType,
   WorldSnapshot,
@@ -846,6 +851,9 @@ export class WorldSimulation {
           return;
         }
         this.setBlock(ix, iy, iz, 'air');
+        if (isFlowerBlock(block)) {
+          this.regrowFlowerElsewhere(block, ix, iz);
+        }
         const dropped: ItemType = block as ItemType;
         this.addInventory(player, dropped, 1);
         this.pendingEvents.push({
@@ -941,48 +949,7 @@ export class WorldSimulation {
           });
           return;
         }
-        if (this.getPersonalSpiderCount(playerId) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
-          this.pendingEvents.push({
-            type: 'rejected',
-            playerId,
-            action: 'feedSpider',
-            reason: 'already_has_spider',
-          });
-          return;
-        }
-        const wantedColor = ws.spiderColor ?? 'purple';
-        const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
-        if (command.flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
-          this.pendingEvents.push({
-            type: 'spiderWantedFlower',
-            playerId,
-            spiderId: ws.id,
-            color: wantedColor,
-          });
-          return;
-        }
-        this.addInventory(player, neededFlower, -1);
-        this.worldSpiders.delete(ws.id);
-        const role = ws.role ?? 'trampoline';
-        const ps: PersonalSpider = {
-          id: ws.id,
-          ownerId: playerId,
-          x: ws.x,
-          y: ws.y,
-          z: ws.z,
-          yaw: ws.yaw ?? player.yaw,
-          color: ws.color ?? SPIDER_COLOR_HEX[wantedColor],
-          spiderColor: wantedColor,
-          role,
-          hat: ws.hat ?? SPIDER_ROLE_HATS[role],
-          happyTimerMs: 2200,
-          level: 0,
-          xp: 0,
-          mode: 'follow',
-        };
-        this.personalSpiders.set(ps.id, ps);
-        player.personalSpiderId = ps.id;
-        this.pendingEvents.push({ type: 'spiderAdopted', playerId, spiderId: ps.id });
+        this.adoptWorldSpider(player, ws, command.flower);
         return;
       }
 
@@ -995,12 +962,15 @@ export class WorldSimulation {
         const spiderColor = ps.spiderColor ?? 'purple';
         const role = ps.role ?? 'trampoline';
         const groundY = this.findSurfaceY(ps.x, ps.z);
+        // Face each other warmly during the farewell pause
+        player.yaw = Math.atan2(ps.x - player.x, ps.z - player.z);
+        const wsYaw = Math.atan2(player.x - ps.x, player.z - ps.z);
         const ws: WorldSpider = {
           id: ps.id,
           x: ps.x,
           y: groundY,
           z: ps.z,
-          yaw: ps.yaw,
+          yaw: wsYaw,
           homeX: ps.x,
           homeY: groundY,
           homeZ: ps.z,
@@ -1009,8 +979,10 @@ export class WorldSimulation {
           role,
           hat: ps.hat ?? SPIDER_ROLE_HATS[role],
           color: SPIDER_COLOR_HEX[spiderColor],
+          locomotion: 'walk',
+          rappelAnchor: null,
           wanderTarget: null,
-          wanderPauseMs: 1200,
+          wanderPauseMs: 1500,
         };
         this.worldSpiders.set(ws.id, ws);
         this.pendingEvents.push({ type: 'spiderReleased', playerId, spiderId: ws.id });
@@ -1033,12 +1005,22 @@ export class WorldSimulation {
           return;
         }
         const spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
+        // Face each other briefly for a sweet briefing animation before walking off
+        player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
+        sp.yaw = Math.atan2(player.x - sp.x, player.z - sp.z);
         sp.mode = 'follow';
-        sp.workState = 'going_to_work';
+        sp.workState = 'briefing';
+        sp.briefTimerMs = SPIDER_BRIEF_DURATION_MS;
         sp.workTarget = spot;
         sp.workProgress = 0;
         sp.carryingItem = null;
-        sp.happyTimerMs = 900;
+        sp.happyTimerMs = SPIDER_BRIEF_DURATION_MS + 300;
+        this.pendingEvents.push({
+          type: 'spiderOrdered',
+          playerId,
+          spiderId: sp.id,
+          item: spec.outputItem,
+        });
         return;
       }
 
@@ -1184,12 +1166,29 @@ export class WorldSimulation {
     if (command.targetType === 'world_spider' && command.targetId) {
       const ws = this.worldSpiders.get(command.targetId);
       if (ws) {
-        this.pendingEvents.push({
-          type: 'spiderWantedFlower',
-          playerId: player.id,
-          spiderId: ws.id,
-          color: ws.spiderColor ?? 'purple',
-        });
+        // Auto-feed if matching flower is already in inventory (no need to select it!)
+        const wantedColor = ws.spiderColor ?? 'purple';
+        const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+        if (
+          this.getPersonalSpiderCount(player.id) < MAX_PERSONAL_SPIDERS_PER_PLAYER &&
+          (player.inventory[neededFlower] ?? 0) >= 1
+        ) {
+          this.adoptWorldSpider(player, ws, neededFlower);
+        } else if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId: player.id,
+            action: 'feedSpider',
+            reason: 'already_has_spider',
+          });
+        } else {
+          this.pendingEvents.push({
+            type: 'spiderWantedFlower',
+            playerId: player.id,
+            spiderId: ws.id,
+            color: wantedColor,
+          });
+        }
       }
       return;
     }
@@ -1214,6 +1213,7 @@ export class WorldSimulation {
       const iy = Math.floor(command.y);
       const iz = Math.floor(command.z);
       this.setBlock(ix, iy, iz, 'air');
+      this.regrowFlowerElsewhere(block, ix, iz);
       const dropped = block as ItemType;
       this.addInventory(player, dropped, 1);
       this.pendingEvents.push({
@@ -1951,6 +1951,172 @@ export class WorldSimulation {
     return { x: fx, y: this.findSurfaceY(fx, fz), z: fz };
   }
 
+  private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {
+    if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
+      this.pendingEvents.push({
+        type: 'rejected',
+        playerId: player.id,
+        action: 'feedSpider',
+        reason: 'already_has_spider',
+      });
+      return;
+    }
+    const wantedColor = ws.spiderColor ?? 'purple';
+    const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+    if (flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
+      this.pendingEvents.push({
+        type: 'spiderWantedFlower',
+        playerId: player.id,
+        spiderId: ws.id,
+        color: wantedColor,
+      });
+      return;
+    }
+    this.addInventory(player, neededFlower, -1);
+    this.worldSpiders.delete(ws.id);
+    const role = ws.role ?? 'trampoline';
+    // Turn player and spider to face each other lovingly
+    player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
+    const psYaw = Math.atan2(player.x - ws.x, player.z - ws.z);
+    const ps: PersonalSpider = {
+      id: ws.id,
+      ownerId: player.id,
+      x: ws.x,
+      y: ws.y,
+      z: ws.z,
+      yaw: psYaw,
+      color: ws.color ?? SPIDER_COLOR_HEX[wantedColor],
+      spiderColor: wantedColor,
+      role,
+      hat: ws.hat ?? SPIDER_ROLE_HATS[role],
+      locomotion: 'walk',
+      rappelAnchor: null,
+      happyTimerMs: 2200,
+      level: 0,
+      xp: 0,
+      mode: 'follow',
+      workState: 'idle',
+    };
+    this.personalSpiders.set(ps.id, ps);
+    player.personalSpiderId = ps.id;
+    this.pendingEvents.push({
+      type: 'spiderAdopted',
+      playerId: player.id,
+      spiderId: ps.id,
+      flowerColor: wantedColor,
+    });
+  }
+
+  /** Deterministically regrows a picked flower of the exact same color elsewhere on a sunny grass spot. */
+  private regrowFlowerElsewhere(flowerBlock: BlockType, avoidX: number, avoidZ: number): void {
+    let seed = (this.tickCount * 2654435761 + avoidX * 73856093 + avoidZ * 19349663) >>> 0;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let attempt = 0; attempt < 48; attempt++) {
+      const rx = 4 + Math.floor(rand() * (WORLD_WIDTH_X - 8));
+      const rz = 4 + Math.floor(rand() * (WORLD_WIDTH_Z - 8));
+      if (Math.hypot(rx - avoidX, rz - avoidZ) < 5) continue;
+      const gy = this.findSurfaceY(rx, rz);
+      if (gy < 2 || gy + 1 >= WORLD_HEIGHT) continue;
+      if (this.getBlock(rx, gy - 1, rz) !== 'grass') continue;
+      if (this.getBlock(rx, gy, rz) !== 'air') continue;
+      const nearWater =
+        isWaterBlock(this.getBlock(rx + 1, gy - 1, rz)) ||
+        isWaterBlock(this.getBlock(rx - 1, gy - 1, rz)) ||
+        isWaterBlock(this.getBlock(rx, gy - 1, rz + 1)) ||
+        isWaterBlock(this.getBlock(rx, gy - 1, rz - 1));
+      if (nearWater) continue;
+      this.setBlock(rx, gy, rz, flowerBlock);
+      return;
+    }
+  }
+
+  /**
+   * Unified grounded spider movement with vertical wall climbing UP and silk-thread rappelling DOWN.
+   * Spiders NEVER jump or teleport vertically across cliffs or drops!
+   */
+  private stepSpiderTowards(
+    spider: SpiderBase,
+    targetX: number,
+    targetZ: number,
+    speed: number,
+    dtSec: number
+  ): { arrived: boolean; blocked: boolean } {
+    // Active vertical wall climb UP
+    if (spider.locomotion === 'climb_up' && spider.climbTargetY !== undefined && spider.climbTargetXZ) {
+      spider.y = Math.min(spider.climbTargetY, spider.y + SPIDER_CLIMB_SPEED * dtSec);
+      if (spider.y >= spider.climbTargetY - 0.01) {
+        spider.x = spider.climbTargetXZ.x;
+        spider.z = spider.climbTargetXZ.z;
+        spider.y = spider.climbTargetY;
+        spider.locomotion = 'walk';
+        spider.climbTargetY = undefined;
+        spider.climbTargetXZ = null;
+      }
+      return { arrived: false, blocked: false };
+    }
+
+    // Active vertical silk-thread rappel DOWN
+    if (spider.locomotion === 'rappel_down' && spider.rappelAnchor) {
+      const targetY = this.findSurfaceY(spider.x, spider.z);
+      spider.y = Math.max(targetY, spider.y - SPIDER_RAPPEL_SPEED * dtSec);
+      if (spider.y <= targetY + 0.01) {
+        spider.y = targetY;
+        spider.locomotion = 'walk';
+        spider.rappelAnchor = null;
+      }
+      return { arrived: false, blocked: false };
+    }
+
+    const dx = targetX - spider.x;
+    const dz = targetZ - spider.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.25) {
+      spider.locomotion = 'walk';
+      return { arrived: true, blocked: false };
+    }
+
+    const step = Math.min(dist, speed * dtSec);
+    const nx = Math.max(1.2, Math.min(WORLD_WIDTH_X - 1.2, spider.x + (dx / dist) * step));
+    const nz = Math.max(1.2, Math.min(WORLD_WIDTH_Z - 1.2, spider.z + (dz / dist) * step));
+    const nextFloor = this.findSurfaceY(nx, nz);
+
+    if (
+      isWaterBlock(this.getBlock(Math.floor(nx), nextFloor, Math.floor(nz))) ||
+      isWaterBlock(this.getBlock(Math.floor(nx), nextFloor - 1, Math.floor(nz)))
+    ) {
+      return { arrived: false, blocked: true };
+    }
+
+    spider.yaw = Math.atan2(dx, dz);
+
+    if (nextFloor > spider.y + 0.15) {
+      // Climb vertically straight up the wall!
+      spider.locomotion = 'climb_up';
+      spider.climbTargetY = nextFloor;
+      spider.climbTargetXZ = { x: nx, z: nz };
+      return { arrived: false, blocked: false };
+    }
+
+    if (nextFloor < spider.y - 0.15) {
+      // Attach silk thread at the upper ledge and rappel straight down!
+      spider.locomotion = 'rappel_down';
+      spider.rappelAnchor = { x: nx, y: spider.y + 0.15, z: nz };
+      spider.x = nx;
+      spider.z = nz;
+      return { arrived: false, blocked: false };
+    }
+
+    spider.locomotion = 'walk';
+    spider.rappelAnchor = null;
+    spider.x = nx;
+    spider.z = nz;
+    spider.y = nextFloor;
+    return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
+  }
+
   private updatePersonalSpider(spider: PersonalSpider, dtMs: number, dtSec: number): void {
     if (spider.happyTimerMs > 0) {
       spider.happyTimerMs = Math.max(0, spider.happyTimerMs - dtMs);
@@ -1962,28 +2128,36 @@ export class WorldSimulation {
     const role = spider.role ?? 'trampoline';
     const spec = SPIDER_WORK_SPECS[role];
 
-    // Visible crafting state machine: walk to material -> work -> deliver happily!
+    // Loving briefing pause before walking off to craft
+    if (workState === 'briefing') {
+      spider.tethered = false;
+      spider.locomotion = 'walk';
+      spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
+      spider.briefTimerMs = Math.max(0, (spider.briefTimerMs ?? SPIDER_BRIEF_DURATION_MS) - dtMs);
+      if (spider.briefTimerMs <= 0) {
+        spider.workState = 'going_to_work';
+      }
+      return;
+    }
+
+    // Visible crafting state machine: walk/climb/rappel to material -> work -> deliver happily!
     if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
       spider.tethered = false;
-      const dx = spider.workTarget.x - spider.x;
-      const dz = spider.workTarget.z - spider.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= 0.65) {
+      const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
+      if (dist <= 0.65 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
         spider.workState = 'working';
         spider.workProgress = 0;
         spider.happyTimerMs = 400;
+        spider.locomotion = 'walk';
       } else {
-        const speed = 3.2;
-        spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
-        spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
-        spider.yaw = Math.atan2(dx, dz);
+        this.stepSpiderTowards(spider, spider.workTarget.x, spider.workTarget.z, 3.2, dtSec);
       }
-      spider.y = this.findSurfaceY(spider.x, spider.z);
       return;
     }
 
     if (workState === 'working' && spider.workTarget) {
       spider.tethered = false;
+      spider.locomotion = 'walk';
       const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
       spider.workProgress = nextProgress;
       spider.y = this.findSurfaceY(spider.x, spider.z);
@@ -1997,16 +2171,21 @@ export class WorldSimulation {
     }
 
     if (workState === 'delivering') {
-      const dx = owner.x - spider.x;
-      const dz = owner.z - spider.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= 1.25 || owner.ridingBalloonId) {
+      const dist = Math.hypot(owner.x - spider.x, owner.z - spider.z);
+      if (
+        (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
+        owner.ridingBalloonId
+      ) {
         this.addInventory(owner, spec.outputItem, spec.outputCount);
+        owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
+        spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
         spider.workState = 'idle';
         spider.workTarget = null;
         spider.workProgress = 0;
         spider.carryingItem = null;
-        spider.happyTimerMs = 2200;
+        spider.locomotion = 'walk';
+        spider.rappelAnchor = null;
+        spider.happyTimerMs = 1800;
         this.pendingEvents.push({
           type: 'spiderWorkDone',
           playerId: owner.id,
@@ -2015,11 +2194,7 @@ export class WorldSimulation {
           count: spec.outputCount,
         });
       } else {
-        const speed = 4.6;
-        spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
-        spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
-        spider.yaw = Math.atan2(dx, dz);
-        spider.y = this.findSurfaceY(spider.x, spider.z);
+        this.stepSpiderTowards(spider, owner.x, owner.z, 4.6, dtSec);
       }
       return;
     }
@@ -2027,6 +2202,7 @@ export class WorldSimulation {
     const mode = spider.mode ?? 'follow';
     if (mode === 'stay') {
       spider.tethered = false;
+      spider.locomotion = 'walk';
       spider.y = this.findSurfaceY(spider.x, spider.z);
       return;
     }
@@ -2035,6 +2211,8 @@ export class WorldSimulation {
     if (owner.ridingBalloonId) {
       // Throw a silk thread up to the flying rider and dangle gently underneath!
       spider.tethered = true;
+      spider.locomotion = 'tethered';
+      spider.rappelAnchor = null;
       const blendXZ = Math.min(1, dtSec * 4.5);
       const blendY = Math.min(1, dtSec * 5.5);
       spider.x += (owner.x - spider.x) * blendXZ;
@@ -2046,23 +2224,22 @@ export class WorldSimulation {
     }
 
     spider.tethered = false;
-    // Follow owner smoothly
     const targetX = owner.x - Math.sin(owner.yaw) * 1.1 + 0.5;
     const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
-    const dx = targetX - spider.x;
-    const dz = targetZ - spider.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > 0.6) {
-      const speed = Math.min(4.0, dist * 2.4);
-      spider.x += (dx / dist) * speed * dtSec;
-      spider.z += (dz / dist) * speed * dtSec;
-      spider.yaw = Math.atan2(dx, dz);
+    const dist = Math.hypot(targetX - spider.x, targetZ - spider.z);
+    if (dist > 0.6 || spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
+      this.stepSpiderTowards(spider, targetX, targetZ, Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)), dtSec);
     }
-    spider.y = groundY;
   }
 
   private updateWorldSpider(spider: WorldSpider, dtMs: number, dtSec: number): void {
-    // Free-roaming gentle wandering around home area (no stationary cobwebs or silk spam!)
+    // Finish active vertical climb or silk rappel even during pauses
+    if (spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
+      this.stepSpiderTowards(spider, spider.wanderTarget?.x ?? spider.x, spider.wanderTarget?.z ?? spider.z, 1.6, dtSec);
+      return;
+    }
+
+    // Free-roaming gentle wandering around home area
     if ((spider.wanderPauseMs ?? 0) > 0) {
       spider.wanderPauseMs = Math.max(0, (spider.wanderPauseMs ?? 0) - dtMs);
       spider.y = this.findSurfaceY(spider.x, spider.z);
@@ -2083,30 +2260,10 @@ export class WorldSimulation {
       return;
     }
 
-    const dx = spider.wanderTarget.x - spider.x;
-    const dz = spider.wanderTarget.z - spider.z;
-    const d = Math.hypot(dx, dz);
-    if (d <= 0.25) {
+    const res = this.stepSpiderTowards(spider, spider.wanderTarget.x, spider.wanderTarget.z, 1.6, dtSec);
+    if (res.arrived || res.blocked) {
       spider.wanderTarget = null;
-      spider.wanderPauseMs = 1500 + ((this.tickCount * 173) % 2000);
-      return;
-    }
-    const speed = 1.6;
-    const nx = spider.x + (dx / d) * Math.min(d, speed * dtSec);
-    const nz = spider.z + (dz / d) * Math.min(d, speed * dtSec);
-    const nextFloor = this.findSurfaceY(nx, nz);
-    const curFloor = Math.round(spider.y);
-    if (
-      Math.abs(nextFloor - curFloor) <= 1 &&
-      !isWaterBlock(this.getBlock(Math.floor(nx), nextFloor, Math.floor(nz)))
-    ) {
-      spider.x = nx;
-      spider.z = nz;
-      spider.y = nextFloor;
-      spider.yaw = Math.atan2(dx, dz);
-    } else {
-      spider.wanderTarget = null;
-      spider.wanderPauseMs = 1000;
+      spider.wanderPauseMs = res.blocked ? 1000 : 1500 + ((this.tickCount * 173) % 2000);
     }
   }
 
