@@ -162,7 +162,12 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     chunks,
     players: parsed.players.map((p) => ({
       ...p,
-      look: { ...p.look },
+      look: {
+        skinColor: '#ffdcb8',
+        hatStyle: 'cap',
+        faceStyle: 'smile',
+        ...p.look,
+      },
       inventory: { ...p.inventory },
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
       inWater: Boolean(p.inWater),
@@ -170,7 +175,12 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
       connected: false,
       frozen: true,
     })),
-    personalSpiders: parsed.personalSpiders.map((s) => ({ ...s })),
+    personalSpiders: parsed.personalSpiders.map((s) => ({
+      level: 0,
+      xp: 0,
+      mode: 'follow',
+      ...s,
+    })),
     worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
     silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
     balloons: parsed.balloons.map((b) => ({ ...b })),

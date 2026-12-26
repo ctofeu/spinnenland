@@ -1,4 +1,13 @@
-import type { BalloonKind, BlockType, ItemType, PlayerLook, RecipeDefinition, RecipeId } from './types';
+import type {
+  BalloonKind,
+  BlockType,
+  FaceStyle,
+  HatStyle,
+  ItemType,
+  PlayerLook,
+  RecipeDefinition,
+  RecipeId,
+} from './types';
 
 export const SAVE_FORMAT_ID = 'spinnenland-save' as const;
 export const SAVE_VERSION = 1;
@@ -37,6 +46,9 @@ export const HOLD_MINE_DURATION_MS = 450;
 export const DOUBLE_CLICK_WINDOW_MS = 350;
 
 export const MAX_PERSONAL_SPIDERS_PER_PLAYER = 1;
+export const SPIDER_MAX_LEVEL = 3;
+export const SPIDER_XP_PER_LEVEL = 2;
+export const SPIDER_FETCH_RADII = [0, 10, 13, 16];
 export const SILK_DROP_COOLDOWN_MS = 8000;
 export const SILK_BALL_NEARBY_RADIUS = 6.0;
 export const SILK_BALL_MAX_NEARBY = 5;
@@ -153,13 +165,46 @@ export const HOTBAR_ITEMS: ItemType[] = [
 ];
 
 export const PLAYER_PALETTE: PlayerLook[] = [
-  { colorIndex: 0, bodyColor: '#ff7043', accentColor: '#ffe082' },
-  { colorIndex: 1, bodyColor: '#29b6f6', accentColor: '#b3e5fc' },
-  { colorIndex: 2, bodyColor: '#66bb6a', accentColor: '#fff59d' },
-  { colorIndex: 3, bodyColor: '#ab47bc', accentColor: '#f8bbd0' },
-  { colorIndex: 4, bodyColor: '#ffca28', accentColor: '#ff8a65' },
-  { colorIndex: 5, bodyColor: '#ec407a', accentColor: '#b2ebf2' },
+  { colorIndex: 0, bodyColor: '#ff7043', accentColor: '#ffe082', skinColor: '#ffdcb8', hatStyle: 'cap', faceStyle: 'smile' },
+  { colorIndex: 1, bodyColor: '#29b6f6', accentColor: '#b3e5fc', skinColor: '#ffdcb8', hatStyle: 'beanie', faceStyle: 'smile' },
+  { colorIndex: 2, bodyColor: '#66bb6a', accentColor: '#fff59d', skinColor: '#f1c27d', hatStyle: 'ears', faceStyle: 'blush' },
+  { colorIndex: 3, bodyColor: '#ab47bc', accentColor: '#f8bbd0', skinColor: '#c68642', hatStyle: 'crown', faceStyle: 'star' },
+  { colorIndex: 4, bodyColor: '#ffca28', accentColor: '#ff8a65', skinColor: '#8d5524', hatStyle: 'cap', faceStyle: 'glasses' },
+  { colorIndex: 5, bodyColor: '#ec407a', accentColor: '#b2ebf2', skinColor: '#ffe5cc', hatStyle: 'ears', faceStyle: 'smile' },
 ];
+
+export const BODY_COLORS: string[] = [
+  '#ff7043',
+  '#29b6f6',
+  '#66bb6a',
+  '#ab47bc',
+  '#ffca28',
+  '#ec407a',
+  '#26a69a',
+  '#5c6bc0',
+];
+
+export const ACCENT_COLORS: string[] = [
+  '#ffe082',
+  '#b3e5fc',
+  '#fff59d',
+  '#f8bbd0',
+  '#ff8a65',
+  '#b2ebf2',
+  '#ffffff',
+  '#6d4c41',
+];
+
+export const SKIN_TONES: string[] = [
+  '#ffe5cc',
+  '#ffdcb8',
+  '#f1c27d',
+  '#c68642',
+  '#8d5524',
+];
+
+export const HAT_STYLES: HatStyle[] = ['cap', 'crown', 'beanie', 'ears', 'none'];
+export const FACE_STYLES: FaceStyle[] = ['smile', 'glasses', 'blush', 'star'];
 
 export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {
   grass: 6,

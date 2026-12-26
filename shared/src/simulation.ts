@@ -25,6 +25,9 @@ import {
   SILK_BALL_NEARBY_RADIUS,
   SILK_DROP_COOLDOWN_MS,
   SILK_PICKUP_RADIUS,
+  SPIDER_FETCH_RADII,
+  SPIDER_MAX_LEVEL,
+  SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
   SWIM_SPEED,
   SWIM_VERTICAL_SPEED,
@@ -847,29 +850,124 @@ export class WorldSimulation {
       }
 
       case 'setLook': {
-        const preset = PLAYER_PALETTE[Math.abs(command.colorIndex) % PLAYER_PALETTE.length];
-        player.look = { ...preset };
+        if (command.colorIndex !== undefined) {
+          const preset = PLAYER_PALETTE[Math.abs(command.colorIndex) % PLAYER_PALETTE.length];
+          player.look = { ...player.look, ...preset };
+        }
+        if (command.bodyColor) player.look.bodyColor = command.bodyColor;
+        if (command.accentColor) player.look.accentColor = command.accentColor;
+        if (command.skinColor) player.look.skinColor = command.skinColor;
+        if (command.hatStyle) player.look.hatStyle = command.hatStyle;
+        if (command.faceStyle) player.look.faceStyle = command.faceStyle;
         if (player.personalSpiderId) {
           const sp = this.personalSpiders.get(player.personalSpiderId);
-          if (sp) sp.color = preset.accentColor;
+          if (sp) sp.color = player.look.accentColor;
         }
         return;
       }
 
       case 'callSpider': {
         if (!player.personalSpiderId) {
-          // Adopt personal spider directly (max 1 per player)
           this.adoptPersonalSpider(player);
         } else {
           const sp = this.personalSpiders.get(player.personalSpiderId);
           if (sp) {
-            sp.happyTimerMs = 1500;
+            sp.happyTimerMs = 1800;
+            sp.mode = 'follow';
             sp.x = player.x + 1.0;
             sp.y = player.y;
             sp.z = player.z;
             this.pendingEvents.push({ type: 'spiderPetted', playerId, spiderId: sp.id });
           }
         }
+        return;
+      }
+
+      case 'trainSpider': {
+        if (!player.personalSpiderId) {
+          this.adoptPersonalSpider(player);
+        }
+        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
+        if (!sp) return;
+        const prevLevel = sp.level ?? 0;
+        let xp = sp.xp ?? 0;
+        if (command.action === 'feed') {
+          if ((player.inventory.silk ?? 0) < 1) {
+            this.pendingEvents.push({
+              type: 'rejected',
+              playerId,
+              action: 'trainSpider',
+              reason: 'no_item',
+            });
+            return;
+          }
+          this.addInventory(player, 'silk', -1);
+          xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, xp + 2);
+          sp.happyTimerMs = 2400;
+        } else if (command.action === 'pet') {
+          xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, xp + 1);
+          sp.happyTimerMs = 1800;
+        } else {
+          sp.happyTimerMs = 2400;
+        }
+        const nextLevel = Math.min(SPIDER_MAX_LEVEL, Math.floor(xp / SPIDER_XP_PER_LEVEL));
+        sp.xp = xp;
+        sp.level = nextLevel;
+        this.pendingEvents.push({
+          type: 'spiderTrained',
+          playerId,
+          spiderId: sp.id,
+          level: nextLevel,
+          leveledUp: nextLevel > prevLevel,
+        });
+        return;
+      }
+
+      case 'setSpiderMode': {
+        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
+        if (!sp) return;
+        if (command.mode === 'fetch' && (sp.level ?? 0) < 1) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'setSpiderMode',
+            reason: 'invalid_item',
+          });
+          return;
+        }
+        sp.mode = command.mode;
+        sp.happyTimerMs = 900;
+        return;
+      }
+
+      case 'collectBalloon': {
+        const balloon = this.balloons.get(command.balloonId);
+        if (!balloon) return;
+        const dist = Math.hypot(balloon.x - player.x, balloon.z - player.z);
+        if (dist > MINE_RADIUS + 1.5) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'collectBalloon',
+            reason: 'out_of_range',
+          });
+          return;
+        }
+        if (balloon.riderId) {
+          const rider = this.players.get(balloon.riderId);
+          if (rider) {
+            rider.ridingBalloonId = null;
+            rider.vy = 0;
+          }
+        }
+        this.balloons.delete(balloon.id);
+        const item: ItemType = balloon.kind === 'silk' ? 'silk_balloon' : 'rubber_balloon';
+        this.addInventory(player, item, 1);
+        this.pendingEvents.push({
+          type: 'balloonCollected',
+          playerId,
+          kind: balloon.kind,
+        });
         return;
       }
     }
@@ -983,6 +1081,9 @@ export class WorldSimulation {
       yaw: player.yaw,
       color: player.look.accentColor,
       happyTimerMs: 1500,
+      level: 0,
+      xp: 0,
+      mode: 'follow',
     };
     this.personalSpiders.set(id, spider);
     player.personalSpiderId = id;
@@ -1515,7 +1616,7 @@ export class WorldSimulation {
       return;
     }
 
-    // Check blocked / 1-block auto-step-up
+    // Check blocked / 1-block auto-step-up / smooth wall-sliding
     if (this.isColumnBlocked(nx, player.y, nz)) {
       const canStepUp =
         !this.isColumnBlocked(nx, player.y + 1, nz) &&
@@ -1528,6 +1629,19 @@ export class WorldSimulation {
         player.y = Math.floor(player.y) + 1;
         player.onGround = true;
         player.atChasmEdge = false;
+        player.moving = true;
+        return;
+      }
+      // Smooth wall-sliding along X or Z axis so diagonal WASD/clicks never snag on grid edges
+      const canSlideX = Math.abs(nx - player.x) > 0.001 && !this.isColumnBlocked(nx, player.y, player.z) && this.hasFloorAt(nx, player.y, player.z);
+      const canSlideZ = Math.abs(nz - player.z) > 0.001 && !this.isColumnBlocked(player.x, player.y, nz) && this.hasFloorAt(player.x, player.y, nz);
+      if (canSlideX) {
+        player.x = nx;
+        player.moving = true;
+        return;
+      }
+      if (canSlideZ) {
+        player.z = nz;
         player.moving = true;
         return;
       }
@@ -1596,6 +1710,50 @@ export class WorldSimulation {
     const owner = this.players.get(spider.ownerId);
     if (!owner) return;
 
+    const mode = spider.mode ?? 'follow';
+    const level = spider.level ?? 0;
+
+    if (mode === 'stay') {
+      const groundY = this.findSurfaceY(spider.x, spider.z);
+      spider.y = groundY;
+      return;
+    }
+
+    // Fetch mode (unlocked at level 1+): autonomously fetch nearby silk balls for owner!
+    if (mode === 'fetch' && level >= 1) {
+      const fetchRadius = SPIDER_FETCH_RADII[level] ?? 10;
+      let nearest: SilkBall | null = null;
+      let nearestDist = fetchRadius;
+      for (const ball of this.silkBalls.values()) {
+        const dOwner = Math.hypot(ball.x - owner.x, ball.z - owner.z);
+        const dSpider = Math.hypot(ball.x - spider.x, ball.z - spider.z);
+        const d = Math.min(dOwner, dSpider);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = ball;
+        }
+      }
+      if (nearest) {
+        const dx = nearest.x - spider.x;
+        const dz = nearest.z - spider.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.9) {
+          this.silkBalls.delete(nearest.id);
+          this.addInventory(owner, 'silk', 1);
+          spider.happyTimerMs = 1200;
+          this.pendingEvents.push({ type: 'silkCollected', playerId: owner.id, silkId: nearest.id });
+        } else {
+          const speed = 3.8 + level * 0.6;
+          spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
+          spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
+          spider.yaw = Math.atan2(dx, dz);
+        }
+        spider.y = this.findSurfaceY(spider.x, spider.z);
+        return;
+      }
+    }
+
+    // Follow owner smoothly
     const targetX = owner.x - Math.sin(owner.yaw) * 1.1 + 0.5;
     const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
     const dx = targetX - spider.x;

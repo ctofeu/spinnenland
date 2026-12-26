@@ -508,6 +508,102 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onGround).toBe(true);
   });
 
+  it('supports spider training levels, stay mode, and autonomous silk fetching', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.silk = 2;
+
+    // Adopt personal spider
+    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    sim.tick(TICK_INTERVAL_MS);
+    const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
+    expect(spider.level).toBe(0);
+
+    // Fetch mode locked until level 1
+    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'fetch' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(spider.mode).toBe('follow');
+
+    // Feed silk (+2 XP -> level 1!)
+    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'feed' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(spider.level).toBe(1);
+    expect(p.inventory.silk).toBe(1);
+
+    // Pet (+1 XP) twice -> level 2
+    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
+    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(spider.level).toBe(2);
+
+    // Stay mode keeps spider stationary
+    const stayX = spider.x;
+    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'stay' });
+    p.x += 4;
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(spider.x).toBe(stayX);
+
+    // Fetch mode retrieves nearby silk ball into owner's inventory
+    sim.silkBalls.set('test-silk', {
+      id: 'test-silk',
+      spiderId: 'world-spider-1',
+      x: spider.x + 2.5,
+      y: spider.y,
+      z: spider.z,
+      createdAtMs: 0,
+      seq: 999,
+    });
+    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'fetch' });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.silkBalls.has('test-silk')).toBe(false);
+    expect(p.inventory.silk).toBe(2);
+  });
+
+  it('supports rich avatar customization and balloon collection', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    sim.enqueueCommand(p.id, {
+      type: 'setLook',
+      bodyColor: '#26a69a',
+      accentColor: '#f8bbd0',
+      skinColor: '#c68642',
+      hatStyle: 'crown',
+      faceStyle: 'glasses',
+    });
+    p.inventory.rubber_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'rubber' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    expect(p.look.hatStyle).toBe('crown');
+    expect(p.look.faceStyle).toBe('glasses');
+    expect(p.look.skinColor).toBe('#c68642');
+
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (placed && placed.type === 'balloonPlaced') {
+      sim.enqueueCommand(p.id, { type: 'collectBalloon', balloonId: placed.balloonId });
+      sim.tick(TICK_INTERVAL_MS);
+      expect(sim.balloons.size).toBe(0);
+      expect(p.inventory.rubber_balloon).toBe(1);
+    }
+  });
+
+  it('slides smoothly along walls during diagonal movement', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+    // Build a 2-block-tall wall along X at z = sz + 1
+    for (let x = sx - 2; x <= sx + 3; x++) {
+      sim.setBlock(x, sy, sz + 1, 'stone');
+      sim.setBlock(x, sy + 1, sz + 1, 'stone');
+    }
+    const startX = p.x;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 1, dz: 1 });
+    for (let i = 0; i < 12; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(startX + 0.5);
+  });
+
   it('generates walkable starter cave with solid stone roof above', () => {
     const sim = new WorldSimulation(42);
     expect(sim.getBlock(19, 6, 13)).toBe('air');

@@ -31,6 +31,9 @@ export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'rubber' | 'silk';
 export type RecipeId = 'ladder' | 'rubber_balloon' | 'silk_balloon';
+export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
+export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
+export type SpiderMode = 'follow' | 'stay' | 'fetch';
 
 export interface Vec3 {
   x: number;
@@ -48,6 +51,9 @@ export interface PlayerLook {
   colorIndex: number;
   bodyColor: string;
   accentColor: string;
+  skinColor?: string;
+  hatStyle?: HatStyle;
+  faceStyle?: FaceStyle;
 }
 
 export interface PlayerState {
@@ -82,6 +88,9 @@ export interface PersonalSpider {
   yaw: number;
   color: string;
   happyTimerMs: number;
+  level?: number;
+  xp?: number;
+  mode?: SpiderMode;
 }
 
 export interface WorldSpider {
@@ -195,8 +204,19 @@ export type ClientCommand =
       targetId?: string;
     }
   | { type: 'craft'; recipeId: RecipeId }
-  | { type: 'setLook'; colorIndex: number }
-  | { type: 'callSpider' };
+  | {
+      type: 'setLook';
+      colorIndex?: number;
+      bodyColor?: string;
+      accentColor?: string;
+      skinColor?: string;
+      hatStyle?: HatStyle;
+      faceStyle?: FaceStyle;
+    }
+  | { type: 'callSpider' }
+  | { type: 'trainSpider'; action: 'pet' | 'feed' | 'dance' }
+  | { type: 'setSpiderMode'; mode: SpiderMode }
+  | { type: 'collectBalloon'; balloonId: string };
 
 export type SimEvent =
   | { type: 'placed'; playerId: string; x: number; y: number; z: number; block: BlockType; pillarLift: boolean }
@@ -209,7 +229,9 @@ export type SimEvent =
   | { type: 'rubberHarvested'; playerId: string }
   | { type: 'spiderAdopted'; playerId: string; spiderId: string }
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
+  | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
+  | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
   | { type: 'playerFrozen'; playerId: string }
   | { type: 'playerReconnected'; playerId: string };
