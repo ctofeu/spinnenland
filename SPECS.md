@@ -47,6 +47,7 @@
 - **Platzieren & Pinsel (1-Button-Ablauf):**
   - Gegenstand (oder Pinselfarbe) klicken → Platz klicken (im definierten Radius) → platzieren bzw. anmalen.
   - **Auto-Zeiger:** Wird ein ausgewähltes Item/eine Farbe leer (`0`) oder wird auf eine zu weit entfernte Stelle geklickt, wechselt das Spiel automatisch auf den Zeiger zurück und läuft zur geklickten Stelle.
+  - **Übersichtliche Hotbar (Beutel-Toggle):** Nicht-bauende Gegenstände (Blumen, Farbbasis, Seiden-Fächer) sind standardmäßig in einem **Rucksack-/Beutel-Button** ausgeblendet und können mit einem Klick eingeblendet werden.
   - Einheitliche Zielberechnung für Ghost-Vorschau und Klick-Platzierung (kein Umleiten angrenzender Blöcke unter die Figur).
   - Belegte Plätze werden abgelehnt und als roter Ghost dargestellt.
   - **Pillar-Kollision:** Bei „Block exakt im eigenen Fuß-Voxel“ nur bei freier Kopffreiheit direkt unter den Füßen anheben und Figur nach oben schieben, sonst ablehnen.
@@ -70,7 +71,7 @@
   - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
 
 ## 4. Welt, Ressourcen & Crafting
-- **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras, Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), einfache Bäume/Holz (`wood`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, schleudert fröhlich hoch), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
+- **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras, Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), einfache Bäume/Holz (`wood`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, schleudert fröhlich hoch), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`, gepflückte Blumen wachsen in derselben Farbe woanders wieder nach). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
 - **Wasserphysik (Sprudelquellen-Modell mit einstellbarer Stärke):**
   - Wasser kommt **ausschließlich** aus animierten **Sprudelquellen** (`water`, max. `8`) — steingefasste Springbrunnen-Blöcke mit aufsprudelnder Wassersäule und bogenförmigen Tröpfchen.
   - **Kurzer Klick** auf eine Sprudelquelle schaltet die **Stärke in 3 Stufen** um: **Klein (`8`) → Mittel (`20`) → Stark (`36` Wasserblöcke)** — direkt sichtbar an Strahlhöhe und Tröpfchen-Weite.
@@ -84,7 +85,9 @@
 ## 5. Spinnen & Begrenzungen
 - **7 frei herumlaufende Spinnen-Charaktere (Farbe = Lieblingsblume, Hut/Frisur = Talent):**
   - Alle Spinnen wandern frei über die Wiesen (keine statischen Netze, kein Seidenball-Spam).
-  - **4 Farben** (`Rot, Gelb, Blau, Lila`) zeigen sofort, mit welcher **Blume** die Spinne angefüttert werden muss; bei falscher Blume oder leerem Klick zeigt eine Sprechblase die gewünschte Blumenfarbe.
+  - **4 Farben** (`Rot, Gelb, Blau, Lila`) zeigen sofort, mit welcher **Blume** die Spinne angefüttert werden muss; ist die passende Blume im Inventar, reicht ein **direkter Klick auf die Spinne** (ohne vorherige Blumen-Auswahl). Bei fehlender Blume zeigt eine Sprechblase die gewünschte Blumenfarbe.
+  - **Natürliche Bewegung (kein Hüpfen):** Spinnen klettern an Wänden **senkrecht nach oben** und lassen sich an Kanten **an einem sichtbaren Seidenfaden nach unten ab**.
+  - **Liebevolle Interaktions-Animationen:** Anfüttern (Blumen-Bogen + Herzchen), Auftrag geben (kurzes Gegenüberstehen + Glitzersterne), Abliefern (Gold-Päckchen-Bogen + Herzchen) und Freilassen (Winken + aufsteigende Herzchen).
   - **7 Charaktere mit eigenem 3D-Hut** & sichtbarem **Werkeln am Rohstoff-Ort** (unterschiedliche Dauer, dann fröhliches Zurückbringen):
     1. **Hüpf-Netz / Trampolin** *(ohne Hut, ~3,5 s)* — Baum/Wiese
     2. **Farbbasis (`2×`)** *(Maler-Baskenmütze, ~4,5 s)* — Blumen/Wasser
