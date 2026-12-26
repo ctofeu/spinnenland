@@ -1,0 +1,334 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BALLOON_SPECS,
+  BLOCK_PALETTE,
+  CHUNK_VOLUME,
+  FALLBACK_BLOCKED_THRESHOLD,
+  FALLBACK_INACTIVITY_MS,
+  MAX_PERSONAL_SPIDERS_PER_PLAYER,
+  SAVE_FORMAT_ID,
+  SAVE_VERSION,
+  SILK_BALL_MAX_NEARBY,
+  SILK_BALL_NEARBY_RADIUS,
+  SILK_DROP_COOLDOWN_MS,
+  TICK_INTERVAL_MS,
+} from '@shared/constants';
+import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
+import { deserializeSave, validateSaveFile } from '@shared/saveFormat';
+import { WorldSimulation, getAutoTool } from '@shared/simulation';
+import { AutoFallbackDetector } from '../../../client/src/input';
+
+describe('RLE & Save Format (.spinnenland.json)', () => {
+  it('round-trips chunk voxel arrays via RLE losslessly', () => {
+    const arr = new Uint8Array(CHUNK_VOLUME);
+    arr.fill(1, 0, 100);
+    arr.fill(4, 100, 140);
+    arr.fill(8, 500, 512);
+    const encoded = encodeChunkRLE(arr);
+    expect(encoded.length).toBeLessThan(20);
+    const decoded = decodeChunkRLE(encoded, CHUNK_VOLUME, BLOCK_PALETTE.length);
+    expect(decoded).toEqual(arr);
+  });
+
+  it('rejects invalid RLE length or out-of-range palette index', () => {
+    expect(() => decodeChunkRLE([[1, 10]], 20, BLOCK_PALETTE.length)).toThrow();
+    expect(() => decodeChunkRLE([[99, 20]], 20, BLOCK_PALETTE.length)).toThrow();
+  });
+
+  it('serializes and restores full world state with version and palette', () => {
+    const sim = new WorldSimulation(12345);
+    const p1 = sim.connectPlayer('alice', { colorIndex: 2 });
+    sim.setBlock(24, 6, 25, 'stone');
+    sim.enqueueCommand(p1.id, { type: 'callSpider' });
+    sim.enqueueCommand(p1.id, {
+      type: 'placeBalloon',
+      x: p1.x + 1,
+      y: p1.y,
+      z: p1.z,
+      kind: 'rubber',
+    });
+    sim.tick(TICK_INTERVAL_MS);
+
+    const save = sim.exportSave();
+    expect(save.format).toBe(SAVE_FORMAT_ID);
+    expect(save.version).toBe(SAVE_VERSION);
+    expect(save.palette).toEqual(BLOCK_PALETTE);
+    expect(save.players.length).toBe(1);
+    expect(save.personalSpiders.length).toBe(1);
+    expect(save.balloons.length).toBe(1);
+    expect(save.worldSpiders.length).toBeGreaterThanOrEqual(1);
+
+    const sim2 = new WorldSimulation(999);
+    sim2.loadSave(JSON.stringify(save));
+    expect(sim2.seed).toBe(12345);
+    expect(sim2.getBlock(24, 6, 25)).toBe('stone');
+    expect(sim2.players.get('alice')?.frozen).toBe(true);
+    expect(sim2.personalSpiders.size).toBe(1);
+    expect(sim2.balloons.size).toBe(1);
+
+    expect(() => validateSaveFile({ format: 'wrong', version: 1 })).toThrow();
+  });
+});
+
+describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
+  it('supports click-to-move and automatic 1-block step-up', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // Place a 1-block grass step directly in front along +X
+    sim.setBlock(sx + 1, sy, sz, 'grass');
+    sim.setBlock(sx + 1, sy + 1, sz, 'air');
+    sim.setBlock(sx + 1, sy + 2, sz, 'air');
+    sim.setBlock(sx + 2, sy, sz, 'grass');
+    sim.setBlock(sx + 2, sy + 1, sz, 'air');
+    sim.setBlock(sx + 2, sy + 2, sz, 'air');
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 2.5, y: sy + 1, z: sz + 0.5 });
+    for (let i = 0; i < 30; i++) sim.tick(TICK_INTERVAL_MS);
+
+    expect(p.x).toBeGreaterThan(sx + 1.2);
+    expect(p.y).toBe(sy + 1);
+    expect(p.onGround).toBe(true);
+  });
+
+  it('stops safely at chasm edges and jumps across on double-click while ignoring mid-air clicks', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // Carve a 2-block-deep chasm at x = sx + 2
+    sim.setBlock(sx + 2, sy - 1, sz, 'air');
+    sim.setBlock(sx + 2, sy - 2, sz, 'air');
+    sim.setBlock(sx + 2, sy - 3, sz, 'stone');
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 4.5, y: sy, z: sz + 0.5 });
+    let chasmStopped = false;
+    for (let i = 0; i < 30; i++) {
+      const ev = sim.tick(TICK_INTERVAL_MS);
+      if (ev.some((e) => e.type === 'chasmStop')) chasmStopped = true;
+    }
+
+    expect(chasmStopped).toBe(true);
+    expect(p.atChasmEdge).toBe(true);
+    expect(p.x).toBeLessThan(sx + 2.1);
+
+    // Double-click triggers jump
+    sim.enqueueCommand(p.id, { type: 'doubleClickJump', dirX: 1, dirZ: 0 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.onGround).toBe(false);
+
+    // While airborne, click-to-move MUST have no effect
+    const midAirX = p.x;
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx - 5, y: sy, z: sz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.moveTarget).toBeNull();
+    expect(p.x).toBeGreaterThanOrEqual(midAirX);
+
+    // Lands safely on the far side of the gap without damage
+    for (let i = 0; i < 30; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeGreaterThanOrEqual(1);
+    expect(p.onGround).toBe(true);
+  });
+
+  it('climbs ladders smoothly', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // Put a ladder in front of player
+    sim.setBlock(sx + 1, sy, sz, 'ladder');
+    sim.setBlock(sx + 1, sy + 1, sz, 'ladder');
+    sim.setBlock(sx + 1, sy + 2, sz, 'ladder');
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 1.5, y: sy + 2, z: sz + 0.5 });
+    for (let i = 0; i < 25; i++) sim.tick(TICK_INTERVAL_MS);
+
+    expect(p.y).toBeGreaterThan(sy + 0.8);
+  });
+
+  it('allows other players to build on each other’s spot (figures never block build space)', () => {
+    const sim = new WorldSimulation(42);
+    const p1 = sim.connectPlayer('p1');
+    const p2 = sim.connectPlayer('p2');
+    // Place p2 within build reach of p1
+    p2.x = p1.x + 1.5;
+    p2.z = p1.z;
+    p2.y = p1.y;
+
+    const targetX = Math.floor(p2.x);
+    const targetY = Math.floor(p2.y);
+    const targetZ = Math.floor(p2.z);
+    expect(sim.getBlock(targetX, targetY, targetZ)).toBe('air');
+
+    const check = sim.canPlaceBlock(p1.id, targetX, targetY, targetZ, 'dirt');
+    expect(check.ok).toBe(true);
+
+    sim.enqueueCommand(p1.id, { type: 'placeBlock', x: targetX, y: targetY, z: targetZ, item: 'dirt' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(targetX, targetY, targetZ)).toBe('dirt');
+  });
+
+  it('handles pillar-collision: lifts player when headroom is free, rejects when blocked', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const fx = Math.floor(p.x);
+    const fy = Math.floor(p.y);
+    const fz = Math.floor(p.z);
+
+    // 1. Free headroom -> pillar lift succeeds
+    sim.setBlock(fx, fy, fz, 'air');
+    sim.setBlock(fx, fy + 1, fz, 'air');
+    sim.setBlock(fx, fy + 2, fz, 'air');
+
+    const checkOk = sim.canPlaceBlock(p.id, fx, fy, fz, 'dirt');
+    expect(checkOk).toEqual({ ok: true, pillarLift: true });
+
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: fx, y: fy, z: fz, item: 'dirt' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(fx, fy, fz)).toBe('dirt');
+    expect(p.y).toBe(fy + 1);
+
+    // 2. Blocked headroom -> pillar placement rejected
+    const newFy = Math.floor(p.y);
+    sim.setBlock(fx, newFy + 2, fz, 'stone');
+    const checkBlocked = sim.canPlaceBlock(p.id, fx, newFy, fz, 'dirt');
+    expect(checkBlocked.ok).toBe(false);
+    expect(checkBlocked.reason).toBe('pillar_blocked');
+  });
+
+  it('enforces max 1 personal spider per player', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    sim.enqueueCommand(p.id, { type: 'interact', x: p.x, y: p.y, z: p.z, targetType: 'world_spider' });
+    sim.tick(TICK_INTERVAL_MS);
+
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(MAX_PERSONAL_SPIDERS_PER_PLAYER);
+  });
+
+  it('enforces hard silk ball nearby limit around each world spider by recycling oldest', () => {
+    const sim = new WorldSimulation(42);
+    const spider = Array.from(sim.worldSpiders.values())[0];
+    expect(spider).toBeDefined();
+
+    // Advance well past many silk drop cooldowns
+    for (let i = 0; i < 15; i++) {
+      sim.tick(SILK_DROP_COOLDOWN_MS + 10);
+    }
+
+    const nearby = Array.from(sim.silkBalls.values()).filter(
+      (b) => Math.hypot(b.x - spider.homeX, b.z - spider.homeZ) <= SILK_BALL_NEARBY_RADIUS
+    );
+    expect(nearby.length).toBeLessThanOrEqual(SILK_BALL_MAX_NEARBY);
+    expect(nearby.length).toBe(SILK_BALL_MAX_NEARBY);
+  });
+
+  it('selects auto-tool correctly and crafts only when ingredients are available', () => {
+    expect(getAutoTool('stone', 'mine')).toBe('pickaxe');
+    expect(getAutoTool('dirt', 'mine')).toBe('shovel');
+    expect(getAutoTool('wood', 'mine')).toBe('axe');
+    expect(getAutoTool('rubber_tree', 'mine')).toBe('axe');
+    expect(getAutoTool('stone', 'interact')).toBe('hand');
+
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory = { wood: 2, rubber: 0, silk: 2 };
+    expect(sim.getAvailableRecipes(p.id)).toEqual(['ladder', 'silk_balloon']);
+
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'rubber_balloon' });
+    const ev1 = sim.tick(TICK_INTERVAL_MS);
+    expect(ev1.some((e) => e.type === 'rejected' && e.action === 'craft')).toBe(true);
+
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'silk_balloon' });
+    const ev2 = sim.tick(TICK_INTERVAL_MS);
+    expect(ev2.some((e) => e.type === 'crafted' && e.item === 'silk_balloon')).toBe(true);
+    expect(p.inventory.silk).toBe(0);
+    expect(p.inventory.silk_balloon).toBe(1);
+  });
+
+  it('distinguishes rubber and silk balloon lift capacities', () => {
+    expect(BALLOON_SPECS.silk.maxPayload).toBeGreaterThan(BALLOON_SPECS.rubber.maxPayload);
+    expect(BALLOON_SPECS.silk.lift).toBeGreaterThan(BALLOON_SPECS.rubber.lift);
+    expect(BALLOON_SPECS.silk.maxHeightOffset).toBeGreaterThan(BALLOON_SPECS.rubber.maxHeightOffset);
+
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (placed && placed.type === 'balloonPlaced') {
+      sim.enqueueCommand(p.id, {
+        type: 'interact',
+        x: p.x + 1,
+        y: p.y + 1,
+        z: p.z,
+        targetType: 'balloon',
+        targetId: placed.balloonId,
+      });
+      const baseBalloonY = sim.balloons.get(placed.balloonId)!.y;
+      for (let i = 0; i < 40; i++) sim.tick(TICK_INTERVAL_MS);
+      expect(sim.balloons.get(placed.balloonId)!.y).toBeGreaterThan(baseBalloonY + 1.5);
+    }
+  });
+
+  it('freezes disconnected players, unfreezes on reconnect, and removes only on explicit cleanup', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('kid1');
+    p.x = 26;
+    p.inventory.stone = 9;
+
+    sim.disconnectPlayer('kid1');
+    expect(sim.players.get('kid1')?.frozen).toBe(true);
+    expect(sim.players.get('kid1')?.connected).toBe(false);
+
+    // Reconnect restores same figure
+    const reconnected = sim.connectPlayer('kid1');
+    expect(reconnected.frozen).toBe(false);
+    expect(reconnected.x).toBe(26);
+    expect(reconnected.inventory.stone).toBe(9);
+
+    // Disconnect again, then explicit cleanup removes it
+    sim.disconnectPlayer('kid1');
+    const removed = sim.cleanupDisconnectedPlayers();
+    expect(removed).toEqual(['kid1']);
+    expect(sim.players.has('kid1')).toBe(false);
+  });
+
+  it('auto-falls back from multi-button to one-button after repeated friction or inactivity', () => {
+    const det = new AutoFallbackDetector(1000);
+    // Repeated blocked actions in multi-button mode
+    let triggered = false;
+    for (let i = 0; i < FALLBACK_BLOCKED_THRESHOLD; i++) {
+      triggered = det.recordBlocked('multi-button', 1000 + i * 200);
+    }
+    expect(triggered).toBe(true);
+
+    // Inactivity after a failed action
+    const det2 = new AutoFallbackDetector(0);
+    expect(det2.recordBlocked('multi-button', 500)).toBe(false);
+    expect(det2.checkInactivity('multi-button', FALLBACK_INACTIVITY_MS - 10)).toBe(false);
+    expect(det2.checkInactivity('multi-button', FALLBACK_INACTIVITY_MS + 10)).toBe(true);
+
+    // Does not trigger while already in one-button mode
+    const det3 = new AutoFallbackDetector(0);
+    expect(det3.recordBlocked('one-button', 100)).toBe(false);
+  });
+
+  it('deserializeSave handles JSON string cleanly', () => {
+    const sim = new WorldSimulation(7);
+    const json = JSON.stringify(sim.exportSave());
+    const parsed = deserializeSave(json);
+    expect(parsed.seed).toBe(7);
+    expect(parsed.chunks.size).toBe(9);
+  });
+});

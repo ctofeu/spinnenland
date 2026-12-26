@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install client dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Install host dependencies
+        working-directory: host
+        run: npm ci
+
+      - name: Typecheck client and host
+        run: |
+          npm --prefix client run typecheck
+          npm --prefix host run typecheck
+
+      - name: Run tests
+        run: npm --prefix host run test
+
+      - name: Build browser client (default base)
+        working-directory: client
+        run: npm run build
+
+      - name: Build browser client (GitHub Pages base)
+        working-directory: client
+        env:
+          VITE_BASE: /spinnenland/
+        run: npm run build
+
+      - name: Build local LAN host
+        working-directory: host
+        run: npm run build

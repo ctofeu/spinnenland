@@ -1,0 +1,102 @@
+import readline from 'node:readline';
+import { createSpinnenlandHost } from './server';
+import { SaveManager } from './saveManager';
+
+interface CliArgs {
+  port: number;
+  savePath: string;
+  clientDir?: string;
+  roomCode?: string;
+  autoRecover: boolean;
+  discardAutosave: boolean;
+}
+
+function parseArgs(argv: string[]): CliArgs {
+  const args: CliArgs = {
+    port: 8080,
+    savePath: 'world.spinnenland.json',
+    autoRecover: false,
+    discardAutosave: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i];
+    if (flag === '--port' && argv[i + 1]) {
+      args.port = Number.parseInt(argv[++i], 10) || 8080;
+    } else if (flag === '--save' && argv[i + 1]) {
+      args.savePath = argv[++i];
+    } else if (flag === '--client-dir' && argv[i + 1]) {
+      args.clientDir = argv[++i];
+    } else if (flag === '--room' && argv[i + 1]) {
+      args.roomCode = argv[++i];
+    } else if (flag === '--recover') {
+      args.autoRecover = true;
+    } else if (flag === '--discard-autosave') {
+      args.discardAutosave = true;
+    }
+  }
+  return args;
+}
+
+async function promptRecovery(): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => {
+    rl.question('Neueres Autosave gefunden. Wiederherstellen? (j/N): ', (answer) => {
+      rl.close();
+      const norm = answer.trim().toLowerCase();
+      resolve(norm === 'j' || norm === 'ja' || norm === 'y' || norm === 'yes');
+    });
+  });
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv.slice(2));
+
+  if (!args.autoRecover && !args.discardAutosave) {
+    const check = new SaveManager(args.savePath).detectAutosaveRecovery();
+    if (check.available) {
+      const wantRecover = await promptRecovery();
+      if (wantRecover) {
+        args.autoRecover = true;
+      } else {
+        console.log('Hinweis: Autosave bleibt verfuegbar und kann auch im Browser ueber die API geladen werden.');
+      }
+    }
+  }
+
+  const host = await createSpinnenlandHost({
+    port: args.port,
+    savePath: args.savePath,
+    clientDir: args.clientDir,
+    roomCode: args.roomCode,
+    autoRecover: args.autoRecover,
+    discardAutosave: args.discardAutosave,
+  });
+
+  console.log('\n=== Spinnenland LAN-Host bereit ===');
+  console.log(`Raum-Code: ${host.roomCode}`);
+  console.log(`Link:      ${host.joinUrl}`);
+  console.log(`Lokal:     http://localhost:${host.port}/?room=${host.roomCode}`);
+  console.log(`Save:      ${host.saveManager.mainSavePath}`);
+  console.log('\nQR-Code fuer Handy/Tablet:');
+  console.log(host.qrTerminal);
+  console.log('Beenden mit Strg+C (schreibt finalen Snapshot und raeumt Temp-Datei auf).\n');
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log('\nSpeichere Welt und beende LAN-Host...');
+    await host.close();
+    console.log('Fertig.');
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+main().catch((err) => {
+  console.error('Fehler beim Starten des LAN-Hosts:', err);
+  process.exit(1);
+});

@@ -10,6 +10,26 @@ Die vollständige Spezifikation befindet sich in [`SPECS.md`](SPECS.md).
 - `host/` — Lokaler LAN-Host (Node.js- oder Go-Binary mit HTTP, WebSocket & QR-Code)
 - `shared/` — Gemeinsame Typen, Protokoll-Definitionen und Save-Format (`.spinnenland.json`)
 
+## Schnellstart
+
+```bash
+# 1. Abhängigkeiten installieren (einmalig)
+npm --prefix client install
+npm --prefix host install
+
+# 2. Browser-Client und LAN-Host bauen
+npm run build
+
+# 3. Lokalen LAN-Host starten (liefert Client + WebSocket + QR-Code/Link)
+npm run start:host
+```
+
+Weitere hilfreiche Skripte:
+
+- `npm run dev:client` — Vite Dev-Server für Einzelspieler-Entwicklung (`http://localhost:5173`)
+- `npm run typecheck` — TypeScript-Prüfung für `client/` und `host/`
+- `npm test` — Unit- & Integrationstests (Vitest) für Simulation, Save-Format und LAN-Host
+
 ## GitHub Pages & LAN-Bereitstellung
 
 ### GitHub Pages (Einzelspieler / direkter Browser-Start)
