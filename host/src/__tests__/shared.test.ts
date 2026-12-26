@@ -508,33 +508,46 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onGround).toBe(true);
   });
 
-  it('supports spider training levels, stay mode, and autonomous silk fetching', () => {
+  it('supports color-evolving spider progression, stay/follow, jump boost, and spinning silk into balloons', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
-    p.inventory.silk = 2;
+    p.inventory.silk = 1;
 
-    // Adopt personal spider
+    // Adopt personal spider (starts at stage 0: lavender)
     sim.enqueueCommand(p.id, { type: 'callSpider' });
     sim.tick(TICK_INTERVAL_MS);
     const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
     expect(spider.level).toBe(0);
+    const startColor = spider.color;
 
-    // Fetch mode locked until level 1
-    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'fetch' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(spider.mode).toBe('follow');
+    // Boost locked at level 0
+    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'boost' });
+    const lockEv = sim.tick(TICK_INTERVAL_MS);
+    expect(lockEv.some((e) => e.type === 'rejected' && e.action === 'spiderAbility')).toBe(true);
 
-    // Feed silk (+2 XP -> level 1!)
-    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'feed' });
+    // Pet twice -> level 1 (changes color to turquoise & unlocks boost!)
+    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
+    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
     sim.tick(TICK_INTERVAL_MS);
     expect(spider.level).toBe(1);
-    expect(p.inventory.silk).toBe(1);
+    expect(spider.color).not.toBe(startColor);
 
-    // Pet (+1 XP) twice -> level 2
+    // Super bounce boost works at level 1
+    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'boost' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.onGround).toBe(false);
+    expect(p.vy).toBeGreaterThan(8.0);
+
+    // Pet twice more -> level 2 (gold & unlocks spinning silk into silk balloon!)
     sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
     sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
     sim.tick(TICK_INTERVAL_MS);
     expect(spider.level).toBe(2);
+
+    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'spin_balloon' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.silk).toBe(0);
+    expect(p.inventory.silk_balloon).toBe(1);
 
     // Stay mode keeps spider stationary
     const stayX = spider.x;
@@ -542,21 +555,17 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.x += 4;
     for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
     expect(spider.x).toBe(stayX);
+  });
 
-    // Fetch mode retrieves nearby silk ball into owner's inventory
-    sim.silkBalls.set('test-silk', {
-      id: 'test-silk',
-      spiderId: 'world-spider-1',
-      x: spider.x + 2.5,
-      y: spider.y,
-      z: spider.z,
-      createdAtMs: 0,
-      seq: 999,
-    });
-    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'fetch' });
-    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.silkBalls.has('test-silk')).toBe(false);
-    expect(p.inventory.silk).toBe(2);
+  it('backpedals smoothly when preserveYaw is true without flipping player yaw', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.yaw = 0; // facing +Z
+    const startZ = p.z;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: -1, preserveYaw: true });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.z).toBeLessThan(startZ - 0.5);
+    expect(p.yaw).toBe(0);
   });
 
   it('supports rich avatar customization and balloon collection', () => {

@@ -25,7 +25,7 @@ import {
   SILK_BALL_NEARBY_RADIUS,
   SILK_DROP_COOLDOWN_MS,
   SILK_PICKUP_RADIUS,
-  SPIDER_FETCH_RADII,
+  SPIDER_LEVEL_COLORS,
   SPIDER_MAX_LEVEL,
   SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
@@ -180,8 +180,9 @@ export class WorldSimulation {
   private simTimeMs = 0;
   private nextEntitySeq = 1;
   private jumpDirByPlayer = new Map<string, { x: number; z: number }>();
-  private moveDirByPlayer = new Map<string, { dx: number; dz: number }>();
+  private moveDirByPlayer = new Map<string, { dx: number; dz: number; preserveYaw: boolean }>();
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
+  private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
 
   constructor(seed = 421337) {
     const generated = generateStarterWorld(seed);
@@ -595,13 +596,16 @@ export class WorldSimulation {
           player.moving = false;
           return;
         }
-        if (player.ridingBalloonId) {
-          this.dismountBalloon(player);
-        }
         const len = Math.hypot(command.dx, command.dz);
-        this.moveDirByPlayer.set(playerId, { dx: command.dx / len, dz: command.dz / len });
+        this.moveDirByPlayer.set(playerId, {
+          dx: command.dx / len,
+          dz: command.dz / len,
+          preserveYaw: Boolean(command.preserveYaw),
+        });
         player.moveTarget = null;
-        this.move3dByPlayer.delete(playerId);
+        if (!player.ridingBalloonId && !player.inWater) {
+          this.move3dByPlayer.delete(playerId);
+        }
         return;
       }
 
@@ -890,29 +894,12 @@ export class WorldSimulation {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
         const prevLevel = sp.level ?? 0;
-        let xp = sp.xp ?? 0;
-        if (command.action === 'feed') {
-          if ((player.inventory.silk ?? 0) < 1) {
-            this.pendingEvents.push({
-              type: 'rejected',
-              playerId,
-              action: 'trainSpider',
-              reason: 'no_item',
-            });
-            return;
-          }
-          this.addInventory(player, 'silk', -1);
-          xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, xp + 2);
-          sp.happyTimerMs = 2400;
-        } else if (command.action === 'pet') {
-          xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, xp + 1);
-          sp.happyTimerMs = 1800;
-        } else {
-          sp.happyTimerMs = 2400;
-        }
+        const xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, (sp.xp ?? 0) + 1);
         const nextLevel = Math.min(SPIDER_MAX_LEVEL, Math.floor(xp / SPIDER_XP_PER_LEVEL));
         sp.xp = xp;
         sp.level = nextLevel;
+        sp.color = SPIDER_LEVEL_COLORS[nextLevel] ?? sp.color;
+        sp.happyTimerMs = 1800;
         this.pendingEvents.push({
           type: 'spiderTrained',
           playerId,
@@ -926,17 +913,60 @@ export class WorldSimulation {
       case 'setSpiderMode': {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
-        if (command.mode === 'fetch' && (sp.level ?? 0) < 1) {
+        sp.mode = command.mode;
+        sp.happyTimerMs = 900;
+        return;
+      }
+
+      case 'spiderAbility': {
+        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
+        if (!sp) return;
+        const level = sp.level ?? 0;
+        if (command.ability === 'boost') {
+          if (level < 1) {
+            this.pendingEvents.push({
+              type: 'rejected',
+              playerId,
+              action: 'spiderAbility',
+              reason: 'invalid_item',
+            });
+            return;
+          }
+          if (player.onGround || player.inWater || player.onLadder) {
+            player.onGround = false;
+            player.onLadder = false;
+            player.vy = level >= 3 ? JUMP_VELOCITY * 1.65 : JUMP_VELOCITY * 1.4;
+            this.jumpDirByPlayer.set(playerId, {
+              x: Math.sin(player.yaw) * 0.65,
+              z: Math.cos(player.yaw) * 0.65,
+            });
+            sp.happyTimerMs = 1600;
+            this.pendingEvents.push({ type: 'jumped', playerId });
+          }
+          return;
+        }
+        if (command.ability === 'spin_balloon') {
+          if (level < 2 || (player.inventory.silk ?? 0) < 1) {
+            this.pendingEvents.push({
+              type: 'rejected',
+              playerId,
+              action: 'spiderAbility',
+              reason: 'no_item',
+            });
+            return;
+          }
+          this.addInventory(player, 'silk', -1);
+          this.addInventory(player, 'silk_balloon', 1);
+          sp.happyTimerMs = 1800;
           this.pendingEvents.push({
-            type: 'rejected',
+            type: 'crafted',
             playerId,
-            action: 'setSpiderMode',
-            reason: 'invalid_item',
+            recipeId: 'silk_balloon',
+            item: 'silk_balloon',
+            count: 1,
           });
           return;
         }
-        sp.mode = command.mode;
-        sp.happyTimerMs = 900;
         return;
       }
 
@@ -1079,7 +1109,7 @@ export class WorldSimulation {
       y: player.y,
       z: player.z + 0.5,
       yaw: player.yaw,
-      color: player.look.accentColor,
+      color: SPIDER_LEVEL_COLORS[0],
       happyTimerMs: 1500,
       level: 0,
       xp: 0,
@@ -1259,49 +1289,86 @@ export class WorldSimulation {
   }
 
   private updatePlayerPhysics(player: PlayerState, dtSec: number): void {
-    // Riding a balloon: full 3D steering with floating arrows (no damage ever)
+    // Riding a balloon: silky-smooth velocity-lerped 3D steering (no damage ever)
     if (player.ridingBalloonId) {
       const balloon = this.balloons.get(player.ridingBalloonId);
       if (!balloon) {
         player.ridingBalloonId = null;
+        this.flightVelByPlayer.delete(player.id);
       } else {
         const spec = BALLOON_SPECS[balloon.kind];
         let dx = 0;
         let dy = 0;
         let dz = 0;
-        let hasManualInput = false;
+        let preserveYaw = false;
 
         const m3 = this.move3dByPlayer.get(player.id);
         if (m3 && (m3.expiresAtMs === null || this.simTimeMs < m3.expiresAtMs)) {
           dx = m3.dx;
           dy = m3.dy;
           dz = m3.dz;
-          hasManualInput = true;
-        } else {
-          if (m3 && m3.expiresAtMs !== null && this.simTimeMs >= m3.expiresAtMs) {
-            this.move3dByPlayer.delete(player.id);
-          }
-          const hd = this.moveDirByPlayer.get(player.id);
-          if (hd) {
+        } else if (m3 && m3.expiresAtMs !== null && this.simTimeMs >= m3.expiresAtMs) {
+          this.move3dByPlayer.delete(player.id);
+        }
+
+        // Combine horizontal WASD/moveDir simultaneously with vertical move3d!
+        const hd = this.moveDirByPlayer.get(player.id);
+        if (hd) {
+          if (Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) {
             dx = hd.dx;
             dz = hd.dz;
-            hasManualInput = true;
+            preserveYaw = hd.preserveYaw;
           }
         }
 
-        if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
+        const hasHoriz = Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01;
+        const hasManualInput = hasHoriz || Math.abs(dy) > 0.01;
+
+        let targetVx = 0;
+        let targetVz = 0;
+        if (hasHoriz) {
           const len = Math.hypot(dx, dz);
           dx /= len;
           dz /= len;
-          player.yaw = Math.atan2(dx, dz);
-          const nx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, balloon.x + dx * spec.flightSpeed * dtSec));
-          const nz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, balloon.z + dz * spec.flightSpeed * dtSec));
+          if (!preserveYaw) {
+            player.yaw = Math.atan2(dx, dz);
+          }
+          targetVx = dx * spec.flightSpeed;
+          targetVz = dz * spec.flightSpeed;
+        }
+        const targetVy = dy > 0.01 ? spec.ascentSpeed * 1.15 : dy < -0.01 ? -spec.descentSpeed * 1.15 : 0;
+
+        let vel = this.flightVelByPlayer.get(player.id);
+        if (!vel) {
+          vel = { vx: 0, vy: 0, vz: 0 };
+          this.flightVelByPlayer.set(player.id, vel);
+        }
+        const horizBlend = Math.min(1, dtSec * (hasHoriz ? 7.5 : 5.0));
+        const vertBlend = Math.min(1, dtSec * (Math.abs(dy) > 0.01 ? 7.5 : 5.5));
+        vel.vx += (targetVx - vel.vx) * horizBlend;
+        vel.vy += (targetVy - vel.vy) * vertBlend;
+        vel.vz += (targetVz - vel.vz) * horizBlend;
+
+        if (Math.abs(vel.vx) > 0.01 || Math.abs(vel.vz) > 0.01) {
+          const nx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, balloon.x + vel.vx * dtSec));
+          const nz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, balloon.z + vel.vz * dtSec));
           const rideFeetY = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
           if (!this.isColumnBlocked(nx, rideFeetY, nz)) {
             balloon.x = nx;
             balloon.z = nz;
             balloon.anchorX = nx;
             balloon.anchorZ = nz;
+          } else if (!this.isColumnBlocked(nx, rideFeetY, balloon.z)) {
+            balloon.x = nx;
+            balloon.anchorX = nx;
+            vel.vz = 0;
+          } else if (!this.isColumnBlocked(balloon.x, rideFeetY, nz)) {
+            balloon.z = nz;
+            balloon.anchorZ = nz;
+            vel.vx = 0;
+          } else {
+            vel.vx = 0;
+            vel.vz = 0;
           }
         }
 
@@ -1309,34 +1376,32 @@ export class WorldSimulation {
         const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.2);
         const minBalloonY = groundBelow + PLAYER_HEIGHT + 0.4;
 
-        if (dy > 0.01) {
-          balloon.y = Math.min(maxBalloonY, balloon.y + spec.ascentSpeed * dtSec);
-          balloon.anchorY = Math.max(1, Math.min(balloon.y - 1.2, groundBelow));
-          balloon.active = false; // Manual hover after steering
-        } else if (dy < -0.01) {
-          balloon.y = Math.max(minBalloonY, balloon.y - spec.descentSpeed * dtSec);
-          balloon.anchorY = Math.max(1, groundBelow);
+        if (hasManualInput) {
           balloon.active = false;
-          // Land safely & dismount when reaching solid floor
-          if (balloon.y <= minBalloonY + 0.05) {
+        }
+
+        if (!balloon.active) {
+          const nextBy = Math.max(minBalloonY, Math.min(maxBalloonY, balloon.y + vel.vy * dtSec));
+          balloon.y = nextBy;
+          balloon.anchorY = Math.max(1, groundBelow);
+          if (dy < -0.01 && balloon.y <= minBalloonY + 0.06) {
             player.x = balloon.x;
             player.z = balloon.z;
             player.y = groundBelow;
             player.onGround = true;
             player.vy = 0;
             this.move3dByPlayer.delete(player.id);
+            this.flightVelByPlayer.delete(player.id);
             this.dismountBalloon(player);
             return;
           }
-        } else if (hasManualInput) {
-          balloon.active = false;
         }
 
         player.x = balloon.x;
         player.z = balloon.z;
         player.y = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
         player.onGround = false;
-        player.moving = hasManualInput;
+        player.moving = hasManualInput || Math.hypot(vel.vx, vel.vz) > 0.2;
         return;
       }
     }
@@ -1603,7 +1668,9 @@ export class WorldSimulation {
       return;
     }
 
-    player.yaw = Math.atan2(dirX, dirZ);
+    if (!heldDir?.preserveYaw) {
+      player.yaw = Math.atan2(dirX, dirZ);
+    }
     const nx = Math.max(0.4, Math.min(WORLD_WIDTH_X - 0.4, player.x + dirX * stepDist));
     const nz = Math.max(0.4, Math.min(WORLD_WIDTH_Z - 0.4, player.z + dirZ * stepDist));
 
@@ -1711,46 +1778,9 @@ export class WorldSimulation {
     if (!owner) return;
 
     const mode = spider.mode ?? 'follow';
-    const level = spider.level ?? 0;
-
     if (mode === 'stay') {
-      const groundY = this.findSurfaceY(spider.x, spider.z);
-      spider.y = groundY;
+      spider.y = this.findSurfaceY(spider.x, spider.z);
       return;
-    }
-
-    // Fetch mode (unlocked at level 1+): autonomously fetch nearby silk balls for owner!
-    if (mode === 'fetch' && level >= 1) {
-      const fetchRadius = SPIDER_FETCH_RADII[level] ?? 10;
-      let nearest: SilkBall | null = null;
-      let nearestDist = fetchRadius;
-      for (const ball of this.silkBalls.values()) {
-        const dOwner = Math.hypot(ball.x - owner.x, ball.z - owner.z);
-        const dSpider = Math.hypot(ball.x - spider.x, ball.z - spider.z);
-        const d = Math.min(dOwner, dSpider);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearest = ball;
-        }
-      }
-      if (nearest) {
-        const dx = nearest.x - spider.x;
-        const dz = nearest.z - spider.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= 0.9) {
-          this.silkBalls.delete(nearest.id);
-          this.addInventory(owner, 'silk', 1);
-          spider.happyTimerMs = 1200;
-          this.pendingEvents.push({ type: 'silkCollected', playerId: owner.id, silkId: nearest.id });
-        } else {
-          const speed = 3.8 + level * 0.6;
-          spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
-          spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
-          spider.yaw = Math.atan2(dx, dz);
-        }
-        spider.y = this.findSurfaceY(spider.x, spider.z);
-        return;
-      }
     }
 
     // Follow owner smoothly
@@ -1760,7 +1790,7 @@ export class WorldSimulation {
     const dz = targetZ - spider.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.6) {
-      const speed = Math.min(3.8, dist * 2.2);
+      const speed = Math.min(4.0, dist * 2.4);
       spider.x += (dx / dist) * speed * dtSec;
       spider.z += (dz / dist) * speed * dtSec;
       spider.yaw = Math.atan2(dx, dz);

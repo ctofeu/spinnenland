@@ -33,7 +33,8 @@ export type BalloonKind = 'rubber' | 'silk';
 export type RecipeId = 'ladder' | 'rubber_balloon' | 'silk_balloon';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
-export type SpiderMode = 'follow' | 'stay' | 'fetch';
+export type SpiderMode = 'follow' | 'stay';
+export type SpiderAbility = 'boost' | 'spin_balloon';
 
 export interface Vec3 {
   x: number;
@@ -188,7 +189,7 @@ export interface PlacementCheckResult {
 export type ClientCommand =
   | { type: 'moveTo'; x: number; y: number; z: number }
   | { type: 'stopMove' }
-  | { type: 'moveDir'; dx: number; dz: number }
+  | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean }
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }
   | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
@@ -214,8 +215,9 @@ export type ClientCommand =
       faceStyle?: FaceStyle;
     }
   | { type: 'callSpider' }
-  | { type: 'trainSpider'; action: 'pet' | 'feed' | 'dance' }
+  | { type: 'trainSpider'; action: 'pet' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
+  | { type: 'spiderAbility'; ability: SpiderAbility }
   | { type: 'collectBalloon'; balloonId: string };
 
 export type SimEvent =

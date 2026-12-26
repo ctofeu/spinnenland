@@ -176,10 +176,10 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
       frozen: true,
     })),
     personalSpiders: parsed.personalSpiders.map((s) => ({
-      level: 0,
-      xp: 0,
-      mode: 'follow',
       ...s,
+      level: s.level ?? 0,
+      xp: s.xp ?? 0,
+      mode: (s.mode as string) === 'stay' ? 'stay' : 'follow',
     })),
     worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
     silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
