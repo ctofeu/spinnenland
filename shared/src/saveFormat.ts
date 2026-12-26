@@ -31,6 +31,7 @@ export interface SaveableWorldState {
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
+  blockColors?: Record<string, string>;
 }
 
 export interface DeserializedWorldState {
@@ -48,6 +49,7 @@ export interface DeserializedWorldState {
   balloons: Balloon[];
   waterLevels: Record<string, number>;
   fountainStrengths: Record<string, 1 | 2 | 3>;
+  blockColors: Record<string, string>;
 }
 
 export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
@@ -86,6 +88,7 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     balloons: state.balloons.map((b) => ({ ...b })),
     waterLevels: state.waterLevels ? { ...state.waterLevels } : undefined,
     fountainStrengths: state.fountainStrengths ? { ...state.fountainStrengths } : undefined,
+    blockColors: state.blockColors ? { ...state.blockColors } : undefined,
     savedAt: new Date().toISOString(),
   };
 }
@@ -191,5 +194,6 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     balloons: parsed.balloons.map((b) => ({ ...b })),
     waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
     fountainStrengths: parsed.fountainStrengths ? { ...parsed.fountainStrengths } : {},
+    blockColors: parsed.blockColors ? { ...parsed.blockColors } : {},
   };
 }

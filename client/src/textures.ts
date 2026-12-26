@@ -246,15 +246,15 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     webctx.stroke();
   }
 
-  const fountainTop = new THREE.MeshLambertMaterial({ map: toTexture(ftc) });
-  const fountainSide = new THREE.MeshLambertMaterial({ map: toTexture(fsc) });
+  const fountainTop = new THREE.MeshLambertMaterial({ map: toTexture(ftc), vertexColors: true });
+  const fountainSide = new THREE.MeshLambertMaterial({ map: toTexture(fsc), vertexColors: true });
 
   return {
-    grassTop: new THREE.MeshLambertMaterial({ map: toTexture(gt) }),
-    grassSide: new THREE.MeshLambertMaterial({ map: toTexture(gs) }),
-    dirt: new THREE.MeshLambertMaterial({ map: toTexture(dc) }),
-    sand: new THREE.MeshLambertMaterial({ map: toTexture(sc) }),
-    stone: new THREE.MeshLambertMaterial({ map: toTexture(stc) }),
+    grassTop: new THREE.MeshLambertMaterial({ map: toTexture(gt), vertexColors: true }),
+    grassSide: new THREE.MeshLambertMaterial({ map: toTexture(gs), vertexColors: true }),
+    dirt: new THREE.MeshLambertMaterial({ map: toTexture(dc), vertexColors: true }),
+    sand: new THREE.MeshLambertMaterial({ map: toTexture(sc), vertexColors: true }),
+    stone: new THREE.MeshLambertMaterial({ map: toTexture(stc), vertexColors: true }),
     fountainTop,
     fountainSide,
     water: fountainTop,
@@ -265,13 +265,14 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
-    woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt) }),
-    woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws) }),
+    woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt), vertexColors: true }),
+    woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws), vertexColors: true }),
     ladder: new THREE.MeshLambertMaterial({
       map: toTexture(lc),
       transparent: true,
       alphaTest: 0.25,
       side: THREE.DoubleSide,
+      vertexColors: true,
     }),
     flowerRed: makeFlowerMat('#ef5350', '#ffeb3b'),
     flowerYellow: makeFlowerMat('#ffca28', '#ff8f00'),
@@ -282,9 +283,10 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       transparent: true,
       alphaTest: 0.25,
       side: THREE.DoubleSide,
+      vertexColors: true,
     }),
-    sleepingBagTop: new THREE.MeshLambertMaterial({ map: toTexture(sbt) }),
-    sleepingBagSide: new THREE.MeshLambertMaterial({ map: toTexture(sbs) }),
+    sleepingBagTop: new THREE.MeshLambertMaterial({ map: toTexture(sbt), vertexColors: true }),
+    sleepingBagSide: new THREE.MeshLambertMaterial({ map: toTexture(sbs), vertexColors: true }),
     web: new THREE.MeshBasicMaterial({
       map: toTexture(webc),
       transparent: true,

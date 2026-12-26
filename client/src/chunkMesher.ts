@@ -128,8 +128,12 @@ interface Bucket {
   positions: number[];
   normals: number[];
   uvs: number[];
+  colors: number[];
   indices: number[];
 }
+
+const tmpPaintColor = new THREE.Color();
+const whiteColor = new THREE.Color(0xffffff);
 
 function pushQuad(
   bucket: Bucket,
@@ -138,13 +142,24 @@ function pushQuad(
   z: number,
   corners: [number, number, number][],
   normal: [number, number, number],
-  yTopScale = 1
+  yTopScale = 1,
+  tintHex: string | null = null
 ): void {
+  let cr = 1;
+  let cg = 1;
+  let cb = 1;
+  if (tintHex) {
+    tmpPaintColor.set(tintHex).lerp(whiteColor, 0.18);
+    cr = tmpPaintColor.r;
+    cg = tmpPaintColor.g;
+    cb = tmpPaintColor.b;
+  }
   const base = bucket.positions.length / 3;
   for (let i = 0; i < 4; i++) {
     const [cx, cy, cz] = corners[i];
     bucket.positions.push(x + cx, y + (cy === 1 ? yTopScale : cy), z + cz);
     bucket.normals.push(normal[0], normal[1], normal[2]);
+    bucket.colors.push(cr, cg, cb);
   }
   bucket.uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
   bucket.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -155,17 +170,20 @@ export class ChunkMesher {
   private scene: THREE.Scene;
   private materials: VoxelMaterialSet;
   private getBlock: (x: number, y: number, z: number) => BlockType;
+  private getBlockColor: (x: number, y: number, z: number) => string | null;
   private occludingVoxels = new Set<string>();
 
   constructor(
     scene: THREE.Scene,
     materials: VoxelMaterialSet,
     getBlock: (x: number, y: number, z: number) => BlockType,
-    _getWaterLevel: (x: number, y: number, z: number) => number = () => MAX_WATER_LEVEL
+    _getWaterLevel: (x: number, y: number, z: number) => number = () => MAX_WATER_LEVEL,
+    getBlockColor: (x: number, y: number, z: number) => string | null = () => null
   ) {
     this.scene = scene;
     this.materials = materials;
     this.getBlock = getBlock;
+    this.getBlockColor = getBlockColor;
   }
 
   setOccludingVoxels(next: Set<string>): void {
@@ -238,7 +256,7 @@ export class ChunkMesher {
     const getBucket = (mk: MatKey): Bucket => {
       let b = buckets.get(mk);
       if (!b) {
-        b = { positions: [], normals: [], uvs: [], indices: [] };
+        b = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
         buckets.set(mk, b);
       }
       return b;
@@ -254,6 +272,7 @@ export class ChunkMesher {
           const x = startX + lx;
           const block = this.getBlock(x, y, z);
           if (block === 'air') continue;
+          const tint = this.getBlockColor(x, y, z);
 
           if (
             block === 'flower_red' ||
@@ -307,7 +326,9 @@ export class ChunkMesher {
                 [0.8, 1, 0.5],
                 [0.2, 1, 0.5],
               ],
-              [0, 0, 1]
+              [0, 0, 1],
+              1,
+              tint
             );
             pushQuad(
               bucket,
@@ -320,7 +341,9 @@ export class ChunkMesher {
                 [0.5, 1, 0.8],
                 [0.5, 1, 0.2],
               ],
-              [1, 0, 0]
+              [1, 0, 0],
+              1,
+              tint
             );
             continue;
           }
@@ -350,7 +373,7 @@ export class ChunkMesher {
             for (const { name, spec } of FACES) {
               if (name === 'ny') continue;
               const mk: MatKey = name === 'py' ? 'sleepingBagTop' : 'sleepingBagSide';
-              pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, topScale);
+              pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, topScale, tint);
             }
             continue;
           }
@@ -370,7 +393,9 @@ export class ChunkMesher {
                 [0.95, 1, zOff],
                 [0.05, 1, zOff],
               ],
-              [0, 0, 1]
+              [0, 0, 1],
+              1,
+              tint
             );
             continue;
           }
@@ -393,7 +418,7 @@ export class ChunkMesher {
                 nb !== 'ladder';
               if (occluded) continue;
               const mk: MatKey = name === 'py' || name === 'ny' ? 'fountainTop' : 'fountainSide';
-              pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, topScale);
+              pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, topScale, tint);
             }
             continue;
           }
@@ -443,7 +468,7 @@ export class ChunkMesher {
             if (occluded) continue;
 
             const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
-            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir);
+            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint);
           }
         }
       }
@@ -458,6 +483,7 @@ export class ChunkMesher {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.colors, 3));
       geo.setIndex(b.indices);
       geo.computeBoundingSphere();
 

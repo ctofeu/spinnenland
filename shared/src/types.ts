@@ -34,7 +34,11 @@ export type ItemType =
   | 'rope'
   | 'web_trampoline'
   | 'sleeping_bag'
-  | 'paint_base';
+  | 'paint_base'
+  | 'paint_red'
+  | 'paint_yellow'
+  | 'paint_blue'
+  | 'paint_purple';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderWorkState = 'idle' | 'going_to_work' | 'working' | 'delivering';
@@ -54,7 +58,7 @@ export type ControlMode = 'one-button' | 'multi-button';
 export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'silk';
-export type RecipeId = 'ladder';
+export type RecipeId = 'ladder' | 'paint_red' | 'paint_yellow' | 'paint_blue' | 'paint_purple';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
@@ -207,6 +211,7 @@ export interface SpinnenlandSaveFile {
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
+  blockColors?: Record<string, string>;
   savedAt: string;
 }
 
@@ -262,6 +267,7 @@ export type ClientCommand =
   | { type: 'commandSpiderWork' }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'releaseSpider' }
+  | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }
   | { type: 'collectBalloon'; balloonId: string };
 
 export type SimEvent =
@@ -282,6 +288,7 @@ export type SimEvent =
   | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
   | { type: 'fanWoven'; playerId: string; spiderId: string }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }
+  | { type: 'painted'; playerId: string; color: SpiderColor }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
   | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
@@ -304,6 +311,7 @@ export interface WorldSnapshot {
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
+  blockColors?: Record<string, string>;
   events: SimEvent[];
 }
 

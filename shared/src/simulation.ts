@@ -173,6 +173,7 @@ export class WorldSimulation {
   balloons = new Map<string, Balloon>();
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
+  blockColors = new Map<string, string>();
   private activeFlowCells = new Set<number>();
   spawnPoint: { x: number; y: number; z: number };
 
@@ -335,6 +336,9 @@ export class WorldSimulation {
       this.fountainStrengths.delete(`${ix},${iy},${iz}`);
     } else {
       this.fountainStrengths.delete(`${ix},${iy},${iz}`);
+    }
+    if (block === 'air') {
+      this.blockColors.delete(`${ix},${iy},${iz}`);
     }
     if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
@@ -1144,6 +1148,51 @@ export class WorldSimulation {
           });
           return;
         }
+        return;
+      }
+
+      case 'paint': {
+        const dist = Math.hypot(command.x - player.x, command.z - player.z);
+        if (dist > INTERACT_RADIUS + 1.5) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'paint',
+            reason: 'out_of_range',
+          });
+          return;
+        }
+        const paintItem = `paint_${command.color}` as ItemType;
+        if ((player.inventory[paintItem] ?? 0) < 1) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'paint',
+            reason: 'no_item',
+          });
+          return;
+        }
+        const hex = SPIDER_COLOR_HEX[command.color];
+        if (command.targetType === 'balloon' && command.targetId) {
+          const balloon = this.balloons.get(command.targetId);
+          if (!balloon) return;
+          balloon.color = hex;
+          this.addInventory(player, paintItem, -1);
+          this.pendingEvents.push({ type: 'painted', playerId, color: command.color });
+          return;
+        }
+        const ix = Math.floor(command.x);
+        const iy = Math.floor(command.y);
+        const iz = Math.floor(command.z);
+        if (!this.inBounds(ix, iy, iz)) return;
+        const b = this.getBlock(ix, iy, iz);
+        if (b === 'air' || b === 'water_flow') return;
+        this.blockColors.set(`${ix},${iy},${iz}`, hex);
+        const cx = Math.floor(ix / CHUNK_SIZE);
+        const cz = Math.floor(iz / CHUNK_SIZE);
+        this.dirtyChunks.add(chunkIndex(cx, cz));
+        this.addInventory(player, paintItem, -1);
+        this.pendingEvents.push({ type: 'painted', playerId, color: command.color });
         return;
       }
 
@@ -2236,6 +2285,7 @@ export class WorldSimulation {
       waterLevels:
         includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
+      blockColors: Object.fromEntries(this.blockColors.entries()),
       events,
     };
   }
@@ -2257,6 +2307,7 @@ export class WorldSimulation {
       balloons: Array.from(this.balloons.values()),
       waterLevels: this.serializeWaterLevels(),
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
+      blockColors: Object.fromEntries(this.blockColors.entries()),
     });
   }
 
@@ -2264,6 +2315,14 @@ export class WorldSimulation {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
     this.chunks = loaded.chunks;
+    this.blockColors.clear();
+    if (loaded.blockColors) {
+      for (const [k, v] of Object.entries(loaded.blockColors)) {
+        if (typeof v === 'string' && v.startsWith('#')) {
+          this.blockColors.set(k, v);
+        }
+      }
+    }
     this.fountainStrengths.clear();
     if (loaded.fountainStrengths) {
       for (const [k, v] of Object.entries(loaded.fountainStrengths)) {

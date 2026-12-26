@@ -8,6 +8,8 @@ import {
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SKIN_TONES,
+  SPIDER_COLORS,
+  SPIDER_COLOR_HEX,
   SPIDER_LEVEL_COLORS,
   SPIDER_WORK_SPECS,
 } from '@shared/constants';
@@ -31,6 +33,10 @@ const ITEM_LABELS: Record<ItemType, string> = {
   web_trampoline: 'Hüpf-Netz (Trampolin)',
   sleeping_bag: 'Schlafsack',
   paint_base: 'Farbbasis (für Farben mischen)',
+  paint_red: 'Rote Farbe',
+  paint_yellow: 'Gelbe Farbe',
+  paint_blue: 'Blaue Farbe',
+  paint_purple: 'Lila Farbe',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -57,6 +63,7 @@ import type {
   PlayerLook,
   RecipeId,
   SpiderAbility,
+  SpiderColor,
   SpiderMode,
   SpiderRole,
   SpiderWorkState,
@@ -169,6 +176,14 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="4" y="11" width="24" height="14" rx="5" fill="#5c6bc0"/><rect x="6" y="13" width="7" height="10" rx="2.5" fill="#fff9c4"/><path d="M13 13h11v10H13z" fill="#7986cb" opacity="0.7"/></svg>`;
     case 'paint_base':
       return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#eceff1" stroke="#607d8b" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#ffffff"/><path d="M10 10h12" stroke="#607d8b" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'paint_red':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#ef5350" stroke="#b71c1c" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#ffcdd2"/><path d="M10 10h12" stroke="#b71c1c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'paint_yellow':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#ffca28" stroke="#f57f17" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#fff9c4"/><path d="M10 10h12" stroke="#f57f17" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'paint_blue':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#42a5f5" stroke="#0d47a1" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#bbdefb"/><path d="M10 10h12" stroke="#0d47a1" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'paint_purple':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#ab47bc" stroke="#4a148c" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#e1bee7"/><path d="M10 10h12" stroke="#4a148c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
   }
 }
 
@@ -212,6 +227,7 @@ const ICONS = {
 
 export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
+  onSelectBrush(color: SpiderColor | null): void;
   onToggleControlMode(): void;
   onToggleBuildDown(): void;
   onToggleCameraMode(): void;
@@ -237,6 +253,7 @@ export interface HudCallbacks {
 
 export interface HudRenderState {
   selectedItem: ItemType | null;
+  activeBrushColor: SpiderColor | null;
   inventory: Partial<Record<ItemType, number>>;
   availableRecipes: RecipeId[];
   controlMode: ControlMode;
@@ -284,6 +301,9 @@ export class HudUI {
   private netDot!: HTMLSpanElement;
 
   private buildDownBtn!: HTMLButtonElement;
+  private brushBtn!: HTMLButtonElement;
+  private brushPopover!: HTMLDivElement;
+  private brushColorBtns = new Map<SpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private toolWrap!: HTMLDivElement;
   private crosshairEl!: HTMLDivElement;
   private itemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
@@ -562,11 +582,42 @@ export class HudUI {
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
     this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden', 'Abwärts bauen (Treppen & Leitern)');
+    this.brushBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M19 6l7 7-11 11-5-1-1-5z" fill="#8d6e63"/><path d="M9 22l-4 6 6-4z" fill="#3a2d22"/><path d="M17 8l7 7" stroke="#ffe082" stroke-width="2"/></svg>`,
+      () => this.brushPopover.classList.toggle('hidden'),
+      '',
+      'Pinsel (Blöcke & Ballons anmalen)'
+    );
     this.toolWrap = document.createElement('div');
     this.toolWrap.className = 'tool-badge-wrap';
     this.toolWrap.innerHTML = toolSvg('hand');
     this.setTooltip(this.toolWrap, `Werkzeug: ${TOOL_LABELS.hand}`);
-    modeGroup.append(this.buildDownBtn, this.toolWrap);
+    modeGroup.append(this.buildDownBtn, this.brushBtn, this.toolWrap);
+
+    this.brushPopover = document.createElement('div');
+    this.brushPopover.className = 'hud-popover brush-popover hidden';
+    this.brushPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+    const brushRow = document.createElement('div');
+    brushRow.className = 'popover-row';
+    for (const c of SPIDER_COLORS) {
+      const btn = this.makeBtn(
+        itemSvg(`paint_${c}` as ItemType),
+        () => {
+          this.cb.onSelectBrush(c);
+          this.brushPopover.classList.add('hidden');
+        },
+        '',
+        ITEM_LABELS[`paint_${c}` as ItemType]
+      );
+      const badge = document.createElement('span');
+      badge.className = 'count-badge zero';
+      badge.textContent = '0';
+      btn.appendChild(badge);
+      brushRow.appendChild(btn);
+      this.brushColorBtns.set(c, { btn, badge });
+    }
+    this.brushPopover.appendChild(brushRow);
+    this.root.appendChild(this.brushPopover);
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
@@ -890,6 +941,7 @@ export class HudUI {
     this.qrModal.classList.add('hidden');
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
+    this.brushPopover.classList.add('hidden');
   }
 
   pulseFallback(): void {
@@ -1117,12 +1169,27 @@ export class HudUI {
       state.buildDownMode ? 'Abwärts bauen: AN (Treppen & Leitern)' : 'Abwärts bauen: AUS'
     );
 
-    // Auto tool indicator
+    // Auto tool indicator + Brush button & 4 paint pot counts
     this.toolWrap.innerHTML = toolSvg(state.autoTool);
     this.setTooltip(this.toolWrap, `Automatisches Werkzeug: ${TOOL_LABELS[state.autoTool]}`);
 
+    this.brushBtn.classList.toggle('active', state.activeBrushColor !== null);
+    this.brushBtn.style.borderColor = state.activeBrushColor ? SPIDER_COLOR_HEX[state.activeBrushColor] : '';
+    this.brushBtn.style.boxShadow = state.activeBrushColor
+      ? `0 0 0 3px ${SPIDER_COLOR_HEX[state.activeBrushColor]}66`
+      : '';
+    for (const c of SPIDER_COLORS) {
+      const entry = this.brushColorBtns.get(c);
+      if (!entry) continue;
+      const cnt = state.inventory[`paint_${c}` as ItemType] ?? 0;
+      entry.badge.textContent = `${cnt}`;
+      entry.badge.classList.toggle('zero', cnt <= 0);
+      entry.btn.classList.toggle('active', state.activeBrushColor === c);
+      entry.btn.classList.toggle('craft-disabled', cnt <= 0);
+    }
+
     // Hotbar
-    this.noneBtn.classList.toggle('active', state.selectedItem === null);
+    this.noneBtn.classList.toggle('active', state.selectedItem === null && state.activeBrushColor === null);
     for (const [item, { btn, badge }] of this.itemButtons.entries()) {
       const count = state.inventory[item] ?? 0;
       badge.textContent = `${count}`;

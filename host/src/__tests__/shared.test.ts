@@ -950,6 +950,70 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.sleeping).toBe(false);
   });
 
+  it('mixes paint base + flower into 3 paint pots, paints blocks & balloons, persists colors, and clears on mine', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.paint_base = 1;
+    p.inventory.flower_blue = 1;
+
+    // Mix paint_base + flower_blue -> 3x paint_blue
+    expect(sim.getAvailableRecipes(p.id)).toContain('paint_blue');
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'paint_blue' });
+    const evCraft = sim.tick(TICK_INTERVAL_MS);
+    expect(evCraft.some((e) => e.type === 'crafted' && e.item === 'paint_blue' && e.count === 3)).toBe(true);
+    expect(p.inventory.paint_blue).toBe(3);
+
+    // Paint a stone block blue
+    const bx = Math.floor(p.x) + 1;
+    const by = Math.floor(p.y);
+    const bz = Math.floor(p.z);
+    sim.setBlock(bx, by, bz, 'stone');
+    sim.enqueueCommand(p.id, {
+      type: 'paint',
+      targetType: 'block',
+      x: bx,
+      y: by,
+      z: bz,
+      color: 'blue',
+    });
+    const evPaint = sim.tick(TICK_INTERVAL_MS);
+    expect(evPaint.some((e) => e.type === 'painted' && e.color === 'blue')).toBe(true);
+    expect(sim.blockColors.get(`${bx},${by},${bz}`)).toBe('#42a5f5');
+    expect(p.inventory.paint_blue).toBe(2);
+
+    // Place and paint a balloon blue
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const bEv = sim.tick(TICK_INTERVAL_MS);
+    const placed = bEv.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (placed && placed.type === 'balloonPlaced') {
+      sim.enqueueCommand(p.id, {
+        type: 'paint',
+        targetType: 'balloon',
+        x: p.x + 1,
+        y: p.y,
+        z: p.z,
+        targetId: placed.balloonId,
+        color: 'blue',
+      });
+      sim.tick(TICK_INTERVAL_MS);
+      expect(sim.balloons.get(placed.balloonId)!.color).toBe('#42a5f5');
+      expect(p.inventory.paint_blue).toBe(1);
+    }
+
+    // Persists blockColors in save format
+    const save = sim.exportSave();
+    const sim2 = new WorldSimulation(1);
+    sim2.loadSave(save);
+    expect(sim2.blockColors.get(`${bx},${by},${bz}`)).toBe('#42a5f5');
+
+    // Mining clears painted block color cleanly
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: bx, y: by, z: bz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.blockColors.has(`${bx},${by},${bz}`)).toBe(false);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

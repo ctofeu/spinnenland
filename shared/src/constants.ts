@@ -249,9 +249,35 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
     inputs: { wood: 2 },
     output: { item: 'ladder', count: 2 },
   },
+  paint_red: {
+    id: 'paint_red',
+    inputs: { paint_base: 1, flower_red: 1 },
+    output: { item: 'paint_red', count: 3 },
+  },
+  paint_yellow: {
+    id: 'paint_yellow',
+    inputs: { paint_base: 1, flower_yellow: 1 },
+    output: { item: 'paint_yellow', count: 3 },
+  },
+  paint_blue: {
+    id: 'paint_blue',
+    inputs: { paint_base: 1, flower_blue: 1 },
+    output: { item: 'paint_blue', count: 3 },
+  },
+  paint_purple: {
+    id: 'paint_purple',
+    inputs: { paint_base: 1, flower_purple: 1 },
+    output: { item: 'paint_purple', count: 3 },
+  },
 };
 
-export const RECIPE_ORDER: RecipeId[] = ['ladder'];
+export const RECIPE_ORDER: RecipeId[] = [
+  'ladder',
+  'paint_red',
+  'paint_yellow',
+  'paint_blue',
+  'paint_purple',
+];
 
 export const HOTBAR_ITEMS: ItemType[] = [
   'grass',

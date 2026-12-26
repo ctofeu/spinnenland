@@ -22,6 +22,7 @@ import type {
   PlayerState,
   RecipeId,
   SimEvent,
+  SpiderColor,
   SpinnenlandSaveFile,
   WorldSnapshot,
 } from '@shared/types';
@@ -49,11 +50,13 @@ async function bootstrap(): Promise<void> {
     gameScene.scene,
     materials,
     (x, y, z) => adapter.getBlock(x, y, z),
-    (x, y, z) => adapter.getWaterLevel(x, y, z)
+    (x, y, z) => adapter.getWaterLevel(x, y, z),
+    (x, y, z) => adapter.getBlockColor(x, y, z)
   );
 
   let latestSnapshot: WorldSnapshot | null = null;
   let selectedItem: ItemType | null = null;
+  let activeBrushColor: SpiderColor | null = null;
   let controlMode: ControlMode = 'one-button';
   let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
@@ -230,7 +233,18 @@ async function bootstrap(): Promise<void> {
   const hud = new HudUI(hudRoot, {
     onSelectItem(item) {
       sound.unlock();
+      activeBrushColor = null;
       selectedItem = selectedItem === item ? null : item;
+      syncHud();
+    },
+    onSelectBrush(color) {
+      sound.unlock();
+      if (color === null || activeBrushColor === color) {
+        activeBrushColor = null;
+      } else {
+        selectedItem = null;
+        activeBrushColor = color;
+      }
       syncHud();
     },
     onToggleControlMode() {
@@ -394,6 +408,7 @@ async function bootstrap(): Promise<void> {
 
     hud.update({
       selectedItem,
+      activeBrushColor,
       inventory: inv,
       availableRecipes: getAvailableRecipes(inv),
       controlMode,
@@ -450,6 +465,10 @@ async function bootstrap(): Promise<void> {
           sound.playCraft();
           fallback.recordSuccess();
           break;
+        case 'painted':
+          sound.playPlace();
+          fallback.recordSuccess();
+          break;
         case 'spiderAdopted':
         case 'spiderPetted':
         case 'spiderReleased':
@@ -501,11 +520,17 @@ async function bootstrap(): Promise<void> {
     if (snapshot.events.length > 0) {
       handleEvents(snapshot.events);
     }
-    // Auto-return to pointer when the currently selected item becomes empty
+    // Auto-return to pointer when the currently selected item or brush paint becomes empty
     if (selectedItem !== null) {
       const me = getLocalPlayer();
       if (me && (me.inventory[selectedItem] ?? 0) <= 0) {
         selectedItem = null;
+      }
+    }
+    if (activeBrushColor !== null) {
+      const me = getLocalPlayer();
+      if (me && (me.inventory[`paint_${activeBrushColor}` as ItemType] ?? 0) <= 0) {
+        activeBrushColor = null;
       }
     }
     syncHud();
@@ -653,6 +678,36 @@ async function bootstrap(): Promise<void> {
       }
       adapter.sendCommand({ type: 'doubleClickJump', dirX, dirZ });
       return;
+    }
+
+    // 3D Brush tool: paint blocks or balloons in reach; clicking too far switches back to pointer & walks
+    if (activeBrushColor) {
+      const dist = hit.kind === 'none' ? Infinity : Math.hypot(hit.point.x - p.x, hit.point.z - p.z);
+      if (dist > PLACE_RADIUS + 1.5) {
+        activeBrushColor = null;
+        syncHud();
+      } else if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
+        adapter.sendCommand({
+          type: 'paint',
+          targetType: 'balloon',
+          x: hit.point.x,
+          y: hit.point.y,
+          z: hit.point.z,
+          targetId: hit.targetId,
+          color: activeBrushColor,
+        });
+        return;
+      } else if (hit.kind === 'terrain' && hit.voxel) {
+        adapter.sendCommand({
+          type: 'paint',
+          targetType: 'block',
+          x: hit.voxel.x,
+          y: hit.voxel.y,
+          z: hit.voxel.z,
+          color: activeBrushColor,
+        });
+        return;
+      }
     }
 
     // Feeding a free-roaming spider directly by clicking it while holding a flower!
@@ -895,6 +950,7 @@ async function bootstrap(): Promise<void> {
     // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
     if (e.code === 'Escape') {
       selectedItem = null;
+      activeBrushColor = null;
       hud.closeModals();
       if (document.pointerLockElement === canvas) {
         document.exitPointerLock?.();

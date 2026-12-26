@@ -875,6 +875,16 @@ export class EntitiesRenderer {
         grp.userData = { targetType: 'balloon', targetId: b.id };
         this.scene.add(grp);
         this.balloons.set(b.id, grp);
+      } else {
+        // Keep painted balloon color live-synced
+        const orb = grp.children[0] as THREE.Mesh | undefined;
+        const knot = grp.children[1] as THREE.Mesh | undefined;
+        if (orb && orb.material instanceof THREE.MeshLambertMaterial) {
+          orb.material.color.set(b.color);
+        }
+        if (knot && knot.material instanceof THREE.MeshLambertMaterial) {
+          knot.material.color.set(b.color);
+        }
       }
       const bobY = b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.08;
       const distB = Math.hypot(b.x - grp.position.x, b.z - grp.position.z);

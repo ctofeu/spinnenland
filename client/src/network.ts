@@ -41,6 +41,7 @@ export interface GameAdapter {
   readonly playerId: string;
   getSession(): SessionInfo;
   getBlock(x: number, y: number, z: number): BlockType;
+  getBlockColor(x: number, y: number, z: number): string | null;
   getWaterLevel(x: number, y: number, z: number): number;
   getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3;
   getWaterSourceCount(): number;
@@ -92,6 +93,10 @@ export class LocalGameAdapter implements GameAdapter {
 
   getBlock(x: number, y: number, z: number): BlockType {
     return this.sim.getBlock(x, y, z);
+  }
+
+  getBlockColor(x: number, y: number, z: number): string | null {
+    return this.sim.blockColors.get(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`) ?? null;
   }
 
   getWaterLevel(x: number, y: number, z: number): number {
@@ -166,6 +171,7 @@ export class LanGameAdapter implements GameAdapter {
   private worldBlocks = new Map<string, Uint8Array>();
   private waterLevels: Record<string, number> = {};
   private fountainStrengths: Record<string, 1 | 2 | 3> = {};
+  private blockColors: Record<string, string> = {};
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private disposed = false;
   private reconnectTimer: number | null = null;
@@ -214,6 +220,10 @@ export class LanGameAdapter implements GameAdapter {
     const arr = this.worldBlocks.get(`${cx},${cz}`);
     if (!arr) return 'air';
     return this.palette[arr[(iy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx]] ?? 'air';
+  }
+
+  getBlockColor(x: number, y: number, z: number): string | null {
+    return this.blockColors[`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`] ?? null;
   }
 
   getWaterLevel(x: number, y: number, z: number): number {
@@ -299,6 +309,7 @@ export class LanGameAdapter implements GameAdapter {
           this.playerId = msg.playerId;
           if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
           if (msg.snapshot.fountainStrengths) this.fountainStrengths = msg.snapshot.fountainStrengths;
+          if (msg.snapshot.blockColors) this.blockColors = msg.snapshot.blockColors;
           this.applySnapshotChunks(msg.snapshot);
           this.pendingDirtyChunks.clear();
           this.listener?.(msg.snapshot, 'all');
@@ -310,6 +321,22 @@ export class LanGameAdapter implements GameAdapter {
         } else if (msg.type === 'snapshot') {
           if (msg.snapshot.fountainStrengths) {
             this.fountainStrengths = msg.snapshot.fountainStrengths;
+          }
+          if (msg.snapshot.blockColors) {
+            const nextColors = msg.snapshot.blockColors;
+            for (const [k, v] of Object.entries(nextColors)) {
+              if (this.blockColors[k] !== v) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            for (const k of Object.keys(this.blockColors)) {
+              if (!(k in nextColors)) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            this.blockColors = nextColors;
           }
           if (msg.snapshot.waterLevels) {
             const nextLevels = msg.snapshot.waterLevels;
