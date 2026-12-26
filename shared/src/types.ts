@@ -24,7 +24,6 @@ export type ItemType =
   | 'water'
   | 'wood'
   | 'ladder'
-  | 'silk'
   | 'silk_balloon'
   | 'silk_fan'
   | 'flower_red'
@@ -41,7 +40,8 @@ export type ItemType =
   | 'paint_purple';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
-export type SpiderWorkState = 'idle' | 'going_to_work' | 'working' | 'delivering';
+export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
+export type SpiderWorkState = 'idle' | 'briefing' | 'going_to_work' | 'working' | 'delivering';
 export type SpiderRole =
   | 'trampoline'
   | 'paint_base'
@@ -62,7 +62,6 @@ export type RecipeId = 'ladder' | 'paint_red' | 'paint_yellow' | 'paint_blue' | 
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
-export type SpiderAbility = 'boost' | 'spin_balloon' | 'weave_fan';
 
 export interface Vec3 {
   x: number;
@@ -109,17 +108,26 @@ export interface PlayerState {
   personalSpiderId: string | null;
 }
 
-export interface PersonalSpider {
+export interface SpiderBase {
   id: string;
-  ownerId: string;
   x: number;
   y: number;
   z: number;
-  yaw: number;
-  color: string;
+  yaw?: number;
+  color?: string;
   spiderColor?: SpiderColor;
   role?: SpiderRole;
   hat?: SpiderHat;
+  locomotion?: SpiderLocomotion;
+  rappelAnchor?: { x: number; y: number; z: number } | null;
+  climbTargetY?: number;
+  climbTargetXZ?: { x: number; z: number } | null;
+}
+
+export interface PersonalSpider extends SpiderBase {
+  ownerId: string;
+  yaw: number;
+  color: string;
   happyTimerMs: number;
   level?: number;
   xp?: number;
@@ -128,23 +136,15 @@ export interface PersonalSpider {
   workState?: SpiderWorkState;
   workTarget?: { x: number; y: number; z: number } | null;
   workProgress?: number;
+  briefTimerMs?: number;
   carryingItem?: ItemType | null;
 }
 
-export interface WorldSpider {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  yaw?: number;
+export interface WorldSpider extends SpiderBase {
   homeX: number;
   homeY: number;
   homeZ: number;
   dropTimerMs: number;
-  spiderColor?: SpiderColor;
-  role?: SpiderRole;
-  hat?: SpiderHat;
-  color?: string;
   wanderTarget?: { x: number; z: number } | null;
   wanderPauseMs?: number;
 }
@@ -261,9 +261,8 @@ export type ClientCommand =
       faceStyle?: FaceStyle;
     }
   | { type: 'callSpider' }
-  | { type: 'trainSpider'; action: 'pet' }
+  | { type: 'petSpider' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
-  | { type: 'spiderAbility'; ability: SpiderAbility }
   | { type: 'commandSpiderWork' }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'releaseSpider' }
@@ -278,15 +277,12 @@ export type SimEvent =
   | { type: 'bounced'; playerId: string }
   | { type: 'chasmStop'; playerId: string }
   | { type: 'crafted'; playerId: string; recipeId: RecipeId; item: ItemType; count: number }
-  | { type: 'silkCollected'; playerId: string; silkId: string }
-  | { type: 'rubberHarvested'; playerId: string }
-  | { type: 'spiderAdopted'; playerId: string; spiderId: string }
+  | { type: 'spiderAdopted'; playerId: string; spiderId: string; flowerColor?: SpiderColor }
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
   | { type: 'spiderReleased'; playerId: string; spiderId: string }
   | { type: 'spiderWantedFlower'; playerId: string; spiderId: string; color: SpiderColor }
+  | { type: 'spiderOrdered'; playerId: string; spiderId: string; item: ItemType }
   | { type: 'spiderWorkDone'; playerId: string; spiderId: string; item: ItemType; count: number }
-  | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
-  | { type: 'fanWoven'; playerId: string; spiderId: string }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }
   | { type: 'painted'; playerId: string; color: SpiderColor }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }

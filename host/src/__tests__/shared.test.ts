@@ -645,7 +645,6 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory.silk_balloon = 1;
-    p.inventory.silk = 1;
     sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
     const ev = sim.tick(TICK_INTERVAL_MS);
     const placed = ev.find((e) => e.type === 'balloonPlaced');
@@ -680,23 +679,30 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeGreaterThan(startY + 1.0);
     expect(p.x).toBeCloseTo(startX, 3);
 
-    // Feed a free-roaming spider to adopt it, then weave the Silk Fan (1x silk -> 1x silk_fan)
-    const wildSp = Array.from(sim.worldSpiders.values())[0];
-    const wildFlower = SPIDER_COLOR_FLOWER[wildSp.spiderColor!];
-    p.inventory[wildFlower] = 1;
-    p.x = wildSp.x;
-    p.y = wildSp.y;
-    p.z = wildSp.z;
-    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wildSp.id, flower: wildFlower });
+    // Dismount, feed the fan-weaving spider, wait for it to weave & deliver the Silk Fan, then remount!
+    sim.enqueueCommand(p.id, { type: 'dismountBalloon' });
+    const fanSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'fan')!;
+    const fanFlower = SPIDER_COLOR_FLOWER[fanSp.spiderColor!];
+    p.inventory[fanFlower] = 1;
+    p.x = fanSp.x;
+    p.y = fanSp.y;
+    p.z = fanSp.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: fanSp.id, flower: fanFlower });
     sim.tick(TICK_INTERVAL_MS);
-    // Re-place rider at flight spot after feeding
-    p.x = startX;
-    p.y = startY + 1.5;
-    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'weave_fan' });
-    const evFan = sim.tick(TICK_INTERVAL_MS);
-    expect(evFan.some((e) => e.type === 'fanWoven')).toBe(true);
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    for (let i = 0; i < 160; i++) {
+      sim.tick(100);
+      if ((p.inventory.silk_fan ?? 0) >= 1) break;
+    }
     expect(p.inventory.silk_fan).toBe(1);
-    expect(p.inventory.silk).toBe(0);
+    // Remount balloon for horizontal flight test
+    const balloonObj = sim.balloons.get(placed.balloonId)!;
+    p.x = balloonObj.x;
+    p.y = startY + 1.5;
+    p.z = balloonObj.z;
+    p.ridingBalloonId = placed.balloonId;
+    balloonObj.riderId = p.id;
+    balloonObj.active = false;
 
     // Spider flies along tethered beneath the rider
     for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
@@ -751,13 +757,9 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.yaw).toBe(yawBeforeBack);
   });
 
-  it('supports color-evolving spider progression, stay/follow, jump boost, and spinning silk into balloons', () => {
+  it('supports pet spider stay/follow mode and petting without changing flower color', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
-    p.inventory.silk = 1;
-    p.inventory.silk_balloon = 0;
-
-    // Adopt personal spider via matching flower (starts at stage 0)
     const sp0 = Array.from(sim.worldSpiders.values())[0];
     const f0 = SPIDER_COLOR_FLOWER[sp0.spiderColor!];
     p.x = sp0.x;
@@ -767,39 +769,13 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp0.id, flower: f0 });
     sim.tick(TICK_INTERVAL_MS);
     const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
-    expect(spider.level).toBe(0);
     const startColor = spider.color;
 
-    // Boost locked at level 0
-    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'boost' });
-    const lockEv = sim.tick(TICK_INTERVAL_MS);
-    expect(lockEv.some((e) => e.type === 'rejected' && e.action === 'spiderAbility')).toBe(true);
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    const petEv = sim.tick(TICK_INTERVAL_MS);
+    expect(petEv.some((e) => e.type === 'spiderPetted')).toBe(true);
+    expect(spider.color).toBe(startColor);
 
-    // Pet twice -> level 1 (changes color to turquoise & unlocks boost!)
-    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
-    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(spider.level).toBe(1);
-    expect(spider.color).not.toBe(startColor);
-
-    // Super bounce boost works at level 1
-    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'boost' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(p.onGround).toBe(false);
-    expect(p.vy).toBeGreaterThan(8.0);
-
-    // Pet twice more -> level 2 (gold & unlocks spinning silk into silk balloon!)
-    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
-    sim.enqueueCommand(p.id, { type: 'trainSpider', action: 'pet' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(spider.level).toBe(2);
-
-    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'spin_balloon' });
-    sim.tick(TICK_INTERVAL_MS);
-    expect(p.inventory.silk).toBe(0);
-    expect(p.inventory.silk_balloon).toBe(1);
-
-    // Stay mode keeps spider stationary
     const stayX = spider.x;
     sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'stay' });
     p.x += 4;

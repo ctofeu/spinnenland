@@ -50,7 +50,6 @@ async function bootstrap(): Promise<void> {
     gameScene.scene,
     materials,
     (x, y, z) => adapter.getBlock(x, y, z),
-    (x, y, z) => adapter.getWaterLevel(x, y, z),
     (x, y, z) => adapter.getBlockColor(x, y, z)
   );
 
@@ -286,21 +285,15 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({ type: 'callSpider' });
       sound.playSpider();
     },
-    onTrainSpider() {
+    onPetSpider() {
       sound.unlock();
-      adapter.sendCommand({ type: 'trainSpider', action: 'pet' });
+      adapter.sendCommand({ type: 'petSpider' });
       sound.playSpider();
     },
     onSetSpiderMode(mode) {
       sound.unlock();
       adapter.sendCommand({ type: 'setSpiderMode', mode });
       sound.playSpider();
-    },
-    onSpiderAbility(ability) {
-      sound.unlock();
-      adapter.sendCommand({ type: 'spiderAbility', ability });
-      if (ability === 'boost') sound.playJump();
-      else sound.playCraft();
     },
     onCommandSpiderWork() {
       sound.unlock();
@@ -460,18 +453,14 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'crafted':
-        case 'fanWoven':
         case 'spiderWorkDone':
           sound.playCraft();
-          fallback.recordSuccess();
-          break;
-        case 'painted':
-          sound.playPlace();
           fallback.recordSuccess();
           break;
         case 'spiderAdopted':
         case 'spiderPetted':
         case 'spiderReleased':
+        case 'spiderOrdered':
           sound.playSpider();
           fallback.recordSuccess();
           break;
@@ -479,13 +468,8 @@ async function bootstrap(): Promise<void> {
           entities.showSpiderWantedFlower(ev.spiderId, ev.color);
           sound.playSpider();
           break;
-        case 'spiderTrained':
-          if (ev.leveledUp) sound.playCraft();
-          else sound.playSpider();
-          fallback.recordSuccess();
-          break;
-        case 'silkCollected':
-          sound.playPickup();
+        case 'painted':
+          sound.playPlace();
           fallback.recordSuccess();
           break;
         case 'fountainToggled':
@@ -1117,7 +1101,6 @@ async function bootstrap(): Promise<void> {
         adapter.playerId,
         latestSnapshot.personalSpiders,
         latestSnapshot.worldSpiders,
-        latestSnapshot.silkBalls,
         latestSnapshot.balloons,
         gameScene.camera,
         mesher.getVoxelMeshes(),

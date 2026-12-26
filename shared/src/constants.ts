@@ -34,8 +34,6 @@ export const JUMP_HORIZONTAL_SPEED = 4.4;
 export const GRAVITY = 18.0;
 
 export const MAX_WATER_SOURCES = 8;
-export const WATER_BUDGET_PER_SOURCE = 20;
-export const MAX_WATER_LEVEL = 1;
 export const WATER_TICK_INTERVAL = 3;
 
 export type FountainStrength = 1 | 2 | 3;
@@ -52,19 +50,15 @@ export const TICK_INTERVAL_MS = 1000 / TICK_RATE_HZ;
 export const PLACE_RADIUS = 4.5;
 export const MINE_RADIUS = 4.5;
 export const INTERACT_RADIUS = 4.5;
-export const SILK_PICKUP_RADIUS = 1.2;
 
 export const HOLD_MINE_DURATION_MS = 450;
 export const DOUBLE_CLICK_WINDOW_MS = 350;
 
 export const MAX_PERSONAL_SPIDERS_PER_PLAYER = 1;
-export const SPIDER_MAX_LEVEL = 3;
-export const SPIDER_XP_PER_LEVEL = 2;
-export const SPIDER_LEVEL_COLORS = ['#8e6cc8', '#26c6da', '#ffb300', '#ff6ec7'];
-export const SILK_DROP_COOLDOWN_MS = 8000;
-export const SILK_BALL_NEARBY_RADIUS = 6.0;
-export const SILK_BALL_MAX_NEARBY = 5;
-export const SILK_BALL_MAX_GLOBAL = 40;
+export const SPIDER_WALK_SPEED = 2.0;
+export const SPIDER_CLIMB_SPEED = 2.6;
+export const SPIDER_RAPPEL_SPEED = 2.2;
+export const SPIDER_BRIEF_DURATION_MS = 850;
 
 export const BALLOON_SPECS: Record<
   BalloonKind,
@@ -279,25 +273,30 @@ export const RECIPE_ORDER: RecipeId[] = [
   'paint_purple',
 ];
 
-export const HOTBAR_ITEMS: ItemType[] = [
+export const HOTBAR_BUILD_ITEMS: ItemType[] = [
   'grass',
   'dirt',
   'sand',
   'stone',
   'wood',
   'ladder',
+  'rope',
   'water',
+  'web_trampoline',
+  'sleeping_bag',
+  'silk_balloon',
+];
+
+export const HOTBAR_EXTRA_ITEMS: ItemType[] = [
   'flower_red',
   'flower_yellow',
   'flower_blue',
   'flower_purple',
-  'silk_balloon',
-  'silk_fan',
-  'rope',
-  'web_trampoline',
-  'sleeping_bag',
   'paint_base',
+  'silk_fan',
 ];
+
+export const HOTBAR_ITEMS: ItemType[] = [...HOTBAR_BUILD_ITEMS, ...HOTBAR_EXTRA_ITEMS];
 
 export const PLAYER_PALETTE: PlayerLook[] = [
   { colorIndex: 0, bodyColor: '#ff7043', accentColor: '#ffe082', skinColor: '#ffdcb8', hatStyle: 'cap', faceStyle: 'smile' },

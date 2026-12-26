@@ -6,7 +6,6 @@ import type {
   HatStyle,
   PersonalSpider,
   PlayerState,
-  SilkBall,
   SpiderColor,
   SpiderHat,
   WorldSpider,
@@ -52,9 +51,7 @@ interface FountainRig {
 export class EntitiesRenderer {
   private scene: THREE.Scene;
   private players = new Map<string, PlayerRig>();
-  private personalSpiders = new Map<string, SpiderRig>();
-  private worldSpiders = new Map<string, SpiderRig>();
-  private silkBalls = new Map<string, THREE.Mesh>();
+  private spiders = new Map<string, SpiderRig>();
   private balloons = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; untilSec: number }>();
@@ -167,9 +164,7 @@ export class EntitiesRenderer {
 
   getInteractableObjects(): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
-    for (const rig of this.worldSpiders.values()) out.push(rig.group);
-    for (const rig of this.personalSpiders.values()) out.push(rig.group);
-    for (const mesh of this.silkBalls.values()) out.push(mesh);
+    for (const rig of this.spiders.values()) out.push(rig.group);
     for (const grp of this.balloons.values()) out.push(grp);
     return out;
   }
@@ -532,7 +527,6 @@ export class EntitiesRenderer {
     localPlayerId: string,
     personalSpiders: PersonalSpider[],
     worldSpiders: WorldSpider[],
-    silkBalls: SilkBall[],
     balloons: Balloon[],
     camera: THREE.Camera,
     terrainMeshes: THREE.Object3D[],
@@ -664,31 +658,42 @@ export class EntitiesRenderer {
       }
     }
 
-    // 2. Sync personal spiders
-    const seenPersonal = new Set<string>();
-    for (const sp of personalSpiders) {
-      seenPersonal.add(sp.id);
-      let rig = this.personalSpiders.get(sp.id);
+    // 2. Unified spider sync (both personal pets & free-roaming world spiders share one rig map!)
+    const seenSpiders = new Set<string>();
+    const allSpiders: { sp: PersonalSpider | WorldSpider; isPersonal: boolean }[] = [
+      ...personalSpiders.map((sp) => ({ sp, isPersonal: true })),
+      ...worldSpiders.map((sp) => ({ sp, isPersonal: false })),
+    ];
+
+    for (const { sp, isPersonal } of allSpiders) {
+      seenSpiders.add(sp.id);
       const desiredHat: SpiderHat = sp.hat ?? 'none';
+      const hex = sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : (sp.color ?? '#ab47bc');
+      let rig = this.spiders.get(sp.id);
       if (!rig || rig.hatStyle !== desiredHat) {
         if (rig) {
           this.scene.remove(rig.group);
           if (rig.threadMesh) this.scene.remove(rig.threadMesh);
         }
-        rig = this.createSpiderMesh(sp.color, desiredHat);
+        rig = this.createSpiderMesh(hex, desiredHat);
         rig.group.position.set(sp.x, sp.y, sp.z);
-        rig.group.userData = { targetType: 'personal_spider', targetId: sp.id };
         const threadMesh = new THREE.Mesh(this.silkThreadGeo, this.silkThreadMat);
         threadMesh.visible = false;
         this.scene.add(threadMesh);
         rig.threadMesh = threadMesh;
         this.scene.add(rig.group);
-        this.personalSpiders.set(sp.id, rig);
+        this.spiders.set(sp.id, rig);
       }
-      const ownerRig = this.players.get(sp.ownerId);
-      const isTethered = Boolean(sp.tethered && ownerRig);
-      const bounce = !isTethered && sp.happyTimerMs > 0 ? Math.abs(Math.sin(timeSec * 14)) * 0.35 : 0;
+      rig.group.userData = {
+        targetType: isPersonal ? 'personal_spider' : 'world_spider',
+        targetId: sp.id,
+      };
+
+      const ps = isPersonal ? (sp as PersonalSpider) : null;
+      const ownerRig = ps ? this.players.get(ps.ownerId) : undefined;
+      const isTethered = Boolean(ps?.tethered && ownerRig);
       const distSp = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
+
       if (isTethered) {
         rig.tetherProgress = Math.min(1, rig.tetherProgress + dtSec * 3.2);
       } else {
@@ -696,15 +701,17 @@ export class EntitiesRenderer {
       }
       const swayX = isTethered ? Math.sin(timeSec * 3.1) * 0.14 * rig.tetherProgress : 0;
       const swayZ = isTethered ? Math.cos(timeSec * 2.6) * 0.1 * rig.tetherProgress : 0;
+
       if (distSp > 4) {
-        rig.group.position.set(sp.x + swayX, sp.y + bounce, sp.z + swayZ);
+        rig.group.position.set(sp.x + swayX, sp.y, sp.z + swayZ);
       } else {
         const alpha = Math.min(1, dtSec * 14);
         rig.group.position.x += (sp.x + swayX - rig.group.position.x) * alpha;
         rig.group.position.z += (sp.z + swayZ - rig.group.position.z) * alpha;
-        rig.group.position.y += (sp.y + bounce - rig.group.position.y) * Math.min(1, dtSec * 18);
+        rig.group.position.y += (sp.y - rig.group.position.y) * Math.min(1, dtSec * 18);
       }
-      rig.group.rotation.y = sp.yaw;
+
+      rig.group.rotation.y = sp.yaw ?? 0;
       rig.group.rotation.z = isTethered ? swayX * 1.3 : 0;
       rig.group.rotation.x = isTethered ? -swayZ * 1.1 : 0;
 
@@ -732,18 +739,22 @@ export class EntitiesRenderer {
           rig.threadMesh.visible = false;
         }
       }
+
+      const legSpeed = distSp > 0.04 ? 12 : 3;
+      const legAmp = distSp > 0.04 ? 0.18 : 0.05;
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
+        rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * legSpeed + i) * legAmp);
       }
-      const spColorHex = sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : sp.color;
-      rig.bodyMat.color.set(spColorHex);
-      rig.bodyMat.emissive.set(sp.happyTimerMs > 0 || sp.workState === 'working' ? spColorHex : '#000000');
-      rig.bodyMat.emissiveIntensity = sp.workState === 'working' ? 0.35 : sp.happyTimerMs > 0 ? 0.25 : 0;
 
-      // Working progress ring / delivering parcel orb above personal spider
-      const isWorking = sp.workState === 'working';
-      const isDelivering = sp.workState === 'delivering';
+      const isWorking = ps?.workState === 'working';
+      const isDelivering = ps?.workState === 'delivering';
+      rig.bodyMat.color.set(hex);
+      rig.bodyMat.emissive.set(
+        isWorking || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
+      );
+      rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+
       if (isWorking || isDelivering) {
         if (!rig.workOrb) {
           rig.workOrb = new THREE.Group();
@@ -765,58 +776,18 @@ export class EntitiesRenderer {
         rig.workOrb.rotation.y = timeSec * (isWorking ? 5.5 : 2.5);
         const parcel = rig.workOrb.children[0] as THREE.Mesh;
         const ring = rig.workOrb.children[1] as THREE.Mesh;
-        parcel.visible = isDelivering || (sp.workProgress ?? 0) > 0.5;
+        parcel.visible = isDelivering || (ps?.workProgress ?? 0) > 0.5;
         ring.visible = isWorking;
         if (isWorking) {
-          const s = 0.6 + (sp.workProgress ?? 0) * 0.65;
+          const s = 0.6 + (ps?.workProgress ?? 0) * 0.65;
           ring.scale.set(s, s, s);
         }
       } else if (rig.workOrb) {
         rig.workOrb.visible = false;
       }
-    }
-    for (const [id, rig] of this.personalSpiders.entries()) {
-      if (!seenPersonal.has(id)) {
-        this.scene.remove(rig.group);
-        if (rig.threadMesh) this.scene.remove(rig.threadMesh);
-        this.personalSpiders.delete(id);
-      }
-    }
-
-    // 3. Sync free-roaming world spiders (color = favorite flower, hat = character role!)
-    const seenWorld = new Set<string>();
-    for (const sp of worldSpiders) {
-      seenWorld.add(sp.id);
-      const desiredHat: SpiderHat = sp.hat ?? 'none';
-      const hex = sp.color ?? (sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : '#ab47bc');
-      let rig = this.worldSpiders.get(sp.id);
-      if (!rig || rig.hatStyle !== desiredHat) {
-        if (rig) this.scene.remove(rig.group);
-        rig = this.createSpiderMesh(hex, desiredHat);
-        rig.group.position.set(sp.x, sp.y, sp.z);
-        rig.group.userData = { targetType: 'world_spider', targetId: sp.id };
-        this.scene.add(rig.group);
-        this.worldSpiders.set(sp.id, rig);
-      }
-      const alpha = Math.min(1, dtSec * 12);
-      const distW = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
-      if (distW > 4) {
-        rig.group.position.set(sp.x, sp.y, sp.z);
-      } else {
-        rig.group.position.x += (sp.x - rig.group.position.x) * alpha;
-        rig.group.position.y += (sp.y - rig.group.position.y) * alpha;
-        rig.group.position.z += (sp.z - rig.group.position.z) * alpha;
-      }
-      rig.group.rotation.y = sp.yaw ?? 0;
-      rig.bodyMat.color.set(hex);
-      const legSpeed = distW > 0.04 ? 12 : 3;
-      for (let i = 0; i < rig.legs.length; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * legSpeed + i) * (distW > 0.04 ? 0.18 : 0.05));
-      }
 
       // Floating wanted-flower bubble when clicked without matching flower
-      const wanted = this.wantedFlowerTimers.get(sp.id);
+      const wanted = !isPersonal ? this.wantedFlowerTimers.get(sp.id) : undefined;
       if (wanted && wanted.untilSec > timeSec) {
         if (!rig.wantedBubble) {
           rig.wantedBubble = this.createWantedFlowerBubble(wanted.color);
@@ -830,41 +801,16 @@ export class EntitiesRenderer {
         this.wantedFlowerTimers.delete(sp.id);
       }
     }
-    for (const [id, rig] of this.worldSpiders.entries()) {
-      if (!seenWorld.has(id)) {
+
+    for (const [id, rig] of this.spiders.entries()) {
+      if (!seenSpiders.has(id)) {
         this.scene.remove(rig.group);
-        this.worldSpiders.delete(id);
+        if (rig.threadMesh) this.scene.remove(rig.threadMesh);
+        this.spiders.delete(id);
       }
     }
 
-    // 4. Sync silk balls
-    const seenSilk = new Set<string>();
-    for (const ball of silkBalls) {
-      seenSilk.add(ball.id);
-      let mesh = this.silkBalls.get(ball.id);
-      if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.22, 12, 12),
-          new THREE.MeshLambertMaterial({
-            color: 0xf7f4ff,
-            emissive: 0xd1c4e9,
-            emissiveIntensity: 0.45,
-          })
-        );
-        mesh.userData = { targetType: 'silk_ball', targetId: ball.id };
-        this.scene.add(mesh);
-        this.silkBalls.set(ball.id, mesh);
-      }
-      mesh.position.set(ball.x, ball.y + Math.sin(timeSec * 3.5 + ball.seq) * 0.1, ball.z);
-    }
-    for (const [id, mesh] of this.silkBalls.entries()) {
-      if (!seenSilk.has(id)) {
-        this.scene.remove(mesh);
-        this.silkBalls.delete(id);
-      }
-    }
-
-    // 5. Sync balloons
+    // 3. Sync balloons
     const seenBalloons = new Set<string>();
     for (const b of balloons) {
       seenBalloons.add(b.id);

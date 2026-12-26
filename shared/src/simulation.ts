@@ -13,7 +13,6 @@ import {
   JUMP_HORIZONTAL_SPEED,
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
-  MAX_WATER_LEVEL,
   MAX_WATER_SOURCES,
   MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
@@ -24,14 +23,10 @@ import {
   PLAYER_TURN_SPEED,
   PLACE_RADIUS,
   RECIPE_ORDER,
-  SILK_PICKUP_RADIUS,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
-  SPIDER_LEVEL_COLORS,
-  SPIDER_MAX_LEVEL,
   SPIDER_ROLE_HATS,
   SPIDER_WORK_SPECS,
-  SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
   WADE_SPEED,
   WATER_TICK_INTERVAL,
@@ -236,7 +231,7 @@ export class WorldSimulation {
           const b = this.getBlock(x, y, z);
           if (b === 'water' || b === 'water_flow') {
             const idx = this.packWaterIdx(x, y, z);
-            this.waterLevels.set(idx, MAX_WATER_LEVEL);
+            this.waterLevels.set(idx, 1);
             if (b === 'water_flow') this.activeFlowCells.add(idx);
           }
         }
@@ -266,7 +261,7 @@ export class WorldSimulation {
     const iz = Math.floor(z);
     if (!this.inBounds(ix, iy, iz)) return 0;
     const b = this.getBlock(ix, iy, iz);
-    if (b === 'water') return MAX_WATER_LEVEL;
+    if (b === 'water') return 1;
     if (b === 'water_flow') return this.waterLevels.get(this.packWaterIdx(ix, iy, iz)) ?? 1;
     return 0;
   }
@@ -326,7 +321,7 @@ export class WorldSimulation {
       prevId === BLOCK_TO_ID.water ||
       prevId === BLOCK_TO_ID.water_flow;
     if (block === 'water') {
-      this.waterLevels.set(keyW, MAX_WATER_LEVEL);
+      this.waterLevels.set(keyW, 1);
       const fk = `${ix},${iy},${iz}`;
       if (!this.fountainStrengths.has(fk)) {
         this.fountainStrengths.set(fk, DEFAULT_FOUNTAIN_STRENGTH);
@@ -529,7 +524,6 @@ export class WorldSimulation {
     for (const player of this.players.values()) {
       if (player.frozen) continue;
       this.updatePlayerPhysics(player, dtSec);
-      this.collectNearbySilk(player);
     }
 
     // 3. Step personal spiders (gently follow their owners)
@@ -1048,25 +1042,14 @@ export class WorldSimulation {
         return;
       }
 
-      case 'trainSpider': {
-        if (!player.personalSpiderId) {
-          this.adoptPersonalSpider(player);
-        }
+      case 'petSpider': {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
-        const prevLevel = sp.level ?? 0;
-        const xp = Math.min(SPIDER_MAX_LEVEL * SPIDER_XP_PER_LEVEL, (sp.xp ?? 0) + 1);
-        const nextLevel = Math.min(SPIDER_MAX_LEVEL, Math.floor(xp / SPIDER_XP_PER_LEVEL));
-        sp.xp = xp;
-        sp.level = nextLevel;
-        sp.color = SPIDER_LEVEL_COLORS[nextLevel] ?? sp.color;
         sp.happyTimerMs = 1800;
         this.pendingEvents.push({
-          type: 'spiderTrained',
+          type: 'spiderPetted',
           playerId,
           spiderId: sp.id,
-          level: nextLevel,
-          leveledUp: nextLevel > prevLevel,
         });
         return;
       }
@@ -1076,78 +1059,6 @@ export class WorldSimulation {
         if (!sp) return;
         sp.mode = command.mode;
         sp.happyTimerMs = 900;
-        return;
-      }
-
-      case 'spiderAbility': {
-        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
-        if (!sp) return;
-        const level = sp.level ?? 0;
-        if (command.ability === 'boost') {
-          if (level < 1) {
-            this.pendingEvents.push({
-              type: 'rejected',
-              playerId,
-              action: 'spiderAbility',
-              reason: 'invalid_item',
-            });
-            return;
-          }
-          if (player.onGround || player.inWater || player.onLadder) {
-            player.onGround = false;
-            player.onLadder = false;
-            player.vy = level >= 3 ? JUMP_VELOCITY * 1.65 : JUMP_VELOCITY * 1.4;
-            this.jumpDirByPlayer.set(playerId, {
-              x: Math.sin(player.yaw) * 0.65,
-              z: Math.cos(player.yaw) * 0.65,
-            });
-            sp.happyTimerMs = 1600;
-            this.pendingEvents.push({ type: 'jumped', playerId });
-          }
-          return;
-        }
-        if (command.ability === 'spin_balloon') {
-          if (level < 2 || (player.inventory.silk ?? 0) < 1) {
-            this.pendingEvents.push({
-              type: 'rejected',
-              playerId,
-              action: 'spiderAbility',
-              reason: 'no_item',
-            });
-            return;
-          }
-          this.addInventory(player, 'silk', -1);
-          this.addInventory(player, 'silk_balloon', 1);
-          sp.happyTimerMs = 1800;
-          this.pendingEvents.push({
-            type: 'crafted',
-            playerId,
-            recipeId: 'ladder',
-            item: 'silk_balloon',
-            count: 1,
-          });
-          return;
-        }
-        if (command.ability === 'weave_fan') {
-          if ((player.inventory.silk ?? 0) < 1 || (player.inventory.silk_fan ?? 0) >= 1) {
-            this.pendingEvents.push({
-              type: 'rejected',
-              playerId,
-              action: 'spiderAbility',
-              reason: 'no_item',
-            });
-            return;
-          }
-          this.addInventory(player, 'silk', -1);
-          this.addInventory(player, 'silk_fan', 1);
-          sp.happyTimerMs = 2000;
-          this.pendingEvents.push({
-            type: 'fanWoven',
-            playerId,
-            spiderId: sp.id,
-          });
-          return;
-        }
         return;
       }
 
@@ -1270,16 +1181,6 @@ export class WorldSimulation {
       return;
     }
 
-    if (command.targetType === 'silk_ball' && command.targetId) {
-      const silk = this.silkBalls.get(command.targetId);
-      if (silk) {
-        this.silkBalls.delete(silk.id);
-        this.addInventory(player, 'silk', 1);
-        this.pendingEvents.push({ type: 'silkCollected', playerId: player.id, silkId: silk.id });
-      }
-      return;
-    }
-
     if (command.targetType === 'world_spider' && command.targetId) {
       const ws = this.worldSpiders.get(command.targetId);
       if (ws) {
@@ -1373,30 +1274,6 @@ export class WorldSimulation {
         z: Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, command.z)),
       };
     }
-  }
-
-  private adoptPersonalSpider(player: PlayerState): void {
-    // Hard limit: max 1 personal spider per player
-    if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
-      return;
-    }
-    const id = this.nextId('personal-spider');
-    const spider: PersonalSpider = {
-      id,
-      ownerId: player.id,
-      x: player.x + 0.9,
-      y: player.y,
-      z: player.z + 0.5,
-      yaw: player.yaw,
-      color: SPIDER_LEVEL_COLORS[0],
-      happyTimerMs: 1500,
-      level: 0,
-      xp: 0,
-      mode: 'follow',
-    };
-    this.personalSpiders.set(id, spider);
-    player.personalSpiderId = id;
-    this.pendingEvents.push({ type: 'spiderAdopted', playerId: player.id, spiderId: id });
   }
 
   private dismountBalloon(player: PlayerState): void {
@@ -1596,10 +1473,10 @@ export class WorldSimulation {
     this.activeFlowCells = desiredFlow;
     this.waterLevels.clear();
     for (const [sx, sy, sz] of sources) {
-      this.waterLevels.set(this.packWaterIdx(sx, sy, sz), MAX_WATER_LEVEL);
+      this.waterLevels.set(this.packWaterIdx(sx, sy, sz), 1);
     }
     for (const idx of desiredFlow) {
-      this.waterLevels.set(idx, MAX_WATER_LEVEL);
+      this.waterLevels.set(idx, 1);
     }
 
     if (changed) {
@@ -2031,18 +1908,6 @@ export class WorldSimulation {
       player.moving = false;
       player.atChasmEdge = true;
       this.pendingEvents.push({ type: 'chasmStop', playerId: player.id });
-    }
-  }
-
-  private collectNearbySilk(player: PlayerState): void {
-    for (const [id, silk] of this.silkBalls.entries()) {
-      const d = Math.hypot(silk.x - player.x, silk.z - player.z);
-      const dy = Math.abs(silk.y - (player.y + 0.5));
-      if (d <= SILK_PICKUP_RADIUS && dy <= 3.0) {
-        this.silkBalls.delete(id);
-        this.addInventory(player, 'silk', 1);
-        this.pendingEvents.push({ type: 'silkCollected', playerId: player.id, silkId: id });
-      }
     }
   }
 

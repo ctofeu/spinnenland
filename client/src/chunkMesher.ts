@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE, MAX_WATER_LEVEL, WORLD_HEIGHT } from '@shared/constants';
+import { CHUNK_SIZE, WORLD_HEIGHT } from '@shared/constants';
 import type { BlockType } from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
 
@@ -177,7 +177,6 @@ export class ChunkMesher {
     scene: THREE.Scene,
     materials: VoxelMaterialSet,
     getBlock: (x: number, y: number, z: number) => BlockType,
-    _getWaterLevel: (x: number, y: number, z: number) => number = () => MAX_WATER_LEVEL,
     getBlockColor: (x: number, y: number, z: number) => string | null = () => null
   ) {
     this.scene = scene;

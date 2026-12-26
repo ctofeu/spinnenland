@@ -10,7 +10,6 @@ import {
   SKIN_TONES,
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
-  SPIDER_LEVEL_COLORS,
   SPIDER_WORK_SPECS,
 } from '@shared/constants';
 
@@ -22,7 +21,6 @@ const ITEM_LABELS: Record<ItemType, string> = {
   water: 'Sprudelquelle (Klick = Stärke 1–3)',
   wood: 'Holz',
   ladder: 'Leiter',
-  silk: 'Seide',
   silk_balloon: 'Ballon',
   silk_fan: 'Seiden-Fächer (für Flug in der Luft)',
   flower_red: 'Rote Blume (für rote Spinne)',
@@ -62,7 +60,6 @@ import type {
   ItemType,
   PlayerLook,
   RecipeId,
-  SpiderAbility,
   SpiderColor,
   SpiderMode,
   SpiderRole,
@@ -154,8 +151,6 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="9" y="13" width="14" height="15" rx="2" fill="#9e6b3f"/><circle cx="16" cy="11" r="8" fill="#59a63d"/></svg>`;
     case 'ladder':
       return `<svg viewBox="0 0 32 32"><path d="M10 4v24M22 4v24M10 9h12M10 16h12M10 23h12" stroke="#b97a45" stroke-width="3.4" stroke-linecap="round"/></svg>`;
-    case 'silk':
-      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="#f3e5f5" stroke="#9575cd" stroke-width="2.2"/><path d="M10 14q6 4 12-2M10 20q6-3 12 1" stroke="#b39ddb" stroke-width="2" fill="none"/></svg>`;
     case 'silk_balloon':
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="9" ry="10" fill="#9b8cff"/><circle cx="13" cy="9" r="2.2" fill="#e1bee7"/><path d="M16 22v6" stroke="#666" stroke-width="2"/><path d="M14 22h4l-2 2.5z" fill="#7e57c2"/></svg>`;
     case 'silk_fan':
@@ -234,9 +229,8 @@ export interface HudCallbacks {
   onResetCamera(): void;
   onSetLook(patch: Partial<PlayerLook>): void;
   onCallSpider(): void;
-  onTrainSpider(): void;
+  onPetSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
-  onSpiderAbility(ability: SpiderAbility): void;
   onCommandSpiderWork(): void;
   onReleaseSpider(): void;
   onToggleMute(): void;
@@ -326,7 +320,7 @@ export class HudUI {
 
   private customizerPopover!: HTMLDivElement;
   private spiderPopover!: HTMLDivElement;
-  private starBarEl!: HTMLDivElement;
+  private spiderRoleBadge!: HTMLDivElement;
   private bodyCatIcon!: HTMLDivElement;
   private accentCatIcon!: HTMLDivElement;
   private skinCatIcon!: HTMLDivElement;
@@ -337,10 +331,6 @@ export class HudUI {
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
   private spiderModeToggleBtn!: HTMLButtonElement;
   private spiderWorkBtn!: HTMLButtonElement;
-  private spiderWeaveFanBtn!: HTMLButtonElement;
-  private spiderBoostBtn!: HTMLButtonElement;
-  private spiderSpinBtn!: HTMLButtonElement;
-  private spiderLevelCurrent = 0;
   private spiderModeCurrent: SpiderMode = 'follow';
   private activeArrowHeldCount = 0;
   private arrowScreenX: number | null = null;
@@ -836,50 +826,27 @@ export class HudUI {
     this.customizerPopover.append(bodyRow, accentRow, skinRow, hatRow, faceRow);
     this.root.appendChild(this.customizerPopover);
 
-    // Redesigned Color-Evolving Spider Companion Popover
+    // Spider Companion Popover (role header pill + work, pet, follow/stay, release)
     this.spiderPopover = document.createElement('div');
     this.spiderPopover.className = 'hud-popover spider-popover hidden';
     this.spiderPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
 
-    this.starBarEl = document.createElement('div');
-    this.starBarEl.className = 'spider-evo-bar';
-    this.setTooltip(this.starBarEl, 'Spinnen-Farben: Lavendel → Türkis → Gold → Regenbogen');
+    this.spiderRoleBadge = document.createElement('div');
+    this.spiderRoleBadge.className = 'spider-evo-bar';
 
     const actionRow = document.createElement('div');
     actionRow.className = 'popover-row';
     const petBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M16 26s-9-5.5-9-12a5.2 5.2 0 0 1 9-3.5A5.2 5.2 0 0 1 25 14c0 6.5-9 12-9 12z" fill="#ec407a"/></svg>`,
-      () => this.cb.onTrainSpider(),
+      () => this.cb.onPetSpider(),
       '',
-      'Spielen & streicheln (wechselt die Farbe!)'
+      'Streicheln & spielen'
     );
     this.spiderModeToggleBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => this.cb.onSetSpiderMode(this.spiderModeCurrent === 'follow' ? 'stay' : 'follow'),
       '',
       'Folgen / Warten'
-    );
-    this.spiderBoostBtn = this.makeBtn(
-      ICONS.jump,
-      () => {
-        if (this.spiderLevelCurrent >= 1) this.cb.onSpiderAbility('boost');
-      },
-      '',
-      'Spinnen-Hüpfer (ab Türkis)'
-    );
-    this.spiderSpinBtn = this.makeBtn(
-      itemSvg('silk_balloon'),
-      () => {
-        if (this.spiderLevelCurrent >= 2) this.cb.onSpiderAbility('spin_balloon');
-      },
-      '',
-      '1× Seide → Seide-Ballon spinnen (ab Gold)'
-    );
-    this.spiderWeaveFanBtn = this.makeBtn(
-      itemSvg('silk_fan'),
-      () => this.cb.onSpiderAbility('weave_fan'),
-      '',
-      '1× Seide → Seiden-Fächer weben (für Steuerung in der Luft)'
     );
     const releaseBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M10 16h12M18 11l5 5-5 5M14 7H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" fill="none" stroke="#e53935" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -898,7 +865,7 @@ export class HudUI {
     );
     actionRow.append(this.spiderWorkBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
 
-    this.spiderPopover.append(this.starBarEl, actionRow);
+    this.spiderPopover.append(this.spiderRoleBadge, actionRow);
     this.root.appendChild(this.spiderPopover);
 
     // Floating mouse-over tooltip element (rendered outside scroll containers)
@@ -1030,32 +997,22 @@ export class HudUI {
       b.classList.toggle('active', curFace === f);
     }
 
-    // Color-evolving spider badge + simplified companion panel
+    // Spider companion badge + role header pill
     this.hasSpiderCurrent = state.hasPersonalSpider;
-    this.spiderLevelCurrent = state.spiderLevel;
     this.spiderModeCurrent = state.spiderMode;
 
     if (!state.hasPersonalSpider) {
       this.spiderBadge.className = 'count-badge zero';
       this.spiderBadge.style.background = '';
       this.spiderBadge.textContent = '0/1';
-      this.setTooltip(this.spiderBtn, 'Keine Spinne — mit passender Blume füttern!');
+      this.setTooltip(this.spiderBtn, 'Keine Spinne — mit passender Blume anklicken!');
     } else {
-      const stageColor = state.spiderColorHex ?? SPIDER_LEVEL_COLORS[Math.min(3, state.spiderLevel)];
+      const stageColor = state.spiderColorHex ?? '#ab47bc';
       this.spiderBadge.className = 'count-badge spider-dot';
       this.spiderBadge.style.background = stageColor;
       this.spiderBadge.textContent = '';
       this.setTooltip(this.spiderBtn, 'Eigene Spinne — klicken zum Befehlen / Freilassen');
     }
-
-    this.starBarEl.innerHTML = [0, 1, 2, 3]
-      .map((i) => {
-        const unlocked = i <= state.spiderLevel;
-        const cls = `evo-dot ${unlocked ? 'unlocked' : 'locked'}${i === 3 ? ' rainbow' : ''}`;
-        const bg = i < 3 ? ` style="background:${SPIDER_LEVEL_COLORS[i]}"` : '';
-        return `<span class="${cls}"${bg}></span>`;
-      })
-      .join('');
 
     this.spiderModeToggleBtn.innerHTML =
       state.spiderMode === 'follow'
@@ -1069,27 +1026,23 @@ export class HudUI {
         : 'Spinne wartet hier (klicken für Folgen)'
     );
 
-    const boostUnlocked = state.spiderLevel >= 1;
-    this.spiderBoostBtn.classList.toggle('craft-disabled', !boostUnlocked);
-    this.spiderBoostBtn.classList.toggle('craft-ready', boostUnlocked);
-    this.setTooltip(
-      this.spiderBoostBtn,
-      boostUnlocked
-        ? 'Spinnen-Hüpfer: extra hoch springen!'
-        : 'Spinnen-Hüpfer (ab Türkis — einfach streicheln!)'
-    );
-
     const role: SpiderRole = state.spiderRole ?? 'trampoline';
     const workSpec = SPIDER_WORK_SPECS[role];
     const workState: SpiderWorkState = state.spiderWorkState ?? 'idle';
     const isBusy = workState !== 'idle';
+    const dotHex = state.spiderColorHex ?? '#ab47bc';
+    this.spiderRoleBadge.innerHTML = `<span class="evo-dot unlocked" style="background:${dotHex}"></span><span class="cat-icon">${itemSvg(workSpec.outputItem)}</span>`;
+    this.setTooltip(this.spiderRoleBadge, `Talent: ${workSpec.label}`);
+
     this.spiderWorkBtn.innerHTML = itemSvg(workSpec.outputItem);
     this.spiderWorkBtn.classList.toggle('craft-ready', !isBusy);
     this.spiderWorkBtn.classList.toggle('active', isBusy);
     const secs = Math.round(workSpec.durationMs / 1000);
     this.setTooltip(
       this.spiderWorkBtn,
-      workState === 'going_to_work'
+      workState === 'briefing'
+        ? `Spinne hört dir zu... (${workSpec.label})`
+        : workState === 'going_to_work'
         ? `Spinne läuft zum Material... (${workSpec.label})`
         : workState === 'working'
         ? `Spinne werkt fleißig... ${Math.round((state.spiderWorkProgress ?? 0) * 100)}%`
@@ -1098,40 +1051,15 @@ export class HudUI {
         : `Auftrag: ${workSpec.label} (~${secs} s)`
     );
 
-    const hasSilk = (state.inventory.silk ?? 0) >= 1;
-    this.spiderWeaveFanBtn.classList.toggle('active', state.hasSilkFan);
-    this.spiderWeaveFanBtn.classList.toggle('craft-ready', !state.hasSilkFan && hasSilk);
-    this.spiderWeaveFanBtn.classList.toggle('craft-disabled', !state.hasSilkFan && !hasSilk);
-    this.setTooltip(
-      this.spiderWeaveFanBtn,
-      state.hasSilkFan
-        ? 'Seiden-Fächer gewebt! (Du kannst jetzt in der Luft fächern)'
-        : hasSilk
-        ? '1× Seide → Seiden-Fächer weben (für Steuerung in der Luft)'
-        : 'Braucht 1× Seide → Seiden-Fächer weben'
-    );
-
     for (const entry of this.horizArrowBtns) {
       entry.btn.classList.toggle('arrow-locked', !state.hasSilkFan);
       this.setTooltip(
         entry.btn,
         state.hasSilkFan
           ? entry.label
-          : 'Braucht Seiden-Fächer — von deiner Spinne weben lassen!'
+          : 'Braucht Seiden-Fächer — von der Fächer-Spinne weben lassen!'
       );
     }
-
-    const spinReady = state.spiderLevel >= 2 && hasSilk;
-    this.spiderSpinBtn.classList.toggle('craft-disabled', !spinReady);
-    this.spiderSpinBtn.classList.toggle('craft-ready', spinReady);
-    this.setTooltip(
-      this.spiderSpinBtn,
-      state.spiderLevel < 2
-        ? 'Seide-Ballon spinnen (ab Gold)'
-        : hasSilk
-        ? '1× Seide → Seide-Ballon spinnen!'
-        : 'Braucht 1× Seide für Seide-Ballon'
-    );
 
     // Mute
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
@@ -1160,7 +1088,6 @@ export class HudUI {
       state.selectedItem !== null &&
       state.selectedItem !== 'silk_balloon' &&
       state.selectedItem !== 'silk_fan' &&
-      state.selectedItem !== 'silk' &&
       state.selectedItem !== 'paint_base';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
