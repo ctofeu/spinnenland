@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { CameraMode } from '@shared/types';
+import { isSolidBlock } from '@shared/constants';
+import type { BlockType, CameraMode } from '@shared/types';
 
 export interface RayHitResult {
   kind: 'terrain' | 'entity' | 'none';
@@ -16,9 +17,10 @@ export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
 
   cameraMode: CameraMode = 'follow';
-  private yaw = Math.PI * 0.25;
-  private pitch = 0.62;
-  private distance = 12.5;
+  private yaw = Math.PI;
+  private pitch = 0.58;
+  private distance = 10.5;
+  private manualOrbitCooldownSec = 0;
   private target = new THREE.Vector3(24.5, 6, 24.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
 
@@ -81,23 +83,46 @@ export class GameScene {
     this.renderer.setSize(w, h);
   };
 
-  resetCamera(): void {
-    this.yaw = Math.PI * 0.25;
-    this.pitch = 0.62;
-    this.distance = 12.5;
+  resetCamera(playerYaw?: number): void {
+    this.yaw = (playerYaw ?? 0) + Math.PI;
+    this.pitch = 0.58;
+    this.distance = 10.5;
+    this.manualOrbitCooldownSec = 0;
     this.freeOffset.set(0, 0, 0);
   }
 
   orbit(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.008;
     this.pitch = Math.max(0.25, Math.min(1.32, this.pitch + deltaY * 0.007));
+    this.manualOrbitCooldownSec = 2.5;
   }
 
   zoom(delta: number): void {
     this.distance = Math.max(6, Math.min(28, this.distance + delta * 0.015));
   }
 
-  updateCamera(focusPos: { x: number; y: number; z: number }, dtSec: number): void {
+  updateCamera(
+    focusPos: { x: number; y: number; z: number; yaw?: number; moving?: boolean },
+    dtSec: number
+  ): void {
+    if (this.manualOrbitCooldownSec > 0) {
+      this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
+    }
+
+    // In default follow mode, smoothly glide behind & diagonally above the player's facing direction
+    if (
+      this.cameraMode === 'follow' &&
+      focusPos.moving &&
+      focusPos.yaw !== undefined &&
+      this.manualOrbitCooldownSec <= 0
+    ) {
+      const targetYaw = focusPos.yaw + Math.PI;
+      let delta = targetYaw - this.yaw;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      this.yaw += delta * Math.min(1, dtSec * 3.0);
+    }
+
     const desired = new THREE.Vector3(focusPos.x, focusPos.y + 0.8, focusPos.z);
     if (this.cameraMode === 'follow') {
       this.freeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 4));
@@ -112,6 +137,78 @@ export class GameScene {
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(this.target);
+  }
+
+  /**
+   * Finds solid voxels strictly between the camera and the player (including cave roofs)
+   * so they can be rendered semi-transparently without hiding the floor under the player's feet.
+   */
+  computeOccludingVoxels(
+    playerPos: { x: number; y: number; z: number },
+    getBlock: (x: number, y: number, z: number) => BlockType
+  ): Set<string> {
+    const out = new Set<string>();
+    const minY = Math.floor(playerPos.y);
+    const px = Math.floor(playerPos.x);
+    const pz = Math.floor(playerPos.z);
+
+    // Detect if player is inside a cave / under a solid roof
+    let inCave = false;
+    for (let dy = 1; dy <= 4; dy++) {
+      if (isSolidBlock(getBlock(px, minY + dy, pz))) {
+        inCave = true;
+        break;
+      }
+    }
+
+    const sampleTargets = [
+      new THREE.Vector3(playerPos.x, playerPos.y + 0.85, playerPos.z),
+      new THREE.Vector3(playerPos.x + 0.35, playerPos.y + 0.9, playerPos.z),
+      new THREE.Vector3(playerPos.x - 0.35, playerPos.y + 0.9, playerPos.z),
+    ];
+
+    const camPos = this.camera.position;
+    const step = 0.35;
+    for (const tgt of sampleTargets) {
+      const dir = tgt.clone().sub(camPos);
+      const len = dir.length();
+      if (len < 0.8) continue;
+      dir.divideScalar(len);
+      for (let d = 0.3; d < len - 0.45; d += step) {
+        const sx = Math.floor(camPos.x + dir.x * d);
+        const sy = Math.floor(camPos.y + dir.y * d);
+        const sz = Math.floor(camPos.z + dir.z * d);
+        if (sy < minY) continue;
+        if (isSolidBlock(getBlock(sx, sy, sz))) {
+          out.add(`${sx},${sy},${sz}`);
+          if (inCave && sy >= minY + 1) {
+            for (let dx = -1; dx <= 1; dx++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                if (isSolidBlock(getBlock(sx + dx, sy, sz + dz))) {
+                  out.add(`${sx + dx},${sy},${sz + dz}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // If inside a cave, also fade the immediate overhead ceiling directly above the player
+    if (inCave) {
+      for (let dy = 2; dy <= 4; dy++) {
+        const cy = minY + dy;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            if (isSolidBlock(getBlock(px + dx, cy, pz + dz))) {
+              out.add(`${px + dx},${cy},${pz + dz}`);
+            }
+          }
+        }
+      }
+    }
+
+    return out;
   }
 
   getCameraForwardFlat(): { x: number; z: number } {

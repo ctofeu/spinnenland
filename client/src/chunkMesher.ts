@@ -144,6 +144,7 @@ export class ChunkMesher {
   private materials: VoxelMaterialSet;
   private getBlock: (x: number, y: number, z: number) => BlockType;
   private getWaterLevel: (x: number, y: number, z: number) => number;
+  private occludingVoxels = new Set<string>();
 
   constructor(
     scene: THREE.Scene,
@@ -155,6 +156,35 @@ export class ChunkMesher {
     this.materials = materials;
     this.getBlock = getBlock;
     this.getWaterLevel = getWaterLevel;
+  }
+
+  setOccludingVoxels(next: Set<string>): void {
+    const affectedChunks = new Set<string>();
+    const addVoxelChunk = (key: string) => {
+      const [xs, , zs] = key.split(',');
+      const x = Number(xs);
+      const z = Number(zs);
+      if (!Number.isInteger(x) || !Number.isInteger(z)) return;
+      const cx = Math.floor(x / CHUNK_SIZE);
+      const cz = Math.floor(z / CHUNK_SIZE);
+      affectedChunks.add(`${cx},${cz}`);
+      const lx = x - cx * CHUNK_SIZE;
+      const lz = z - cz * CHUNK_SIZE;
+      if (lx === 0 && cx > 0) affectedChunks.add(`${cx - 1},${cz}`);
+      if (lx === CHUNK_SIZE - 1) affectedChunks.add(`${cx + 1},${cz}`);
+      if (lz === 0 && cz > 0) affectedChunks.add(`${cx},${cz - 1}`);
+      if (lz === CHUNK_SIZE - 1) affectedChunks.add(`${cx},${cz + 1}`);
+    };
+
+    for (const k of this.occludingVoxels) {
+      if (!next.has(k)) addVoxelChunk(k);
+    }
+    for (const k of next) {
+      if (!this.occludingVoxels.has(k)) addVoxelChunk(k);
+    }
+    if (affectedChunks.size === 0) return;
+    this.occludingVoxels = next;
+    this.rebuildChunks(affectedChunks);
   }
 
   getVoxelMeshes(): THREE.Object3D[] {
@@ -248,19 +278,22 @@ export class ChunkMesher {
             continue;
           }
 
+          const isCutaway = this.occludingVoxels.has(`${x},${y},${z}`);
           for (const { name, spec } of FACES) {
             const nx = x + spec.dir[0];
             const ny = y + spec.dir[1];
             const nz = z + spec.dir[2];
             const neighbor = this.getBlock(nx, ny, nz);
+            const neighborCutaway = this.occludingVoxels.has(`${nx},${ny},${nz}`);
             const occluded =
+              !neighborCutaway &&
               neighbor !== 'air' &&
               neighbor !== 'water' &&
               neighbor !== 'water_flow' &&
               neighbor !== 'ladder';
             if (occluded) continue;
 
-            const mk = materialKeyForFace(block, name);
+            const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
             pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir);
           }
         }
@@ -280,9 +313,10 @@ export class ChunkMesher {
       geo.computeBoundingSphere();
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
-      mesh.receiveShadow = mk !== 'water' && mk !== 'waterFlow';
-      mesh.castShadow = mk !== 'water' && mk !== 'waterFlow' && mk !== 'ladder';
-      mesh.userData.isTerrain = mk !== 'water' && mk !== 'waterFlow';
+      const isTransparentPass = mk === 'water' || mk === 'waterFlow' || mk === 'cutaway';
+      mesh.receiveShadow = !isTransparentPass;
+      mesh.castShadow = !isTransparentPass && mk !== 'ladder';
+      mesh.userData.isTerrain = !isTransparentPass;
       group.add(mesh);
     }
 

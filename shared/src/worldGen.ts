@@ -209,6 +209,19 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       }
     }
   }
+  // Cozy walkable starter cave/tunnel carved into the north cliff (x=18..21, z=11..14)
+  for (let x = 18; x <= 21; x++) {
+    for (let z = 11; z <= 14; z++) {
+      setVoxel(x, baseHeight, z, 'stone');
+      setVoxel(x, baseHeight + 1, z, 'air');
+      setVoxel(x, baseHeight + 2, z, 'air');
+      setVoxel(x, baseHeight + 3, z, 'stone');
+      setVoxel(x, baseHeight + 4, z, 'stone');
+    }
+    // Clear entrance in front of the cave
+    setVoxel(x, baseHeight + 1, 15, 'air');
+    setVoxel(x, baseHeight + 2, 15, 'air');
+  }
   // Clear space in front of ladder
   for (let y = baseHeight + 1; y <= cliffTopY + 2; y++) {
     setVoxel(24, y, 15, 'air');

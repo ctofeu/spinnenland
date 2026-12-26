@@ -242,7 +242,7 @@ async function bootstrap(): Promise<void> {
     },
     onResetCamera() {
       sound.unlock();
-      gameScene.resetCamera();
+      gameScene.resetCamera(getLocalPlayer()?.yaw);
     },
     onCycleColor() {
       sound.unlock();
@@ -627,6 +627,11 @@ async function bootstrap(): Promise<void> {
 
   // Main render loop
   let lastFrame = performance.now();
+  let lastOccCheckX = -999;
+  let lastOccCheckY = -999;
+  let lastOccCheckZ = -999;
+  let lastOccCamX = -999;
+  let lastOccCamZ = -999;
   const loop = (now: number): void => {
     const dtSec = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
@@ -657,6 +662,20 @@ async function bootstrap(): Promise<void> {
       const me = getLocalPlayer();
       if (me) {
         gameScene.updateCamera(me, dtSec);
+        const camPos = gameScene.camera.position;
+        if (
+          Math.hypot(me.x - lastOccCheckX, me.y - lastOccCheckY, me.z - lastOccCheckZ) > 0.15 ||
+          Math.hypot(camPos.x - lastOccCamX, camPos.z - lastOccCamZ) > 0.25
+        ) {
+          lastOccCheckX = me.x;
+          lastOccCheckY = me.y;
+          lastOccCheckZ = me.z;
+          lastOccCamX = camPos.x;
+          lastOccCamZ = camPos.z;
+          mesher.setOccludingVoxels(
+            gameScene.computeOccludingVoxels(me, (x, y, z) => adapter.getBlock(x, y, z))
+          );
+        }
         const showArrows = Boolean(me.ridingBalloonId || me.inWater);
         if (showArrows) {
           const sp = gameScene.projectToScreen({ x: me.x, y: me.y + 0.65, z: me.z });

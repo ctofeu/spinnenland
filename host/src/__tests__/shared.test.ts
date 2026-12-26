@@ -493,6 +493,15 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onGround).toBe(true);
   });
 
+  it('generates walkable starter cave with solid stone roof above', () => {
+    const sim = new WorldSimulation(42);
+    expect(sim.getBlock(19, 6, 13)).toBe('air');
+    expect(sim.getBlock(19, 7, 13)).toBe('air');
+    expect(sim.getBlock(19, 8, 13)).toBe('stone');
+    expect(sim.getBlock(19, 5, 13)).toBe('stone');
+    expect(sim.getBlock(19, 6, 15)).toBe('air');
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

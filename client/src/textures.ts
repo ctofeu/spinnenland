@@ -46,6 +46,7 @@ export interface VoxelMaterialSet {
   woodSide: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
   web: THREE.MeshBasicMaterial;
+  cutaway: THREE.MeshLambertMaterial;
 }
 
 export function createVoxelMaterials(): VoxelMaterialSet {
@@ -214,6 +215,12 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       transparent: true,
       opacity: 0.8,
       side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+    cutaway: new THREE.MeshLambertMaterial({
+      color: 0xb0bec5,
+      transparent: true,
+      opacity: 0.22,
       depthWrite: false,
     }),
   };
