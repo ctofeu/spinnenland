@@ -29,10 +29,10 @@
 - **Desktop vs. Mobil:**
   - Auf Desktop schaltet das Modus-Symbol oben links den **Luanti-Blick-Modus** (Pointer Lock / Mouse-Look mit Fadenkreuz) ein/aus; `Esc` beendet den Modus und gibt den Zeiger zurück.
   - Zusätzliche Touch-Steuerkreuze/Aktionsbuttons werden **nur auf mobilen Touch-Geräten** angezeigt (inkl. Automatik-Fallback in den Einfach-Modus bei wiederholt blockierten Aktionen oder Inaktivität).
-- **Tastatur & Maus (Luanti-Stil):**
-  - `WASD`/Pfeile laufen kontinuierlich **an der aktuellen Blick-/Kamerarichtung ausgerichtet** (mit sanftem Wall-Sliding, kein Raster-Zwang).
+- **Tastatur & Maus:**
+  - `WASD`/Pfeile laufen kontinuierlich **an der aktuellen Blick-/Kamerarichtung ausgerichtet** (mit sanftem Wall-Sliding, kein Raster-Zwang); `S`/`↓` läuft rückwärts, ohne die Figur oder Kamera umzudrehen.
   - Rechte Maustaste wird abgefangen (kein Browser-Kontextmenü).
-  - `1–9` wählen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, **Mausrad** und `[`/`]` wechseln durchs Inventar; `Strg + Mausrad` oder `+`/`-` zoomen die Kamera.
+  - **Mausrad** (sowie `+`/`-`) zoomt die Kamera direkt; `1–9` wählen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, `[`/`]` wechseln durchs Inventar.
 - **Kamera:** Umschaltbar zwischen Follow-Cam (schwenkt beim Laufen sanft schräg oben hinter die Figur, mit Reset) und freier Kamera.
 - **Click-to-Move:**
   - Klick auf nicht-interagierbare Blöcke oder weiter entfernte Stellen startet Bewegung bis Hindernis.
@@ -56,12 +56,13 @@
   - Doppelklick im Wasser löst Auftauchen zur Oberfläche aus; ergänzend gibt es rechts eine kompakte Hoch/Tauchen-Pille (`swim-pad`).
   - Kein Ertrinken, kein Fallschaden; weiches Aqua-Overlay und Unterwasser-Nebel bei abgetauchter Figur.
 - **3D-Ballonflug:**
-  - Im Ballon erscheinen kamera-relative Pfeil-Icons direkt nahe der Figur (horizontal, höher, tiefer/landen, absteigen), zusätzlich Tastatur (`WASD`/Pfeile, `E`/`Space` hoch, `Q`/`Shift` runter).
+  - Smooth geglättete 60-FPS-Geschwindigkeitsphysik mit gleichzeitigem horizontalen und vertikalen Fliegen (kein Aussteigen durch `WASD`).
+  - Im Ballon erscheinen ruhige, per Pointer-Capture gehaltene kamera-relative Pfeil-Icons nahe der Figur (horizontal, höher, tiefer/landen, absteigen), zusätzlich Tastatur (`WASD`/Pfeile, `E`/`Space` hoch, `Q`/`Shift` runter).
   - Sanftes automatisches Landen/Absteigen bei Bodenkontakt.
 - **HUD-Komfort & Feedback:**
   - Prozedurales Web-Audio mit Stummschalt-Icon.
-  - **Miniatur-Figur-Customizer:** Das Design-Icon zeigt die eigene aktuelle Figur in klein; beim Klicken klappt ein Icon-Panel auf mit Pulloverfarbe, Hut-/Hosenfarbe, Hautton, Hut-Stil (`cap`, `crown`, `beanie`, `ears`, `none`) und Gesicht (`smile`, `glasses`, `blush`, `star`).
-  - Spinnen-Icon mit `0/1` (vor Adoption) bzw. `★0..★3` (nach Adoption) zum Öffnen des Spinnen-Trainings.
+  - **Miniatur-Figur-Customizer:** Das Design-Icon zeigt die eigene aktuelle Figur in klein; beim Klicken klappt ein Icon-Panel auf mit **sprechenden Kategorie-Symbolen** (T-Shirt, Hose, Gesicht — auch ohne Lesen sofort verständlich) für Pulloverfarbe, Hut-/Hosenfarbe, Hautton, Hut-Stil (`cap`, `crown`, `beanie`, `ears`, `none`) und Gesicht (`smile`, `glasses`, `blush`, `star`).
+  - Spinnen-Icon mit `0/1` (vor Adoption) bzw. farbigem Evolutions-Punkt (nach Adoption) zum Öffnen des Spinnen-Panels.
   - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
 
 ## 4. Welt, Ressourcen & Crafting
@@ -78,11 +79,10 @@
   - **Keine Geysire** im Scope.
 
 ## 5. Spinnen & Begrenzungen
-- **Persönliche Spinne (trainierbar, 0–3 Sterne):**
-  - Jeder Spieler darf maximal **1** persönlich trainierte Spinne besitzen.
-  - Training über das Spinnen-Icon oder Klick auf die eigene Spinne: **Streicheln & loben (+1 XP)**, **Mit Seide füttern (+2 XP / 1 Stern)**, **Kunststück / Freudensprung**.
-  - Sichtbarer Fortschritt durch `1–3` kreisende goldene Sterne (und Krone ab 3 Sternen).
-  - Befehle: **Folgen**, **Hier bleiben** und **Seide sammeln** (ab 1 Stern; sammelt selbstständig nahe Seidenbälle ins eigene Inventar ein).
+- **Persönliche Spinne (farbig wachsend: Lavendel → Türkis → Gold → Regenbogen):**
+  - Jeder Spieler darf maximal **1** persönliche Spinne besitzen.
+  - **Spielen & Streicheln** entwickelt die Spinne sichtbar weiter und wechselt ihre Farbe über 4 Stufen (auf Stufe 3 mit animiertem Regenbogen-Leuchten).
+  - Klare, kompakte Optionen: **Folgen / Warten**, **Spinnen-Hüpfer** (Extra-Sprung ohne Fallschaden, ab Türkis) und **1× Seide → Seide-Ballon spinnen** (gibt der Seide direkten spielerischen Nutzen, ab Gold).
 - **Welt-/Netz-Spinnen:** Nicht spielergebunden; sitzen im Netz und werfen periodisch Seidenbälle ab.
 - **Seidenball-Limit:** Harte Obergrenze für Seidenbälle in der Nähe einer Spinne (Radius + Max-Anzahl), damit kein Spam/Overdraw entsteht; überschüssige Bälle werden nicht erzeugt bzw. älteste recycelt.
 
