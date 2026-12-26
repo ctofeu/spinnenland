@@ -50,11 +50,11 @@
   - Belegte Plätze werden abgelehnt und als roter Ghost dargestellt.
   - **Pillar-Kollision:** Bei „Block exakt im eigenen Fuß-Voxel“ nur bei freier Kopffreiheit direkt unter den Füßen anheben und Figur nach oben schieben, sonst ablehnen.
   - **Treppen & Leitern nach unten bauen:** Automatisches Kanten-Runtersnappen (`feetY - 1`) sowie expliziter Abwärtsbau-Umschalter (`↘`) neben dem Aktionsmodus.
-- **1-Click-Schwimmen & -Tauchen:**
-  - Klick auf Wasser von Land schwimmt an der Oberfläche hinein.
-  - Klick auf Unterwasser-Blöcke taucht gezielt dorthin und hält die Tiefe; Klick auf trockenes Ufer schwimmt/steigt sauber an Land.
-  - Doppelklick im Wasser löst Auftauchen zur Oberfläche aus; ergänzend gibt es rechts eine kompakte Hoch/Tauchen-Pille (`swim-pad`).
-  - Kein Ertrinken, kein Fallschaden; weiches Aqua-Overlay und Unterwasser-Nebel bei abgetauchter Figur.
+- **Einfaches Planschen & Waten (kein Tauchmodus):**
+  - Kein Unterwasser-Overlay, kein Tauch-Modus und keine separaten Hoch/Tauchen-Buttons (`swim-pad`).
+  - Klick auf Wasser oder Laufen mit `WASD` watet ganz normal durch flache Gräben (sanfte Wategeschwindigkeit `WADE_SPEED = 3.2`, leichtes Plätschern beim Einstieg).
+  - In tieferen Becken (`2+` Blöcke) treibt die Figur ruhig an der Wasseroberfläche und steigt mühelos auf `1` Block höheres trockenes Ufer aus.
+  - Doppelklick / `Space` im Wasser macht einen normalen fröhlichen Hüpfer ans Ufer; kein Ertrinken, kein Fallschaden.
 - **3D-Ballonflug:**
   - Smooth geglättete 60-FPS-Geschwindigkeitsphysik mit gleichzeitigem horizontalen und vertikalen Fliegen (kein Aussteigen durch `WASD`).
   - Im Ballon erscheinen ruhige, per Pointer-Capture gehaltene kamera-relative Pfeil-Icons nahe der Figur (horizontal, höher, tiefer/landen, absteigen), zusätzlich Tastatur (`WASD`/Pfeile, `E`/`Space` hoch, `Q`/`Shift` runter).
@@ -67,11 +67,12 @@
 
 ## 4. Welt, Ressourcen & Crafting
 - **Block-/Rohstofftypen (reduziert):** Luft, Gras, Erde, Sand, Stein, Wasserquelle (`water`), fließendes Wasser (`water_flow`), Gummibaum (liefert Gummi), Bäume allgemein (liefern Holz), Leiter.
-- **Wasserphysik:**
-  - Unterscheidung zwischen limitierten Wasserquellen (`water`, max. `12`) und fließendem Wasser (`water_flow`, `6` Stufen).
-  - Wasser fällt senkrecht voll nach unten, breitet sich seitlich abfallend aus (ohne schwebende Pfützen über Teichrändern) und trocknet ohne Quelle sauber aus.
-  - Optimierte Simulation mit Integer-Indizes und Sleep-on-Equilibrium (0 CPU im Ruhezustand; `waterLevels` nur bei Änderung im Netzwerk-Snapshot).
-- **Starterwelt (`48×48×24`, `3×3` Chunks):** Deterministischer Seed-Generator mit zentraler Bauwiese, 1-Block-Terrasse, Mini-Schlucht, Aussichtsklippe mit Leiter, begehbarer Starter-Höhle, erhöhter Wasserfall-Quelle mit 3 Blöcke tiefem Schwimm-/Tauchteich (im Sandufer), Holz-/Gummibäumen und 3 Welt-Spinnen.
+- **Wasserphysik (Sprudelquellen-Modell):**
+  - Wasser kommt **ausschließlich** aus animierten **Sprudelquellen** (`water`, max. `8`) — steingefasste Springbrunnen-Blöcke mit aufsprudelnder Wassersäule und bogenförmigen Tröpfchen.
+  - Jede Sprudelquelle besitzt ein festes **Wasser-Budget** (`32` Blöcke, deterministische Gravity-First-BFS), sodass schmale gebaute Gräben/Kanäle weit und gleichmäßig gefüllt werden, während tiefe Gruben oder Höhlen niemals unkontrolliert überfluten.
+  - Einströmendes Wasser fällt zuerst nach unten (und verbraucht dort sein Budget), bevor es sich ebenmäßig ausbreitet; Dämme lenken das Budget sofort um, das Entfernen der Quelle trocknet ihren Kanal sauber aus.
+  - Einheitliche flache Kanaloberfläche (`0.78` Blockhöhe) ohne hässliche Stufenkanten; Sleep-on-Equilibrium (0 CPU im Ruhezustand).
+- **Starterwelt (`48×48×24`, `3×3` Chunks):** Deterministischer Seed-Generator mit zentraler Bauwiese, 1-Block-Terrasse, Mini-Schlucht, Aussichtsklippe mit Leiter, begehbarer Starter-Höhle, **Sprudelquellen-Becken mit sandigem Starter-Kanal** und Plansch-Pfütze (östlich der Wiese), Holz-/Gummibäumen und 3 Welt-Spinnen.
 - **Crafting:** Inventar-gestützte Rezept-Vorschläge (nur gültige Kacheln aktiv; nicht verfügbare Kacheln gedimmt, aber für Tooltips hoverbar), Auto-Tool-Auswahl je nach Anwendung.
 - **Ballons:**
   - Gummi-Ballon: Basis-Auftrieb/Traglast/Fluggeschwindigkeit.
@@ -100,7 +101,7 @@
   - Aktionsradien: Platzieren/Abbauen/Interagieren `4.5`, Seidenball-Einsammeln `1.2`.
   - Eingabe: Hold-to-Mine `450 ms`, Doppelklick-Fenster `350 ms`, Auto-Fallback nach `5` blockierten Aktionen in `15 s` oder `20 s` Inaktivität nach Fehlschlag.
   - Spinnen/Seide: max. `1` persönliche Spinne, Cooldown `8 s`, max. `5` Seidenbälle im Radius `6.0` (global `40`).
-  - Wasser/Autosave: max. `12` Wasserquellen, `6` Flussstufen, Autosave alle `15 s`.
+  - Wasser/Autosave: max. `8` Sprudelquellen (`water`), Budget `32` Blöcke pro Quelle, `WADE_SPEED = 3.2`, Autosave alle `15 s`.
 - **Verbleibende Ausbaupunkte (nach v1):**
   - Eigenständiges Single-Executable-Binary für den LAN-Host (Node SEA / Go).
   - Ballon-Traglast als echte Transport-Mechanik für Blöcke/Objekte sowie Einsammeln/Abbauen platzierter Ballons im Abbau-Modus.
