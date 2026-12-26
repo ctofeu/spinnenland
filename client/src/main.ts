@@ -83,6 +83,8 @@ async function bootstrap(): Promise<void> {
   const keysHeld = new Set<string>();
   let lastSentKeyVecX = 0;
   let lastSentKeyVecZ = 0;
+  let lastSentPreserveYaw = false;
+  let lastSentKeyVert = 0;
 
   const getLocalPlayer = (): PlayerState | null => {
     if (!latestSnapshot) return null;
@@ -266,15 +268,21 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({ type: 'callSpider' });
       sound.playSpider();
     },
-    onTrainSpider(action) {
+    onTrainSpider() {
       sound.unlock();
-      adapter.sendCommand({ type: 'trainSpider', action });
+      adapter.sendCommand({ type: 'trainSpider', action: 'pet' });
       sound.playSpider();
     },
     onSetSpiderMode(mode) {
       sound.unlock();
       adapter.sendCommand({ type: 'setSpiderMode', mode });
       sound.playSpider();
+    },
+    onSpiderAbility(ability) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'spiderAbility', ability });
+      if (ability === 'boost') sound.playJump();
+      else sound.playCraft();
     },
     onToggleMute() {
       sound.muted = !sound.muted;
@@ -720,17 +728,14 @@ async function bootstrap(): Promise<void> {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (e.ctrlKey) {
-        gameScene.zoom(e.deltaY);
-      } else {
-        // Luanti-style scroll wheel cycles through inventory / pointer
-        cycleHotbar(e.deltaY > 0 ? 1 : -1);
-      }
+      // Scroll wheel zooms camera cleanly (hotbar uses 1-9, 0/Esc, [ / ])
+      gameScene.zoom(e.deltaY);
     },
     { passive: false }
   );
 
   // Compute continuous camera/look-aligned WASD vector (never grid-locked!)
+  // Pressing S walks cleanly backwards (preserveYaw = true) without spinning the camera.
   const sendFacingAlignedKeyMove = (): void => {
     let fwdInput = 0;
     let rightInput = 0;
@@ -743,23 +748,40 @@ async function bootstrap(): Promise<void> {
       if (lastSentKeyVecX !== 0 || lastSentKeyVecZ !== 0) {
         lastSentKeyVecX = 0;
         lastSentKeyVecZ = 0;
+        lastSentPreserveYaw = false;
         adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0 });
       }
-      return;
+    } else {
+      const fwd = gameScene.getCameraForwardFlat();
+      const rightX = -fwd.z;
+      const rightZ = fwd.x;
+      const wx = fwd.x * fwdInput + rightX * rightInput;
+      const wz = fwd.z * fwdInput + rightZ * rightInput;
+      const len = Math.hypot(wx, wz) || 1;
+      const nx = wx / len;
+      const nz = wz / len;
+      const preserveYaw = fwdInput < 0;
+      if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02 || preserveYaw !== lastSentPreserveYaw) {
+        lastSentKeyVecX = nx;
+        lastSentKeyVecZ = nz;
+        lastSentPreserveYaw = preserveYaw;
+        adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz, preserveYaw });
+      }
     }
 
-    const fwd = gameScene.getCameraForwardFlat();
-    const rightX = -fwd.z;
-    const rightZ = fwd.x;
-    const wx = fwd.x * fwdInput + rightX * rightInput;
-    const wz = fwd.z * fwdInput + rightZ * rightInput;
-    const len = Math.hypot(wx, wz) || 1;
-    const nx = wx / len;
-    const nz = wz / len;
-    if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02) {
-      lastSentKeyVecX = nx;
-      lastSentKeyVecZ = nz;
-      adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz });
+    // Simultaneous vertical key input when flying or swimming
+    const p = getLocalPlayer();
+    if (p && (p.ridingBalloonId || p.inWater)) {
+      let vert = 0;
+      if (keysHeld.has('Space') || keysHeld.has('KeyE')) vert += 1;
+      if (keysHeld.has('KeyQ') || keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight')) vert -= 1;
+      if (vert !== lastSentKeyVert) {
+        lastSentKeyVert = vert;
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: vert, dz: 0 });
+      }
+    } else if (lastSentKeyVert !== 0) {
+      lastSentKeyVert = 0;
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0 });
     }
   };
 
@@ -808,18 +830,15 @@ async function bootstrap(): Promise<void> {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       keysHeld.add(e.code);
       sendFacingAlignedKeyMove();
-    } else if (e.code === 'Space') {
+    } else if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      keysHeld.add(e.code);
       const p = getLocalPlayer();
       if (p && (p.ridingBalloonId || p.inWater)) {
-        adapter.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0, step: true });
-      } else {
+        sendFacingAlignedKeyMove();
+      } else if (e.code === 'Space') {
         const fwd = gameScene.getCameraForwardFlat();
         adapter.sendCommand({ type: 'doubleClickJump', dirX: fwd.x, dirZ: fwd.z });
       }
-    } else if (e.code === 'KeyE') {
-      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0, step: true });
-    } else if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-      adapter.sendCommand({ type: 'move3d', dx: 0, dy: -1, dz: 0, step: true });
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -875,7 +894,19 @@ async function bootstrap(): Promise<void> {
     if (latestSnapshot) {
       const me = getLocalPlayer();
       if (me) {
-        gameScene.updateCamera(me, dtSec);
+        const smoothed = entities.getSmoothedPlayerPos(me.id) ?? { x: me.x, y: me.y, z: me.z };
+        const backOrStrafe =
+          keysHeld.has('KeyS') ||
+          keysHeld.has('ArrowDown') ||
+          keysHeld.has('KeyA') ||
+          keysHeld.has('ArrowLeft') ||
+          keysHeld.has('KeyD') ||
+          keysHeld.has('ArrowRight');
+        gameScene.updateCamera(
+          { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
+          dtSec,
+          !backOrStrafe
+        );
         gameScene.setUnderwaterFog(Boolean(me.submerged));
         const camPos = gameScene.camera.position;
         if (
@@ -892,10 +923,10 @@ async function bootstrap(): Promise<void> {
           );
         }
         // Floating near-figure arrow cluster ONLY while flying a balloon,
-        // keeping the center completely clear for 1-click swimming & diving!
+        // anchored to the 60 FPS smoothed position so it never jitters!
         const showArrows = Boolean(me.ridingBalloonId);
         if (showArrows) {
-          const sp = gameScene.projectToScreen({ x: me.x, y: me.y + 0.65, z: me.z });
+          const sp = gameScene.projectToScreen({ x: smoothed.x, y: smoothed.y + 0.65, z: smoothed.z });
           hud.setFigureArrows(sp.visible, sp.x, sp.y, true);
         } else {
           hud.setFigureArrows(false, 0, 0, false);

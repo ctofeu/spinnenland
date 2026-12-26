@@ -8,6 +8,7 @@ import {
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SKIN_TONES,
+  SPIDER_LEVEL_COLORS,
 } from '@shared/constants';
 
 const ITEM_LABELS: Record<ItemType, string> = {
@@ -48,6 +49,7 @@ import type {
   ItemType,
   PlayerLook,
   RecipeId,
+  SpiderAbility,
   SpiderMode,
   ToolType,
 } from '@shared/types';
@@ -195,8 +197,9 @@ export interface HudCallbacks {
   onResetCamera(): void;
   onSetLook(patch: Partial<PlayerLook>): void;
   onCallSpider(): void;
-  onTrainSpider(action: 'pet' | 'feed' | 'dance'): void;
+  onTrainSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
+  onSpiderAbility(ability: SpiderAbility): void;
   onToggleMute(): void;
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
@@ -279,14 +282,22 @@ export class HudUI {
   private customizerPopover!: HTMLDivElement;
   private spiderPopover!: HTMLDivElement;
   private starBarEl!: HTMLDivElement;
+  private bodyCatIcon!: HTMLDivElement;
+  private accentCatIcon!: HTMLDivElement;
+  private skinCatIcon!: HTMLDivElement;
   private bodySwatches = new Map<string, HTMLButtonElement>();
   private accentSwatches = new Map<string, HTMLButtonElement>();
   private skinSwatches = new Map<string, HTMLButtonElement>();
   private hatBtns = new Map<HatStyle, HTMLButtonElement>();
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
-  private feedBtn!: HTMLButtonElement;
-  private spiderModeBtns = new Map<SpiderMode, HTMLButtonElement>();
+  private spiderModeToggleBtn!: HTMLButtonElement;
+  private spiderBoostBtn!: HTMLButtonElement;
+  private spiderSpinBtn!: HTMLButtonElement;
   private spiderLevelCurrent = 0;
+  private spiderModeCurrent: SpiderMode = 'follow';
+  private activeArrowHeldCount = 0;
+  private arrowScreenX: number | null = null;
+  private arrowScreenY: number | null = null;
 
   private qrModal!: HTMLDivElement;
   private qrFrame!: HTMLDivElement;
@@ -389,7 +400,7 @@ export class HudUI {
       ICONS.spider,
       () => {
         this.customizerPopover.classList.add('hidden');
-        if (this.spiderBadge.textContent === '0/1') {
+        if (!this.hasSpiderCurrent) {
           this.cb.onCallSpider();
         } else {
           this.spiderPopover.classList.toggle('hidden');
@@ -478,7 +489,9 @@ export class HudUI {
       let downAt = 0;
       b.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
+        b.setPointerCapture?.(e.pointerId);
         held = true;
+        this.activeArrowHeldCount++;
         downAt = performance.now();
         this.cb.onMove3d(dx, dy, dz, false);
       });
@@ -486,18 +499,16 @@ export class HudUI {
         e.stopPropagation();
         if (held) {
           held = false;
-          this.cb.onMove3d(0, 0, 0, false);
+          this.activeArrowHeldCount = Math.max(0, this.activeArrowHeldCount - 1);
+          const isQuickTap = performance.now() - downAt < 220;
+          this.cb.onMove3d(dx, dy, dz, isQuickTap ? true : false);
+          if (!isQuickTap) {
+            this.cb.onMove3d(0, 0, 0, false);
+          }
         }
       };
       b.addEventListener('pointerup', release);
-      b.addEventListener('pointerleave', release);
       b.addEventListener('pointercancel', release);
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (performance.now() - downAt < 220) {
-          this.cb.onMove3d(dx, dy, dz, true);
-        }
-      });
       return b;
     };
     this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land', 'Vom Ballon absteigen');
@@ -674,6 +685,10 @@ export class HudUI {
 
     const bodyRow = document.createElement('div');
     bodyRow.className = 'popover-row';
+    this.bodyCatIcon = document.createElement('div');
+    this.bodyCatIcon.className = 'cat-icon';
+    this.setTooltip(this.bodyCatIcon, 'Pullover-Farbe');
+    bodyRow.appendChild(this.bodyCatIcon);
     for (const c of BODY_COLORS) {
       const dot = document.createElement('button');
       dot.type = 'button';
@@ -690,6 +705,10 @@ export class HudUI {
 
     const accentRow = document.createElement('div');
     accentRow.className = 'popover-row';
+    this.accentCatIcon = document.createElement('div');
+    this.accentCatIcon.className = 'cat-icon';
+    this.setTooltip(this.accentCatIcon, 'Hut- & Hosenfarbe');
+    accentRow.appendChild(this.accentCatIcon);
     for (const c of ACCENT_COLORS) {
       const dot = document.createElement('button');
       dot.type = 'button';
@@ -706,6 +725,10 @@ export class HudUI {
 
     const skinRow = document.createElement('div');
     skinRow.className = 'popover-row';
+    this.skinCatIcon = document.createElement('div');
+    this.skinCatIcon.className = 'cat-icon';
+    this.setTooltip(this.skinCatIcon, 'Hautton');
+    skinRow.appendChild(this.skinCatIcon);
     for (const c of SKIN_TONES) {
       const dot = document.createElement('button');
       dot.type = 'button';
@@ -739,65 +762,48 @@ export class HudUI {
     this.customizerPopover.append(bodyRow, accentRow, skinRow, hatRow, faceRow);
     this.root.appendChild(this.customizerPopover);
 
-    // Spider Training Popover (opens when clicking spider button or personal spider in 3D)
+    // Redesigned Color-Evolving Spider Companion Popover
     this.spiderPopover = document.createElement('div');
     this.spiderPopover.className = 'hud-popover spider-popover hidden';
     this.spiderPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     this.starBarEl = document.createElement('div');
-    this.starBarEl.className = 'star-bar';
-    this.setTooltip(this.starBarEl, 'Trainings-Stufe (0–3 Sterne)');
+    this.starBarEl.className = 'spider-evo-bar';
+    this.setTooltip(this.starBarEl, 'Spinnen-Farben: Lavendel → Türkis → Gold → Regenbogen');
 
-    const trainRow = document.createElement('div');
-    trainRow.className = 'popover-row';
+    const actionRow = document.createElement('div');
+    actionRow.className = 'popover-row';
     const petBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M16 26s-9-5.5-9-12a5.2 5.2 0 0 1 9-3.5A5.2 5.2 0 0 1 25 14c0 6.5-9 12-9 12z" fill="#ec407a"/></svg>`,
-      () => this.cb.onTrainSpider('pet'),
+      () => this.cb.onTrainSpider(),
       '',
-      'Streicheln & loben (+1 Training)'
+      'Spielen & streicheln (wechselt die Farbe!)'
     );
-    this.feedBtn = this.makeBtn(
-      itemSvg('silk'),
-      () => this.cb.onTrainSpider('feed'),
-      '',
-      'Mit Seide füttern (+2 Training / 1 Stern!)'
-    );
-    const danceBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><path d="M16 4l3.5 7 7.5 1.1-5.4 5.3 1.3 7.6L16 21.4 9.1 25l1.3-7.6L5 12.1l7.5-1.1z" fill="#ffb300"/></svg>`,
-      () => this.cb.onTrainSpider('dance'),
-      '',
-      'Kunststück / Freudensprung'
-    );
-    trainRow.append(petBtn, this.feedBtn, danceBtn);
-
-    const modeRow = document.createElement('div');
-    modeRow.className = 'popover-row';
-    const followBtn = this.makeBtn(
+    this.spiderModeToggleBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onSetSpiderMode('follow'),
+      () => this.cb.onSetSpiderMode(this.spiderModeCurrent === 'follow' ? 'stay' : 'follow'),
       '',
-      'Befehl: Folgen'
+      'Folgen / Warten'
     );
-    const stayBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><rect x="9" y="9" width="14" height="14" rx="3" fill="currentColor"/></svg>`,
-      () => this.cb.onSetSpiderMode('stay'),
-      '',
-      'Befehl: Hier bleiben'
-    );
-    const fetchBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><circle cx="16" cy="14" r="7" fill="#f3e5f5" stroke="#7e57c2" stroke-width="2.2"/><path d="M16 21v7M12 24l4 4 4-4" stroke="#7e57c2" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`,
+    this.spiderBoostBtn = this.makeBtn(
+      ICONS.jump,
       () => {
-        if (this.spiderLevelCurrent >= 1) this.cb.onSetSpiderMode('fetch');
+        if (this.spiderLevelCurrent >= 1) this.cb.onSpiderAbility('boost');
       },
       '',
-      'Befehl: Seide sammeln (ab 1 Stern)'
+      'Spinnen-Hüpfer (ab Türkis)'
     );
-    this.spiderModeBtns.set('follow', followBtn);
-    this.spiderModeBtns.set('stay', stayBtn);
-    this.spiderModeBtns.set('fetch', fetchBtn);
-    modeRow.append(followBtn, stayBtn, fetchBtn);
+    this.spiderSpinBtn = this.makeBtn(
+      itemSvg('silk_balloon'),
+      () => {
+        if (this.spiderLevelCurrent >= 2) this.cb.onSpiderAbility('spin_balloon');
+      },
+      '',
+      '1× Seide → Seide-Ballon spinnen (ab Gold)'
+    );
+    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderBoostBtn, this.spiderSpinBtn);
 
-    this.spiderPopover.append(this.starBarEl, trainRow, modeRow);
+    this.spiderPopover.append(this.starBarEl, actionRow);
     this.root.appendChild(this.spiderPopover);
 
     // Floating mouse-over tooltip element (rendered outside scroll containers)
@@ -807,13 +813,27 @@ export class HudUI {
     this.initTooltipListeners();
   }
 
+  private hasSpiderCurrent = false;
+
   setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
     this.figureArrows.classList.toggle('hidden', !visible);
-    if (!visible) return;
-    const cx = Math.max(110, Math.min(window.innerWidth - 110, screenX));
-    const cy = Math.max(110, Math.min(window.innerHeight - 140, screenY));
-    this.figureArrows.style.left = `${cx}px`;
-    this.figureArrows.style.top = `${cy}px`;
+    if (!visible) {
+      this.arrowScreenX = null;
+      this.arrowScreenY = null;
+      return;
+    }
+    const targetX = Math.max(115, Math.min(window.innerWidth - 115, screenX));
+    const targetY = Math.max(115, Math.min(window.innerHeight - 145, screenY));
+    if (this.arrowScreenX === null || this.arrowScreenY === null) {
+      this.arrowScreenX = targetX;
+      this.arrowScreenY = targetY;
+    } else if (this.activeArrowHeldCount === 0) {
+      // Gently smooth when idle; freeze completely while holding an arrow so clicks never jitter!
+      this.arrowScreenX += (targetX - this.arrowScreenX) * 0.18;
+      this.arrowScreenY += (targetY - this.arrowScreenY) * 0.18;
+    }
+    this.figureArrows.style.left = `${this.arrowScreenX}px`;
+    this.figureArrows.style.top = `${this.arrowScreenY}px`;
     this.landBtn.classList.toggle('hidden', !isFlying);
   }
 
@@ -883,15 +903,19 @@ export class HudUI {
         : 'Freie Kamera (klicken für Folgen)'
     );
 
-    // Live miniature figure button + customizer active states
+    // Live miniature figure button + speaking category icons in customizer
     this.colorBtn.innerHTML = renderMiniAvatarSvg(state.playerLook);
+    this.bodyCatIcon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M7 4l5 2 5-2 4 4-3 3-2-2v11H8V9l-2 2-3-3z" fill="${state.playerLook.bodyColor}" stroke="#3a2d22" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+    this.accentCatIcon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 5h12v14h-4v-7h-4v7H6z" fill="${state.playerLook.accentColor}" stroke="#3a2d22" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+    const curSkin = state.playerLook.skinColor ?? '#ffdcb8';
+    this.skinCatIcon.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="${curSkin}" stroke="#3a2d22" stroke-width="1.3"/><circle cx="9.5" cy="10.5" r="1" fill="#3a2d22"/><circle cx="14.5" cy="10.5" r="1" fill="#3a2d22"/></svg>`;
+
     for (const [c, dot] of this.bodySwatches.entries()) {
       dot.classList.toggle('active', state.playerLook.bodyColor.toLowerCase() === c.toLowerCase());
     }
     for (const [c, dot] of this.accentSwatches.entries()) {
       dot.classList.toggle('active', state.playerLook.accentColor.toLowerCase() === c.toLowerCase());
     }
-    const curSkin = state.playerLook.skinColor ?? '#ffdcb8';
     for (const [c, dot] of this.skinSwatches.entries()) {
       dot.classList.toggle('active', curSkin.toLowerCase() === c.toLowerCase());
     }
@@ -904,41 +928,71 @@ export class HudUI {
       b.classList.toggle('active', curFace === f);
     }
 
-    // Personal spider badge (0/1 or ★0..★3) + training popover state
+    // Color-evolving spider badge + simplified companion panel
+    this.hasSpiderCurrent = state.hasPersonalSpider;
     this.spiderLevelCurrent = state.spiderLevel;
-    this.spiderBadge.textContent = state.hasPersonalSpider ? `★${state.spiderLevel}` : '0/1';
-    this.spiderBadge.classList.toggle('zero', !state.hasPersonalSpider);
-    this.setTooltip(
-      this.spiderBtn,
-      state.hasPersonalSpider
-        ? `Spinnen-Training öffnen (Stufe ${state.spiderLevel}/3)`
-        : 'Eigene Spinne holen (max. 1)'
-    );
-    this.starBarEl.innerHTML = [0, 1, 2]
-      .map((i) => `<span class="${i < state.spiderLevel ? 'star-on' : 'star-off'}">★</span>`)
-      .join('');
-    const hasSilk = (state.inventory.silk ?? 0) >= 1;
-    this.feedBtn.classList.toggle('craft-ready', hasSilk);
-    this.feedBtn.classList.toggle('craft-disabled', !hasSilk);
-    this.setTooltip(
-      this.feedBtn,
-      hasSilk
-        ? 'Mit Seide füttern (+2 Training / 1 Stern!)'
-        : 'Braucht 1× Seide zum Füttern'
-    );
-    for (const [m, b] of this.spiderModeBtns.entries()) {
-      const locked = m === 'fetch' && state.spiderLevel < 1;
-      b.classList.toggle('active', state.spiderMode === m);
-      b.classList.toggle('craft-disabled', locked);
-      if (m === 'fetch') {
-        this.setTooltip(
-          b,
-          locked
-            ? 'Seide sammeln (ab 1 Stern freigeschaltet)'
-            : 'Befehl: Seide selbstständig einsammeln'
-        );
-      }
+    this.spiderModeCurrent = state.spiderMode;
+
+    if (!state.hasPersonalSpider) {
+      this.spiderBadge.className = 'count-badge zero';
+      this.spiderBadge.style.background = '';
+      this.spiderBadge.textContent = '0/1';
+      this.setTooltip(this.spiderBtn, 'Eigene Spinne holen (max. 1)');
+    } else {
+      const stageColor = SPIDER_LEVEL_COLORS[Math.min(3, state.spiderLevel)];
+      this.spiderBadge.className = `count-badge spider-dot${state.spiderLevel >= 3 ? ' rainbow' : ''}`;
+      this.spiderBadge.style.background = state.spiderLevel >= 3 ? '' : stageColor;
+      this.spiderBadge.textContent = '';
+      const stageNames = ['Lavendel', 'Türkis', 'Gold', 'Regenbogen'];
+      this.setTooltip(
+        this.spiderBtn,
+        `Eigene Spinne (${stageNames[Math.min(3, state.spiderLevel)]}) — klicken zum Spielen`
+      );
     }
+
+    this.starBarEl.innerHTML = [0, 1, 2, 3]
+      .map((i) => {
+        const unlocked = i <= state.spiderLevel;
+        const cls = `evo-dot ${unlocked ? 'unlocked' : 'locked'}${i === 3 ? ' rainbow' : ''}`;
+        const bg = i < 3 ? ` style="background:${SPIDER_LEVEL_COLORS[i]}"` : '';
+        return `<span class="${cls}"${bg}></span>`;
+      })
+      .join('');
+
+    this.spiderModeToggleBtn.innerHTML =
+      state.spiderMode === 'follow'
+        ? `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        : `<svg viewBox="0 0 32 32"><rect x="9" y="9" width="14" height="14" rx="3" fill="currentColor"/></svg>`;
+    this.spiderModeToggleBtn.classList.toggle('active', state.spiderMode === 'stay');
+    this.setTooltip(
+      this.spiderModeToggleBtn,
+      state.spiderMode === 'follow'
+        ? 'Spinne folgt dir (klicken für Warten)'
+        : 'Spinne wartet hier (klicken für Folgen)'
+    );
+
+    const boostUnlocked = state.spiderLevel >= 1;
+    this.spiderBoostBtn.classList.toggle('craft-disabled', !boostUnlocked);
+    this.spiderBoostBtn.classList.toggle('craft-ready', boostUnlocked);
+    this.setTooltip(
+      this.spiderBoostBtn,
+      boostUnlocked
+        ? 'Spinnen-Hüpfer: extra hoch springen!'
+        : 'Spinnen-Hüpfer (ab Türkis — einfach streicheln!)'
+    );
+
+    const hasSilk = (state.inventory.silk ?? 0) >= 1;
+    const spinReady = state.spiderLevel >= 2 && hasSilk;
+    this.spiderSpinBtn.classList.toggle('craft-disabled', !spinReady);
+    this.spiderSpinBtn.classList.toggle('craft-ready', spinReady);
+    this.setTooltip(
+      this.spiderSpinBtn,
+      state.spiderLevel < 2
+        ? 'Seide-Ballon spinnen (ab Gold)'
+        : hasSilk
+        ? '1× Seide → Seide-Ballon spinnen!'
+        : 'Braucht 1× Seide für Seide-Ballon'
+    );
 
     // Mute
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;

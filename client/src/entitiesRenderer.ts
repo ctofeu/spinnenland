@@ -30,8 +30,7 @@ interface PlayerRig {
 interface SpiderRig {
   group: THREE.Group;
   legs: THREE.Mesh[];
-  starOrbs: THREE.Mesh[];
-  crown: THREE.Mesh | null;
+  bodyMat: THREE.MeshLambertMaterial;
 }
 
 export class EntitiesRenderer {
@@ -86,6 +85,12 @@ export class EntitiesRenderer {
     this.moveMarker = new THREE.Mesh(ringGeo, ringMat);
     this.moveMarker.visible = false;
     this.scene.add(this.moveMarker);
+  }
+
+  getSmoothedPlayerPos(playerId: string): { x: number; y: number; z: number } | null {
+    const rig = this.players.get(playerId);
+    if (!rig) return null;
+    return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
   }
 
   getInteractableObjects(): THREE.Object3D[] {
@@ -284,31 +289,13 @@ export class EntitiesRenderer {
       }
     }
 
-    const starOrbs: THREE.Mesh[] = [];
-    let crown: THREE.Mesh | null = null;
     if (withWeb) {
       const webPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), this.webMat);
       webPlane.position.set(0, 0.25, -0.05);
       group.add(webPlane);
-    } else {
-      // Training stars orbiting above personal spider
-      const starMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
-      for (let i = 0; i < 3; i++) {
-        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), starMat);
-        orb.visible = false;
-        group.add(orb);
-        starOrbs.push(orb);
-      }
-      crown = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, 0.16, 4),
-        new THREE.MeshLambertMaterial({ color: 0xffca28, emissive: 0x5c3c00, emissiveIntensity: 0.3 })
-      );
-      crown.position.set(0, 0.56, 0.24);
-      crown.visible = false;
-      group.add(crown);
     }
 
-    return { group, legs, starOrbs, crown };
+    return { group, legs, bodyMat };
   }
 
   private createBalloonMesh(b: Balloon): THREE.Group {
@@ -369,10 +356,23 @@ export class EntitiesRenderer {
       if (!rig || rig.hatStyle !== desiredHat || rig.faceStyle !== desiredFace) {
         if (rig) this.scene.remove(rig.group);
         rig = this.createPlayerRig(p);
+        rig.group.position.set(p.x, p.y, p.z);
         this.players.set(p.id, rig);
+      } else {
+        const distJump = Math.hypot(p.x - rig.group.position.x, p.y - rig.group.position.y, p.z - rig.group.position.z);
+        if (distJump > 4) {
+          rig.group.position.set(p.x, p.y, p.z);
+        } else {
+          const alpha = Math.min(1, dtSec * 16);
+          rig.group.position.x += (p.x - rig.group.position.x) * alpha;
+          rig.group.position.y += (p.y - rig.group.position.y) * alpha;
+          rig.group.position.z += (p.z - rig.group.position.z) * alpha;
+        }
       }
-      rig.group.position.set(p.x, p.y, p.z);
-      rig.group.rotation.y = p.yaw;
+      let yawDelta = p.yaw - rig.group.rotation.y;
+      while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      rig.group.rotation.y += yawDelta * Math.min(1, dtSec * 16);
       rig.bodyMat.color.set(p.look.bodyColor);
       rig.accentMat.color.set(p.look.accentColor);
       rig.skinMat.color.set(p.look.skinColor ?? '#ffdcb8');
@@ -433,29 +433,36 @@ export class EntitiesRenderer {
       let rig = this.personalSpiders.get(sp.id);
       if (!rig) {
         rig = this.createSpiderMesh(sp.color, false);
+        rig.group.position.set(sp.x, sp.y, sp.z);
         rig.group.userData = { targetType: 'personal_spider', targetId: sp.id };
         this.scene.add(rig.group);
         this.personalSpiders.set(sp.id, rig);
       }
       const bounce = sp.happyTimerMs > 0 ? Math.abs(Math.sin(timeSec * 14)) * 0.35 : 0;
-      rig.group.position.set(sp.x, sp.y + bounce, sp.z);
+      const distSp = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
+      if (distSp > 4) {
+        rig.group.position.set(sp.x, sp.y + bounce, sp.z);
+      } else {
+        const alpha = Math.min(1, dtSec * 14);
+        rig.group.position.x += (sp.x - rig.group.position.x) * alpha;
+        rig.group.position.z += (sp.z - rig.group.position.z) * alpha;
+        rig.group.position.y += (sp.y + bounce - rig.group.position.y) * Math.min(1, dtSec * 18);
+      }
       rig.group.rotation.y = sp.yaw;
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
       }
       const level = sp.level ?? 0;
-      for (let i = 0; i < rig.starOrbs.length; i++) {
-        const orb = rig.starOrbs[i];
-        orb.visible = i < level;
-        if (orb.visible) {
-          const angle = timeSec * 2.2 + (i * Math.PI * 2) / Math.max(1, level);
-          orb.position.set(Math.cos(angle) * 0.42, 0.78 + Math.sin(timeSec * 4 + i) * 0.06, Math.sin(angle) * 0.42);
-          orb.rotation.y = timeSec * 3;
-        }
-      }
-      if (rig.crown) {
-        rig.crown.visible = level >= 3;
+      if (level >= 3) {
+        // Level 3: joyful animated rainbow glow!
+        rig.bodyMat.color.setHSL((timeSec * 0.22) % 1, 0.85, 0.62);
+        rig.bodyMat.emissive.setHSL((timeSec * 0.22) % 1, 0.7, 0.28);
+        rig.bodyMat.emissiveIntensity = 0.45;
+      } else {
+        rig.bodyMat.color.set(sp.color);
+        rig.bodyMat.emissive.set(level > 0 ? sp.color : '#000000');
+        rig.bodyMat.emissiveIntensity = level * 0.16;
       }
     }
     for (const [id, rig] of this.personalSpiders.entries()) {
@@ -519,11 +526,21 @@ export class EntitiesRenderer {
       let grp = this.balloons.get(b.id);
       if (!grp) {
         grp = this.createBalloonMesh(b);
+        grp.position.set(b.x, b.y, b.z);
         grp.userData = { targetType: 'balloon', targetId: b.id };
         this.scene.add(grp);
         this.balloons.set(b.id, grp);
       }
-      grp.position.set(b.x, b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.08, b.z);
+      const bobY = b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.08;
+      const distB = Math.hypot(b.x - grp.position.x, b.z - grp.position.z);
+      if (distB > 4) {
+        grp.position.set(b.x, bobY, b.z);
+      } else {
+        const alpha = Math.min(1, dtSec * 16);
+        grp.position.x += (b.x - grp.position.x) * alpha;
+        grp.position.y += (bobY - grp.position.y) * alpha;
+        grp.position.z += (b.z - grp.position.z) * alpha;
+      }
     }
     for (const [id, grp] of this.balloons.entries()) {
       if (!seenBalloons.has(id)) {

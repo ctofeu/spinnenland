@@ -120,14 +120,16 @@ export class GameScene {
 
   updateCamera(
     focusPos: { x: number; y: number; z: number; yaw?: number; moving?: boolean },
-    dtSec: number
+    dtSec: number,
+    allowAutoYaw = true
   ): void {
     if (this.manualOrbitCooldownSec > 0) {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
-    // In default follow mode (not mouse-look), smoothly glide behind & diagonally above the player's facing direction
+    // In default follow mode (not mouse-look & not backpedaling/strafing), smoothly glide behind player
     if (
+      allowAutoYaw &&
       this.cameraMode === 'follow' &&
       !this.mouseLookActive &&
       focusPos.moving &&
