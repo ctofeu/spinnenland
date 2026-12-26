@@ -82,7 +82,6 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       'sand',
       'stone',
       'water',
-      'rubber_tree',
       'wood',
       'ladder',
       'water_flow',
@@ -248,14 +247,14 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     return baseHeight;
   };
 
-  // Plant a tree (wood or rubber_tree)
-  const plantTree = (tx: number, tz: number, type: 'wood' | 'rubber_tree', trunkHeight: number) => {
+  // Plant a tree (wood)
+  const plantTree = (tx: number, tz: number, trunkHeight: number) => {
     const groundY = findSurfaceY(tx, tz);
     if (groundY < 2 || groundY + trunkHeight + 3 >= WORLD_HEIGHT) return;
     if (getVoxel(tx, groundY, tz) !== 'grass') return;
 
     for (let i = 1; i <= trunkHeight; i++) {
-      setVoxel(tx, groundY + i, tz, type);
+      setVoxel(tx, groundY + i, tz, 'wood');
     }
     const top = groundY + trunkHeight;
     for (let dy = 0; dy <= 2; dy++) {
@@ -268,30 +267,29 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
           const by = top + dy;
           const bz = tz + dz;
           if (getVoxel(bx, by, bz) === 'air') {
-            setVoxel(bx, by, bz, type);
+            setVoxel(bx, by, bz, 'wood');
           }
         }
       }
     }
   };
 
-  // Guaranteed starter trees near meadow (wood + rubber trees)
-  plantTree(28, 20, 'rubber_tree', 3);
-  plantTree(20, 29, 'rubber_tree', 3);
-  plantTree(19, 19, 'wood', 4);
-  plantTree(27, 29, 'wood', 3);
-  plantTree(13, 25, 'rubber_tree', 3);
-  plantTree(36, 24, 'wood', 4);
-  plantTree(37, 17, 'rubber_tree', 3);
-  plantTree(12, 16, 'wood', 3);
+  // Guaranteed starter wood trees near meadow
+  plantTree(28, 20, 3);
+  plantTree(20, 29, 3);
+  plantTree(19, 19, 4);
+  plantTree(27, 29, 3);
+  plantTree(13, 25, 3);
+  plantTree(36, 24, 4);
+  plantTree(37, 17, 3);
+  plantTree(12, 16, 3);
 
-  // Additional scattered trees using seeded RNG
+  // Additional scattered wood trees using seeded RNG
   for (let i = 0; i < 12; i++) {
     const tx = 4 + Math.floor(rng() * (WORLD_WIDTH_X - 8));
     const tz = 4 + Math.floor(rng() * (WORLD_WIDTH_Z - 8));
     if (Math.hypot(tx - centerX, tz - centerZ) < 10) continue;
-    const type: 'wood' | 'rubber_tree' = rng() < 0.45 ? 'rubber_tree' : 'wood';
-    plantTree(tx, tz, type, 3 + (rng() < 0.4 ? 1 : 0));
+    plantTree(tx, tz, 3 + (rng() < 0.4 ? 1 : 0));
   }
 
   // Place 3 friendly Web/World Spiders near accessible spots so kids find silk balls quickly

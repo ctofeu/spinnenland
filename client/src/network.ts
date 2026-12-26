@@ -42,6 +42,7 @@ export interface GameAdapter {
   getSession(): SessionInfo;
   getBlock(x: number, y: number, z: number): BlockType;
   getWaterLevel(x: number, y: number, z: number): number;
+  getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3;
   getWaterSourceCount(): number;
   sendCommand(cmd: ClientCommand): void;
   exportSave(): Promise<SpinnenlandSaveFile>;
@@ -95,6 +96,10 @@ export class LocalGameAdapter implements GameAdapter {
 
   getWaterLevel(x: number, y: number, z: number): number {
     return this.sim.getWaterLevel(x, y, z);
+  }
+
+  getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3 {
+    return this.sim.fountainStrengths.get(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`) ?? 2;
   }
 
   getWaterSourceCount(): number {
@@ -160,6 +165,7 @@ export class LanGameAdapter implements GameAdapter {
   private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
   private worldBlocks = new Map<string, Uint8Array>();
   private waterLevels: Record<string, number> = {};
+  private fountainStrengths: Record<string, 1 | 2 | 3> = {};
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private disposed = false;
   private reconnectTimer: number | null = null;
@@ -218,6 +224,10 @@ export class LanGameAdapter implements GameAdapter {
     if (b === 'water') return 5;
     if (b === 'water_flow') return this.waterLevels[`${ix},${iy},${iz}`] ?? 1;
     return 0;
+  }
+
+  getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3 {
+    return this.fountainStrengths[`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`] ?? 2;
   }
 
   getWaterSourceCount(): number {
@@ -288,6 +298,7 @@ export class LanGameAdapter implements GameAdapter {
         if (msg.type === 'welcome') {
           this.playerId = msg.playerId;
           if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
+          if (msg.snapshot.fountainStrengths) this.fountainStrengths = msg.snapshot.fountainStrengths;
           this.applySnapshotChunks(msg.snapshot);
           this.pendingDirtyChunks.clear();
           this.listener?.(msg.snapshot, 'all');
@@ -297,6 +308,9 @@ export class LanGameAdapter implements GameAdapter {
             expandBorderChunks(u.x, u.z, this.pendingDirtyChunks);
           }
         } else if (msg.type === 'snapshot') {
+          if (msg.snapshot.fountainStrengths) {
+            this.fountainStrengths = msg.snapshot.fountainStrengths;
+          }
           if (msg.snapshot.waterLevels) {
             const nextLevels = msg.snapshot.waterLevels;
             for (const [k, v] of Object.entries(nextLevels)) {

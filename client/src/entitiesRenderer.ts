@@ -39,6 +39,7 @@ interface SpiderRig {
 interface FountainRig {
   group: THREE.Group;
   jet: THREE.Mesh;
+  strength: 1 | 2 | 3;
   droplets: { mesh: THREE.Mesh; angle: number; radius: number; phaseOffset: number }[];
 }
 
@@ -116,12 +117,17 @@ export class EntitiesRenderer {
     return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
   }
 
-  setFountains(positions: { x: number; y: number; z: number }[]): void {
+  setFountains(positions: { x: number; y: number; z: number; strength?: 1 | 2 | 3 }[]): void {
     const seen = new Set<string>();
     for (const pos of positions) {
       const key = `${pos.x},${pos.y},${pos.z}`;
+      const strength: 1 | 2 | 3 = pos.strength ?? 2;
       seen.add(key);
-      if (this.fountains.has(key)) continue;
+      const existing = this.fountains.get(key);
+      if (existing) {
+        existing.strength = strength;
+        continue;
+      }
 
       const group = new THREE.Group();
       group.position.set(pos.x + 0.5, pos.y + 0.86, pos.z + 0.5);
@@ -142,7 +148,7 @@ export class EntitiesRenderer {
       }
 
       this.scene.add(group);
-      this.fountains.set(key, { group, jet, droplets });
+      this.fountains.set(key, { group, jet, strength, droplets });
     }
 
     for (const [key, rig] of this.fountains.entries()) {
@@ -702,20 +708,20 @@ export class EntitiesRenderer {
       }
     }
 
-    // 6. Animate fountain-spring jets & arcing droplets
+    // 6. Animate fountain-spring jets & arcing droplets scaled by strength (1..3)
     for (const rig of this.fountains.values()) {
-      const pulse = 0.82 + Math.sin(timeSec * 8.5 + rig.group.position.x) * 0.18;
-      rig.jet.scale.set(1, pulse, 1);
+      const sFactor = rig.strength === 1 ? 0.55 : rig.strength === 2 ? 1.0 : 1.45;
+      const pulse = (0.82 + Math.sin(timeSec * (7.5 + rig.strength * 1.5) + rig.group.position.x) * 0.18) * sFactor;
+      rig.jet.scale.set(0.85 + rig.strength * 0.12, pulse, 0.85 + rig.strength * 0.12);
       rig.jet.position.y = 0.35 * pulse;
 
       for (let i = 0; i < rig.droplets.length; i++) {
         const d = rig.droplets[i];
-        const t = (timeSec * 1.45 + d.phaseOffset) % 1;
-        const r = d.radius * t;
-        // Parabolic arc peaking around +0.85 above fountain top and landing at -0.1
-        const y = -0.1 + 4 * t * (1 - t) * 0.95 - 0.1 * t;
+        const t = (timeSec * (1.2 + rig.strength * 0.25) + d.phaseOffset) % 1;
+        const r = d.radius * sFactor * t;
+        const y = -0.1 + 4 * t * (1 - t) * (0.95 * sFactor) - 0.1 * t;
         d.mesh.position.set(Math.cos(d.angle) * r, y, Math.sin(d.angle) * r);
-        const s = 1.0 - t * 0.35;
+        const s = (1.0 - t * 0.35) * (0.75 + rig.strength * 0.14);
         d.mesh.scale.set(s, s, s);
       }
     }

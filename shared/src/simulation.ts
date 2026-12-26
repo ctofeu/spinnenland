@@ -5,7 +5,10 @@ import {
   CHUNK_SIZE,
   CLIMB_SPEED,
   CRAFTING_RECIPES,
+  DEFAULT_FOUNTAIN_STRENGTH,
+  FOUNTAIN_STRENGTH_BUDGETS,
   GRAVITY,
+  type FountainStrength,
   INTERACT_RADIUS,
   JUMP_HORIZONTAL_SPEED,
   JUMP_VELOCITY,
@@ -31,7 +34,6 @@ import {
   SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
   WADE_SPEED,
-  WATER_BUDGET_PER_SOURCE,
   WATER_TICK_INTERVAL,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
@@ -79,7 +81,6 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
     case 'sand':
       return 'shovel';
     case 'wood':
-    case 'rubber_tree':
       return 'axe';
     default:
       return 'hand';
@@ -87,7 +88,7 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
 }
 
 export function isDualActionTarget(block: BlockType): boolean {
-  return block === 'rubber_tree' || block === 'ladder';
+  return block === 'ladder' || block === 'water';
 }
 
 /**
@@ -170,6 +171,7 @@ export class WorldSimulation {
   silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
   waterLevels = new Map<number, number>();
+  fountainStrengths = new Map<string, FountainStrength>();
   private activeFlowCells = new Set<number>();
   spawnPoint: { x: number; y: number; z: number };
 
@@ -323,8 +325,15 @@ export class WorldSimulation {
       prevId === BLOCK_TO_ID.water_flow;
     if (block === 'water') {
       this.waterLevels.set(keyW, MAX_WATER_LEVEL);
+      const fk = `${ix},${iy},${iz}`;
+      if (!this.fountainStrengths.has(fk)) {
+        this.fountainStrengths.set(fk, DEFAULT_FOUNTAIN_STRENGTH);
+      }
     } else if (block !== 'water_flow') {
       this.waterLevels.delete(keyW);
+      this.fountainStrengths.delete(`${ix},${iy},${iz}`);
+    } else {
+      this.fountainStrengths.delete(`${ix},${iy},${iz}`);
     }
     if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
@@ -728,7 +737,7 @@ export class WorldSimulation {
       }
 
       case 'placeBalloon': {
-        const item: ItemType = command.kind === 'silk' ? 'silk_balloon' : 'rubber_balloon';
+        const item: ItemType = 'silk_balloon';
         if ((player.inventory[item] ?? 0) <= 0) {
           this.pendingEvents.push({
             type: 'rejected',
@@ -749,12 +758,12 @@ export class WorldSimulation {
           return;
         }
         this.addInventory(player, item, -1);
-        const spec = BALLOON_SPECS[command.kind];
+        const spec = BALLOON_SPECS.silk;
         const id = this.nextId('balloon');
         const anchorY = Math.max(1, command.y);
         const balloon: Balloon = {
           id,
-          kind: command.kind,
+          kind: 'silk',
           x: command.x,
           y: anchorY + 1.2,
           z: command.z,
@@ -770,7 +779,7 @@ export class WorldSimulation {
           type: 'balloonPlaced',
           playerId,
           balloonId: id,
-          kind: command.kind,
+          kind: 'silk',
         });
         return;
       }
@@ -822,7 +831,7 @@ export class WorldSimulation {
           return;
         }
         this.setBlock(ix, iy, iz, 'air');
-        const dropped: ItemType = block === 'rubber_tree' ? 'rubber' : (block as ItemType);
+        const dropped: ItemType = block as ItemType;
         this.addInventory(player, dropped, 1);
         this.pendingEvents.push({
           type: 'mined',
@@ -977,7 +986,7 @@ export class WorldSimulation {
           this.pendingEvents.push({
             type: 'crafted',
             playerId,
-            recipeId: 'silk_balloon',
+            recipeId: 'ladder',
             item: 'silk_balloon',
             count: 1,
           });
@@ -1027,8 +1036,7 @@ export class WorldSimulation {
           }
         }
         this.balloons.delete(balloon.id);
-        const item: ItemType = balloon.kind === 'silk' ? 'silk_balloon' : 'rubber_balloon';
-        this.addInventory(player, item, 1);
+        this.addInventory(player, 'silk_balloon', 1);
         this.pendingEvents.push({
           type: 'balloonCollected',
           playerId,
@@ -1108,9 +1116,17 @@ export class WorldSimulation {
 
     // Block interactions
     const block = this.getBlock(command.x, command.y, command.z);
-    if (block === 'rubber_tree') {
-      this.addInventory(player, 'rubber', 1);
-      this.pendingEvents.push({ type: 'rubberHarvested', playerId: player.id });
+    if (block === 'water') {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      const key = `${ix},${iy},${iz}`;
+      const cur = this.fountainStrengths.get(key) ?? DEFAULT_FOUNTAIN_STRENGTH;
+      const next: FountainStrength = cur === 1 ? 2 : cur === 2 ? 3 : 1;
+      this.fountainStrengths.set(key, next);
+      this.waterDirty = true;
+      this.waterChangedThisTick = true;
+      this.pendingEvents.push({ type: 'fountainToggled', playerId: player.id, x: ix, y: iy, z: iz, strength: next });
       return;
     }
     if (block === 'ladder') {
@@ -1261,7 +1277,8 @@ export class WorldSimulation {
 
     for (let s = 0; s < sources.length; s++) {
       const [sx, sy, sz] = sources[s];
-      let remaining = WATER_BUDGET_PER_SOURCE;
+      const strength = this.fountainStrengths.get(`${sx},${sy},${sz}`) ?? DEFAULT_FOUNTAIN_STRENGTH;
+      let remaining = FOUNTAIN_STRENGTH_BUDGETS[strength];
       const visited = new Set<number>([this.packWaterIdx(sx, sy, sz)]);
       const fallQueue: number[] = [];
       let fallHead = 0;
@@ -1916,6 +1933,7 @@ export class WorldSimulation {
       balloons: Array.from(this.balloons.values()).map((b) => ({ ...b })),
       waterLevels:
         includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
+      fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
       events,
     };
   }
@@ -1936,6 +1954,7 @@ export class WorldSimulation {
       silkBalls: Array.from(this.silkBalls.values()),
       balloons: Array.from(this.balloons.values()),
       waterLevels: this.serializeWaterLevels(),
+      fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
     });
   }
 
@@ -1943,6 +1962,14 @@ export class WorldSimulation {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
     this.chunks = loaded.chunks;
+    this.fountainStrengths.clear();
+    if (loaded.fountainStrengths) {
+      for (const [k, v] of Object.entries(loaded.fountainStrengths)) {
+        if (v === 1 || v === 2 || v === 3) {
+          this.fountainStrengths.set(k, v);
+        }
+      }
+    }
     this.players.clear();
     for (const p of loaded.players) this.players.set(p.id, p);
     this.personalSpiders.clear();

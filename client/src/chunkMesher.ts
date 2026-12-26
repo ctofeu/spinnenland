@@ -101,8 +101,6 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return face === 'py' || face === 'ny' ? 'fountainTop' : 'fountainSide';
     case 'water_flow':
       return 'waterFlow';
-    case 'rubber_tree':
-      return face === 'py' || face === 'ny' ? 'rubberTreeTop' : 'rubberTreeSide';
     case 'wood':
       return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
     case 'ladder':

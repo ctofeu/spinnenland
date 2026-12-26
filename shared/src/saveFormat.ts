@@ -30,6 +30,7 @@ export interface SaveableWorldState {
   silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
+  fountainStrengths?: Record<string, 1 | 2 | 3>;
 }
 
 export interface DeserializedWorldState {
@@ -46,6 +47,7 @@ export interface DeserializedWorldState {
   silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels: Record<string, number>;
+  fountainStrengths: Record<string, 1 | 2 | 3>;
 }
 
 export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
@@ -83,6 +85,7 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     silkBalls: state.silkBalls.map((b) => ({ ...b })),
     balloons: state.balloons.map((b) => ({ ...b })),
     waterLevels: state.waterLevels ? { ...state.waterLevels } : undefined,
+    fountainStrengths: state.fountainStrengths ? { ...state.fountainStrengths } : undefined,
     savedAt: new Date().toISOString(),
   };
 }
@@ -134,7 +137,9 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
   const chunks = new Map<string, ChunkData>();
   const paletteMap = new Map<number, number>();
   for (let i = 0; i < parsed.palette.length; i++) {
-    const block = parsed.palette[i];
+    const rawBlock = parsed.palette[i] as string;
+    // Legacy save migration: map removed rubber_tree blocks cleanly to wood
+    const block = (rawBlock === 'rubber_tree' ? 'wood' : rawBlock) as BlockType;
     const targetIdx = BLOCK_PALETTE.indexOf(block);
     paletteMap.set(i, targetIdx >= 0 ? targetIdx : 0);
   }
@@ -185,5 +190,6 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
     balloons: parsed.balloons.map((b) => ({ ...b })),
     waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
+    fountainStrengths: parsed.fountainStrengths ? { ...parsed.fountainStrengths } : {},
   };
 }

@@ -42,8 +42,6 @@ export interface VoxelMaterialSet {
   fountainSide: THREE.MeshLambertMaterial;
   water: THREE.MeshLambertMaterial;
   waterFlow: THREE.MeshLambertMaterial;
-  rubberTreeTop: THREE.MeshLambertMaterial;
-  rubberTreeSide: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
@@ -138,27 +136,6 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   wfctx.fillRect(15, 16, 13, 3);
   wfctx.fillRect(3, 25, 11, 2);
 
-  // Rubber tree (bark with cute white latex drops)
-  const [rts, rtsctx] = makeCanvas();
-  rtsctx.fillStyle = '#735a4c';
-  rtsctx.fillRect(0, 0, 32, 32);
-  rtsctx.fillStyle = '#5c463a';
-  for (let x = 2; x < 32; x += 6) rtsctx.fillRect(x, 0, 2, 32);
-  rtsctx.fillStyle = '#f8f9fa';
-  rtsctx.fillRect(8, 10, 4, 8);
-  rtsctx.fillRect(20, 6, 4, 11);
-  rtsctx.fillStyle = '#fff59d';
-  rtsctx.fillRect(8, 16, 4, 3);
-  rtsctx.fillRect(20, 15, 4, 3);
-
-  const [rtt, rttctx] = makeCanvas();
-  rttctx.fillStyle = '#4cb58d';
-  rttctx.fillRect(0, 0, 32, 32);
-  addNoise(rttctx, 32, 32, 77);
-  rttctx.fillStyle = '#f4fff8';
-  rttctx.fillRect(6, 8, 4, 4);
-  rttctx.fillRect(22, 20, 4, 4);
-
   // Regular wood tree
   const [ws, wsctx] = makeCanvas();
   wsctx.fillStyle = '#9e6b3f';
@@ -226,8 +203,6 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
-    rubberTreeTop: new THREE.MeshLambertMaterial({ map: toTexture(rtt) }),
-    rubberTreeSide: new THREE.MeshLambertMaterial({ map: toTexture(rts) }),
     woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt) }),
     woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws) }),
     ladder: new THREE.MeshLambertMaterial({

@@ -126,7 +126,7 @@ async function bootstrap(): Promise<void> {
     p: PlayerState,
     item: ItemType
   ): { x: number; y: number; z: number } | null => {
-    const isBalloon = item === 'rubber_balloon' || item === 'silk_balloon';
+    const isBalloon = item === 'silk_balloon';
     const feetY = Math.floor(p.y + 0.01);
 
     // Explicit step-down mode (↘ icon) for effortless downward stairs & ladders
@@ -197,7 +197,7 @@ async function bootstrap(): Promise<void> {
     vz: number,
     item: ItemType
   ): boolean => {
-    if (item === 'rubber_balloon' || item === 'silk_balloon') {
+    if (item === 'silk_balloon') {
       return (p.inventory[item] ?? 0) > 0 && Math.hypot(vx + 0.5 - p.x, vz + 0.5 - p.z) <= PLACE_RADIUS + 1;
     }
     return evaluatePlacement(
@@ -350,12 +350,12 @@ async function bootstrap(): Promise<void> {
   });
 
   const refreshFountains = (): void => {
-    const positions: { x: number; y: number; z: number }[] = [];
+    const positions: { x: number; y: number; z: number; strength: 1 | 2 | 3 }[] = [];
     for (let y = 0; y < WORLD_HEIGHT; y++) {
       for (let z = 0; z < WORLD_WIDTH_Z; z++) {
         for (let x = 0; x < WORLD_WIDTH_X; x++) {
           if (adapter.getBlock(x, y, z) === 'water') {
-            positions.push({ x, y, z });
+            positions.push({ x, y, z, strength: adapter.getFountainStrength(x, y, z) });
           }
         }
       }
@@ -439,8 +439,12 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'silkCollected':
-        case 'rubberHarvested':
           sound.playPickup();
+          fallback.recordSuccess();
+          break;
+        case 'fountainToggled':
+          sound.playSplash();
+          refreshFountains();
           fallback.recordSuccess();
           break;
         case 'rejected':
@@ -469,6 +473,13 @@ async function bootstrap(): Promise<void> {
     }
     if (snapshot.events.length > 0) {
       handleEvents(snapshot.events);
+    }
+    // Auto-return to pointer when the currently selected item becomes empty
+    if (selectedItem !== null) {
+      const me = getLocalPlayer();
+      if (me && (me.inventory[selectedItem] ?? 0) <= 0) {
+        selectedItem = null;
+      }
     }
     syncHud();
   });
@@ -617,17 +628,28 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 1-Button placement flow: ALWAYS place at exact same voxel as ghost preview
+    // 1-Button placement flow: ALWAYS place at exact same voxel as ghost preview.
+    // If clicking a spot that is too far away, auto-return to pointer and walk there!
     if (selectedItem) {
+      const isBalloon = selectedItem === 'silk_balloon';
+      const maxDist = isBalloon ? PLACE_RADIUS + 1 : PLACE_RADIUS;
       const target = resolvePlacementTarget(aim.x, aim.y, hit, p, selectedItem);
-      if (target) {
-        if (selectedItem === 'rubber_balloon' || selectedItem === 'silk_balloon') {
+      const targetDist = target
+        ? Math.hypot(target.x + 0.5 - p.x, target.y + 0.5 - (p.y + 0.6), target.z + 0.5 - p.z)
+        : Infinity;
+
+      if (!target || targetDist > maxDist) {
+        selectedItem = null;
+        syncHud();
+        // Fall through cleanly to normal click-to-move / interact
+      } else {
+        if (isBalloon) {
           adapter.sendCommand({
             type: 'placeBalloon',
             x: target.x + 0.5,
             y: target.y,
             z: target.z + 0.5,
-            kind: selectedItem === 'silk_balloon' ? 'silk' : 'rubber',
+            kind: 'silk',
           });
         } else {
           adapter.sendCommand({

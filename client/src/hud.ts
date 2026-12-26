@@ -16,14 +16,11 @@ const ITEM_LABELS: Record<ItemType, string> = {
   dirt: 'Erde',
   sand: 'Sand',
   stone: 'Stein',
-  water: 'Sprudelquelle (Springbrunnen)',
+  water: 'Sprudelquelle (Klick = Stärke 1–3)',
   wood: 'Holz',
-  rubber_tree: 'Gummibaum',
   ladder: 'Leiter',
-  rubber: 'Gummi',
   silk: 'Seide',
-  rubber_balloon: 'Gummi-Ballon',
-  silk_balloon: 'Seide-Ballon',
+  silk_balloon: 'Ballon',
   silk_fan: 'Seiden-Fächer (für Flug in der Luft)',
 };
 
@@ -31,7 +28,7 @@ const TOOL_LABELS: Record<ToolType, string> = {
   hand: 'Hand (Interagieren)',
   pickaxe: 'Spitzhacke (Stein)',
   shovel: 'Schaufel (Erde/Gras/Sand)',
-  axe: 'Axt (Holz/Gummibaum)',
+  axe: 'Axt (Holz)',
 };
 
 function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
@@ -137,16 +134,10 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="6" y="19" width="20" height="9" rx="3" fill="#78909c"/><rect x="8" y="21" width="16" height="4" rx="1.5" fill="#29b6f6"/><path d="M16 21V9" stroke="#4fc3f7" stroke-width="3.2" stroke-linecap="round"/><path d="M16 10q-5-5-9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M16 10q5-5 9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="#e0f7fa"/></svg>`;
     case 'wood':
       return `<svg viewBox="0 0 32 32"><rect x="9" y="13" width="14" height="15" rx="2" fill="#9e6b3f"/><circle cx="16" cy="11" r="8" fill="#59a63d"/></svg>`;
-    case 'rubber_tree':
-      return `<svg viewBox="0 0 32 32"><rect x="10" y="13" width="12" height="15" rx="2" fill="#735a4c"/><circle cx="16" cy="11" r="8" fill="#4cb58d"/><path d="M16 16c2 2 2.5 4 0 5.5-2.5-1.5-2-3.5 0-5.5z" fill="#fff"/></svg>`;
     case 'ladder':
       return `<svg viewBox="0 0 32 32"><path d="M10 4v24M22 4v24M10 9h12M10 16h12M10 23h12" stroke="#b97a45" stroke-width="3.4" stroke-linecap="round"/></svg>`;
-    case 'rubber':
-      return `<svg viewBox="0 0 32 32"><path d="M16 4c6 7 9 12 9 16a9 9 0 1 1-18 0c0-4 3-9 9-16z" fill="#fff8e1" stroke="#b09c6d" stroke-width="2.4"/></svg>`;
     case 'silk':
       return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="#f3e5f5" stroke="#9575cd" stroke-width="2.2"/><path d="M10 14q6 4 12-2M10 20q6-3 12 1" stroke="#b39ddb" stroke-width="2" fill="none"/></svg>`;
-    case 'rubber_balloon':
-      return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="8.5" ry="9.5" fill="#ff6b6b"/><path d="M16 21v7" stroke="#666" stroke-width="2"/><path d="M14 21h4l-2 2.5z" fill="#e53935"/></svg>`;
     case 'silk_balloon':
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="9" ry="10" fill="#9b8cff"/><circle cx="13" cy="9" r="2.2" fill="#e1bee7"/><path d="M16 22v6" stroke="#666" stroke-width="2"/><path d="M14 22h4l-2 2.5z" fill="#7e57c2"/></svg>`;
     case 'silk_fan':
@@ -1051,10 +1042,8 @@ export class HudUI {
     // Step-down build toggle (visible when a placeable block item is selected)
     const showBuildDown =
       state.selectedItem !== null &&
-      state.selectedItem !== 'rubber_balloon' &&
       state.selectedItem !== 'silk_balloon' &&
       state.selectedItem !== 'silk_fan' &&
-      state.selectedItem !== 'rubber' &&
       state.selectedItem !== 'silk';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);

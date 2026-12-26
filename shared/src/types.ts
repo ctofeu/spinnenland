@@ -5,7 +5,6 @@ export type BlockType =
   | 'sand'
   | 'stone'
   | 'water'
-  | 'rubber_tree'
   | 'wood'
   | 'ladder'
   | 'water_flow';
@@ -17,11 +16,8 @@ export type ItemType =
   | 'stone'
   | 'water'
   | 'wood'
-  | 'rubber_tree'
   | 'ladder'
-  | 'rubber'
   | 'silk'
-  | 'rubber_balloon'
   | 'silk_balloon'
   | 'silk_fan';
 
@@ -30,8 +26,8 @@ export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
 export type ControlMode = 'one-button' | 'multi-button';
 export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';
-export type BalloonKind = 'rubber' | 'silk';
-export type RecipeId = 'ladder' | 'rubber_balloon' | 'silk_balloon';
+export type BalloonKind = 'silk';
+export type RecipeId = 'ladder';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
@@ -168,6 +164,7 @@ export interface SpinnenlandSaveFile {
   silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
+  fountainStrengths?: Record<string, 1 | 2 | 3>;
   savedAt: string;
 }
 
@@ -235,6 +232,7 @@ export type SimEvent =
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
   | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
   | { type: 'fanWoven'; playerId: string; spiderId: string }
+  | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
   | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
@@ -256,6 +254,7 @@ export interface WorldSnapshot {
   silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
+  fountainStrengths?: Record<string, 1 | 2 | 3>;
   events: SimEvent[];
 }
 

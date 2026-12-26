@@ -5,6 +5,7 @@ import {
   CHUNK_VOLUME,
   FALLBACK_BLOCKED_THRESHOLD,
   FALLBACK_INACTIVITY_MS,
+  FOUNTAIN_STRENGTH_BUDGETS,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
   SAVE_FORMAT_ID,
@@ -13,7 +14,6 @@ import {
   SILK_BALL_NEARBY_RADIUS,
   SILK_DROP_COOLDOWN_MS,
   TICK_INTERVAL_MS,
-  WATER_BUDGET_PER_SOURCE,
   WATER_TICK_INTERVAL,
 } from '@shared/constants';
 import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
@@ -48,7 +48,7 @@ describe('RLE & Save Format (.spinnenland.json)', () => {
       x: p1.x + 1,
       y: p1.y,
       z: p1.z,
-      kind: 'rubber',
+      kind: 'silk',
     });
     sim.tick(TICK_INTERVAL_MS);
 
@@ -292,29 +292,29 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(getAutoTool('stone', 'mine')).toBe('pickaxe');
     expect(getAutoTool('dirt', 'mine')).toBe('shovel');
     expect(getAutoTool('wood', 'mine')).toBe('axe');
-    expect(getAutoTool('rubber_tree', 'mine')).toBe('axe');
     expect(getAutoTool('stone', 'interact')).toBe('hand');
 
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
-    p.inventory = { wood: 2, rubber: 0, silk: 2 };
-    expect(sim.getAvailableRecipes(p.id)).toEqual(['ladder', 'silk_balloon']);
+    p.inventory = { wood: 1 };
+    expect(sim.getAvailableRecipes(p.id)).toEqual([]);
 
-    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'rubber_balloon' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
     const ev1 = sim.tick(TICK_INTERVAL_MS);
     expect(ev1.some((e) => e.type === 'rejected' && e.action === 'craft')).toBe(true);
 
-    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'silk_balloon' });
+    p.inventory = { wood: 2 };
+    expect(sim.getAvailableRecipes(p.id)).toEqual(['ladder']);
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
     const ev2 = sim.tick(TICK_INTERVAL_MS);
-    expect(ev2.some((e) => e.type === 'crafted' && e.item === 'silk_balloon')).toBe(true);
-    expect(p.inventory.silk).toBe(0);
-    expect(p.inventory.silk_balloon).toBe(1);
+    expect(ev2.some((e) => e.type === 'crafted' && e.item === 'ladder')).toBe(true);
+    expect(p.inventory.wood).toBe(0);
+    expect(p.inventory.ladder).toBe(2);
   });
 
-  it('distinguishes rubber and silk balloon lift capacities', () => {
-    expect(BALLOON_SPECS.silk.maxPayload).toBeGreaterThan(BALLOON_SPECS.rubber.maxPayload);
-    expect(BALLOON_SPECS.silk.lift).toBeGreaterThan(BALLOON_SPECS.rubber.lift);
-    expect(BALLOON_SPECS.silk.maxHeightOffset).toBeGreaterThan(BALLOON_SPECS.rubber.maxHeightOffset);
+  it('launches and floats silk balloon smoothly on interaction', () => {
+    expect(BALLOON_SPECS.silk.maxPayload).toBeGreaterThanOrEqual(1);
+    expect(BALLOON_SPECS.silk.lift).toBeGreaterThan(0);
 
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
@@ -457,7 +457,40 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       }
     }
     expect(pitFlowCount).toBeGreaterThan(0);
-    expect(pitFlowCount).toBeLessThanOrEqual(WATER_BUDGET_PER_SOURCE);
+    expect(pitFlowCount).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[2]);
+
+    // Cycle fountain strength 2 -> 3 -> 1 -> 2 and verify exact budget changes
+    p.x = 7.5;
+    p.y = 7;
+    p.z = 37.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 6, z: 37.5, targetType: 'block' });
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.fountainStrengths.get('7,6,37')).toBe(3);
+
+    let count3 = 0;
+    for (let x = 3; x <= 11; x++) {
+      for (let z = 33; z <= 41; z++) {
+        for (let y = 1; y <= 6; y++) {
+          if (sim.getBlock(x, y, z) === 'water_flow') count3++;
+        }
+      }
+    }
+    expect(count3).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[3]);
+    expect(count3).toBeGreaterThan(pitFlowCount);
+
+    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 6, z: 37.5, targetType: 'block' });
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.fountainStrengths.get('7,6,37')).toBe(1);
+
+    let count1 = 0;
+    for (let x = 3; x <= 11; x++) {
+      for (let z = 33; z <= 41; z++) {
+        for (let y = 1; y <= 6; y++) {
+          if (sim.getBlock(x, y, z) === 'water_flow') count1++;
+        }
+      }
+    }
+    expect(count1).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[1]);
 
     // 4. Enforces MAX_WATER_SOURCES limit when placing
     let wx = 2;
@@ -624,6 +657,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory.silk = 1;
+    p.inventory.silk_balloon = 0;
 
     // Adopt personal spider (starts at stage 0: lavender)
     sim.enqueueCommand(p.id, { type: 'callSpider' });
@@ -691,8 +725,8 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       hatStyle: 'crown',
       faceStyle: 'glasses',
     });
-    p.inventory.rubber_balloon = 1;
-    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'rubber' });
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
     const ev = sim.tick(TICK_INTERVAL_MS);
     expect(p.look.hatStyle).toBe('crown');
     expect(p.look.faceStyle).toBe('glasses');
@@ -704,7 +738,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       sim.enqueueCommand(p.id, { type: 'collectBalloon', balloonId: placed.balloonId });
       sim.tick(TICK_INTERVAL_MS);
       expect(sim.balloons.size).toBe(0);
-      expect(p.inventory.rubber_balloon).toBe(1);
+      expect(p.inventory.silk_balloon).toBe(1);
     }
   });
 
@@ -732,6 +766,22 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.getBlock(19, 8, 13)).toBe('stone');
     expect(sim.getBlock(19, 5, 13)).toBe('stone');
     expect(sim.getBlock(19, 6, 15)).toBe('air');
+  });
+
+  it('migrates legacy rubber_tree blocks cleanly to wood on save load', () => {
+    const sim = new WorldSimulation(7);
+    const save = sim.exportSave() as unknown as {
+      palette: string[];
+      chunks: { cx: number; cz: number; rle: [number, number][] }[];
+    };
+    const legacyIdx = save.palette.length;
+    save.palette.push('rubber_tree');
+    // Put a single legacy rubber_tree voxel at local (0, 10, 0) in chunk (0,0)
+    const targetChunk = save.chunks[0];
+    targetChunk.rle = [[legacyIdx, 1], [0, CHUNK_VOLUME - 1]];
+    const parsed = deserializeSave(save);
+    const loadedChunk = parsed.chunks.get('0,0')!;
+    expect(loadedChunk.blocks[0]).toBe(BLOCK_PALETTE.indexOf('wood'));
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

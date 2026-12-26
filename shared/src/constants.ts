@@ -31,9 +31,17 @@ export const JUMP_HORIZONTAL_SPEED = 4.4;
 export const GRAVITY = 18.0;
 
 export const MAX_WATER_SOURCES = 8;
-export const WATER_BUDGET_PER_SOURCE = 32;
+export const WATER_BUDGET_PER_SOURCE = 20;
 export const MAX_WATER_LEVEL = 1;
 export const WATER_TICK_INTERVAL = 3;
+
+export type FountainStrength = 1 | 2 | 3;
+export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
+  1: 8,
+  2: 20,
+  3: 36,
+};
+export const DEFAULT_FOUNTAIN_STRENGTH: FountainStrength = 2;
 
 export const TICK_RATE_HZ = 15;
 export const TICK_INTERVAL_MS = 1000 / TICK_RATE_HZ;
@@ -67,15 +75,6 @@ export const BALLOON_SPECS: Record<
     color: string;
   }
 > = {
-  rubber: {
-    lift: 1.0,
-    maxPayload: 1,
-    maxHeightOffset: 6,
-    ascentSpeed: 1.6,
-    descentSpeed: 1.5,
-    flightSpeed: 3.2,
-    color: '#ff6b6b',
-  },
   silk: {
     lift: 1.8,
     maxPayload: 3,
@@ -100,7 +99,6 @@ export const BLOCK_PALETTE: BlockType[] = [
   'sand',
   'stone',
   'water',
-  'rubber_tree',
   'wood',
   'ladder',
   'water_flow',
@@ -113,10 +111,9 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   sand: 3,
   stone: 4,
   water: 5,
-  rubber_tree: 6,
-  wood: 7,
-  ladder: 8,
-  water_flow: 9,
+  wood: 6,
+  ladder: 7,
+  water_flow: 8,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -126,7 +123,6 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'stone',
   'water',
   'wood',
-  'rubber_tree',
   'ladder',
 ]);
 
@@ -136,19 +132,9 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
     inputs: { wood: 2 },
     output: { item: 'ladder', count: 2 },
   },
-  rubber_balloon: {
-    id: 'rubber_balloon',
-    inputs: { rubber: 2 },
-    output: { item: 'rubber_balloon', count: 1 },
-  },
-  silk_balloon: {
-    id: 'silk_balloon',
-    inputs: { silk: 2 },
-    output: { item: 'silk_balloon', count: 1 },
-  },
 };
 
-export const RECIPE_ORDER: RecipeId[] = ['ladder', 'rubber_balloon', 'silk_balloon'];
+export const RECIPE_ORDER: RecipeId[] = ['ladder'];
 
 export const HOTBAR_ITEMS: ItemType[] = [
   'grass',
@@ -156,12 +142,8 @@ export const HOTBAR_ITEMS: ItemType[] = [
   'sand',
   'stone',
   'wood',
-  'rubber_tree',
   'ladder',
   'water',
-  'rubber',
-  'silk',
-  'rubber_balloon',
   'silk_balloon',
   'silk_fan',
 ];
@@ -214,11 +196,9 @@ export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {
   sand: 4,
   stone: 4,
   wood: 6,
-  rubber: 4,
-  silk: 2,
   ladder: 4,
   water: 3,
-  rubber_balloon: 1,
+  silk_balloon: 1,
 };
 
 export function isWaterBlock(block: BlockType): boolean {
