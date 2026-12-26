@@ -57,4 +57,9 @@ export class SoundFX {
   playPickup(): void {
     this.tone(600, 900, 0.11, 'sine', 0.07);
   }
+
+  playSplash(): void {
+    this.tone(320, 560, 0.09, 'sine', 0.06);
+    setTimeout(() => this.tone(420, 260, 0.11, 'triangle', 0.05), 55);
+  }
 }

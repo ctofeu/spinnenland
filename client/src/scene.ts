@@ -262,18 +262,6 @@ export class GameScene {
     };
   }
 
-  setUnderwaterFog(submerged: boolean): void {
-    const fog = this.scene.fog as THREE.FogExp2 | null;
-    if (!fog) return;
-    if (submerged) {
-      fog.color.setHex(0x2899cc);
-      fog.density = 0.045;
-    } else {
-      fog.color.setHex(0xc4ecfb);
-      fog.density = 0.012;
-    }
-  }
-
   raycast(
     clientX: number,
     clientY: number,

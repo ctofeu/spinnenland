@@ -38,6 +38,8 @@ export interface VoxelMaterialSet {
   dirt: THREE.MeshLambertMaterial;
   sand: THREE.MeshLambertMaterial;
   stone: THREE.MeshLambertMaterial;
+  fountainTop: THREE.MeshLambertMaterial;
+  fountainSide: THREE.MeshLambertMaterial;
   water: THREE.MeshLambertMaterial;
   waterFlow: THREE.MeshLambertMaterial;
   rubberTreeTop: THREE.MeshLambertMaterial;
@@ -94,22 +96,47 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   stctx.strokeRect(2, 2, 14, 14);
   stctx.strokeRect(16, 16, 14, 14);
 
-  // Water (source = deeper turquoise, flowing = brighter clear aqua)
-  const [wc, wctx] = makeCanvas();
-  wctx.fillStyle = '#29a9e8';
-  wctx.fillRect(0, 0, 32, 32);
-  wctx.fillStyle = 'rgba(255,255,255,0.34)';
-  wctx.fillRect(2, 6, 12, 3);
-  wctx.fillRect(16, 18, 12, 3);
-  wctx.fillRect(6, 26, 10, 2);
+  // Sprudelquelle (Fountain spring: stone rim + bright bubbling aqua center)
+  const [ftc, ftctx] = makeCanvas();
+  ftctx.fillStyle = '#78909c';
+  ftctx.fillRect(0, 0, 32, 32);
+  addNoise(ftctx, 32, 24, 61);
+  ftctx.strokeStyle = '#b0bec5';
+  ftctx.lineWidth = 2;
+  ftctx.strokeRect(2, 2, 28, 28);
+  ftctx.fillStyle = '#29b6f6';
+  ftctx.fillRect(4, 4, 24, 24);
+  ftctx.fillStyle = '#81d4fa';
+  ftctx.fillRect(7, 7, 18, 18);
+  ftctx.fillStyle = '#e0f7fa';
+  ftctx.fillRect(10, 10, 12, 12);
+  ftctx.fillStyle = '#ffffff';
+  ftctx.fillRect(13, 13, 6, 6);
 
+  // Fountain side (carved stone well block with water spilling over the top rim)
+  const [fsc, fsctx] = makeCanvas();
+  fsctx.fillStyle = '#8d9aa2';
+  fsctx.fillRect(0, 0, 32, 32);
+  addNoise(fsctx, 32, 28, 62);
+  fsctx.strokeStyle = 'rgba(40,52,60,0.28)';
+  fsctx.lineWidth = 2;
+  fsctx.strokeRect(1, 1, 30, 30);
+  fsctx.fillStyle = '#4fc3f7';
+  fsctx.fillRect(0, 0, 32, 6);
+  fsctx.fillRect(6, 6, 5, 10);
+  fsctx.fillRect(20, 6, 6, 14);
+  fsctx.fillStyle = '#e0f7fa';
+  fsctx.fillRect(7, 2, 6, 2);
+  fsctx.fillRect(21, 3, 5, 2);
+
+  // Canal/pond water (bright clear aqua with gentle white streaks)
   const [wfc, wfctx] = makeCanvas();
-  wfctx.fillStyle = '#56cbf5';
+  wfctx.fillStyle = '#4fc3f7';
   wfctx.fillRect(0, 0, 32, 32);
-  wfctx.fillStyle = 'rgba(255,255,255,0.42)';
-  wfctx.fillRect(4, 4, 14, 3);
-  wfctx.fillRect(14, 16, 14, 3);
-  wfctx.fillRect(2, 24, 12, 3);
+  wfctx.fillStyle = 'rgba(255,255,255,0.40)';
+  wfctx.fillRect(4, 5, 13, 3);
+  wfctx.fillRect(15, 16, 13, 3);
+  wfctx.fillRect(3, 25, 11, 2);
 
   // Rubber tree (bark with cute white latex drops)
   const [rts, rtsctx] = makeCanvas();
@@ -180,19 +207,18 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     webctx.stroke();
   }
 
+  const fountainTop = new THREE.MeshLambertMaterial({ map: toTexture(ftc) });
+  const fountainSide = new THREE.MeshLambertMaterial({ map: toTexture(fsc) });
+
   return {
     grassTop: new THREE.MeshLambertMaterial({ map: toTexture(gt) }),
     grassSide: new THREE.MeshLambertMaterial({ map: toTexture(gs) }),
     dirt: new THREE.MeshLambertMaterial({ map: toTexture(dc) }),
     sand: new THREE.MeshLambertMaterial({ map: toTexture(sc) }),
     stone: new THREE.MeshLambertMaterial({ map: toTexture(stc) }),
-    water: new THREE.MeshLambertMaterial({
-      map: toTexture(wc),
-      transparent: true,
-      opacity: 0.76,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
+    fountainTop,
+    fountainSide,
+    water: fountainTop,
     waterFlow: new THREE.MeshLambertMaterial({
       map: toTexture(wfc),
       transparent: true,

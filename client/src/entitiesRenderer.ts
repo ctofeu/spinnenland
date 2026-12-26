@@ -33,6 +33,12 @@ interface SpiderRig {
   bodyMat: THREE.MeshLambertMaterial;
 }
 
+interface FountainRig {
+  group: THREE.Group;
+  jet: THREE.Mesh;
+  droplets: { mesh: THREE.Mesh; angle: number; radius: number; phaseOffset: number }[];
+}
+
 export class EntitiesRenderer {
   private scene: THREE.Scene;
   private webMat: THREE.MeshBasicMaterial;
@@ -41,6 +47,13 @@ export class EntitiesRenderer {
   private worldSpiders = new Map<string, THREE.Group>();
   private silkBalls = new Map<string, THREE.Mesh>();
   private balloons = new Map<string, THREE.Group>();
+  private fountains = new Map<string, FountainRig>();
+
+  private fountainJetGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
+  private fountainJetMat = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.85 });
+  private fountainDropGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  private fountainDropMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
+  private fountainDropMatAqua = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.88 });
 
   private ghostMesh: THREE.Group;
   private ghostFillMat: THREE.MeshBasicMaterial;
@@ -91,6 +104,43 @@ export class EntitiesRenderer {
     const rig = this.players.get(playerId);
     if (!rig) return null;
     return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
+  }
+
+  setFountains(positions: { x: number; y: number; z: number }[]): void {
+    const seen = new Set<string>();
+    for (const pos of positions) {
+      const key = `${pos.x},${pos.y},${pos.z}`;
+      seen.add(key);
+      if (this.fountains.has(key)) continue;
+
+      const group = new THREE.Group();
+      group.position.set(pos.x + 0.5, pos.y + 0.86, pos.z + 0.5);
+
+      const jet = new THREE.Mesh(this.fountainJetGeo, this.fountainJetMat);
+      jet.position.y = 0.3;
+      group.add(jet);
+
+      const droplets: FountainRig['droplets'] = [];
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const radius = i % 2 === 0 ? 0.62 : 0.82;
+        const phaseOffset = (i * 0.125) % 1;
+        const mat = i % 2 === 0 ? this.fountainDropMatWhite : this.fountainDropMatAqua;
+        const mesh = new THREE.Mesh(this.fountainDropGeo, mat);
+        group.add(mesh);
+        droplets.push({ mesh, angle, radius, phaseOffset });
+      }
+
+      this.scene.add(group);
+      this.fountains.set(key, { group, jet, droplets });
+    }
+
+    for (const [key, rig] of this.fountains.entries()) {
+      if (!seen.has(key)) {
+        this.scene.remove(rig.group);
+        this.fountains.delete(key);
+      }
+    }
   }
 
   getInteractableObjects(): THREE.Object3D[] {
@@ -546,6 +596,24 @@ export class EntitiesRenderer {
       if (!seenBalloons.has(id)) {
         this.scene.remove(grp);
         this.balloons.delete(id);
+      }
+    }
+
+    // 6. Animate fountain-spring jets & arcing droplets
+    for (const rig of this.fountains.values()) {
+      const pulse = 0.82 + Math.sin(timeSec * 8.5 + rig.group.position.x) * 0.18;
+      rig.jet.scale.set(1, pulse, 1);
+      rig.jet.position.y = 0.35 * pulse;
+
+      for (let i = 0; i < rig.droplets.length; i++) {
+        const d = rig.droplets[i];
+        const t = (timeSec * 1.45 + d.phaseOffset) % 1;
+        const r = d.radius * t;
+        // Parabolic arc peaking around +0.85 above fountain top and landing at -0.1
+        const y = -0.1 + 4 * t * (1 - t) * 0.95 - 0.1 * t;
+        d.mesh.position.set(Math.cos(d.angle) * r, y, Math.sin(d.angle) * r);
+        const s = 1.0 - t * 0.35;
+        d.mesh.scale.set(s, s, s);
       }
     }
   }

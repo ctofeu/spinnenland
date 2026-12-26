@@ -10,7 +10,6 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH_X,
   WORLD_WIDTH_Z,
-  isWaterBlock,
 } from '@shared/constants';
 import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
 import type {
@@ -348,6 +347,20 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const refreshFountains = (): void => {
+    const positions: { x: number; y: number; z: number }[] = [];
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
+        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+          if (adapter.getBlock(x, y, z) === 'water') {
+            positions.push({ x, y, z });
+          }
+        }
+      }
+    }
+    entities.setFountains(positions);
+  };
+
   const syncHud = (): void => {
     const p = getLocalPlayer();
     const inv = p?.inventory ?? {};
@@ -386,8 +399,6 @@ async function bootstrap(): Promise<void> {
       qrSvg: session.qrSvg,
       frozenCount,
       atChasmEdge: Boolean(p?.atChasmEdge),
-      inWater: Boolean(p?.inWater),
-      submerged: Boolean(p?.submerged),
     });
   };
 
@@ -443,8 +454,10 @@ async function bootstrap(): Promise<void> {
     latestSnapshot = snapshot;
     if (dirtyChunks === 'all') {
       mesher.rebuildAll(snapshot.worldChunksX, snapshot.worldChunksZ);
+      refreshFountains();
     } else if (dirtyChunks && dirtyChunks.length > 0) {
       mesher.rebuildChunks(dirtyChunks);
+      refreshFountains();
     }
     if (snapshot.events.length > 0) {
       handleEvents(snapshot.events);
@@ -659,42 +672,18 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      // 1-Click Swimming & Diving:
-      // - If already in water and clicking a deep underwater block -> dive directly to that spot.
-      // - If already submerged and clicking the surface -> swim up to surface.
-      // - If clicking a pond/stream from land -> swim right in at the surface!
-      if (!p.inWater && hit.waterPoint) {
+      // Simple 1-click wading / walking (clicking water surface or terrain sends normal moveTo)
+      if (hit.waterPoint) {
         adapter.sendCommand({
           type: 'moveTo',
           x: hit.waterPoint.x,
-          y: hit.waterPoint.y - 0.4,
+          y: Math.floor(hit.waterPoint.y),
           z: hit.waterPoint.z,
         });
         return;
       }
-      if (p.inWater) {
-        const blockAboveHit = adapter.getBlock(hit.voxel.x, hit.voxel.y + 1, hit.voxel.z);
-        if (isWaterBlock(blockAboveHit)) {
-          adapter.sendCommand({
-            type: 'moveTo',
-            x: hit.point.x,
-            y: hit.point.y,
-            z: hit.point.z,
-          });
-          return;
-        }
-        if (p.submerged && hit.waterPoint && hit.waterPoint.y > p.y + 0.7) {
-          adapter.sendCommand({
-            type: 'moveTo',
-            x: hit.waterPoint.x,
-            y: hit.waterPoint.y - 0.5,
-            z: hit.waterPoint.z,
-          });
-          return;
-        }
-      }
 
-      // Otherwise standard click-to-move (or swim onto dry shore)!
+      // Otherwise standard click-to-move (or step out onto dry shore)!
       adapter.sendCommand({
         type: 'moveTo',
         x: hit.point.x,
@@ -709,7 +698,7 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({
         type: 'moveTo',
         x: hit.waterPoint.x,
-        y: hit.waterPoint.y - 0.5,
+        y: Math.floor(hit.waterPoint.y),
         z: hit.waterPoint.z,
       });
     }
@@ -769,9 +758,9 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Simultaneous vertical key input when flying or swimming
+    // Simultaneous vertical key input when flying a balloon
     const p = getLocalPlayer();
-    if (p && (p.ridingBalloonId || p.inWater)) {
+    if (p && p.ridingBalloonId) {
       let vert = 0;
       if (keysHeld.has('Space') || keysHeld.has('KeyE')) vert += 1;
       if (keysHeld.has('KeyQ') || keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight')) vert -= 1;
@@ -833,7 +822,7 @@ async function bootstrap(): Promise<void> {
     } else if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       keysHeld.add(e.code);
       const p = getLocalPlayer();
-      if (p && (p.ridingBalloonId || p.inWater)) {
+      if (p && p.ridingBalloonId) {
         sendFacingAlignedKeyMove();
       } else if (e.code === 'Space') {
         const fwd = gameScene.getCameraForwardFlat();
@@ -855,6 +844,7 @@ async function bootstrap(): Promise<void> {
   let lastOccCheckZ = -999;
   let lastOccCamX = -999;
   let lastOccCamZ = -999;
+  let prevInWater = false;
   const loop = (now: number): void => {
     const dtSec = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
@@ -907,7 +897,10 @@ async function bootstrap(): Promise<void> {
           dtSec,
           !backOrStrafe
         );
-        gameScene.setUnderwaterFog(Boolean(me.submerged));
+        if (!prevInWater && me.inWater) {
+          sound.playSplash();
+        }
+        prevInWater = Boolean(me.inWater);
         const camPos = gameScene.camera.position;
         if (
           Math.hypot(me.x - lastOccCheckX, me.y - lastOccCheckY, me.z - lastOccCheckZ) > 0.15 ||

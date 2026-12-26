@@ -16,7 +16,7 @@ const ITEM_LABELS: Record<ItemType, string> = {
   dirt: 'Erde',
   sand: 'Sand',
   stone: 'Stein',
-  water: 'Wasserquelle',
+  water: 'Sprudelquelle (Springbrunnen)',
   wood: 'Holz',
   rubber_tree: 'Gummibaum',
   ladder: 'Leiter',
@@ -133,7 +133,7 @@ function itemSvg(item: ItemType): string {
     case 'stone':
       return `<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#8d969c"/><rect x="8" y="10" width="8" height="6" rx="1" fill="#aab3b9"/><rect x="16" y="18" width="8" height="6" rx="1" fill="#6e777d"/></svg>`;
     case 'water':
-      return `<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#3fb8f0"/><path d="M6 15q5-4 10 0t10 0" stroke="#fff" stroke-width="2.5" fill="none"/></svg>`;
+      return `<svg viewBox="0 0 32 32"><rect x="6" y="19" width="20" height="9" rx="3" fill="#78909c"/><rect x="8" y="21" width="16" height="4" rx="1.5" fill="#29b6f6"/><path d="M16 21V9" stroke="#4fc3f7" stroke-width="3.2" stroke-linecap="round"/><path d="M16 10q-5-5-9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M16 10q5-5 9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="#e0f7fa"/></svg>`;
     case 'wood':
       return `<svg viewBox="0 0 32 32"><rect x="9" y="13" width="14" height="15" rx="2" fill="#9e6b3f"/><circle cx="16" cy="11" r="8" fill="#59a63d"/></svg>`;
     case 'rubber_tree':
@@ -234,8 +234,6 @@ export interface HudRenderState {
   qrSvg: string;
   frozenCount: number;
   atChasmEdge: boolean;
-  inWater: boolean;
-  submerged: boolean;
 }
 
 /**
@@ -267,10 +265,8 @@ export class HudUI {
   private multiPad!: HTMLDivElement;
   private dpadLeft!: HTMLDivElement;
   private chasmChip!: HTMLDivElement;
-  private underwaterOverlay!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
-  private swimPad!: HTMLDivElement;
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -464,11 +460,6 @@ export class HudUI {
     this.chasmChip.className = 'chasm-chip hidden';
     this.chasmChip.innerHTML = ICONS.jump;
 
-    // Soft aqua tint while diving underwater
-    this.underwaterOverlay = document.createElement('div');
-    this.underwaterOverlay.className = 'underwater-overlay hidden';
-    this.root.appendChild(this.underwaterOverlay);
-
     // Near-figure floating directional arrows (shown while flying a balloon)
     this.figureArrows = document.createElement('div');
     this.figureArrows.className = 'figure-arrows hidden';
@@ -522,15 +513,6 @@ export class HudUI {
       this.landBtn
     );
     this.root.appendChild(this.figureArrows);
-
-    // Compact non-intrusive Swim-Up / Dive-Down pill (keeps center clear for 1-click swimming!)
-    this.swimPad = document.createElement('div');
-    this.swimPad.className = 'swim-pad hidden';
-    this.swimPad.append(
-      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'Auftauchen / Hochschwimmen (E / Leertaste)'),
-      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'Abtauchen / Tieferschwimmen (Q / Shift)')
-    );
-    this.root.appendChild(this.swimPad);
 
     // BOTTOM BAR: [ActionMode | AutoTool] [Hotbar items] [Crafting recipes]
     const bottomRow = document.createElement('div');
@@ -1049,9 +1031,7 @@ export class HudUI {
       this.setTooltip(btn, recipeTooltip(recipeId, ready));
     }
 
-    // Chasm edge indicator, underwater tint & compact swim up/down pill
+    // Chasm edge indicator
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
-    this.underwaterOverlay.classList.toggle('hidden', !state.submerged);
-    this.swimPad.classList.toggle('hidden', !state.inWater);
   }
 }

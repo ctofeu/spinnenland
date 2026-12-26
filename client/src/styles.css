@@ -397,19 +397,6 @@ body {
   height: 28px;
 }
 
-.underwater-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 45%, rgba(41, 182, 246, 0.22), rgba(2, 119, 189, 0.42));
-  z-index: 5;
-  transition: opacity 0.2s ease;
-}
-
-.underwater-overlay.hidden {
-  display: none;
-}
-
 .figure-arrows {
   position: fixed;
   left: 50%;
@@ -461,33 +448,6 @@ body {
 .float-arrow-btn.pos-up { right: 0; top: 18px; background: rgba(232, 245, 233, 0.92); border-color: #43a047; color: #2e7d32; }
 .float-arrow-btn.pos-down { right: 0; bottom: 18px; background: rgba(227, 242, 253, 0.92); border-color: #1e88e5; color: #1565c0; }
 .float-arrow-btn.pos-land { left: 54px; top: 54px; background: rgba(255, 243, 224, 0.92); border-color: #fb8c00; color: #e65100; }
-
-.swim-pad {
-  position: fixed;
-  right: max(14px, env(safe-area-inset-right));
-  top: 50%;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 6px;
-  background: rgba(232, 248, 255, 0.82);
-  border: 2px solid rgba(30, 136, 229, 0.35);
-  border-radius: 28px;
-  box-shadow: var(--shadow-soft);
-  pointer-events: auto;
-  z-index: 24;
-}
-
-.swim-pad.hidden {
-  display: none;
-}
-
-.swim-pad .float-arrow-btn {
-  position: static;
-  width: 48px;
-  height: 48px;
-}
 
 .hud-tooltip {
   position: fixed;
