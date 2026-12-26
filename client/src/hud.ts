@@ -1,8 +1,13 @@
 import {
+  ACCENT_COLORS,
+  BODY_COLORS,
   CRAFTING_RECIPES,
+  FACE_STYLES,
+  HAT_STYLES,
   HOTBAR_ITEMS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
+  SKIN_TONES,
 } from '@shared/constants';
 
 const ITEM_LABELS: Record<ItemType, string> = {
@@ -38,10 +43,82 @@ function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
 import type {
   CameraMode,
   ControlMode,
+  FaceStyle,
+  HatStyle,
   ItemType,
+  PlayerLook,
   RecipeId,
+  SpiderMode,
   ToolType,
 } from '@shared/types';
+
+function renderMiniAvatarSvg(look: PlayerLook): string {
+  const skin = look.skinColor ?? '#ffdcb8';
+  const hat = look.hatStyle ?? 'cap';
+  const face = look.faceStyle ?? 'smile';
+  let hatSvg = '';
+  if (hat === 'cap') {
+    hatSvg = `<rect x="7" y="4" width="18" height="5" rx="2" fill="${look.accentColor}"/><rect x="10" y="7" width="15" height="2.5" rx="1" fill="${look.accentColor}"/>`;
+  } else if (hat === 'crown') {
+    hatSvg = `<path d="M8 9V4l4 3 4-4 4 4 4-3v5z" fill="#ffd54f" stroke="#d99a00" stroke-width="0.8"/>`;
+  } else if (hat === 'beanie') {
+    hatSvg = `<rect x="7" y="4" width="18" height="6" rx="4" fill="${look.accentColor}"/><circle cx="16" cy="3.2" r="2.2" fill="${look.bodyColor}"/>`;
+  } else if (hat === 'ears') {
+    hatSvg = `<rect x="8" y="6" width="16" height="3.5" rx="1.5" fill="${look.accentColor}"/><rect x="8.5" y="1.5" width="4" height="6" rx="2" fill="${look.accentColor}"/><rect x="19.5" y="1.5" width="4" height="6" rx="2" fill="${look.accentColor}"/>`;
+  }
+  let faceSvg = `<circle cx="13" cy="13" r="1.3" fill="#2a2018"/><circle cx="19" cy="13" r="1.3" fill="#2a2018"/><path d="M13.5 16q2.5 2 5 0" stroke="#2a2018" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+  if (face === 'glasses') {
+    faceSvg = `<rect x="10.5" y="11" width="5" height="4" rx="1" fill="none" stroke="#37474f" stroke-width="1.4"/><rect x="16.5" y="11" width="5" height="4" rx="1" fill="none" stroke="#37474f" stroke-width="1.4"/><line x1="15.5" y1="13" x2="16.5" y2="13" stroke="#37474f" stroke-width="1.4"/><path d="M13.5 16.5q2.5 1.8 5 0" stroke="#2a2018" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+  } else if (face === 'blush') {
+    faceSvg += `<circle cx="10.8" cy="15.2" r="1.5" fill="#ff8a80" opacity="0.8"/><circle cx="21.2" cy="15.2" r="1.5" fill="#ff8a80" opacity="0.8"/>`;
+  } else if (face === 'star') {
+    faceSvg += `<circle cx="21.3" cy="15.2" r="1.6" fill="#ffca28"/>`;
+  }
+  return `<svg viewBox="0 0 32 32"><rect x="10" y="25" width="5" height="6" rx="1.5" fill="${look.accentColor}"/><rect x="17" y="25" width="5" height="6" rx="1.5" fill="${look.accentColor}"/><rect x="6" y="19" width="20" height="8" rx="3" fill="${look.bodyColor}"/><rect x="9" y="8" width="14" height="12" rx="3" fill="${skin}"/>${hatSvg}${faceSvg}</svg>`;
+}
+
+const HAT_LABELS: Record<HatStyle, string> = {
+  cap: 'Hut: Schirmkappe',
+  crown: 'Hut: Krone',
+  beanie: 'Hut: Bommelmütze',
+  ears: 'Hut: Öhrchen',
+  none: 'Kein Hut',
+};
+
+const FACE_LABELS: Record<FaceStyle, string> = {
+  smile: 'Gesicht: Lächeln',
+  glasses: 'Gesicht: Brille',
+  blush: 'Gesicht: Rote Bäckchen',
+  star: 'Gesicht: Stern',
+};
+
+function hatIconSvg(hat: HatStyle): string {
+  switch (hat) {
+    case 'cap':
+      return `<svg viewBox="0 0 32 32"><path d="M6 18a10 10 0 0 1 20 0v2H6z" fill="#ff7043"/><rect x="14" y="18" width="14" height="4" rx="2" fill="#e64a19"/></svg>`;
+    case 'crown':
+      return `<svg viewBox="0 0 32 32"><path d="M5 23V11l6 5 5-8 5 8 6-5v12z" fill="#ffd54f" stroke="#d99a00" stroke-width="1.5"/></svg>`;
+    case 'beanie':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="8" r="4" fill="#ff7043"/><path d="M6 21a10 10 0 0 1 20 0z" fill="#29b6f6"/><rect x="5" y="19" width="22" height="5" rx="2.5" fill="#0288d1"/></svg>`;
+    case 'ears':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="6" width="6" height="14" rx="3" fill="#ec407a"/><rect x="19" y="6" width="6" height="14" rx="3" fill="#ec407a"/><rect x="5" y="18" width="22" height="6" rx="3" fill="#f48fb1"/></svg>`;
+    case 'none':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="none" stroke="#9e9e9e" stroke-width="2.5"/><path d="M9 23L23 9" stroke="#9e9e9e" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+  }
+}
+
+function faceIconSvg(face: FaceStyle): string {
+  switch (face) {
+    case 'smile':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#ffdcb8"/><circle cx="12" cy="14" r="1.8" fill="#2a2018"/><circle cx="20" cy="14" r="1.8" fill="#2a2018"/><path d="M11.5 19q4.5 4 9 0" stroke="#2a2018" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+    case 'glasses':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#ffdcb8"/><rect x="8" y="11" width="7" height="6" rx="1.5" fill="none" stroke="#37474f" stroke-width="2"/><rect x="17" y="11" width="7" height="6" rx="1.5" fill="none" stroke="#37474f" stroke-width="2"/><line x1="15" y1="14" x2="17" y2="14" stroke="#37474f" stroke-width="2"/></svg>`;
+    case 'blush':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#ffdcb8"/><circle cx="12" cy="14" r="1.8" fill="#2a2018"/><circle cx="20" cy="14" r="1.8" fill="#2a2018"/><circle cx="10" cy="18" r="2.6" fill="#ff8a80" opacity="0.8"/><circle cx="22" cy="18" r="2.6" fill="#ff8a80" opacity="0.8"/></svg>`;
+    case 'star':
+      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="#ffdcb8"/><circle cx="12" cy="14" r="1.8" fill="#2a2018"/><circle cx="20" cy="14" r="1.8" fill="#2a2018"/><path d="M21 17l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z" fill="#ffb300"/></svg>`;
+  }
+}
 
 function itemSvg(item: ItemType): string {
   switch (item) {
@@ -116,8 +193,10 @@ export interface HudCallbacks {
   onToggleBuildDown(): void;
   onToggleCameraMode(): void;
   onResetCamera(): void;
-  onCycleColor(): void;
+  onSetLook(patch: Partial<PlayerLook>): void;
   onCallSpider(): void;
+  onTrainSpider(action: 'pet' | 'feed' | 'dance'): void;
+  onSetSpiderMode(mode: SpiderMode): void;
   onToggleMute(): void;
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
@@ -140,7 +219,10 @@ export interface HudRenderState {
   isTouchDevice: boolean;
   mouseLookActive: boolean;
   colorIndex: number;
+  playerLook: PlayerLook;
   hasPersonalSpider: boolean;
+  spiderLevel: number;
+  spiderMode: SpiderMode;
   autoTool: ToolType;
   muted: boolean;
   isLan: boolean;
@@ -193,6 +275,18 @@ export class HudUI {
   private tooltipEl!: HTMLDivElement;
   private activeTooltipTarget: HTMLElement | null = null;
   private readyRecipes = new Set<RecipeId>();
+
+  private customizerPopover!: HTMLDivElement;
+  private spiderPopover!: HTMLDivElement;
+  private starBarEl!: HTMLDivElement;
+  private bodySwatches = new Map<string, HTMLButtonElement>();
+  private accentSwatches = new Map<string, HTMLButtonElement>();
+  private skinSwatches = new Map<string, HTMLButtonElement>();
+  private hatBtns = new Map<HatStyle, HTMLButtonElement>();
+  private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
+  private feedBtn!: HTMLButtonElement;
+  private spiderModeBtns = new Map<SpiderMode, HTMLButtonElement>();
+  private spiderLevelCurrent = 0;
 
   private qrModal!: HTMLDivElement;
   private qrFrame!: HTMLDivElement;
@@ -281,9 +375,29 @@ export class HudUI {
     this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '', '1-Button-Modus (einfach)');
     this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '', 'Kamera folgt Figur');
     const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '', 'Kamera hinter Figur zurücksetzen');
-    this.colorBtn = this.makeBtn('', () => this.cb.onCycleColor(), 'swatch-btn', 'Figur-Farbe wechseln');
+    this.colorBtn = this.makeBtn(
+      renderMiniAvatarSvg(PLAYER_PALETTE[0]),
+      () => {
+        this.spiderPopover.classList.add('hidden');
+        this.customizerPopover.classList.toggle('hidden');
+      },
+      'avatar-mini-btn',
+      'Figur anpassen (Farben, Hut, Gesicht)'
+    );
 
-    this.spiderBtn = this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '', 'Spinne holen (max. 1)');
+    this.spiderBtn = this.makeBtn(
+      ICONS.spider,
+      () => {
+        this.customizerPopover.classList.add('hidden');
+        if (this.spiderBadge.textContent === '0/1') {
+          this.cb.onCallSpider();
+        } else {
+          this.spiderPopover.classList.toggle('hidden');
+        }
+      },
+      '',
+      'Spinne holen (max. 1)'
+    );
     this.spiderBadge = document.createElement('span');
     this.spiderBadge.className = 'count-badge zero';
     this.spiderBadge.textContent = '0/1';
@@ -553,6 +667,139 @@ export class HudUI {
     this.crosshairEl.className = 'crosshair hidden';
     this.root.appendChild(this.crosshairEl);
 
+    // Avatar Customizer Popover (expands directly under miniature figure button)
+    this.customizerPopover = document.createElement('div');
+    this.customizerPopover.className = 'hud-popover customizer-popover hidden';
+    this.customizerPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    const bodyRow = document.createElement('div');
+    bodyRow.className = 'popover-row';
+    for (const c of BODY_COLORS) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'swatch-dot';
+      dot.style.background = c;
+      this.setTooltip(dot, 'Pullover-Farbe');
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cb.onSetLook({ bodyColor: c });
+      });
+      bodyRow.appendChild(dot);
+      this.bodySwatches.set(c, dot);
+    }
+
+    const accentRow = document.createElement('div');
+    accentRow.className = 'popover-row';
+    for (const c of ACCENT_COLORS) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'swatch-dot';
+      dot.style.background = c;
+      this.setTooltip(dot, 'Hut- & Hosenfarbe');
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cb.onSetLook({ accentColor: c });
+      });
+      accentRow.appendChild(dot);
+      this.accentSwatches.set(c, dot);
+    }
+
+    const skinRow = document.createElement('div');
+    skinRow.className = 'popover-row';
+    for (const c of SKIN_TONES) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'swatch-dot';
+      dot.style.background = c;
+      this.setTooltip(dot, 'Hautton');
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cb.onSetLook({ skinColor: c });
+      });
+      skinRow.appendChild(dot);
+      this.skinSwatches.set(c, dot);
+    }
+
+    const hatRow = document.createElement('div');
+    hatRow.className = 'popover-row';
+    for (const h of HAT_STYLES) {
+      const btn = this.makeBtn(hatIconSvg(h), () => this.cb.onSetLook({ hatStyle: h }), '', HAT_LABELS[h]);
+      hatRow.appendChild(btn);
+      this.hatBtns.set(h, btn);
+    }
+
+    const faceRow = document.createElement('div');
+    faceRow.className = 'popover-row';
+    for (const f of FACE_STYLES) {
+      const btn = this.makeBtn(faceIconSvg(f), () => this.cb.onSetLook({ faceStyle: f }), '', FACE_LABELS[f]);
+      faceRow.appendChild(btn);
+      this.faceBtns.set(f, btn);
+    }
+
+    this.customizerPopover.append(bodyRow, accentRow, skinRow, hatRow, faceRow);
+    this.root.appendChild(this.customizerPopover);
+
+    // Spider Training Popover (opens when clicking spider button or personal spider in 3D)
+    this.spiderPopover = document.createElement('div');
+    this.spiderPopover.className = 'hud-popover spider-popover hidden';
+    this.spiderPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    this.starBarEl = document.createElement('div');
+    this.starBarEl.className = 'star-bar';
+    this.setTooltip(this.starBarEl, 'Trainings-Stufe (0–3 Sterne)');
+
+    const trainRow = document.createElement('div');
+    trainRow.className = 'popover-row';
+    const petBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M16 26s-9-5.5-9-12a5.2 5.2 0 0 1 9-3.5A5.2 5.2 0 0 1 25 14c0 6.5-9 12-9 12z" fill="#ec407a"/></svg>`,
+      () => this.cb.onTrainSpider('pet'),
+      '',
+      'Streicheln & loben (+1 Training)'
+    );
+    this.feedBtn = this.makeBtn(
+      itemSvg('silk'),
+      () => this.cb.onTrainSpider('feed'),
+      '',
+      'Mit Seide füttern (+2 Training / 1 Stern!)'
+    );
+    const danceBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M16 4l3.5 7 7.5 1.1-5.4 5.3 1.3 7.6L16 21.4 9.1 25l1.3-7.6L5 12.1l7.5-1.1z" fill="#ffb300"/></svg>`,
+      () => this.cb.onTrainSpider('dance'),
+      '',
+      'Kunststück / Freudensprung'
+    );
+    trainRow.append(petBtn, this.feedBtn, danceBtn);
+
+    const modeRow = document.createElement('div');
+    modeRow.className = 'popover-row';
+    const followBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onSetSpiderMode('follow'),
+      '',
+      'Befehl: Folgen'
+    );
+    const stayBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><rect x="9" y="9" width="14" height="14" rx="3" fill="currentColor"/></svg>`,
+      () => this.cb.onSetSpiderMode('stay'),
+      '',
+      'Befehl: Hier bleiben'
+    );
+    const fetchBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><circle cx="16" cy="14" r="7" fill="#f3e5f5" stroke="#7e57c2" stroke-width="2.2"/><path d="M16 21v7M12 24l4 4 4-4" stroke="#7e57c2" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`,
+      () => {
+        if (this.spiderLevelCurrent >= 1) this.cb.onSetSpiderMode('fetch');
+      },
+      '',
+      'Befehl: Seide sammeln (ab 1 Stern)'
+    );
+    this.spiderModeBtns.set('follow', followBtn);
+    this.spiderModeBtns.set('stay', stayBtn);
+    this.spiderModeBtns.set('fetch', fetchBtn);
+    modeRow.append(followBtn, stayBtn, fetchBtn);
+
+    this.spiderPopover.append(this.starBarEl, trainRow, modeRow);
+    this.root.appendChild(this.spiderPopover);
+
     // Floating mouse-over tooltip element (rendered outside scroll containers)
     this.tooltipEl = document.createElement('div');
     this.tooltipEl.className = 'hud-tooltip hidden';
@@ -570,8 +817,15 @@ export class HudUI {
     this.landBtn.classList.toggle('hidden', !isFlying);
   }
 
+  toggleSpiderPopover(): void {
+    this.customizerPopover.classList.add('hidden');
+    this.spiderPopover.classList.toggle('hidden');
+  }
+
   closeModals(): void {
     this.qrModal.classList.add('hidden');
+    this.customizerPopover.classList.add('hidden');
+    this.spiderPopover.classList.add('hidden');
   }
 
   pulseFallback(): void {
@@ -629,18 +883,62 @@ export class HudUI {
         : 'Freie Kamera (klicken für Folgen)'
     );
 
-    // Color swatch
-    const look = PLAYER_PALETTE[state.colorIndex % PLAYER_PALETTE.length];
-    this.colorBtn.style.background = look.bodyColor;
-    this.colorBtn.style.borderColor = look.accentColor;
+    // Live miniature figure button + customizer active states
+    this.colorBtn.innerHTML = renderMiniAvatarSvg(state.playerLook);
+    for (const [c, dot] of this.bodySwatches.entries()) {
+      dot.classList.toggle('active', state.playerLook.bodyColor.toLowerCase() === c.toLowerCase());
+    }
+    for (const [c, dot] of this.accentSwatches.entries()) {
+      dot.classList.toggle('active', state.playerLook.accentColor.toLowerCase() === c.toLowerCase());
+    }
+    const curSkin = state.playerLook.skinColor ?? '#ffdcb8';
+    for (const [c, dot] of this.skinSwatches.entries()) {
+      dot.classList.toggle('active', curSkin.toLowerCase() === c.toLowerCase());
+    }
+    const curHat = state.playerLook.hatStyle ?? 'cap';
+    for (const [h, b] of this.hatBtns.entries()) {
+      b.classList.toggle('active', curHat === h);
+    }
+    const curFace = state.playerLook.faceStyle ?? 'smile';
+    for (const [f, b] of this.faceBtns.entries()) {
+      b.classList.toggle('active', curFace === f);
+    }
 
-    // Personal spider badge (max 1)
-    this.spiderBadge.textContent = state.hasPersonalSpider ? '1/1' : '0/1';
+    // Personal spider badge (0/1 or ★0..★3) + training popover state
+    this.spiderLevelCurrent = state.spiderLevel;
+    this.spiderBadge.textContent = state.hasPersonalSpider ? `★${state.spiderLevel}` : '0/1';
     this.spiderBadge.classList.toggle('zero', !state.hasPersonalSpider);
     this.setTooltip(
       this.spiderBtn,
-      state.hasPersonalSpider ? 'Eigene Spinne rufen & streicheln (1/1)' : 'Eigene Spinne holen (0/1)'
+      state.hasPersonalSpider
+        ? `Spinnen-Training öffnen (Stufe ${state.spiderLevel}/3)`
+        : 'Eigene Spinne holen (max. 1)'
     );
+    this.starBarEl.innerHTML = [0, 1, 2]
+      .map((i) => `<span class="${i < state.spiderLevel ? 'star-on' : 'star-off'}">★</span>`)
+      .join('');
+    const hasSilk = (state.inventory.silk ?? 0) >= 1;
+    this.feedBtn.classList.toggle('craft-ready', hasSilk);
+    this.feedBtn.classList.toggle('craft-disabled', !hasSilk);
+    this.setTooltip(
+      this.feedBtn,
+      hasSilk
+        ? 'Mit Seide füttern (+2 Training / 1 Stern!)'
+        : 'Braucht 1× Seide zum Füttern'
+    );
+    for (const [m, b] of this.spiderModeBtns.entries()) {
+      const locked = m === 'fetch' && state.spiderLevel < 1;
+      b.classList.toggle('active', state.spiderMode === m);
+      b.classList.toggle('craft-disabled', locked);
+      if (m === 'fetch') {
+        this.setTooltip(
+          b,
+          locked
+            ? 'Seide sammeln (ab 1 Stern freigeschaltet)'
+            : 'Befehl: Seide selbstständig einsammeln'
+        );
+      }
+    }
 
     // Mute
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;

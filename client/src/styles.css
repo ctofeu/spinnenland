@@ -550,6 +550,83 @@ body {
   display: none;
 }
 
+.hud-popover {
+  position: fixed;
+  top: 72px;
+  left: 14px;
+  background: rgba(255, 252, 244, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid var(--border-soft);
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow: 0 12px 30px rgba(28, 22, 16, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 50;
+  max-width: min(360px, calc(100vw - 24px));
+}
+
+.hud-popover.spider-popover {
+  left: 120px;
+}
+
+.hud-popover.hidden {
+  display: none;
+}
+
+.popover-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.swatch-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(58, 45, 34, 0.22);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+}
+
+.swatch-dot:hover {
+  transform: scale(1.1);
+}
+
+.swatch-dot.active {
+  border-color: #3a2d22;
+  box-shadow: 0 0 0 3px #ffca28;
+}
+
+.star-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 26px;
+  line-height: 1;
+  padding: 2px 0;
+}
+
+.star-bar .star-on {
+  color: #ffb300;
+  text-shadow: 0 1px 4px rgba(255, 179, 0, 0.45);
+}
+
+.star-bar .star-off {
+  color: #d7ccc8;
+}
+
+.avatar-mini-btn svg {
+  width: 38px;
+  height: 38px;
+}
+
 @keyframes gentle-pulse {
   0%,
   100% {

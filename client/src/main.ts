@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
   let controlMode: ControlMode = 'one-button';
   let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
-  let colorIndex = 0;
+  const colorIndex = 0;
 
   const isTouchDevice =
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
@@ -256,15 +256,24 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       gameScene.resetCamera(getLocalPlayer()?.yaw);
     },
-    onCycleColor() {
+    onSetLook(patch) {
       sound.unlock();
-      colorIndex = (colorIndex + 1) % PLAYER_PALETTE.length;
-      adapter.sendCommand({ type: 'setLook', colorIndex });
+      adapter.sendCommand({ type: 'setLook', ...patch });
       syncHud();
     },
     onCallSpider() {
       sound.unlock();
       adapter.sendCommand({ type: 'callSpider' });
+      sound.playSpider();
+    },
+    onTrainSpider(action) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'trainSpider', action });
+      sound.playSpider();
+    },
+    onSetSpiderMode(mode) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'setSpiderMode', mode });
       sound.playSpider();
     },
     onToggleMute() {
@@ -343,6 +352,10 @@ async function bootstrap(): Promise<void> {
       ? latestSnapshot.players.filter((pl) => !pl.connected && pl.frozen).length
       : session.frozenCount;
 
+    const mySpider = latestSnapshot && p?.personalSpiderId
+      ? latestSnapshot.personalSpiders.find((s) => s.id === p.personalSpiderId) ?? null
+      : null;
+
     hud.update({
       selectedItem,
       inventory: inv,
@@ -353,7 +366,10 @@ async function bootstrap(): Promise<void> {
       isTouchDevice,
       mouseLookActive,
       colorIndex: p?.look.colorIndex ?? colorIndex,
+      playerLook: p?.look ?? PLAYER_PALETTE[0],
       hasPersonalSpider: Boolean(p?.personalSpiderId),
+      spiderLevel: mySpider?.level ?? 0,
+      spiderMode: mySpider?.mode ?? 'follow',
       autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
       isLan: adapter.mode === 'lan',
@@ -392,6 +408,11 @@ async function bootstrap(): Promise<void> {
         case 'spiderAdopted':
         case 'spiderPetted':
           sound.playSpider();
+          fallback.recordSuccess();
+          break;
+        case 'spiderTrained':
+          if (ev.leveledUp) sound.playCraft();
+          else sound.playSpider();
           fallback.recordSuccess();
           break;
         case 'silkCollected':
@@ -447,9 +468,10 @@ async function bootstrap(): Promise<void> {
     return { x: e?.clientX ?? hoverClientX, y: e?.clientY ?? hoverClientY };
   };
 
-  // Pointer & touch handling (unified click-vs-hold; left-click only for mouse)
+  // Clicking outside popovers on the canvas closes them
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    hud.closeModals();
     sound.unlock();
     pointerDown = true;
     pointerId = e.pointerId;
@@ -591,8 +613,12 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Quick click on entity -> interact!
+    // Quick click on entity -> interact! (Clicking personal spider opens training popover)
     if (hit.kind === 'entity' && hit.targetType) {
+      if (hit.targetType === 'personal_spider' && hit.targetId === p.personalSpiderId) {
+        hud.toggleSpiderPopover();
+        return;
+      }
       adapter.sendCommand({
         type: 'interact',
         x: hit.point.x,

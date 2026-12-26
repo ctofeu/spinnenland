@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { PLAYER_HEIGHT } from '@shared/constants';
-import type { Balloon, PersonalSpider, PlayerState, SilkBall, WorldSpider } from '@shared/types';
+import type {
+  Balloon,
+  FaceStyle,
+  HatStyle,
+  PersonalSpider,
+  PlayerState,
+  SilkBall,
+  WorldSpider,
+} from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
 
 interface PlayerRig {
@@ -14,12 +22,16 @@ interface PlayerRig {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   frozenHalo: THREE.Mesh;
+  hatStyle: HatStyle;
+  faceStyle: FaceStyle;
   currentOpacity: number;
 }
 
 interface SpiderRig {
   group: THREE.Group;
   legs: THREE.Mesh[];
+  starOrbs: THREE.Mesh[];
+  crown: THREE.Mesh | null;
 }
 
 export class EntitiesRenderer {
@@ -100,9 +112,13 @@ export class EntitiesRenderer {
 
   private createPlayerRig(p: PlayerState): PlayerRig {
     const group = new THREE.Group();
+    const hatStyle: HatStyle = p.look.hatStyle ?? 'cap';
+    const faceStyle: FaceStyle = p.look.faceStyle ?? 'smile';
+    const skinColor = p.look.skinColor ?? '#ffdcb8';
+
     const bodyMat = new THREE.MeshLambertMaterial({ color: p.look.bodyColor, transparent: true, opacity: 1 });
     const accentMat = new THREE.MeshLambertMaterial({ color: p.look.accentColor, transparent: true, opacity: 1 });
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xffdcb8, transparent: true, opacity: 1 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: skinColor, transparent: true, opacity: 1 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 1 });
 
     // Total height = PLAYER_HEIGHT = 1.2 blocks
@@ -116,10 +132,40 @@ export class EntitiesRenderer {
     head.castShadow = true;
     group.add(head);
 
-    // Cute hat/cap matching accent color
-    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.44), accentMat);
-    hat.position.y = 1.16;
-    group.add(hat);
+    // Hat styles
+    if (hatStyle === 'cap') {
+      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.44), accentMat);
+      hat.position.y = 1.16;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.18), accentMat);
+      visor.position.set(0, 1.13, 0.24);
+      group.add(hat, visor);
+    } else if (hatStyle === 'crown') {
+      const goldMat = new THREE.MeshLambertMaterial({ color: 0xffd54f, emissive: 0x5c3c00, emissiveIntensity: 0.25 });
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), goldMat);
+      band.position.y = 1.17;
+      group.add(band);
+      for (const sx of [-0.14, 0, 0.14]) {
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), goldMat);
+        tip.position.set(sx, 1.27, 0.14);
+        group.add(tip);
+      }
+    } else if (hatStyle === 'beanie') {
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.44), accentMat);
+      dome.position.y = 1.2;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bodyMat);
+      pom.position.y = 1.34;
+      group.add(dome, pom);
+    } else if (hatStyle === 'ears') {
+      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), accentMat);
+      hat.position.y = 1.16;
+      const lEar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.09), accentMat);
+      lEar.position.set(-0.15, 1.28, 0);
+      lEar.rotation.z = 0.18;
+      const rEar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.09), accentMat);
+      rEar.position.set(0.15, 1.28, 0);
+      rEar.rotation.z = -0.18;
+      group.add(hat, lEar, rEar);
+    }
 
     // Eyes on +Z front face
     const eyeGeo = new THREE.BoxGeometry(0.07, 0.08, 0.04);
@@ -128,6 +174,34 @@ export class EntitiesRenderer {
     const rEye = new THREE.Mesh(eyeGeo, eyeMat);
     rEye.position.set(0.09, 1.0, 0.2);
     group.add(lEye, rEye);
+
+    // Face accessories / styles
+    if (faceStyle === 'glasses') {
+      const gMat = new THREE.MeshBasicMaterial({ color: 0x37474f });
+      const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.03), gMat);
+      lFrame.position.set(-0.095, 1.0, 0.215);
+      const rFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.03), gMat);
+      rFrame.position.set(0.095, 1.0, 0.215);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), gMat);
+      bridge.position.set(0, 1.01, 0.215);
+      group.add(lFrame, rFrame, bridge);
+    } else if (faceStyle === 'blush') {
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xff8a80, transparent: true, opacity: 0.75 });
+      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
+      lb.position.set(-0.14, 0.91, 0.2);
+      const rb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
+      rb.position.set(0.14, 0.91, 0.2);
+      group.add(lb, rb);
+    } else if (faceStyle === 'star') {
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xffca28 });
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), starMat);
+      st.position.set(0.13, 0.91, 0.21);
+      group.add(st);
+    }
+
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), eyeMat);
+    smile.position.set(0, 0.89, 0.2);
+    group.add(smile);
 
     const legGeo = new THREE.BoxGeometry(0.16, 0.34, 0.18);
     const leftLeg = new THREE.Mesh(legGeo, accentMat);
@@ -166,11 +240,13 @@ export class EntitiesRenderer {
       leftArm,
       rightArm,
       frozenHalo,
+      hatStyle,
+      faceStyle,
       currentOpacity: 1,
     };
   }
 
-  private createSpiderMesh(color: string, withWeb: boolean): { group: THREE.Group; legs: THREE.Mesh[] } {
+  private createSpiderMesh(color: string, withWeb: boolean): SpiderRig {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshLambertMaterial({ color: withWeb ? 0x5d4a66 : color });
     const legMat = new THREE.MeshLambertMaterial({ color: 0x3b2f42 });
@@ -208,13 +284,31 @@ export class EntitiesRenderer {
       }
     }
 
+    const starOrbs: THREE.Mesh[] = [];
+    let crown: THREE.Mesh | null = null;
     if (withWeb) {
       const webPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), this.webMat);
       webPlane.position.set(0, 0.25, -0.05);
       group.add(webPlane);
+    } else {
+      // Training stars orbiting above personal spider
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
+      for (let i = 0; i < 3; i++) {
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), starMat);
+        orb.visible = false;
+        group.add(orb);
+        starOrbs.push(orb);
+      }
+      crown = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.16, 4),
+        new THREE.MeshLambertMaterial({ color: 0xffca28, emissive: 0x5c3c00, emissiveIntensity: 0.3 })
+      );
+      crown.position.set(0, 0.56, 0.24);
+      crown.visible = false;
+      group.add(crown);
     }
 
-    return { group, legs };
+    return { group, legs, starOrbs, crown };
   }
 
   private createBalloonMesh(b: Balloon): THREE.Group {
@@ -270,7 +364,10 @@ export class EntitiesRenderer {
     for (const p of players) {
       seenPlayers.add(p.id);
       let rig = this.players.get(p.id);
-      if (!rig) {
+      const desiredHat: HatStyle = p.look.hatStyle ?? 'cap';
+      const desiredFace: FaceStyle = p.look.faceStyle ?? 'smile';
+      if (!rig || rig.hatStyle !== desiredHat || rig.faceStyle !== desiredFace) {
+        if (rig) this.scene.remove(rig.group);
         rig = this.createPlayerRig(p);
         this.players.set(p.id, rig);
       }
@@ -278,6 +375,7 @@ export class EntitiesRenderer {
       rig.group.rotation.y = p.yaw;
       rig.bodyMat.color.set(p.look.bodyColor);
       rig.accentMat.color.set(p.look.accentColor);
+      rig.skinMat.color.set(p.look.skinColor ?? '#ffdcb8');
       rig.frozenHalo.visible = p.frozen;
 
       const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
@@ -345,6 +443,19 @@ export class EntitiesRenderer {
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
+      }
+      const level = sp.level ?? 0;
+      for (let i = 0; i < rig.starOrbs.length; i++) {
+        const orb = rig.starOrbs[i];
+        orb.visible = i < level;
+        if (orb.visible) {
+          const angle = timeSec * 2.2 + (i * Math.PI * 2) / Math.max(1, level);
+          orb.position.set(Math.cos(angle) * 0.42, 0.78 + Math.sin(timeSec * 4 + i) * 0.06, Math.sin(angle) * 0.42);
+          orb.rotation.y = timeSec * 3;
+        }
+      }
+      if (rig.crown) {
+        rig.crown.visible = level >= 3;
       }
     }
     for (const [id, rig] of this.personalSpiders.entries()) {
