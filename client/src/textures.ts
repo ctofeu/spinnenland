@@ -49,6 +49,9 @@ export interface VoxelMaterialSet {
   flowerYellow: THREE.MeshLambertMaterial;
   flowerBlue: THREE.MeshLambertMaterial;
   flowerPurple: THREE.MeshLambertMaterial;
+  rope: THREE.MeshLambertMaterial;
+  sleepingBagTop: THREE.MeshLambertMaterial;
+  sleepingBagSide: THREE.MeshLambertMaterial;
   web: THREE.MeshBasicMaterial;
   cutaway: THREE.MeshLambertMaterial;
 }
@@ -188,6 +191,37 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     });
   };
 
+  // Braided climbing rope (transparent background, warm golden fiber)
+  const [rc, rctx] = makeCanvas(32);
+  rctx.clearRect(0, 0, 32, 32);
+  rctx.fillStyle = '#c89d54';
+  rctx.fillRect(12, 0, 8, 32);
+  rctx.fillStyle = '#8d6e3f';
+  for (let y = 0; y < 32; y += 6) {
+    rctx.fillRect(12, y, 4, 3);
+    rctx.fillRect(16, y + 3, 4, 3);
+  }
+
+  // Cozy quilted sleeping bag (top with soft cream pillow + indigo blanket)
+  const [sbt, sbtctx] = makeCanvas(32);
+  sbtctx.fillStyle = '#5c6bc0';
+  sbtctx.fillRect(0, 0, 32, 32);
+  sbtctx.fillStyle = '#7986cb';
+  for (let y = 12; y < 30; y += 6) {
+    sbtctx.fillRect(2, y, 28, 3);
+  }
+  sbtctx.fillStyle = '#fff9c4';
+  sbtctx.fillRect(4, 2, 24, 9);
+  sbtctx.strokeStyle = '#3f51b5';
+  sbtctx.lineWidth = 2;
+  sbtctx.strokeRect(1, 1, 30, 30);
+
+  const [sbs, sbsctx] = makeCanvas(32);
+  sbsctx.fillStyle = '#3f51b5';
+  sbsctx.fillRect(0, 0, 32, 32);
+  sbsctx.fillStyle = '#c5cae9';
+  sbsctx.fillRect(0, 0, 32, 8);
+
   // Cobweb
   const [webc, webctx] = makeCanvas(64);
   webctx.clearRect(0, 0, 64, 64);
@@ -243,6 +277,14 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     flowerYellow: makeFlowerMat('#ffca28', '#ff8f00'),
     flowerBlue: makeFlowerMat('#42a5f5', '#e1f5fe'),
     flowerPurple: makeFlowerMat('#ab47bc', '#ffe082'),
+    rope: new THREE.MeshLambertMaterial({
+      map: toTexture(rc),
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+    }),
+    sleepingBagTop: new THREE.MeshLambertMaterial({ map: toTexture(sbt) }),
+    sleepingBagSide: new THREE.MeshLambertMaterial({ map: toTexture(sbs) }),
     web: new THREE.MeshBasicMaterial({
       map: toTexture(webc),
       transparent: true,

@@ -888,6 +888,68 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(loadedChunk.blocks[0]).toBe(BLOCK_PALETTE.indexOf('wood'));
   });
 
+  it('supports hanging climbable ropes, bouncy web trampolines, and cozy sleeping bags', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y) + 3;
+    const sz = Math.floor(p.z);
+
+    // 1. Hanging rope auto-extends straight downward when placing on an existing rope
+    sim.setBlock(sx + 1, sy, sz, 'rope');
+    sim.setBlock(sx + 1, sy - 1, sz, 'air');
+    sim.setBlock(sx + 1, sy - 2, sz, 'air');
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.inventory.rope = 2;
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy, z: sz, item: 'rope' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx + 1, sy - 1, sz)).toBe('rope');
+
+    // Player climbs up/down a free-hanging rope without a solid wall behind it
+    p.x = sx + 1.5;
+    p.z = sz + 0.5;
+    p.y = sy - 1;
+    p.onGround = false;
+    p.onLadder = true;
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 1.5, y: sy, z: sz + 0.5 });
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeGreaterThan(sy - 0.5);
+
+    // 2. Web trampoline bounces player joyfully upward
+    const bx = 24;
+    const bz = 24;
+    const by = sim.findSurfaceY(bx, bz);
+    sim.setBlock(bx, by, bz, 'web_trampoline');
+    p.x = bx + 0.5;
+    p.y = by;
+    p.z = bz + 0.5;
+    p.vy = 0;
+    p.onGround = true;
+    const bounceEv = sim.tick(TICK_INTERVAL_MS);
+    expect(bounceEv.some((e) => e.type === 'bounced')).toBe(true);
+    expect(p.onGround).toBe(false);
+    expect(p.vy).toBeGreaterThan(9.5);
+
+    // 3. Sleeping bag toggles sleep and auto-wakes on movement
+    const sbx = 23;
+    const sbz = 23;
+    const sby = sim.findSurfaceY(sbx, sbz);
+    sim.setBlock(sbx, sby, sbz, 'sleeping_bag');
+    p.x = sbx + 0.5;
+    p.y = sby;
+    p.z = sbz + 0.5;
+    p.onGround = true;
+    sim.enqueueCommand(p.id, { type: 'interact', x: sbx + 0.5, y: sby, z: sbz + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.sleeping).toBe(true);
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sbx + 2.5, y: sby, z: sbz + 0.5 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.sleeping).toBe(false);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

@@ -24,6 +24,7 @@ interface PlayerRig {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   silkFan: THREE.Group;
+  sleepMotes?: THREE.Group;
   frozenHalo: THREE.Mesh;
   hatStyle: HatStyle;
   faceStyle: FaceStyle;
@@ -566,6 +567,28 @@ export class EntitiesRenderer {
       while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
       while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
       rig.group.rotation.y += yawDelta * Math.min(1, dtSec * 16);
+      rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
+      if (p.sleeping) {
+        rig.group.position.y += Math.sin(timeSec * 2.2) * 0.002;
+        if (!rig.sleepMotes) {
+          rig.sleepMotes = new THREE.Group();
+          const moteMat = new THREE.MeshBasicMaterial({ color: 0xffe082 });
+          for (let i = 0; i < 3; i++) {
+            const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), moteMat);
+            rig.sleepMotes.add(m);
+          }
+          rig.group.add(rig.sleepMotes);
+        }
+        rig.sleepMotes.visible = true;
+        for (let i = 0; i < rig.sleepMotes.children.length; i++) {
+          const m = rig.sleepMotes.children[i];
+          const t = (timeSec * 0.7 + i * 0.33) % 1;
+          m.position.set(-0.15 + i * 0.15, 0.3 + t * 0.4, 0.8 + t * 0.65);
+          m.scale.setScalar(1 - t * 0.5);
+        }
+      } else if (rig.sleepMotes) {
+        rig.sleepMotes.visible = false;
+      }
       rig.bodyMat.color.set(p.look.bodyColor);
       rig.accentMat.color.set(p.look.accentColor);
       rig.skinMat.color.set(p.look.skinColor ?? '#ffdcb8');

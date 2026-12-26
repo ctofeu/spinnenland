@@ -11,7 +11,10 @@ export type BlockType =
   | 'flower_red'
   | 'flower_yellow'
   | 'flower_blue'
-  | 'flower_purple';
+  | 'flower_purple'
+  | 'rope'
+  | 'web_trampoline'
+  | 'sleeping_bag';
 
 export type ItemType =
   | 'grass'
@@ -90,6 +93,7 @@ export interface PlayerState {
   inWater: boolean;
   submerged: boolean;
   atChasmEdge: boolean;
+  sleeping?: boolean;
   connected: boolean;
   frozen: boolean;
   look: PlayerLook;
@@ -265,6 +269,7 @@ export type SimEvent =
   | { type: 'mined'; playerId: string; x: number; y: number; z: number; block: BlockType; dropped: ItemType }
   | { type: 'rejected'; playerId: string; action: string; reason: string; x?: number; y?: number; z?: number }
   | { type: 'jumped'; playerId: string }
+  | { type: 'bounced'; playerId: string }
   | { type: 'chasmStop'; playerId: string }
   | { type: 'crafted'; playerId: string; recipeId: RecipeId; item: ItemType; count: number }
   | { type: 'silkCollected'; playerId: string; silkId: string }

@@ -62,4 +62,9 @@ export class SoundFX {
     this.tone(320, 560, 0.09, 'sine', 0.06);
     setTimeout(() => this.tone(420, 260, 0.11, 'triangle', 0.05), 55);
   }
+
+  playBounce(): void {
+    this.tone(200, 620, 0.18, 'sine', 0.12);
+    setTimeout(() => this.tone(420, 740, 0.1, 'triangle', 0.06), 80);
+  }
 }

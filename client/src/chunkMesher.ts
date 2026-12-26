@@ -113,6 +113,12 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'flowerBlue';
     case 'flower_purple':
       return 'flowerPurple';
+    case 'rope':
+      return 'rope';
+    case 'web_trampoline':
+      return 'web';
+    case 'sleeping_bag':
+      return face === 'py' || face === 'ny' ? 'sleepingBagTop' : 'sleepingBagSide';
     default:
       return 'dirt';
   }
@@ -287,6 +293,68 @@ export class ChunkMesher {
             continue;
           }
 
+          if (block === 'rope') {
+            const bucket = getBucket('rope');
+            // Crossed centered vertical rope quads (hangs freely without a wall!)
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.2, 0, 0.5],
+                [0.8, 0, 0.5],
+                [0.8, 1, 0.5],
+                [0.2, 1, 0.5],
+              ],
+              [0, 0, 1]
+            );
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.5, 0, 0.2],
+                [0.5, 0, 0.8],
+                [0.5, 1, 0.8],
+                [0.5, 1, 0.2],
+              ],
+              [1, 0, 0]
+            );
+            continue;
+          }
+
+          if (block === 'web_trampoline') {
+            const bucket = getBucket('web');
+            // Flat horizontal cobweb trampoline pad
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.02, 0.22, 0.98],
+                [0.98, 0.22, 0.98],
+                [0.98, 0.22, 0.02],
+                [0.02, 0.22, 0.02],
+              ],
+              [0, 1, 0]
+            );
+            continue;
+          }
+
+          if (block === 'sleeping_bag') {
+            // Cozy low quilted sleeping bag slab (0.28 tall)
+            const topScale = 0.28;
+            for (const { name, spec } of FACES) {
+              if (name === 'ny') continue;
+              const mk: MatKey = name === 'py' ? 'sleepingBagTop' : 'sleepingBagSide';
+              pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, topScale);
+            }
+            continue;
+          }
+
           if (block === 'ladder') {
             // Render ladder panel cleanly offset inside the voxel (double-sided)
             const bucket = getBucket('ladder');
@@ -368,7 +436,10 @@ export class ChunkMesher {
               neighbor !== 'flower_red' &&
               neighbor !== 'flower_yellow' &&
               neighbor !== 'flower_blue' &&
-              neighbor !== 'flower_purple';
+              neighbor !== 'flower_purple' &&
+              neighbor !== 'rope' &&
+              neighbor !== 'web_trampoline' &&
+              neighbor !== 'sleeping_bag';
             if (occluded) continue;
 
             const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
@@ -392,13 +463,18 @@ export class ChunkMesher {
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
-      const isTransparentPass = isWater || mk === 'cutaway';
+      const isTransparentPass = isWater || mk === 'cutaway' || mk === 'web';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
       mesh.castShadow =
-        !isTransparentPass && mk !== 'ladder' && !isFlower && mk !== 'fountainTop' && mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass;
+        !isTransparentPass &&
+        mk !== 'ladder' &&
+        mk !== 'rope' &&
+        !isFlower &&
+        mk !== 'fountainTop' &&
+        mk !== 'fountainSide';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

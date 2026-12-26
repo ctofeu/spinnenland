@@ -202,6 +202,9 @@ export const BLOCK_PALETTE: BlockType[] = [
   'flower_yellow',
   'flower_blue',
   'flower_purple',
+  'rope',
+  'web_trampoline',
+  'sleeping_bag',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -218,6 +221,9 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   flower_yellow: 10,
   flower_blue: 11,
   flower_purple: 12,
+  rope: 13,
+  web_trampoline: 14,
+  sleeping_bag: 15,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -232,6 +238,9 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'flower_yellow',
   'flower_blue',
   'flower_purple',
+  'rope',
+  'web_trampoline',
+  'sleeping_bag',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -336,6 +345,9 @@ export function isSolidBlock(block: BlockType): boolean {
     block !== 'water' &&
     block !== 'water_flow' &&
     block !== 'ladder' &&
+    block !== 'rope' &&
+    block !== 'web_trampoline' &&
+    block !== 'sleeping_bag' &&
     !isFlowerBlock(block)
   );
 }

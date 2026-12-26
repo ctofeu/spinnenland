@@ -440,6 +440,10 @@ async function bootstrap(): Promise<void> {
           sound.playJump();
           fallback.recordSuccess();
           break;
+        case 'bounced':
+          sound.playBounce();
+          fallback.recordSuccess();
+          break;
         case 'crafted':
         case 'fanWoven':
         case 'spiderWorkDone':

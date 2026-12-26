@@ -89,7 +89,7 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
 }
 
 export function isDualActionTarget(block: BlockType): boolean {
-  return block === 'ladder' || block === 'water' || isFlowerBlock(block);
+  return block === 'ladder' || block === 'rope' || block === 'water' || block === 'sleeping_bag' || isFlowerBlock(block);
 }
 
 /**
@@ -572,6 +572,7 @@ export class WorldSimulation {
         const tx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, command.x));
         const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, command.y));
         const tz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, command.z));
+        player.sleeping = false;
         player.moveTarget = { x: tx, y: ty, z: tz };
         player.atChasmEdge = false;
         this.moveDirByPlayer.delete(playerId);
@@ -611,6 +612,7 @@ export class WorldSimulation {
         if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
           return;
         }
+        player.sleeping = false;
         if (command.forward !== undefined || command.turn !== undefined) {
           const fwd = command.forward ?? 0;
           const turn = command.turn ?? 0;
@@ -655,6 +657,7 @@ export class WorldSimulation {
         if (!player.onGround && !player.onLadder && !player.inWater) {
           return;
         }
+        player.sleeping = false;
         player.onGround = false;
         player.onLadder = false;
         player.atChasmEdge = false;
@@ -677,22 +680,35 @@ export class WorldSimulation {
       }
 
       case 'placeBlock': {
-        const check = this.canPlaceBlock(playerId, command.x, command.y, command.z, command.item);
+        let targetX = Math.floor(command.x);
+        let targetY = Math.floor(command.y);
+        let targetZ = Math.floor(command.z);
+        // Effortless hanging rope: clicking an existing rope extends it straight downward!
+        if (command.item === 'rope' && this.getBlock(targetX, targetY, targetZ) === 'rope') {
+          let sy = targetY - 1;
+          while (sy >= 1 && this.getBlock(targetX, sy, targetZ) === 'rope') {
+            sy--;
+          }
+          if (sy >= 1 && this.getBlock(targetX, sy, targetZ) === 'air') {
+            targetY = sy;
+          }
+        }
+        const check = this.canPlaceBlock(playerId, targetX, targetY, targetZ, command.item);
         if (!check.ok) {
           this.pendingEvents.push({
             type: 'rejected',
             playerId,
             action: 'placeBlock',
             reason: check.reason ?? 'occupied',
-            x: Math.floor(command.x),
-            y: Math.floor(command.y),
-            z: Math.floor(command.z),
+            x: targetX,
+            y: targetY,
+            z: targetZ,
           });
           return;
         }
-        const ix = Math.floor(command.x);
-        const iy = Math.floor(command.y);
-        const iz = Math.floor(command.z);
+        const ix = targetX;
+        const iy = targetY;
+        const iz = targetZ;
         const block = command.item as BlockType;
         this.setBlock(ix, iy, iz, block);
         this.addInventory(player, command.item, -1);
@@ -1274,7 +1290,24 @@ export class WorldSimulation {
       this.pendingEvents.push({ type: 'fountainToggled', playerId: player.id, x: ix, y: iy, z: iz, strength: next });
       return;
     }
-    if (block === 'ladder') {
+    if (block === 'sleeping_bag') {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      player.sleeping = !player.sleeping;
+      if (player.sleeping) {
+        player.x = ix + 0.5;
+        player.y = iy;
+        player.z = iz + 0.5;
+        player.vy = 0;
+        player.onGround = true;
+        player.moveTarget = null;
+        player.moving = false;
+        this.moveDirByPlayer.delete(player.id);
+      }
+      return;
+    }
+    if (block === 'ladder' || block === 'rope') {
       player.moveTarget = {
         x: Math.floor(command.x) + 0.5,
         y: Math.floor(command.y) + 1,
@@ -1348,12 +1381,12 @@ export class WorldSimulation {
     const belowY = Math.floor(feetY - 0.05);
     if (belowY < 0) return true;
     const b = this.getBlock(ix, belowY, iz);
-    return isSolidBlock(b) || b === 'ladder';
+    return isSolidBlock(b) || b === 'ladder' || b === 'rope';
   }
 
   private isLadderAt(x: number, y: number, z: number): boolean {
     const b = this.getBlock(Math.floor(x), Math.floor(y + 0.2), Math.floor(z));
-    return b === 'ladder';
+    return b === 'ladder' || b === 'rope';
   }
 
   private isWaterAt(x: number, y: number, z: number): boolean {
@@ -1683,8 +1716,26 @@ export class WorldSimulation {
       }
     }
 
-    // Check ladder state (including ladder directly under feet when descending)
-    const ladderBelow = this.getBlock(Math.floor(player.x), Math.floor(player.y - 0.25), Math.floor(player.z)) === 'ladder';
+    // Check ladder/rope state (including directly under feet when descending)
+    const blockUnderFeet = this.getBlock(Math.floor(player.x), Math.floor(player.y - 0.25), Math.floor(player.z));
+    const ladderBelow = blockUnderFeet === 'ladder' || blockUnderFeet === 'rope';
+
+    // Bouncy Web Trampoline! Launches player joyfully upward whenever feet touch it
+    const feetBlockNow = this.getBlock(Math.floor(player.x), Math.floor(player.y + 0.12), Math.floor(player.z));
+    if (
+      !player.ridingBalloonId &&
+      feetBlockNow === 'web_trampoline' &&
+      player.vy <= 0.2
+    ) {
+      player.sleeping = false;
+      player.onGround = false;
+      player.onLadder = false;
+      player.atChasmEdge = false;
+      player.vy = JUMP_VELOCITY * 1.48;
+      player.moveTarget = null;
+      this.pendingEvents.push({ type: 'bounced', playerId: player.id });
+      return;
+    }
     const wantDescendFromTop =
       ladderBelow &&
       ((player.moveTarget !== null && player.moveTarget.y < player.y - 0.3) ||
