@@ -520,10 +520,11 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeGreaterThanOrEqual(4.95);
   });
 
-  it('allows full 3D balloon flight and safe landing dismount', () => {
+  it('allows full 3D balloon flight with spider-woven silk fan, fixed yaw, tethered spider, and safe landing', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory.silk_balloon = 1;
+    p.inventory.silk = 1;
     sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
     const ev = sim.tick(TICK_INTERVAL_MS);
     const placed = ev.find((e) => e.type === 'balloonPlaced');
@@ -543,17 +544,80 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     const startX = p.x;
     const startY = p.y;
-    // Fly forward (-X over dry meadow) and up (+Y)
+    const fixedYaw = p.yaw;
+
+    // Without silk_fan: vertical ascent WORKS, horizontal flight is BLOCKED
     sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 1, dz: 0 });
+    let blockedNoFan = false;
+    for (let i = 0; i < 15; i++) {
+      const evFly = sim.tick(TICK_INTERVAL_MS);
+      if (evFly.some((e) => e.type === 'rejected' && e.reason === 'no_fan')) {
+        blockedNoFan = true;
+      }
+    }
+    expect(blockedNoFan).toBe(true);
+    expect(p.y).toBeGreaterThan(startY + 1.0);
+    expect(p.x).toBeCloseTo(startX, 3);
+
+    // Adopt personal spider and weave the Silk Fan (1x silk -> 1x silk_fan)
+    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'weave_fan' });
+    const evFan = sim.tick(TICK_INTERVAL_MS);
+    expect(evFan.some((e) => e.type === 'fanWoven')).toBe(true);
+    expect(p.inventory.silk_fan).toBe(1);
+    expect(p.inventory.silk).toBe(0);
+
+    // Spider flies along tethered beneath the rider
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
+    expect(spider.tethered).toBe(true);
+    expect(spider.y).toBeLessThan(p.y);
+
+    // With silk_fan: horizontal flight works while keeping body orientation (yaw) fixed
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 0, dz: 0 });
     for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.x).toBeLessThan(startX - 1.5);
-    expect(p.y).toBeGreaterThan(startY + 1.0);
+    expect(p.yaw).toBe(fixedYaw);
 
-    // Descend cleanly to land and auto-dismount
+    // Descend cleanly to land, auto-dismount, and untether spider
     sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
     for (let i = 0; i < 60; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.ridingBalloonId).toBeNull();
     expect(p.onGround).toBe(true);
+    expect(spider.tethered).toBe(false);
+  });
+
+  it('walks left/right curves and backpedals strictly relative to current figure orientation', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.yaw = 0; // facing +Z (+X is left when looking from behind)
+    const startX = p.x;
+    const startZ = p.z;
+
+    // Left curve (A / turn = +1)
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0.85, turn: 1 });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.yaw).toBeGreaterThan(0.2);
+    expect(p.x).toBeGreaterThan(startX);
+    expect(p.z).toBeGreaterThan(startZ);
+
+    // Right curve (D / turn = -1)
+    const yawAfterLeft = p.yaw;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0.85, turn: -1 });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.yaw).toBeLessThan(yawAfterLeft - 0.2);
+
+    // Backpedal (S / forward = -1, turn = 0) along -facing while preserving yaw
+    const yawBeforeBack = p.yaw;
+    const xBeforeBack = p.x;
+    const zBeforeBack = p.z;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: -1, turn: 0 });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    const dx = p.x - xBeforeBack;
+    const dz = p.z - zBeforeBack;
+    const dotForward = dx * Math.sin(yawBeforeBack) + dz * Math.cos(yawBeforeBack);
+    expect(dotForward).toBeLessThan(-0.5);
+    expect(p.yaw).toBe(yawBeforeBack);
   });
 
   it('supports color-evolving spider progression, stay/follow, jump boost, and spinning silk into balloons', () => {

@@ -23,6 +23,7 @@ export const CHUNK_VOLUME = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
 export const PLAYER_HEIGHT = 1.2;
 export const PLAYER_RADIUS = 0.32;
 export const PLAYER_SPEED = 4.2;
+export const PLAYER_TURN_SPEED = 2.2;
 export const CLIMB_SPEED = 3.0;
 export const WADE_SPEED = 3.2;
 export const JUMP_VELOCITY = 7.4;
@@ -162,6 +163,7 @@ export const HOTBAR_ITEMS: ItemType[] = [
   'silk',
   'rubber_balloon',
   'silk_balloon',
+  'silk_fan',
 ];
 
 export const PLAYER_PALETTE: PlayerLook[] = [

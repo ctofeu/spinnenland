@@ -22,7 +22,8 @@ export type ItemType =
   | 'rubber'
   | 'silk'
   | 'rubber_balloon'
-  | 'silk_balloon';
+  | 'silk_balloon'
+  | 'silk_fan';
 
 export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
 
@@ -34,7 +35,7 @@ export type RecipeId = 'ladder' | 'rubber_balloon' | 'silk_balloon';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
-export type SpiderAbility = 'boost' | 'spin_balloon';
+export type SpiderAbility = 'boost' | 'spin_balloon' | 'weave_fan';
 
 export interface Vec3 {
   x: number;
@@ -92,6 +93,7 @@ export interface PersonalSpider {
   level?: number;
   xp?: number;
   mode?: SpiderMode;
+  tethered?: boolean;
 }
 
 export interface WorldSpider {
@@ -189,7 +191,7 @@ export interface PlacementCheckResult {
 export type ClientCommand =
   | { type: 'moveTo'; x: number; y: number; z: number }
   | { type: 'stopMove' }
-  | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean }
+  | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }
   | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
@@ -232,6 +234,7 @@ export type SimEvent =
   | { type: 'spiderAdopted'; playerId: string; spiderId: string }
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
   | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
+  | { type: 'fanWoven'; playerId: string; spiderId: string }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
   | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
