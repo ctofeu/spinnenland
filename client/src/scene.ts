@@ -19,6 +19,7 @@ export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
 
   cameraMode: CameraMode = 'follow';
+  private mouseLookActive = false;
   private yaw = Math.PI;
   private pitch = 0.58;
   private distance = 10.5;
@@ -93,6 +94,20 @@ export class GameScene {
     this.freeOffset.set(0, 0, 0);
   }
 
+  setMouseLookActive(active: boolean): void {
+    this.mouseLookActive = active;
+    if (active) this.manualOrbitCooldownSec = 0;
+  }
+
+  getCameraYaw(): number {
+    return this.yaw;
+  }
+
+  applyMouseLook(deltaX: number, deltaY: number): void {
+    this.yaw -= deltaX * 0.0038;
+    this.pitch = Math.max(0.18, Math.min(1.28, this.pitch + deltaY * 0.0035));
+  }
+
   orbit(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.008;
     this.pitch = Math.max(0.25, Math.min(1.32, this.pitch + deltaY * 0.007));
@@ -111,9 +126,10 @@ export class GameScene {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
-    // In default follow mode, smoothly glide behind & diagonally above the player's facing direction
+    // In default follow mode (not mouse-look), smoothly glide behind & diagonally above the player's facing direction
     if (
       this.cameraMode === 'follow' &&
+      !this.mouseLookActive &&
       focusPos.moving &&
       focusPos.yaw !== undefined &&
       this.manualOrbitCooldownSec <= 0

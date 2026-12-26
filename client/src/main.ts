@@ -3,6 +3,7 @@ import {
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
   HOLD_MINE_DURATION_MS,
+  HOTBAR_ITEMS,
   PLACE_RADIUS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
@@ -13,7 +14,6 @@ import {
 } from '@shared/constants';
 import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
 import type {
-  ActionMode,
   CameraMode,
   ControlMode,
   ItemType,
@@ -53,10 +53,15 @@ async function bootstrap(): Promise<void> {
   let latestSnapshot: WorldSnapshot | null = null;
   let selectedItem: ItemType | null = null;
   let controlMode: ControlMode = 'one-button';
-  let actionMode: ActionMode = 'interact';
   let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
   let colorIndex = 0;
+
+  const isTouchDevice =
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    navigator.maxTouchPoints > 0;
+  let mouseLookActive = false;
+  const hotbarCycle: (ItemType | null)[] = [null, ...HOTBAR_ITEMS];
 
   let hoverClientX = window.innerWidth / 2;
   let hoverClientY = window.innerHeight / 2;
@@ -72,9 +77,12 @@ async function bootstrap(): Promise<void> {
   let downTime = 0;
   let dragged = false;
   let holdTargetVoxel: { x: number; y: number; z: number } | null = null;
+  let holdBalloonId: string | null = null;
   let holdTriggered = false;
 
   const keysHeld = new Set<string>();
+  let lastSentKeyVecX = 0;
+  let lastSentKeyVecZ = 0;
 
   const getLocalPlayer = (): PlayerState | null => {
     if (!latestSnapshot) return null;
@@ -221,14 +229,17 @@ async function bootstrap(): Promise<void> {
     },
     onToggleControlMode() {
       sound.unlock();
-      controlMode = controlMode === 'one-button' ? 'multi-button' : 'one-button';
-      fallback.reset();
-      syncHud();
-    },
-    onToggleActionMode() {
-      sound.unlock();
-      actionMode = actionMode === 'interact' ? 'mine' : 'interact';
-      syncHud();
+      if (isTouchDevice) {
+        controlMode = controlMode === 'one-button' ? 'multi-button' : 'one-button';
+        fallback.reset();
+        syncHud();
+      } else {
+        if (document.pointerLockElement === canvas) {
+          document.exitPointerLock?.();
+        } else {
+          canvas.requestPointerLock?.();
+        }
+      }
     },
     onToggleBuildDown() {
       sound.unlock();
@@ -337,12 +348,13 @@ async function bootstrap(): Promise<void> {
       inventory: inv,
       availableRecipes: getAvailableRecipes(inv),
       controlMode,
-      actionMode,
       buildDownMode,
       cameraMode,
+      isTouchDevice,
+      mouseLookActive,
       colorIndex: p?.look.colorIndex ?? colorIndex,
       hasPersonalSpider: Boolean(p?.personalSpiderId),
-      autoTool: getAutoTool(targetBlock, actionMode),
+      autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
       isLan: adapter.mode === 'lan',
       roomCode: session.roomCode,
@@ -365,6 +377,7 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'mined':
+        case 'balloonCollected':
           sound.playMine();
           fallback.recordSuccess();
           break;
@@ -412,38 +425,77 @@ async function bootstrap(): Promise<void> {
 
   await adapter.start();
 
-  // Pointer & touch handling (1-Button default + Free/Follow camera drag)
+  // Intercept right-click cleanly (no browser context menu)
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    mouseLookActive = document.pointerLockElement === canvas;
+    gameScene.setMouseLookActive(mouseLookActive);
+    if (mouseLookActive) {
+      hoverClientX = window.innerWidth / 2;
+      hoverClientY = window.innerHeight / 2;
+    }
+    syncHud();
+  });
+
+  const getAimCoords = (e?: { clientX: number; clientY: number }): { x: number; y: number } => {
+    if (mouseLookActive) {
+      return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    }
+    return { x: e?.clientX ?? hoverClientX, y: e?.clientY ?? hoverClientY };
+  };
+
+  // Pointer & touch handling (unified click-vs-hold; left-click only for mouse)
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     sound.unlock();
     pointerDown = true;
     pointerId = e.pointerId;
-    downX = e.clientX;
-    downY = e.clientY;
+    const aim = getAimCoords(e);
+    downX = aim.x;
+    downY = aim.y;
     downTime = performance.now();
     dragged = false;
     holdTriggered = false;
     holdTargetVoxel = null;
+    holdBalloonId = null;
 
     const hit = gameScene.raycast(
-      e.clientX,
-      e.clientY,
+      aim.x,
+      aim.y,
       mesher.getVoxelMeshes(),
       entities.getInteractableObjects(),
       mesher.getWaterMeshes()
     );
     hoverHit = hit;
 
-    if (hit.kind === 'terrain' && hit.voxel) {
-      const block = adapter.getBlock(hit.voxel.x, hit.voxel.y, hit.voxel.z);
-      const allowHoldMine =
-        selectedItem === null && (actionMode === 'mine' || !isDualActionTarget(block));
-      if (allowHoldMine) {
+    // Unified click-vs-hold: hold mines ANY block OR collects a placed balloon
+    if (selectedItem === null) {
+      if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
+        holdBalloonId = hit.targetId;
+      } else if (hit.kind === 'terrain' && hit.voxel) {
         holdTargetVoxel = hit.voxel;
       }
     }
   });
 
   canvas.addEventListener('pointermove', (e) => {
+    if (mouseLookActive) {
+      gameScene.applyMouseLook(e.movementX, e.movementY);
+      hoverClientX = window.innerWidth / 2;
+      hoverClientY = window.innerHeight / 2;
+      hoverHit = gameScene.raycast(
+        hoverClientX,
+        hoverClientY,
+        mesher.getVoxelMeshes(),
+        entities.getInteractableObjects(),
+        mesher.getWaterMeshes()
+      );
+      return;
+    }
+
     hoverClientX = e.clientX;
     hoverClientY = e.clientY;
     if (pointerDown && e.pointerId === pointerId) {
@@ -452,6 +504,7 @@ async function bootstrap(): Promise<void> {
       if (Math.hypot(dx, dy) > 10) {
         dragged = true;
         holdTargetVoxel = null;
+        holdBalloonId = null;
         hud.setMineProgress(e.clientX, e.clientY, null);
         gameScene.orbit(e.movementX, e.movementY);
       }
@@ -468,27 +521,31 @@ async function bootstrap(): Promise<void> {
   });
 
   const handlePointerEnd = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!pointerDown || e.pointerId !== pointerId) return;
     pointerDown = false;
     pointerId = null;
-    hud.setMineProgress(e.clientX, e.clientY, null);
+    const aim = getAimCoords(e);
+    hud.setMineProgress(aim.x, aim.y, null);
 
     if (dragged || holdTriggered) {
       holdTargetVoxel = null;
+      holdBalloonId = null;
       return;
     }
 
     const now = performance.now();
     const isDoubleClick =
+      !mouseLookActive &&
       now - lastTapTime <= DOUBLE_CLICK_WINDOW_MS &&
-      Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 42;
+      Math.hypot(aim.x - lastTapX, aim.y - lastTapY) < 42;
     lastTapTime = now;
-    lastTapX = e.clientX;
-    lastTapY = e.clientY;
+    lastTapX = aim.x;
+    lastTapY = aim.y;
 
     const hit = gameScene.raycast(
-      e.clientX,
-      e.clientY,
+      aim.x,
+      aim.y,
       mesher.getVoxelMeshes(),
       entities.getInteractableObjects(),
       mesher.getWaterMeshes()
@@ -511,7 +568,7 @@ async function bootstrap(): Promise<void> {
 
     // 1-Button placement flow: ALWAYS place at exact same voxel as ghost preview
     if (selectedItem) {
-      const target = resolvePlacementTarget(e.clientX, e.clientY, hit, p, selectedItem);
+      const target = resolvePlacementTarget(aim.x, aim.y, hit, p, selectedItem);
       if (target) {
         if (selectedItem === 'rubber_balloon' || selectedItem === 'silk_balloon') {
           adapter.sendCommand({
@@ -534,7 +591,7 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Entity interaction (spiders, silk balls, balloons)
+    // Quick click on entity -> interact!
     if (hit.kind === 'entity' && hit.targetType) {
       adapter.sendCommand({
         type: 'interact',
@@ -550,19 +607,14 @@ async function bootstrap(): Promise<void> {
     if (hit.kind === 'terrain' && hit.voxel) {
       const block = adapter.getBlock(hit.voxel.x, hit.voxel.y, hit.voxel.z);
 
-      // Action mode explicitly set to mine on dual-capable object
-      if (actionMode === 'mine' && isDualActionTarget(block)) {
-        adapter.sendCommand({
-          type: 'mineBlock',
-          x: hit.voxel.x,
-          y: hit.voxel.y,
-          z: hit.voxel.z,
-        });
-        return;
-      }
-
-      // Default interact on rubber tree / ladder
-      if (actionMode === 'interact' && isDualActionTarget(block)) {
+      // Quick click on dual-capable object (rubber_tree / ladder) within reach -> interact!
+      // (Hold mines it!)
+      const dist = Math.hypot(
+        hit.voxel.x + 0.5 - p.x,
+        hit.voxel.y + 0.5 - (p.y + 0.6),
+        hit.voxel.z + 0.5 - p.z
+      );
+      if (isDualActionTarget(block) && dist <= PLACE_RADIUS) {
         adapter.sendCommand({
           type: 'interact',
           x: hit.voxel.x + 0.5,
@@ -629,34 +681,107 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const cycleHotbar = (delta: number): void => {
+    const idx = hotbarCycle.indexOf(selectedItem);
+    const nextIdx = (idx + delta + hotbarCycle.length) % hotbarCycle.length;
+    selectedItem = hotbarCycle[nextIdx];
+    syncHud();
+  };
+
   canvas.addEventListener('pointerup', handlePointerEnd);
   canvas.addEventListener('pointercancel', handlePointerEnd);
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault();
-      gameScene.zoom(e.deltaY);
+      if (e.ctrlKey) {
+        gameScene.zoom(e.deltaY);
+      } else {
+        // Luanti-style scroll wheel cycles through inventory / pointer
+        cycleHotbar(e.deltaY > 0 ? 1 : -1);
+      }
     },
     { passive: false }
   );
 
-  // Desktop keyboard support (especially handy in Multi-Button mode)
-  const updateKeyDir = (): void => {
-    let dx = 0;
-    let dz = 0;
-    if (keysHeld.has('KeyW') || keysHeld.has('ArrowUp')) dz -= 1;
-    if (keysHeld.has('KeyS') || keysHeld.has('ArrowDown')) dz += 1;
-    if (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft')) dx -= 1;
-    if (keysHeld.has('KeyD') || keysHeld.has('ArrowRight')) dx += 1;
-    adapter.sendCommand({ type: 'moveDir', dx, dz });
+  // Compute continuous camera/look-aligned WASD vector (never grid-locked!)
+  const sendFacingAlignedKeyMove = (): void => {
+    let fwdInput = 0;
+    let rightInput = 0;
+    if (keysHeld.has('KeyW') || keysHeld.has('ArrowUp')) fwdInput += 1;
+    if (keysHeld.has('KeyS') || keysHeld.has('ArrowDown')) fwdInput -= 1;
+    if (keysHeld.has('KeyD') || keysHeld.has('ArrowRight')) rightInput += 1;
+    if (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft')) rightInput -= 1;
+
+    if (fwdInput === 0 && rightInput === 0) {
+      if (lastSentKeyVecX !== 0 || lastSentKeyVecZ !== 0) {
+        lastSentKeyVecX = 0;
+        lastSentKeyVecZ = 0;
+        adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0 });
+      }
+      return;
+    }
+
+    const fwd = gameScene.getCameraForwardFlat();
+    const rightX = -fwd.z;
+    const rightZ = fwd.x;
+    const wx = fwd.x * fwdInput + rightX * rightInput;
+    const wz = fwd.z * fwdInput + rightZ * rightInput;
+    const len = Math.hypot(wx, wz) || 1;
+    const nx = wx / len;
+    const nz = wz / len;
+    if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02) {
+      lastSentKeyVecX = nx;
+      lastSentKeyVecZ = nz;
+      adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz });
+    }
   };
 
   window.addEventListener('keydown', (e) => {
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-      if (!keysHeld.has(e.code)) {
-        keysHeld.add(e.code);
-        updateKeyDir();
+    // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
+    if (e.code === 'Escape') {
+      selectedItem = null;
+      hud.closeModals();
+      if (document.pointerLockElement === canvas) {
+        document.exitPointerLock?.();
       }
+      syncHud();
+      return;
+    }
+    // Luanti-style hotbar selection: 1-9, 0/` returns to pointer, [ / ] cycle
+    if (e.code === 'Digit0' || e.code === 'Backquote') {
+      selectedItem = null;
+      syncHud();
+      return;
+    }
+    if (e.code.startsWith('Digit')) {
+      const n = Number(e.code.slice(5));
+      if (n >= 1 && n <= 9 && HOTBAR_ITEMS[n - 1]) {
+        selectedItem = HOTBAR_ITEMS[n - 1];
+        syncHud();
+        return;
+      }
+    }
+    if (e.code === 'BracketLeft') {
+      cycleHotbar(-1);
+      return;
+    }
+    if (e.code === 'BracketRight') {
+      cycleHotbar(1);
+      return;
+    }
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') {
+      gameScene.zoom(-120);
+      return;
+    }
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
+      gameScene.zoom(120);
+      return;
+    }
+
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      keysHeld.add(e.code);
+      sendFacingAlignedKeyMove();
     } else if (e.code === 'Space') {
       const p = getLocalPlayer();
       if (p && (p.ridingBalloonId || p.inWater)) {
@@ -674,7 +799,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('keyup', (e) => {
     if (keysHeld.has(e.code)) {
       keysHeld.delete(e.code);
-      updateKeyDir();
+      sendFacingAlignedKeyMove();
     }
   });
 
@@ -690,21 +815,31 @@ async function bootstrap(): Promise<void> {
     lastFrame = now;
     const timeSec = now / 1000;
 
-    // Hold-to-mine progress ring
-    if (pointerDown && !dragged && !holdTriggered && holdTargetVoxel) {
+    // Continuously update facing-aligned WASD vector whenever keys are held
+    if (keysHeld.size > 0) {
+      sendFacingAlignedKeyMove();
+    }
+
+    // Hold-to-mine (blocks OR placed balloons) progress ring
+    if (pointerDown && !dragged && !holdTriggered && (holdTargetVoxel || holdBalloonId)) {
       const elapsed = now - downTime;
       const progress = Math.min(1, elapsed / HOLD_MINE_DURATION_MS);
       hud.setMineProgress(downX, downY, progress);
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
         hud.setMineProgress(downX, downY, null);
-        adapter.sendCommand({
-          type: 'mineBlock',
-          x: holdTargetVoxel.x,
-          y: holdTargetVoxel.y,
-          z: holdTargetVoxel.z,
-        });
-        holdTargetVoxel = null;
+        if (holdBalloonId) {
+          adapter.sendCommand({ type: 'collectBalloon', balloonId: holdBalloonId });
+          holdBalloonId = null;
+        } else if (holdTargetVoxel) {
+          adapter.sendCommand({
+            type: 'mineBlock',
+            x: holdTargetVoxel.x,
+            y: holdTargetVoxel.y,
+            z: holdTargetVoxel.z,
+          });
+          holdTargetVoxel = null;
+        }
       }
     }
 

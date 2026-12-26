@@ -36,7 +36,6 @@ function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
   return ready ? `Basteln: ${out} (${needs})` : `Braucht ${needs} → ${out}`;
 }
 import type {
-  ActionMode,
   CameraMode,
   ControlMode,
   ItemType,
@@ -114,7 +113,6 @@ const ICONS = {
 export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
   onToggleControlMode(): void;
-  onToggleActionMode(): void;
   onToggleBuildDown(): void;
   onToggleCameraMode(): void;
   onResetCamera(): void;
@@ -137,9 +135,10 @@ export interface HudRenderState {
   inventory: Partial<Record<ItemType, number>>;
   availableRecipes: RecipeId[];
   controlMode: ControlMode;
-  actionMode: ActionMode;
   buildDownMode: boolean;
   cameraMode: CameraMode;
+  isTouchDevice: boolean;
+  mouseLookActive: boolean;
   colorIndex: number;
   hasPersonalSpider: boolean;
   autoTool: ToolType;
@@ -173,9 +172,9 @@ export class HudUI {
   private cleanupBadge!: HTMLSpanElement;
   private netDot!: HTMLSpanElement;
 
-  private actionModeBtn!: HTMLButtonElement;
   private buildDownBtn!: HTMLButtonElement;
   private toolWrap!: HTMLDivElement;
+  private crosshairEl!: HTMLDivElement;
   private itemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private noneBtn!: HTMLButtonElement;
   private craftButtons = new Map<RecipeId, HTMLButtonElement>();
@@ -414,13 +413,12 @@ export class HudUI {
 
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
-    this.actionModeBtn = this.makeBtn(ICONS.interact, () => this.cb.onToggleActionMode(), 'mode-interact', 'Modus: Interagieren');
     this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden', 'Abwärts bauen (Treppen & Leitern)');
     this.toolWrap = document.createElement('div');
     this.toolWrap.className = 'tool-badge-wrap';
     this.toolWrap.innerHTML = toolSvg('hand');
     this.setTooltip(this.toolWrap, `Werkzeug: ${TOOL_LABELS.hand}`);
-    modeGroup.append(this.actionModeBtn, this.buildDownBtn, this.toolWrap);
+    modeGroup.append(this.buildDownBtn, this.toolWrap);
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
@@ -461,12 +459,11 @@ export class HudUI {
     bottomRow.append(modeGroup, hotbarGroup, craftGroup);
     this.root.append(topRow, this.chasmChip, bottomRow);
 
-    // Multi-Button touch controls (hidden in 1-Button default mode)
+    // Multi-Button touch controls (ONLY shown on mobile/touch devices)
     this.multiPad = document.createElement('div');
     this.multiPad.className = 'multi-pad hidden';
     this.multiPad.append(
       this.makeBtn(ICONS.jump, () => this.cb.onJump(), '', 'Springen (Leertaste)'),
-      this.makeBtn(ICONS.mine, () => this.cb.onToggleActionMode(), '', 'Interagieren / Abbauen wechseln'),
       this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '', 'Spinne holen / rufen'),
       this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null), '', 'Auswahl aufheben')
     );
@@ -551,6 +548,11 @@ export class HudUI {
     this.qrModal.appendChild(card);
     this.root.appendChild(this.qrModal);
 
+    // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
+    this.crosshairEl = document.createElement('div');
+    this.crosshairEl.className = 'crosshair hidden';
+    this.root.appendChild(this.crosshairEl);
+
     // Floating mouse-over tooltip element (rendered outside scroll containers)
     this.tooltipEl = document.createElement('div');
     this.tooltipEl.className = 'hud-tooltip hidden';
@@ -566,6 +568,10 @@ export class HudUI {
     this.figureArrows.style.left = `${cx}px`;
     this.figureArrows.style.top = `${cy}px`;
     this.landBtn.classList.toggle('hidden', !isFlying);
+  }
+
+  closeModals(): void {
+    this.qrModal.classList.add('hidden');
   }
 
   pulseFallback(): void {
@@ -587,17 +593,31 @@ export class HudUI {
   }
 
   update(state: HudRenderState): void {
-    // Control mode
-    this.modeBtn.innerHTML = state.controlMode === 'one-button' ? ICONS.oneBtn : ICONS.multiBtn;
-    this.modeBtn.classList.toggle('active', state.controlMode === 'multi-button');
-    this.setTooltip(
-      this.modeBtn,
-      state.controlMode === 'one-button'
-        ? '1-Button-Modus aktiv (klicken für Mehrbutton)'
-        : 'Mehrbutton-Modus aktiv (klicken für 1-Button)'
-    );
-    this.multiPad.classList.toggle('hidden', state.controlMode !== 'multi-button');
-    this.dpadLeft.classList.toggle('hidden', state.controlMode !== 'multi-button');
+    // Control mode: desktop toggles Luanti Mouse-Look; mobile/touch toggles touch D-pad & action buttons
+    const showMobilePads = state.isTouchDevice && state.controlMode === 'multi-button';
+    this.multiPad.classList.toggle('hidden', !showMobilePads);
+    this.dpadLeft.classList.toggle('hidden', !showMobilePads);
+    this.crosshairEl.classList.toggle('hidden', !state.mouseLookActive);
+
+    if (state.isTouchDevice) {
+      this.modeBtn.innerHTML = state.controlMode === 'one-button' ? ICONS.oneBtn : ICONS.multiBtn;
+      this.modeBtn.classList.toggle('active', state.controlMode === 'multi-button');
+      this.setTooltip(
+        this.modeBtn,
+        state.controlMode === 'one-button'
+          ? 'Einfacher Modus (klicken für Touch-Steuerkreuz)'
+          : 'Touch-Steuerkreuz aktiv (klicken für einfach)'
+      );
+    } else {
+      this.modeBtn.innerHTML = state.mouseLookActive ? ICONS.camFree : ICONS.oneBtn;
+      this.modeBtn.classList.toggle('active', state.mouseLookActive);
+      this.setTooltip(
+        this.modeBtn,
+        state.mouseLookActive
+          ? 'Blick-Modus (Maus) aktiv — Esc zum Beenden'
+          : 'Blick-Modus starten (Luanti-Stil: Maus dreht Kamera, WASD läuft in Blickrichtung)'
+      );
+    }
 
     // Camera mode
     this.camBtn.innerHTML = state.cameraMode === 'follow' ? ICONS.camFollow : ICONS.camFree;
@@ -643,17 +663,6 @@ export class HudUI {
       this.cleanupBadge.textContent = `${state.frozenCount}`;
       this.setTooltip(this.cleanupBtn, `Eingefrorene Spieler aufräumen (${state.frozenCount})`);
     }
-
-    // Action mode toggle (interact vs mine) beside hotbar
-    this.actionModeBtn.innerHTML = state.actionMode === 'interact' ? ICONS.interact : ICONS.mine;
-    this.actionModeBtn.classList.toggle('mode-interact', state.actionMode === 'interact');
-    this.actionModeBtn.classList.toggle('mode-mine', state.actionMode === 'mine');
-    this.setTooltip(
-      this.actionModeBtn,
-      state.actionMode === 'interact'
-        ? 'Modus: Interagieren (klicken für Abbauen)'
-        : 'Modus: Abbauen (klicken für Interagieren)'
-    );
 
     // Step-down build toggle (visible when a placeable item is selected)
     const showBuildDown = state.selectedItem !== null && state.selectedItem !== 'rubber_balloon' && state.selectedItem !== 'silk_balloon';
