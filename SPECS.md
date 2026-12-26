@@ -25,19 +25,25 @@
   - **Reconnect:** Disconnectete Spielerfigur bleibt bis zum Reconnect eingefroren (optionales Aufräumen nur nach explizitem Host-Eingriff/Session-Ende).
 
 ## 3. Steuerung & Modi
-- **Umschaltbar:** 1-Button-Modus (Standard für 5-Jährige) und Mehrbutton-Modus.
-- **Automatik-Fallback:** Bei erkannter nicht funktionierender Bedienung (z. B. wiederholt blockierte Ziele oder Inaktivität nach Fehlschlag) Wechsel in den Einfach-Modus.
+- **Grundprinzip:** Alle Aktionen sind direkt mit Single-Click/Hold möglich (kein extra Modus-Umschalter nötig).
+- **Desktop vs. Mobil:**
+  - Auf Desktop schaltet das Modus-Symbol oben links den **Luanti-Blick-Modus** (Pointer Lock / Mouse-Look mit Fadenkreuz) ein/aus; `Esc` beendet den Modus und gibt den Zeiger zurück.
+  - Zusätzliche Touch-Steuerkreuze/Aktionsbuttons werden **nur auf mobilen Touch-Geräten** angezeigt (inkl. Automatik-Fallback in den Einfach-Modus bei wiederholt blockierten Aktionen oder Inaktivität).
+- **Tastatur & Maus (Luanti-Stil):**
+  - `WASD`/Pfeile laufen kontinuierlich **an der aktuellen Blick-/Kamerarichtung ausgerichtet** (mit sanftem Wall-Sliding, kein Raster-Zwang).
+  - Rechte Maustaste wird abgefangen (kein Browser-Kontextmenü).
+  - `1–9` wählen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, **Mausrad** und `[`/`]` wechseln durchs Inventar; `Strg + Mausrad` oder `+`/`-` zoomen die Kamera.
 - **Kamera:** Umschaltbar zwischen Follow-Cam (schwenkt beim Laufen sanft schräg oben hinter die Figur, mit Reset) und freier Kamera.
 - **Click-to-Move:**
-  - Klick startet Bewegung bis Hindernis.
+  - Klick auf nicht-interagierbare Blöcke oder weiter entfernte Stellen startet Bewegung bis Hindernis.
   - 1-Block-Hürde: automatisches Hochsteigen/Springen.
   - Schlucht (Kante): Stopp am Rand; **Doppelklick** löst Sprung aus.
   - Leiter: Klettern **nach oben und unten** (inkl. Einstieg von oben in eine Leiter unter den Füßen).
   - **Im Sprung:** Klicks haben keinen Effekt (ausgenommen im Wasser/Ballon).
-- **1-Button-Interaktion & Abbauen:**
-  - Default: Interaktion (z. B. Spinne, Ballon, Seidenball, Gummibaum, Leiter).
-  - Ohne Interaktion: Abbauen durch Halten (mit radialem Fortschrittsring).
-  - Ein klares Modus-Symbol neben der Icon-Leiste zeigt an, ob bei Objekten mit beiden Optionen interagiert oder abgebaut wird (kein Konflikt mit Long-Press/Doppelklick).
+- **Interaktion vs. Abbauen (vereinheitlicht über Klick vs. Halten):**
+  - **Kurzer Klick** auf interagierbare Objekte/Entities (Spinne, Ballon, Seidenball, Gummibaum, Leiter in Reichweite) → Interaktion.
+  - **Halten** (`450 ms` mit radialem Fortschrittsring) auf beliebige Blöcke oder platzierte Ballons → Abbauen bzw. Ballon einsammeln.
+  - Kein separater Interagieren/Abbauen-Umschalter mehr nötig; Auto-Tool-Badge zeigt automatisch das passende Werkzeug.
 - **Platzieren (1-Button-Ablauf):**
   - Gegenstand klicken → Platz klicken (im definierten Radius) → platzieren.
   - Einheitliche Zielberechnung für Ghost-Vorschau und Klick-Platzierung (kein Umleiten angrenzender Blöcke unter die Figur).
@@ -54,9 +60,9 @@
   - Sanftes automatisches Landen/Absteigen bei Bodenkontakt.
 - **HUD-Komfort & Feedback:**
   - Prozedurales Web-Audio mit Stummschalt-Icon.
-  - 6 auswählbare Avatar-Farbkacheln.
-  - Spinnen-Ruf-/Adopt-Icon mit `0/1`-Badge.
-  - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
+  - **Miniatur-Figur-Customizer:** Das Design-Icon zeigt die eigene aktuelle Figur in klein; beim Klicken klappt ein Icon-Panel auf mit Pulloverfarbe, Hut-/Hosenfarbe, Hautton, Hut-Stil (`cap`, `crown`, `beanie`, `ears`, `none`) und Gesicht (`smile`, `glasses`, `blush`, `star`).
+  - Spinnen-Icon mit `0/1` (vor Adoption) bzw. `★0..★3` (nach Adoption) zum Öffnen des Spinnen-Trainings.
+  - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
 
 ## 4. Welt, Ressourcen & Crafting
 - **Block-/Rohstofftypen (reduziert):** Luft, Gras, Erde, Sand, Stein, Wasserquelle (`water`), fließendes Wasser (`water_flow`), Gummibaum (liefert Gummi), Bäume allgemein (liefern Holz), Leiter.
@@ -72,7 +78,11 @@
   - **Keine Geysire** im Scope.
 
 ## 5. Spinnen & Begrenzungen
-- **Persönliche Spinne:** Jeder Spieler darf maximal **1** persönlich trainierte Spinne besitzen.
+- **Persönliche Spinne (trainierbar, 0–3 Sterne):**
+  - Jeder Spieler darf maximal **1** persönlich trainierte Spinne besitzen.
+  - Training über das Spinnen-Icon oder Klick auf die eigene Spinne: **Streicheln & loben (+1 XP)**, **Mit Seide füttern (+2 XP / 1 Stern)**, **Kunststück / Freudensprung**.
+  - Sichtbarer Fortschritt durch `1–3` kreisende goldene Sterne (und Krone ab 3 Sternen).
+  - Befehle: **Folgen**, **Hier bleiben** und **Seide sammeln** (ab 1 Stern; sammelt selbstständig nahe Seidenbälle ins eigene Inventar ein).
 - **Welt-/Netz-Spinnen:** Nicht spielergebunden; sitzen im Netz und werfen periodisch Seidenbälle ab.
 - **Seidenball-Limit:** Harte Obergrenze für Seidenbälle in der Nähe einer Spinne (Radius + Max-Anzahl), damit kein Spam/Overdraw entsteht; überschüssige Bälle werden nicht erzeugt bzw. älteste recycelt.
 
