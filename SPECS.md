@@ -41,15 +41,17 @@
   - Leiter: Klettern **nach oben und unten** (inkl. Einstieg von oben in eine Leiter unter den Füßen).
   - **Im Sprung:** Klicks haben keinen Effekt (ausgenommen im Wasser/Ballon).
 - **Interaktion vs. Abbauen (vereinheitlicht über Klick vs. Halten):**
-  - **Kurzer Klick** auf interagierbare Objekte/Entities (Spinne, Ballon, Seidenball, Gummibaum, Leiter in Reichweite) → Interaktion.
+  - **Kurzer Klick** auf interagierbare Objekte/Entities (Spinne, Ballon, Leiter, Kletter-Seil, Blume, Schlafsack, Sprudelquelle in Reichweite) → Interaktion.
   - **Halten** (`450 ms` mit radialem Fortschrittsring) auf beliebige Blöcke oder platzierte Ballons → Abbauen bzw. Ballon einsammeln.
   - Kein separater Interagieren/Abbauen-Umschalter mehr nötig; Auto-Tool-Badge zeigt automatisch das passende Werkzeug.
-- **Platzieren (1-Button-Ablauf):**
-  - Gegenstand klicken → Platz klicken (im definierten Radius) → platzieren.
+- **Platzieren & Pinsel (1-Button-Ablauf):**
+  - Gegenstand (oder Pinselfarbe) klicken → Platz klicken (im definierten Radius) → platzieren bzw. anmalen.
+  - **Auto-Zeiger:** Wird ein ausgewähltes Item/eine Farbe leer (`0`) oder wird auf eine zu weit entfernte Stelle geklickt, wechselt das Spiel automatisch auf den Zeiger zurück und läuft zur geklickten Stelle.
   - Einheitliche Zielberechnung für Ghost-Vorschau und Klick-Platzierung (kein Umleiten angrenzender Blöcke unter die Figur).
   - Belegte Plätze werden abgelehnt und als roter Ghost dargestellt.
   - **Pillar-Kollision:** Bei „Block exakt im eigenen Fuß-Voxel“ nur bei freier Kopffreiheit direkt unter den Füßen anheben und Figur nach oben schieben, sonst ablehnen.
-  - **Treppen & Leitern nach unten bauen:** Automatisches Kanten-Runtersnappen (`feetY - 1`) sowie expliziter Abwärtsbau-Umschalter (`↘`) neben dem Aktionsmodus.
+  - **Treppen, Leitern & Seile nach unten bauen:** Automatisches Kanten-Runtersnappen (`feetY - 1`), expliziter Abwärtsbau-Umschalter (`↘`) sowie automatisches Verlängern hängender Seile straight nach unten.
+  - **3D-Pinseltool:** Eigenes Pinsel-Icon öffnet die 4 herstellbaren Farben (`Rot, Gelb, Blau, Lila`). Ein Klick färbt Blöcke (inkl. Leitern, Seile, Schlafsäcke, Sprudelquellen via Vertex-Colors) oder platzierte Ballons live ein.
 - **Einfaches Planschen & Waten (kein Tauchmodus):**
   - Kein Unterwasser-Overlay, kein Tauch-Modus und keine separaten Hoch/Tauchen-Buttons (`swim-pad`).
   - Klick auf Wasser oder Laufen mit `WASD` watet ganz normal durch flache Gräben (sanfte Wategeschwindigkeit `WADE_SPEED = 3.2`, leichtes Plätschern beim Einstieg).
@@ -68,31 +70,35 @@
   - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
 
 ## 4. Welt, Ressourcen & Crafting
-- **Block-/Rohstofftypen (reduziert):** Luft, Gras, Erde, Sand, Stein, Wasserquelle (`water`), fließendes Wasser (`water_flow`), Gummibaum (liefert Gummi), Bäume allgemein (liefern Holz), Leiter.
-- **Wasserphysik (Sprudelquellen-Modell):**
+- **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras, Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), einfache Bäume/Holz (`wood`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, schleudert fröhlich hoch), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
+- **Wasserphysik (Sprudelquellen-Modell mit einstellbarer Stärke):**
   - Wasser kommt **ausschließlich** aus animierten **Sprudelquellen** (`water`, max. `8`) — steingefasste Springbrunnen-Blöcke mit aufsprudelnder Wassersäule und bogenförmigen Tröpfchen.
-  - Jede Sprudelquelle besitzt ein festes **Wasser-Budget** (`32` Blöcke, deterministische Gravity-First-BFS), sodass schmale gebaute Gräben/Kanäle weit und gleichmäßig gefüllt werden, während tiefe Gruben oder Höhlen niemals unkontrolliert überfluten.
-  - Einströmendes Wasser fällt zuerst nach unten (und verbraucht dort sein Budget), bevor es sich ebenmäßig ausbreitet; Dämme lenken das Budget sofort um, das Entfernen der Quelle trocknet ihren Kanal sauber aus.
+  - **Kurzer Klick** auf eine Sprudelquelle schaltet die **Stärke in 3 Stufen** um: **Klein (`8`) → Mittel (`20`) → Stark (`36` Wasserblöcke)** — direkt sichtbar an Strahlhöhe und Tröpfchen-Weite.
+  - Jede Quelle verteilt ihr festes **Wasser-Budget** per deterministischer Gravity-First-BFS: schmale gebaute Gräben/Kanäle fließen weit und gleichmäßig, tiefe Gruben oder Höhlen überfluten niemals unkontrolliert. Dämme lenken das Budget sofort um, das Entfernen der Quelle trocknet ihren Kanal sauber aus.
   - Einheitliche flache Kanaloberfläche (`0.78` Blockhöhe) ohne hässliche Stufenkanten; Sleep-on-Equilibrium (0 CPU im Ruhezustand).
-- **Starterwelt (`48×48×24`, `3×3` Chunks):** Deterministischer Seed-Generator mit zentraler Bauwiese, 1-Block-Terrasse, Mini-Schlucht, Aussichtsklippe mit Leiter, begehbarer Starter-Höhle, **Sprudelquellen-Becken mit sandigem Starter-Kanal** und Plansch-Pfütze (östlich der Wiese), Holz-/Gummibäumen und 3 Welt-Spinnen.
-- **Crafting:** Inventar-gestützte Rezept-Vorschläge (nur gültige Kacheln aktiv; nicht verfügbare Kacheln gedimmt, aber für Tooltips hoverbar), Auto-Tool-Auswahl je nach Anwendung.
-- **Ballons:**
-  - Gummi-Ballon: Basis-Auftrieb/Traglast/Fluggeschwindigkeit.
-  - Seide-Ballon: höherer Auftrieb, höhere Maximalhöhe & schnellere Fluggeschwindigkeit.
-  - **Keine Geysire** im Scope.
+- **Starterwelt (`48×48×24`, `3×3` Chunks):** Deterministischer Seed-Generator mit zentraler Bauwiese, **4-farbigen Blumenbeeten**, 1-Block-Terrasse, Mini-Schlucht, Aussichtsklippe mit Leiter, begehbarer Starter-Höhle, **Sprudelquellen-Becken mit sandigem Starter-Kanal** und Plansch-Pfütze (östlich der Wiese), einfachen Holzbäumen und **7 frei herumlaufenden Spinnen** (je 1 pro Charakter-Rolle).
+- **Crafting & Farben mischen:** Inventar-gestützte Rezept-Vorschläge (`2× Holz → 2× Leiter`, **`1× Farbbasis + 1× Blume → 3× Farbe`** in Rot/Gelb/Blau/Lila). Auto-Tool-Auswahl je nach Anwendung.
+- **Ballon:** Einheitlicher Ballon (`silk_balloon`) mit Auftrieb, sanfter 3D-Steuerung und optionalem Einfärben per Pinsel.
+- **Keine Geysire** im Scope.
 
 ## 5. Spinnen & Begrenzungen
-- **Persönliche Spinne (farbig wachsend: Lavendel → Türkis → Gold → Regenbogen):**
-  - Jeder Spieler darf maximal **1** persönliche Spinne besitzen.
-  - **Spielen & Streicheln** entwickelt die Spinne sichtbar weiter und wechselt ihre Farbe über 4 Stufen (auf Stufe 3 mit animiertem Regenbogen-Leuchten).
-  - Klare, kompakte Optionen: **Folgen / Warten**, **Seiden-Fächer weben** (`1× Seide → Seiden-Fächer` ab Stufe 0, schaltet horizontale Luftsteuerung im Ballon frei), **Spinnen-Hüpfer** (Extra-Sprung ohne Fallschaden, ab Türkis) und **1× Seide → Seide-Ballon spinnen** (ab Gold).
-  - **Mitfliegen am Seidenfaden:** Wenn die Spinne im Modus `Folgen` mit dem Ballon mitfliegt, wirft sie einen sichtbaren Seidenfaden zur Figur und hängt leicht pendelnd darunter.
-- **Welt-/Netz-Spinnen:** Nicht spielergebunden; sitzen im Netz und werfen periodisch Seidenbälle ab.
-- **Seidenball-Limit:** Harte Obergrenze für Seidenbälle in der Nähe einer Spinne (Radius + Max-Anzahl), damit kein Spam/Overdraw entsteht; überschüssige Bälle werden nicht erzeugt bzw. älteste recycelt.
+- **7 frei herumlaufende Spinnen-Charaktere (Farbe = Lieblingsblume, Hut/Frisur = Talent):**
+  - Alle Spinnen wandern frei über die Wiesen (keine statischen Netze, kein Seidenball-Spam).
+  - **4 Farben** (`Rot, Gelb, Blau, Lila`) zeigen sofort, mit welcher **Blume** die Spinne angefüttert werden muss; bei falscher Blume oder leerem Klick zeigt eine Sprechblase die gewünschte Blumenfarbe.
+  - **7 Charaktere mit eigenem 3D-Hut** & sichtbarem **Werkeln am Rohstoff-Ort** (unterschiedliche Dauer, dann fröhliches Zurückbringen):
+    1. **Hüpf-Netz / Trampolin** *(ohne Hut, ~3,5 s)* — Baum/Wiese
+    2. **Farbbasis (`2×`)** *(Maler-Baskenmütze, ~4,5 s)* — Blumen/Wasser
+    3. **Kletter-Seile (`3×`)** *(Entdecker-Kappe, ~5 s)* — Baum/Holz
+    4. **Seiden-Fächer** *(Schleifchen, ~6,5 s)* — Baum/Wiese (schaltet horizontale Ballon-Steuerung frei)
+    5. **Schlafsack** *(Bommel-Schlafmütze, ~8 s)* — Blumen/Wiese
+    6. **Ballon** *(Fliegerbrille, ~9,5 s)* — Baum/Wiese
+    7. **Sprudelquelle** *(blaue Tropfen-Krone, ~11 s)* — Stein/Sand
+- **Haustier-Regel & Freilassen:** Jeder Spieler darf maximal **1** persönliche Spinne haben und kann sie jederzeit wieder **freilassen** (sie wandert dann mit Farbe & Hut weiter frei in der Welt).
+- **Mitfliegen am Seidenfaden:** Wenn die Spinne im Modus `Folgen` mit dem Ballon mitfliegt, wirft sie einen sichtbaren Seidenfaden zur Figur und hängt leicht pendelnd darunter.
 
 ## 6. Speicher- & Ladeformat (`spinnenland-save`)
 - **Format:** JSON (`.spinnenland.json`) mit `format: "spinnenland-save"`, `version: 1` und Palette-Mapping für Chunk-RLE-Daten.
-- **Inhalt:** Welt-Seed, Chunk-Größe, Palette, RLE-Chunks, optionales `waterLevels`-Mapping (abwärtskompatibel), Spieler-Looks & Positionen, persönliche/Welt-Spinnen, Seidenbälle, Ballons.
+- **Inhalt:** Welt-Seed, Chunk-Größe, Palette, RLE-Chunks, optionale `waterLevels`, `fountainStrengths` (`1..3`) und `blockColors` (abwärtskompatibel; entferntes `rubber_tree` wird auf `wood` migriert), Spieler-Looks & Positionen, persönliche/freie Spinnen (inkl. Farbe, Rolle, Hut), Ballons.
 - **Host-Save-Verhalten:**
   - Periodisches Autosave in Temp-Datei (`.tmp`).
   - Sauberes Ende schreibt finalen Snapshot und räumt Temp-Datei auf.
@@ -103,8 +109,8 @@
   - Welt: `48×48×24` (`CHUNK_SIZE = 16`, `3×3` Chunks), `PLAYER_HEIGHT = 1.2`, Tick-Rate `15 Hz`.
   - Aktionsradien: Platzieren/Abbauen/Interagieren `4.5`, Seidenball-Einsammeln `1.2`.
   - Eingabe: Hold-to-Mine `450 ms`, Doppelklick-Fenster `350 ms`, Auto-Fallback nach `5` blockierten Aktionen in `15 s` oder `20 s` Inaktivität nach Fehlschlag.
-  - Spinnen/Seide: max. `1` persönliche Spinne, Cooldown `8 s`, max. `5` Seidenbälle im Radius `6.0` (global `40`).
-  - Wasser/Autosave: max. `8` Sprudelquellen (`water`), Budget `32` Blöcke pro Quelle, `WADE_SPEED = 3.2`, Autosave alle `15 s`.
+  - Spinnen/Blumen: max. `1` persönliche Spinne (freilassbar), `7` freie Rollen, `4` Blumen-/Spinnen-/Malfarben (`Rot, Gelb, Blau, Lila`).
+  - Wasser/Autosave: max. `8` Sprudelquellen (`water`), 3 Stärken (`8 / 20 / 36` Blöcke Budget), `WADE_SPEED = 3.2`, Autosave alle `15 s`.
 - **Verbleibende Ausbaupunkte (nach v1):**
   - Eigenständiges Single-Executable-Binary für den LAN-Host (Node SEA / Go).
   - Ballon-Traglast als echte Transport-Mechanik für Blöcke/Objekte sowie Einsammeln/Abbauen platzierter Ballons im Abbau-Modus.
