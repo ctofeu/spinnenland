@@ -1,0 +1,424 @@
+import * as THREE from 'three';
+import { PLAYER_HEIGHT } from '@shared/constants';
+import type { Balloon, PersonalSpider, PlayerState, SilkBall, WorldSpider } from '@shared/types';
+import type { VoxelMaterialSet } from './textures';
+
+interface PlayerRig {
+  group: THREE.Group;
+  bodyMat: THREE.MeshLambertMaterial;
+  accentMat: THREE.MeshLambertMaterial;
+  skinMat: THREE.MeshLambertMaterial;
+  eyeMat: THREE.MeshBasicMaterial;
+  leftLeg: THREE.Mesh;
+  rightLeg: THREE.Mesh;
+  leftArm: THREE.Mesh;
+  rightArm: THREE.Mesh;
+  frozenHalo: THREE.Mesh;
+  currentOpacity: number;
+}
+
+interface SpiderRig {
+  group: THREE.Group;
+  legs: THREE.Mesh[];
+}
+
+export class EntitiesRenderer {
+  private scene: THREE.Scene;
+  private webMat: THREE.MeshBasicMaterial;
+  private players = new Map<string, PlayerRig>();
+  private personalSpiders = new Map<string, SpiderRig>();
+  private worldSpiders = new Map<string, THREE.Group>();
+  private silkBalls = new Map<string, THREE.Mesh>();
+  private balloons = new Map<string, THREE.Group>();
+
+  private ghostMesh: THREE.Group;
+  private ghostFillMat: THREE.MeshBasicMaterial;
+  private ghostEdgeMat: THREE.LineBasicMaterial;
+  private moveMarker: THREE.Mesh;
+
+  private raycaster = new THREE.Raycaster();
+  private tmpCam = new THREE.Vector3();
+  private tmpTarget = new THREE.Vector3();
+  private tmpDir = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, materials: VoxelMaterialSet) {
+    this.scene = scene;
+    this.webMat = materials.web;
+
+    // Placement Ghost (green = valid, red = rejected/occupied)
+    this.ghostMesh = new THREE.Group();
+    const fillGeo = new THREE.BoxGeometry(1.01, 1.01, 1.01);
+    this.ghostFillMat = new THREE.MeshBasicMaterial({
+      color: 0x4caf50,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false,
+    });
+    const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.03, 1.03, 1.03));
+    this.ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x2e7d32 });
+    this.ghostMesh.add(new THREE.Mesh(fillGeo, this.ghostFillMat));
+    this.ghostMesh.add(new THREE.LineSegments(edgeGeo, this.ghostEdgeMat));
+    this.ghostMesh.visible = false;
+    this.scene.add(this.ghostMesh);
+
+    // Click-to-move destination ring
+    const ringGeo = new THREE.RingGeometry(0.24, 0.38, 24);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffeb3b,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.moveMarker = new THREE.Mesh(ringGeo, ringMat);
+    this.moveMarker.visible = false;
+    this.scene.add(this.moveMarker);
+  }
+
+  getInteractableObjects(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [];
+    for (const grp of this.worldSpiders.values()) out.push(grp);
+    for (const rig of this.personalSpiders.values()) out.push(rig.group);
+    for (const mesh of this.silkBalls.values()) out.push(mesh);
+    for (const grp of this.balloons.values()) out.push(grp);
+    return out;
+  }
+
+  setGhost(pos: { x: number; y: number; z: number } | null, valid: boolean, timeSec: number): void {
+    if (!pos) {
+      this.ghostMesh.visible = false;
+      return;
+    }
+    this.ghostMesh.visible = true;
+    this.ghostMesh.position.set(Math.floor(pos.x) + 0.5, Math.floor(pos.y) + 0.5, Math.floor(pos.z) + 0.5);
+    const pulse = 0.28 + Math.sin(timeSec * (valid ? 4 : 10)) * 0.12;
+    this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
+    this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;
+    this.ghostEdgeMat.color.setHex(valid ? 0x2e7d32 : 0xb71c1c);
+  }
+
+  private createPlayerRig(p: PlayerState): PlayerRig {
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color: p.look.bodyColor, transparent: true, opacity: 1 });
+    const accentMat = new THREE.MeshLambertMaterial({ color: p.look.accentColor, transparent: true, opacity: 1 });
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xffdcb8, transparent: true, opacity: 1 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 1 });
+
+    // Total height = PLAYER_HEIGHT = 1.2 blocks
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), bodyMat);
+    torso.position.y = 0.56;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.4), skinMat);
+    head.position.y = 0.98;
+    head.castShadow = true;
+    group.add(head);
+
+    // Cute hat/cap matching accent color
+    const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.44), accentMat);
+    hat.position.y = 1.16;
+    group.add(hat);
+
+    // Eyes on +Z front face
+    const eyeGeo = new THREE.BoxGeometry(0.07, 0.08, 0.04);
+    const lEye = new THREE.Mesh(eyeGeo, eyeMat);
+    lEye.position.set(-0.09, 1.0, 0.2);
+    const rEye = new THREE.Mesh(eyeGeo, eyeMat);
+    rEye.position.set(0.09, 1.0, 0.2);
+    group.add(lEye, rEye);
+
+    const legGeo = new THREE.BoxGeometry(0.16, 0.34, 0.18);
+    const leftLeg = new THREE.Mesh(legGeo, accentMat);
+    leftLeg.position.set(-0.11, 0.17, 0);
+    leftLeg.castShadow = true;
+    const rightLeg = new THREE.Mesh(legGeo, accentMat);
+    rightLeg.position.set(0.11, 0.17, 0);
+    rightLeg.castShadow = true;
+    group.add(leftLeg, rightLeg);
+
+    const armGeo = new THREE.BoxGeometry(0.13, 0.36, 0.16);
+    const leftArm = new THREE.Mesh(armGeo, bodyMat);
+    leftArm.position.set(-0.31, 0.58, 0);
+    const rightArm = new THREE.Mesh(armGeo, bodyMat);
+    rightArm.position.set(0.31, 0.58, 0);
+    group.add(leftArm, rightArm);
+
+    // Ice halo ring shown only when disconnected & frozen
+    const haloGeo = new THREE.TorusGeometry(0.46, 0.04, 8, 24);
+    haloGeo.rotateX(Math.PI / 2);
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.85 });
+    const frozenHalo = new THREE.Mesh(haloGeo, haloMat);
+    frozenHalo.position.y = 0.08;
+    frozenHalo.visible = false;
+    group.add(frozenHalo);
+
+    this.scene.add(group);
+    return {
+      group,
+      bodyMat,
+      accentMat,
+      skinMat,
+      eyeMat,
+      leftLeg,
+      rightLeg,
+      leftArm,
+      rightArm,
+      frozenHalo,
+      currentOpacity: 1,
+    };
+  }
+
+  private createSpiderMesh(color: string, withWeb: boolean): { group: THREE.Group; legs: THREE.Mesh[] } {
+    const group = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color: withWeb ? 0x5d4a66 : color });
+    const legMat = new THREE.MeshLambertMaterial({ color: 0x3b2f42 });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), bodyMat);
+    body.scale.set(1.1, 0.8, 1.25);
+    body.position.y = 0.25;
+    body.castShadow = true;
+    group.add(body);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), bodyMat);
+    head.position.set(0, 0.27, 0.28);
+    group.add(head);
+
+    // Cute big friendly eyes
+    for (const side of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+      e.position.set(side * 0.09, 0.32, 0.44);
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), pupilMat);
+      p.position.set(side * 0.09, 0.32, 0.495);
+      group.add(e, p);
+    }
+
+    const legs: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.05), legMat);
+        const zOff = (i - 1.5) * 0.14;
+        leg.position.set(side * 0.34, 0.17, zOff + 0.05);
+        leg.rotation.z = side * -0.45;
+        group.add(leg);
+        legs.push(leg);
+      }
+    }
+
+    if (withWeb) {
+      const webPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), this.webMat);
+      webPlane.position.set(0, 0.25, -0.05);
+      group.add(webPlane);
+    }
+
+    return { group, legs };
+  }
+
+  private createBalloonMesh(b: Balloon): THREE.Group {
+    const group = new THREE.Group();
+    const isSilk = b.kind === 'silk';
+    const radius = isSilk ? 0.52 : 0.42;
+
+    const orbMat = new THREE.MeshLambertMaterial({
+      color: b.color,
+      emissive: isSilk ? new THREE.Color(0x311b92) : new THREE.Color(0x000000),
+      emissiveIntensity: isSilk ? 0.25 : 0,
+    });
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 16), orbMat);
+    orb.scale.set(1, 1.15, 1);
+    orb.castShadow = true;
+    group.add(orb);
+
+    const knot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 8), orbMat);
+    knot.position.y = -radius * 1.15;
+    group.add(knot);
+
+    const stringGeo = new THREE.CylinderGeometry(0.015, 0.015, 1.2, 6);
+    const stringMat = new THREE.MeshBasicMaterial({ color: 0xf5f5f5 });
+    const string = new THREE.Mesh(stringGeo, stringMat);
+    string.position.y = -radius * 1.15 - 0.6;
+    group.add(string);
+
+    // Small basket seat underneath
+    const basket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.22, 0.16, 10),
+      new THREE.MeshLambertMaterial({ color: 0xb97a45 })
+    );
+    basket.position.y = -radius * 1.15 - 1.25;
+    group.add(basket);
+
+    return group;
+  }
+
+  update(
+    players: PlayerState[],
+    localPlayerId: string,
+    personalSpiders: PersonalSpider[],
+    worldSpiders: WorldSpider[],
+    silkBalls: SilkBall[],
+    balloons: Balloon[],
+    camera: THREE.Camera,
+    terrainMeshes: THREE.Object3D[],
+    timeSec: number,
+    dtSec: number
+  ): void {
+    // 1. Sync players + LOS semi-transparent fade when blocked
+    const seenPlayers = new Set<string>();
+    for (const p of players) {
+      seenPlayers.add(p.id);
+      let rig = this.players.get(p.id);
+      if (!rig) {
+        rig = this.createPlayerRig(p);
+        this.players.set(p.id, rig);
+      }
+      rig.group.position.set(p.x, p.y, p.z);
+      rig.group.rotation.y = p.yaw;
+      rig.bodyMat.color.set(p.look.bodyColor);
+      rig.accentMat.color.set(p.look.accentColor);
+      rig.frozenHalo.visible = p.frozen;
+
+      const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
+      rig.leftLeg.rotation.x = swing;
+      rig.rightLeg.rotation.x = -swing;
+      rig.leftArm.rotation.x = -swing * 0.7;
+      rig.rightArm.rotation.x = swing * 0.7;
+
+      // Line-of-sight opacity fade when camera sightline to player is obstructed
+      let targetOpacity = p.frozen ? 0.65 : 1.0;
+      if (terrainMeshes.length > 0 && p.id === localPlayerId) {
+        camera.getWorldPosition(this.tmpCam);
+        this.tmpTarget.set(p.x, p.y + PLAYER_HEIGHT * 0.65, p.z);
+        this.tmpDir.copy(this.tmpTarget).sub(this.tmpCam);
+        const dist = this.tmpDir.length();
+        if (dist > 0.5) {
+          this.tmpDir.normalize();
+          this.raycaster.set(this.tmpCam, this.tmpDir);
+          this.raycaster.near = 0.2;
+          this.raycaster.far = dist - 0.35;
+          const hits = this.raycaster.intersectObjects(terrainMeshes, false);
+          if (hits.length > 0) {
+            targetOpacity = 0.32;
+          }
+        }
+      }
+      rig.currentOpacity += (targetOpacity - rig.currentOpacity) * Math.min(1, dtSec * 10);
+      rig.bodyMat.opacity = rig.currentOpacity;
+      rig.accentMat.opacity = rig.currentOpacity;
+      rig.skinMat.opacity = rig.currentOpacity;
+      rig.eyeMat.opacity = rig.currentOpacity;
+
+      if (p.id === localPlayerId) {
+        if (p.moveTarget) {
+          this.moveMarker.visible = true;
+          this.moveMarker.position.set(p.moveTarget.x, p.moveTarget.y + 0.06, p.moveTarget.z);
+          const s = 0.9 + Math.sin(timeSec * 6) * 0.14;
+          this.moveMarker.scale.set(s, s, s);
+        } else {
+          this.moveMarker.visible = false;
+        }
+      }
+    }
+    for (const [id, rig] of this.players.entries()) {
+      if (!seenPlayers.has(id)) {
+        this.scene.remove(rig.group);
+        this.players.delete(id);
+      }
+    }
+
+    // 2. Sync personal spiders
+    const seenPersonal = new Set<string>();
+    for (const sp of personalSpiders) {
+      seenPersonal.add(sp.id);
+      let rig = this.personalSpiders.get(sp.id);
+      if (!rig) {
+        rig = this.createSpiderMesh(sp.color, false);
+        rig.group.userData = { targetType: 'personal_spider', targetId: sp.id };
+        this.scene.add(rig.group);
+        this.personalSpiders.set(sp.id, rig);
+      }
+      const bounce = sp.happyTimerMs > 0 ? Math.abs(Math.sin(timeSec * 14)) * 0.35 : 0;
+      rig.group.position.set(sp.x, sp.y + bounce, sp.z);
+      rig.group.rotation.y = sp.yaw;
+      for (let i = 0; i < rig.legs.length; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
+      }
+    }
+    for (const [id, rig] of this.personalSpiders.entries()) {
+      if (!seenPersonal.has(id)) {
+        this.scene.remove(rig.group);
+        this.personalSpiders.delete(id);
+      }
+    }
+
+    // 3. Sync world spiders
+    const seenWorld = new Set<string>();
+    for (const sp of worldSpiders) {
+      seenWorld.add(sp.id);
+      let grp = this.worldSpiders.get(sp.id);
+      if (!grp) {
+        grp = this.createSpiderMesh('#5d4a66', true).group;
+        grp.userData = { targetType: 'world_spider', targetId: sp.id };
+        this.scene.add(grp);
+        this.worldSpiders.set(sp.id, grp);
+      }
+      grp.position.set(sp.x, sp.y + Math.sin(timeSec * 2 + sp.homeX) * 0.08, sp.z);
+    }
+    for (const [id, grp] of this.worldSpiders.entries()) {
+      if (!seenWorld.has(id)) {
+        this.scene.remove(grp);
+        this.worldSpiders.delete(id);
+      }
+    }
+
+    // 4. Sync silk balls
+    const seenSilk = new Set<string>();
+    for (const ball of silkBalls) {
+      seenSilk.add(ball.id);
+      let mesh = this.silkBalls.get(ball.id);
+      if (!mesh) {
+        mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 12, 12),
+          new THREE.MeshLambertMaterial({
+            color: 0xf7f4ff,
+            emissive: 0xd1c4e9,
+            emissiveIntensity: 0.45,
+          })
+        );
+        mesh.userData = { targetType: 'silk_ball', targetId: ball.id };
+        this.scene.add(mesh);
+        this.silkBalls.set(ball.id, mesh);
+      }
+      mesh.position.set(ball.x, ball.y + Math.sin(timeSec * 3.5 + ball.seq) * 0.1, ball.z);
+    }
+    for (const [id, mesh] of this.silkBalls.entries()) {
+      if (!seenSilk.has(id)) {
+        this.scene.remove(mesh);
+        this.silkBalls.delete(id);
+      }
+    }
+
+    // 5. Sync balloons
+    const seenBalloons = new Set<string>();
+    for (const b of balloons) {
+      seenBalloons.add(b.id);
+      let grp = this.balloons.get(b.id);
+      if (!grp) {
+        grp = this.createBalloonMesh(b);
+        grp.userData = { targetType: 'balloon', targetId: b.id };
+        this.scene.add(grp);
+        this.balloons.set(b.id, grp);
+      }
+      grp.position.set(b.x, b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.08, b.z);
+    }
+    for (const [id, grp] of this.balloons.entries()) {
+      if (!seenBalloons.has(id)) {
+        this.scene.remove(grp);
+        this.balloons.delete(id);
+      }
+    }
+  }
+}

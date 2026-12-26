@@ -1,0 +1,203 @@
+import * as THREE from 'three';
+
+function makeCanvas(size = 32): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  return [canvas, ctx];
+}
+
+function toTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+function addNoise(ctx: CanvasRenderingContext2D, size: number, amount: number, seed: number): void {
+  let s = seed >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const v = Math.floor((rand() - 0.5) * amount);
+      ctx.fillStyle = v > 0 ? `rgba(255,255,255,${v / 255})` : `rgba(0,0,0,${-v / 255})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+}
+
+export interface VoxelMaterialSet {
+  grassTop: THREE.MeshLambertMaterial;
+  grassSide: THREE.MeshLambertMaterial;
+  dirt: THREE.MeshLambertMaterial;
+  sand: THREE.MeshLambertMaterial;
+  stone: THREE.MeshLambertMaterial;
+  water: THREE.MeshLambertMaterial;
+  rubberTreeTop: THREE.MeshLambertMaterial;
+  rubberTreeSide: THREE.MeshLambertMaterial;
+  woodTop: THREE.MeshLambertMaterial;
+  woodSide: THREE.MeshLambertMaterial;
+  ladder: THREE.MeshLambertMaterial;
+  web: THREE.MeshBasicMaterial;
+}
+
+export function createVoxelMaterials(): VoxelMaterialSet {
+  // Grass top
+  const [gt, gtc] = makeCanvas();
+  gtc.fillStyle = '#6ec04f';
+  gtc.fillRect(0, 0, 32, 32);
+  addNoise(gtc, 32, 36, 11);
+  // Tiny bright flower specks
+  gtc.fillStyle = '#a8e070';
+  gtc.fillRect(4, 6, 4, 4);
+  gtc.fillRect(20, 18, 4, 4);
+  gtc.fillRect(10, 24, 3, 3);
+
+  // Grass side
+  const [gs, gsc] = makeCanvas();
+  gsc.fillStyle = '#9c6b43';
+  gsc.fillRect(0, 0, 32, 32);
+  addNoise(gsc, 32, 32, 22);
+  gsc.fillStyle = '#6ec04f';
+  gsc.fillRect(0, 0, 32, 8);
+  for (let x = 0; x < 32; x += 4) {
+    gsc.fillRect(x, 8, 2, (x % 8 === 0 ? 4 : 2));
+  }
+
+  // Dirt
+  const [dc, dctx] = makeCanvas();
+  dctx.fillStyle = '#9c6b43';
+  dctx.fillRect(0, 0, 32, 32);
+  addNoise(dctx, 32, 42, 33);
+
+  // Sand
+  const [sc, sctx] = makeCanvas();
+  sctx.fillStyle = '#efd28d';
+  sctx.fillRect(0, 0, 32, 32);
+  addNoise(sctx, 32, 28, 44);
+
+  // Stone
+  const [stc, stctx] = makeCanvas();
+  stctx.fillStyle = '#8d969c';
+  stctx.fillRect(0, 0, 32, 32);
+  addNoise(stctx, 32, 40, 55);
+  stctx.strokeStyle = 'rgba(50,60,70,0.22)';
+  stctx.lineWidth = 2;
+  stctx.strokeRect(2, 2, 14, 14);
+  stctx.strokeRect(16, 16, 14, 14);
+
+  // Water
+  const [wc, wctx] = makeCanvas();
+  wctx.fillStyle = '#3fb8f0';
+  wctx.fillRect(0, 0, 32, 32);
+  wctx.fillStyle = 'rgba(255,255,255,0.28)';
+  wctx.fillRect(2, 6, 12, 3);
+  wctx.fillRect(16, 18, 12, 3);
+  wctx.fillRect(6, 26, 10, 2);
+
+  // Rubber tree (bark with cute white latex drops)
+  const [rts, rtsctx] = makeCanvas();
+  rtsctx.fillStyle = '#735a4c';
+  rtsctx.fillRect(0, 0, 32, 32);
+  rtsctx.fillStyle = '#5c463a';
+  for (let x = 2; x < 32; x += 6) rtsctx.fillRect(x, 0, 2, 32);
+  rtsctx.fillStyle = '#f8f9fa';
+  rtsctx.fillRect(8, 10, 4, 8);
+  rtsctx.fillRect(20, 6, 4, 11);
+  rtsctx.fillStyle = '#fff59d';
+  rtsctx.fillRect(8, 16, 4, 3);
+  rtsctx.fillRect(20, 15, 4, 3);
+
+  const [rtt, rttctx] = makeCanvas();
+  rttctx.fillStyle = '#4cb58d';
+  rttctx.fillRect(0, 0, 32, 32);
+  addNoise(rttctx, 32, 32, 77);
+  rttctx.fillStyle = '#f4fff8';
+  rttctx.fillRect(6, 8, 4, 4);
+  rttctx.fillRect(22, 20, 4, 4);
+
+  // Regular wood tree
+  const [ws, wsctx] = makeCanvas();
+  wsctx.fillStyle = '#9e6b3f';
+  wsctx.fillRect(0, 0, 32, 32);
+  wsctx.fillStyle = '#7c512d';
+  for (let x = 0; x < 32; x += 6) wsctx.fillRect(x, 0, 2, 32);
+  addNoise(wsctx, 32, 24, 88);
+
+  const [wt, wtctx] = makeCanvas();
+  wtctx.fillStyle = '#59a63d';
+  wtctx.fillRect(0, 0, 32, 32);
+  addNoise(wtctx, 32, 34, 99);
+
+  // Ladder (transparent background with crisp wooden rungs)
+  const [lc, lctx] = makeCanvas();
+  lctx.clearRect(0, 0, 32, 32);
+  lctx.fillStyle = '#b97a45';
+  lctx.fillRect(5, 0, 5, 32);
+  lctx.fillRect(22, 0, 5, 32);
+  lctx.fillStyle = '#d49a62';
+  for (let y = 3; y < 32; y += 8) {
+    lctx.fillRect(5, y, 22, 4);
+  }
+
+  // Cobweb
+  const [webc, webctx] = makeCanvas(64);
+  webctx.clearRect(0, 0, 64, 64);
+  webctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  webctx.lineWidth = 1.5;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    webctx.beginPath();
+    webctx.moveTo(32, 32);
+    webctx.lineTo(32 + Math.cos(a) * 30, 32 + Math.sin(a) * 30);
+    webctx.stroke();
+  }
+  for (const r of [10, 19, 28]) {
+    webctx.beginPath();
+    for (let i = 0; i <= 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = 32 + Math.cos(a) * r;
+      const py = 32 + Math.sin(a) * r;
+      if (i === 0) webctx.moveTo(px, py);
+      else webctx.lineTo(px, py);
+    }
+    webctx.stroke();
+  }
+
+  return {
+    grassTop: new THREE.MeshLambertMaterial({ map: toTexture(gt) }),
+    grassSide: new THREE.MeshLambertMaterial({ map: toTexture(gs) }),
+    dirt: new THREE.MeshLambertMaterial({ map: toTexture(dc) }),
+    sand: new THREE.MeshLambertMaterial({ map: toTexture(sc) }),
+    stone: new THREE.MeshLambertMaterial({ map: toTexture(stc) }),
+    water: new THREE.MeshLambertMaterial({
+      map: toTexture(wc),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    }),
+    rubberTreeTop: new THREE.MeshLambertMaterial({ map: toTexture(rtt) }),
+    rubberTreeSide: new THREE.MeshLambertMaterial({ map: toTexture(rts) }),
+    woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt) }),
+    woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws) }),
+    ladder: new THREE.MeshLambertMaterial({
+      map: toTexture(lc),
+      transparent: true,
+      alphaTest: 0.25,
+      side: THREE.DoubleSide,
+    }),
+    web: new THREE.MeshBasicMaterial({
+      map: toTexture(webc),
+      transparent: true,
+      opacity: 0.8,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  };
+}

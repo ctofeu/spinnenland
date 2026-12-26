@@ -1,0 +1,286 @@
+import * as THREE from 'three';
+import { CHUNK_SIZE, WORLD_HEIGHT } from '@shared/constants';
+import type { BlockType } from '@shared/types';
+import type { VoxelMaterialSet } from './textures';
+
+type MatKey = keyof VoxelMaterialSet;
+
+interface FaceSpec {
+  dir: [number, number, number];
+  corners: [number, number, number][];
+}
+
+const FACES: { name: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz'; spec: FaceSpec }[] = [
+  {
+    name: 'px',
+    spec: {
+      dir: [1, 0, 0],
+      corners: [
+        [1, 0, 1],
+        [1, 0, 0],
+        [1, 1, 0],
+        [1, 1, 1],
+      ],
+    },
+  },
+  {
+    name: 'nx',
+    spec: {
+      dir: [-1, 0, 0],
+      corners: [
+        [0, 0, 0],
+        [0, 0, 1],
+        [0, 1, 1],
+        [0, 1, 0],
+      ],
+    },
+  },
+  {
+    name: 'py',
+    spec: {
+      dir: [0, 1, 0],
+      corners: [
+        [0, 1, 1],
+        [1, 1, 1],
+        [1, 1, 0],
+        [0, 1, 0],
+      ],
+    },
+  },
+  {
+    name: 'ny',
+    spec: {
+      dir: [0, -1, 0],
+      corners: [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 0, 1],
+        [0, 0, 1],
+      ],
+    },
+  },
+  {
+    name: 'pz',
+    spec: {
+      dir: [0, 0, 1],
+      corners: [
+        [0, 0, 1],
+        [1, 0, 1],
+        [1, 1, 1],
+        [0, 1, 1],
+      ],
+    },
+  },
+  {
+    name: 'nz',
+    spec: {
+      dir: [0, 0, -1],
+      corners: [
+        [1, 0, 0],
+        [0, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+      ],
+    },
+  },
+];
+
+function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz'): MatKey {
+  switch (block) {
+    case 'grass':
+      if (face === 'py') return 'grassTop';
+      if (face === 'ny') return 'dirt';
+      return 'grassSide';
+    case 'dirt':
+      return 'dirt';
+    case 'sand':
+      return 'sand';
+    case 'stone':
+      return 'stone';
+    case 'water':
+      return 'water';
+    case 'rubber_tree':
+      return face === 'py' || face === 'ny' ? 'rubberTreeTop' : 'rubberTreeSide';
+    case 'wood':
+      return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
+    case 'ladder':
+      return 'ladder';
+    default:
+      return 'dirt';
+  }
+}
+
+interface Bucket {
+  positions: number[];
+  normals: number[];
+  uvs: number[];
+  indices: number[];
+}
+
+function pushQuad(
+  bucket: Bucket,
+  x: number,
+  y: number,
+  z: number,
+  corners: [number, number, number][],
+  normal: [number, number, number],
+  yTopScale = 1
+): void {
+  const base = bucket.positions.length / 3;
+  for (let i = 0; i < 4; i++) {
+    const [cx, cy, cz] = corners[i];
+    bucket.positions.push(x + cx, y + (cy === 1 ? yTopScale : cy), z + cz);
+    bucket.normals.push(normal[0], normal[1], normal[2]);
+  }
+  bucket.uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+  bucket.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
+
+export class ChunkMesher {
+  private groups = new Map<string, THREE.Group>();
+  private scene: THREE.Scene;
+  private materials: VoxelMaterialSet;
+  private getBlock: (x: number, y: number, z: number) => BlockType;
+
+  constructor(
+    scene: THREE.Scene,
+    materials: VoxelMaterialSet,
+    getBlock: (x: number, y: number, z: number) => BlockType
+  ) {
+    this.scene = scene;
+    this.materials = materials;
+    this.getBlock = getBlock;
+  }
+
+  getVoxelMeshes(): THREE.Object3D[] {
+    const list: THREE.Object3D[] = [];
+    for (const grp of this.groups.values()) {
+      for (const child of grp.children) {
+        if (child.userData.isTerrain) {
+          list.push(child);
+        }
+      }
+    }
+    return list;
+  }
+
+  rebuildChunk(cx: number, cz: number): void {
+    const key = `${cx},${cz}`;
+    const old = this.groups.get(key);
+    if (old) {
+      old.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+        }
+      });
+      this.scene.remove(old);
+      this.groups.delete(key);
+    }
+
+    const buckets = new Map<MatKey, Bucket>();
+    const getBucket = (mk: MatKey): Bucket => {
+      let b = buckets.get(mk);
+      if (!b) {
+        b = { positions: [], normals: [], uvs: [], indices: [] };
+        buckets.set(mk, b);
+      }
+      return b;
+    };
+
+    const startX = cx * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+        const z = startZ + lz;
+        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+          const x = startX + lx;
+          const block = this.getBlock(x, y, z);
+          if (block === 'air') continue;
+
+          if (block === 'ladder') {
+            // Render ladder panel cleanly offset inside the voxel (double-sided)
+            const bucket = getBucket('ladder');
+            const zOff = 0.08;
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.05, 0, zOff],
+                [0.95, 0, zOff],
+                [0.95, 1, zOff],
+                [0.05, 1, zOff],
+              ],
+              [0, 0, 1]
+            );
+            continue;
+          }
+
+          if (block === 'water') {
+            const above = this.getBlock(x, y + 1, z);
+            if (above !== 'water') {
+              const bucket = getBucket('water');
+              pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, 0.86);
+            }
+            continue;
+          }
+
+          for (const { name, spec } of FACES) {
+            const nx = x + spec.dir[0];
+            const ny = y + spec.dir[1];
+            const nz = z + spec.dir[2];
+            const neighbor = this.getBlock(nx, ny, nz);
+            const occluded =
+              neighbor !== 'air' && neighbor !== 'water' && neighbor !== 'ladder';
+            if (occluded) continue;
+
+            const mk = materialKeyForFace(block, name);
+            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir);
+          }
+        }
+      }
+    }
+
+    const group = new THREE.Group();
+    group.name = `chunk-${key}`;
+
+    for (const [mk, b] of buckets.entries()) {
+      if (b.indices.length === 0) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
+      geo.setIndex(b.indices);
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, this.materials[mk]);
+      mesh.receiveShadow = mk !== 'water';
+      mesh.castShadow = mk !== 'water' && mk !== 'ladder';
+      mesh.userData.isTerrain = mk !== 'water';
+      group.add(mesh);
+    }
+
+    this.scene.add(group);
+    this.groups.set(key, group);
+  }
+
+  rebuildAll(chunksX: number, chunksZ: number): void {
+    for (let cz = 0; cz < chunksZ; cz++) {
+      for (let cx = 0; cx < chunksX; cx++) {
+        this.rebuildChunk(cx, cz);
+      }
+    }
+  }
+
+  dispose(): void {
+    for (const grp of this.groups.values()) {
+      grp.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+      });
+      this.scene.remove(grp);
+    }
+    this.groups.clear();
+  }
+}
