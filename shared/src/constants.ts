@@ -24,14 +24,14 @@ export const PLAYER_HEIGHT = 1.2;
 export const PLAYER_RADIUS = 0.32;
 export const PLAYER_SPEED = 4.2;
 export const CLIMB_SPEED = 3.0;
-export const SWIM_SPEED = 3.4;
-export const SWIM_VERTICAL_SPEED = 2.8;
+export const WADE_SPEED = 3.2;
 export const JUMP_VELOCITY = 7.4;
 export const JUMP_HORIZONTAL_SPEED = 4.4;
 export const GRAVITY = 18.0;
 
-export const MAX_WATER_SOURCES = 12;
-export const MAX_WATER_LEVEL = 6;
+export const MAX_WATER_SOURCES = 8;
+export const WATER_BUDGET_PER_SOURCE = 32;
+export const MAX_WATER_LEVEL = 1;
 export const WATER_TICK_INTERVAL = 3;
 
 export const TICK_RATE_HZ = 15;

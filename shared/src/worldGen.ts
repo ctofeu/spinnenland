@@ -120,65 +120,60 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       // Keep bedrock layer safe
       h = Math.max(2, Math.min(12, h));
 
-      // Sandy stream meandering east of center
-      const streamCenter = 31 + Math.round(Math.sin(z * 0.18) * 2.5);
-      const isStream = Math.abs(x - streamCenter) <= 1 && z >= 8 && z <= 42;
-      const isBank = !isStream && Math.abs(x - streamCenter) <= 2 && z >= 7 && z <= 43;
-
       for (let y = 0; y <= h; y++) {
         if (y <= 1) {
           setVoxel(x, y, z, 'stone');
         } else if (z < 14 && x >= 16 && x <= 32 && y >= baseHeight) {
           setVoxel(x, y, z, y === h && z < 11 ? 'grass' : 'stone');
-        } else if (isStream && y >= baseHeight - 1) {
-          if (y === baseHeight - 1) setVoxel(x, y, z, 'sand');
         } else if (y === h) {
-          setVoxel(x, y, z, isBank ? 'sand' : 'grass');
+          setVoxel(x, y, z, 'grass');
         } else if (y >= h - 2) {
-          setVoxel(x, y, z, isBank ? 'sand' : 'dirt');
+          setVoxel(x, y, z, 'dirt');
         } else {
           setVoxel(x, y, z, 'stone');
         }
       }
-
-      if (isStream) {
-        // Carve sandy channel; only 3 source blocks at the north head feed flowing water + pond
-        setVoxel(x, baseHeight - 1, z, 'sand');
-        setVoxel(x, baseHeight, z, 'air');
-      }
     }
   }
 
-  // Deep swimming & diving pond east of the meadow (4x4, 3 blocks deep: y=3,4,5 inside sandy rim)
-  for (let z = 22; z <= 27; z++) {
-    for (let x = 30; x <= 35; x++) {
-      const isEdge = z === 22 || z === 27 || x === 30 || x === 35;
-      if (isEdge) {
-        if (z === 22 && x === 32) {
-          // Waterfall entry channel
-          setVoxel(x, baseHeight - 1, z, 'sand');
-          setVoxel(x, baseHeight, z, 'water_flow');
-        } else {
-          setVoxel(x, baseHeight, z, 'sand');
-          setVoxel(x, baseHeight - 1, z, 'sand');
-        }
-      } else {
-        setVoxel(x, 2, z, 'sand');
-        setVoxel(x, 3, z, 'water_flow');
-        setVoxel(x, 4, z, 'water_flow');
-        setVoxel(x, 5, z, 'water_flow');
+  // Charming Sprudelquellen-Becken + Starter-Kanal east of the meadow (x=31..38, z=22..29)
+  // Keeps x<=30 completely dry so the central meadow and chasm landing stay dry.
+  for (let z = 22; z <= 29; z++) {
+    for (let x = 31; x <= 38; x++) {
+      for (let y = baseHeight + 1; y < WORLD_HEIGHT; y++) {
+        setVoxel(x, y, z, 'air');
       }
+      setVoxel(x, baseHeight - 1, z, 'sand');
+      setVoxel(x, baseHeight, z, x === 31 || x === 38 || z === 22 || z === 29 ? 'grass' : 'sand');
     }
   }
-  // Elevated waterfall spring (3 total water sources: 1 spring + 2 pond sources)
-  setVoxel(32, baseHeight, 21, 'stone');
-  setVoxel(31, baseHeight + 1, 21, 'sand');
-  setVoxel(33, baseHeight + 1, 21, 'sand');
-  setVoxel(32, baseHeight + 1, 20, 'sand');
-  setVoxel(32, baseHeight + 1, 21, 'water');
-  // Pond sources keeping the entire 4x4 pond permanently full & calm at equilibrium
-  setVoxel(32, baseHeight, 24, 'water');
-  setVoxel(33, baseHeight, 25, 'water');
+  // Shallow 3x3 fountain basin (x=32..34, z=23..25)
+  for (let z = 23; z <= 25; z++) {
+    for (let x = 32; x <= 34; x++) {
+      setVoxel(x, baseHeight - 1, z, 'sand');
+      setVoxel(x, baseHeight, z, 'air');
+    }
+  }
+  // Single Sprudelquelle flush on stone pedestal at (33, baseHeight, 24)
+  setVoxel(33, baseHeight - 1, 24, 'stone');
+  setVoxel(33, baseHeight, 24, 'water');
+  // 1-block-wide starter sandy canal leading south then east into a tiny 2x2 paddling puddle
+  const canalCells: [number, number][] = [
+    [33, 26],
+    [33, 27],
+    [33, 28],
+    [34, 28],
+    [35, 28],
+    // Tiny 2x2 paddling puddle at the end
+    [36, 27],
+    [37, 27],
+    [36, 28],
+    [37, 28],
+  ];
+  for (const [cx, cz] of canalCells) {
+    setVoxel(cx, baseHeight - 1, cz, 'sand');
+    setVoxel(cx, baseHeight, cz, 'air');
+  }
 
   // Flat sunny building meadow near center (20..28, 20..28)
   for (let z = 20; z <= 28; z++) {

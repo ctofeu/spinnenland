@@ -13,6 +13,7 @@ import {
   SILK_BALL_NEARBY_RADIUS,
   SILK_DROP_COOLDOWN_MS,
   TICK_INTERVAL_MS,
+  WATER_BUDGET_PER_SOURCE,
   WATER_TICK_INTERVAL,
 } from '@shared/constants';
 import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
@@ -380,96 +381,143 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(det3.recordBlocked('one-button', 100)).toBe(false);
   });
 
-  it('enforces water source limit, flows downward/horizontally, and drains when source removed', () => {
+  it('uses fountain-spring budget model for canals, dams, pit caps, mining, and source limits', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory.water = 20;
 
-    // 1. Starter world has <= MAX_WATER_SOURCES sources
-    const initialSources = sim.countWaterSources();
-    expect(initialSources).toBeGreaterThan(0);
-    expect(initialSources).toBeLessThan(MAX_WATER_SOURCES);
+    // 1. Starter world has 1 Sprudelquelle (< MAX_WATER_SOURCES), filled immediately at equilibrium
+    expect(sim.countWaterSources()).toBe(1);
+    expect(sim.countWaterSources()).toBeLessThan(MAX_WATER_SOURCES);
+    expect(sim.isWaterDirty()).toBe(false);
+    expect(sim.getBlock(33, 5, 24)).toBe('water');
+    expect(sim.getBlock(33, 5, 26)).toBe('water_flow');
+    expect(sim.getBlock(36, 5, 28)).toBe('water_flow');
 
-    // Build stone basin away from starter stream so test is isolated
-    for (let x = 10; x <= 14; x++) {
-      for (let z = 10; z <= 14; z++) {
-        sim.setBlock(x, 6, z, 'stone');
-        sim.setBlock(x, 7, z, 'air');
-        sim.setBlock(x, 8, z, 'air');
+    // Mining water_flow is rejected; mining the Sprudelquelle returns 1x water to inventory
+    p.x = 33.5;
+    p.y = 6;
+    p.z = 25.5;
+    const beforeWater = p.inventory.water ?? 0;
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 33, y: 5, z: 26 });
+    const evFlow = sim.tick(TICK_INTERVAL_MS);
+    expect(evFlow.some((e) => e.type === 'rejected' && e.action === 'mineBlock')).toBe(true);
+    expect(sim.getBlock(33, 5, 26)).toBe('water_flow');
+
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 33, y: 5, z: 24 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(33, 5, 24)).toBe('air');
+    expect(p.inventory.water).toBe(beforeWater + 1);
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(33, 5, 26)).toBe('air');
+    expect(sim.isWaterDirty()).toBe(false);
+
+    // 2. Long 1-block-wide dug canal (16 blocks) fills completely beyond old 6-block decay
+    for (let x = 2; x <= 22; x++) {
+      for (let z = 3; z <= 5; z++) {
+        sim.setBlock(x, 8, z, 'stone');
+        sim.setBlock(x, 9, z, z === 4 && x >= 3 ? 'air' : 'stone');
+        sim.setBlock(x, 10, z, 'air');
       }
     }
-    // Carve a 2-block drop at x=12, z=10 to test downward fill
-    sim.setBlock(12, 6, 10, 'air');
-    sim.setBlock(12, 5, 10, 'air');
-    sim.setBlock(12, 4, 10, 'stone');
+    sim.setBlock(3, 9, 4, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(19, 9, 4)).toBe('water_flow');
+    expect(sim.isWaterDirty()).toBe(false);
 
-    sim.setBlock(10, 7, 10, 'water');
-    for (let i = 0; i < WATER_TICK_INTERVAL * 8; i++) sim.tick(TICK_INTERVAL_MS);
+    // Placing a stone dam mid-canal drains downstream cleanly
+    sim.setBlock(10, 9, 4, 'stone');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(9, 9, 4)).toBe('water_flow');
+    expect(sim.getBlock(11, 9, 4)).toBe('air');
+    expect(sim.getBlock(19, 9, 4)).toBe('air');
 
-    // Water spread horizontally and filled downward into the pit
-    expect(sim.getBlock(11, 7, 10)).toBe('water_flow');
-    expect(sim.getWaterLevel(11, 7, 10)).toBe(5);
-    expect(sim.getBlock(12, 6, 10)).toBe('water_flow');
-    expect(sim.getBlock(12, 5, 10)).toBe('water_flow');
+    // Removing the spring drains the entire canal back to air
+    sim.setBlock(3, 9, 4, 'air');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(4, 9, 4)).toBe('air');
+    expect(sim.getBlock(9, 9, 4)).toBe('air');
 
-    // Remove the source -> flowing water drains away cleanly (top + pit bottom)
-    sim.setBlock(10, 7, 10, 'air');
-    for (let i = 0; i < WATER_TICK_INTERVAL * 18; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(11, 7, 10)).toBe('air');
-    expect(sim.getBlock(12, 6, 10)).toBe('air');
-    expect(sim.getBlock(12, 5, 10)).toBe('air');
+    // 3. Deep/wide pit NEVER floods endlessly: strictly capped at <= WATER_BUDGET_PER_SOURCE
+    for (let x = 3; x <= 11; x++) {
+      for (let z = 33; z <= 41; z++) {
+        for (let y = 1; y <= 6; y++) {
+          sim.setBlock(x, y, z, y === 1 || x === 3 || x === 11 || z === 33 || z === 41 ? 'stone' : 'air');
+        }
+      }
+    }
+    sim.setBlock(7, 6, 37, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    let pitFlowCount = 0;
+    for (let x = 3; x <= 11; x++) {
+      for (let z = 33; z <= 41; z++) {
+        for (let y = 1; y <= 6; y++) {
+          if (sim.getBlock(x, y, z) === 'water_flow') pitFlowCount++;
+        }
+      }
+    }
+    expect(pitFlowCount).toBeGreaterThan(0);
+    expect(pitFlowCount).toBeLessThanOrEqual(WATER_BUDGET_PER_SOURCE);
 
-    // Enforces MAX_WATER_SOURCES limit when placing
+    // 4. Enforces MAX_WATER_SOURCES limit when placing
     let wx = 2;
     while (sim.countWaterSources() < MAX_WATER_SOURCES) {
-      sim.setBlock(wx++, 6, 2, 'water');
+      sim.setBlock(wx++, 12, 2, 'water');
     }
     p.x = 5.5;
-    p.y = 6;
+    p.y = 12;
     p.z = 5.5;
-    sim.setBlock(6, 6, 5, 'air');
-    const limited = sim.canPlaceBlock(p.id, 6, 6, 5, 'water');
+    sim.setBlock(6, 12, 5, 'air');
+    const limited = sim.canPlaceBlock(p.id, 6, 12, 5, 'water');
     expect(limited.ok).toBe(false);
     expect(limited.reason).toBe('water_source_limit');
   });
 
-  it('supports 1-click swimming, diving, shore exit, and sleep-on-equilibrium water physics', () => {
+  it('supports simple 1-click wading and calm surface floating without diving mode', () => {
     const sim = new WorldSimulation(42);
-    // Let starter waterfall + pond settle to equilibrium
-    for (let i = 0; i < WATER_TICK_INTERVAL * 40; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.isWaterDirty()).toBe(false);
-    // Entire 4x4 pond remains full after equilibrium
-    expect(sim.getBlock(31, 5, 23)).toBe('water_flow');
-    expect(sim.getBlock(34, 3, 26)).toBe('water_flow');
-
     const p = sim.connectPlayer('p1');
-    // Put player inside the 3-block-deep starter pond (x=32.5, z=24.5, y=5)
-    p.x = 32.5;
-    p.y = 5.0;
+
+    // Start on dry rim next to the starter canal (x=31.5, z=24.5, y=6)
+    p.x = 31.5;
+    p.y = 6.0;
     p.z = 24.5;
-    p.onGround = false;
-    sim.tick(TICK_INTERVAL_MS);
+    p.onGround = true;
+
+    // 1-Click moveTo wades smoothly into the shallow basin (never submerged)
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 32.5, y: 5.0, z: 24.5 });
+    for (let i = 0; i < 18; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.inWater).toBe(true);
-
-    // 1-Click moveTo targeting underwater floor dives smoothly
-    sim.enqueueCommand(p.id, { type: 'moveTo', x: 33.5, y: 3.0, z: 25.5 });
-    for (let i = 0; i < 22; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.x).toBeGreaterThan(32.9);
-    expect(p.y).toBeLessThan(4.2);
-    expect(p.submerged).toBe(true);
-
-    // Double-click in water gives upward swim impulse toward surface
-    const deepY = p.y;
-    sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
-    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.y).toBeGreaterThan(deepY + 0.5);
-
-    // 1-Click moveTo targeting dry shore swims up & climbs onto land
-    sim.enqueueCommand(p.id, { type: 'moveTo', x: 30.2, y: 6.0, z: 24.5 });
-    for (let i = 0; i < 45; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.inWater).toBe(false);
+    expect(p.submerged).toBe(false);
     expect(p.onGround).toBe(true);
-    expect(p.x).toBeLessThan(31.1);
+
+    // 1-Click moveTo onto 1-block-higher dry shore steps effortlessly out onto land
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 31.4, y: 6.0, z: 24.5 });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.inWater).toBe(false);
+    expect(p.submerged).toBe(false);
+    expect(p.onGround).toBe(true);
+    expect(p.y).toBe(6);
+
+    // Deep 3-block pool fed by 1 Sprudelquelle: player floats calmly at top surface (never submerged)
+    for (let x = 34; x <= 38; x++) {
+      for (let z = 33; z <= 37; z++) {
+        const isWall = x === 34 || x === 38 || z === 33 || z === 37;
+        for (let y = 2; y <= 5; y++) {
+          sim.setBlock(x, y, z, y === 2 || isWall ? 'stone' : 'air');
+        }
+        sim.setBlock(x, 6, z, 'air');
+      }
+    }
+    sim.setBlock(36, 5, 35, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL; i++) sim.tick(TICK_INTERVAL_MS);
+    p.x = 36.5;
+    p.y = 3.5;
+    p.z = 35.5;
+    p.onGround = true;
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.inWater).toBe(true);
+    expect(p.submerged).toBe(false);
+    expect(p.y).toBeGreaterThanOrEqual(4.95);
   });
 
   it('allows full 3D balloon flight and safe landing dismount', () => {
