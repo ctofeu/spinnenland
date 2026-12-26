@@ -12,6 +12,7 @@ import {
   SAVE_VERSION,
   SPIDER_COLOR_FLOWER,
   SPIDER_ROLE_ORDER,
+  SPIDER_WORK_SPECS,
   TICK_INTERVAL_MS,
   WATER_TICK_INTERVAL,
 } from '@shared/constants';
@@ -333,6 +334,46 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     for (let i = 0; i < 60; i++) sim.tick(100);
     expect(Math.hypot(sp.x - startX, sp.z - startZ)).toBeGreaterThan(0.2);
     expect(sim.silkBalls.size).toBe(0);
+  });
+
+  it('runs visible spider work lifecycle at material locations with role-specific durations', () => {
+    expect(SPIDER_WORK_SPECS.trampoline.durationMs).toBeLessThan(SPIDER_WORK_SPECS.sleeping_bag.durationMs);
+    expect(SPIDER_WORK_SPECS.sleeping_bag.durationMs).toBeLessThan(SPIDER_WORK_SPECS.fountain.durationMs);
+
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const trampolineSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'trampoline')!;
+    const flower = SPIDER_COLOR_FLOWER[trampolineSp.spiderColor!];
+    p.x = trampolineSp.x;
+    p.y = trampolineSp.y;
+    p.z = trampolineSp.z;
+    p.inventory[flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: trampolineSp.id, flower });
+    sim.tick(TICK_INTERVAL_MS);
+
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(pet.workState).toBe('going_to_work');
+    expect(pet.workTarget).not.toBeNull();
+
+    let sawWorking = false;
+    let sawDelivering = false;
+    let done = false;
+    for (let i = 0; i < 160; i++) {
+      const ev = sim.tick(100);
+      if (pet.workState === 'working') sawWorking = true;
+      if (pet.workState === 'delivering') sawDelivering = true;
+      if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'web_trampoline')) {
+        done = true;
+        break;
+      }
+    }
+    expect(sawWorking).toBe(true);
+    expect(sawDelivering).toBe(true);
+    expect(done).toBe(true);
+    expect(p.inventory.web_trampoline).toBe(1);
+    expect(pet.workState).toBe('idle');
   });
 
   it('selects auto-tool correctly and crafts only when ingredients are available', () => {

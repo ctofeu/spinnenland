@@ -36,6 +36,7 @@ interface SpiderRig {
   bodyMat: THREE.MeshLambertMaterial;
   hatStyle: SpiderHat;
   wantedBubble?: THREE.Group;
+  workOrb?: THREE.Group;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
 }
@@ -714,8 +715,42 @@ export class EntitiesRenderer {
       }
       const spColorHex = sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : sp.color;
       rig.bodyMat.color.set(spColorHex);
-      rig.bodyMat.emissive.set(sp.happyTimerMs > 0 ? spColorHex : '#000000');
-      rig.bodyMat.emissiveIntensity = sp.happyTimerMs > 0 ? 0.25 : 0;
+      rig.bodyMat.emissive.set(sp.happyTimerMs > 0 || sp.workState === 'working' ? spColorHex : '#000000');
+      rig.bodyMat.emissiveIntensity = sp.workState === 'working' ? 0.35 : sp.happyTimerMs > 0 ? 0.25 : 0;
+
+      // Working progress ring / delivering parcel orb above personal spider
+      const isWorking = sp.workState === 'working';
+      const isDelivering = sp.workState === 'delivering';
+      if (isWorking || isDelivering) {
+        if (!rig.workOrb) {
+          rig.workOrb = new THREE.Group();
+          const parcel = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.18, 0),
+            new THREE.MeshBasicMaterial({ color: 0xffeb3b })
+          );
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(0.32, 0.04, 6, 18),
+            new THREE.MeshBasicMaterial({ color: 0xce93d8 })
+          );
+          ring.rotation.x = Math.PI / 2;
+          rig.workOrb.add(parcel, ring);
+          rig.workOrb.position.set(0, 0.95, 0);
+          rig.group.add(rig.workOrb);
+        }
+        rig.workOrb.visible = true;
+        rig.workOrb.position.y = isWorking ? 0.92 + Math.sin(timeSec * 8) * 0.08 : 1.05 + Math.sin(timeSec * 5) * 0.1;
+        rig.workOrb.rotation.y = timeSec * (isWorking ? 5.5 : 2.5);
+        const parcel = rig.workOrb.children[0] as THREE.Mesh;
+        const ring = rig.workOrb.children[1] as THREE.Mesh;
+        parcel.visible = isDelivering || (sp.workProgress ?? 0) > 0.5;
+        ring.visible = isWorking;
+        if (isWorking) {
+          const s = 0.6 + (sp.workProgress ?? 0) * 0.65;
+          ring.scale.set(s, s, s);
+        }
+      } else if (rig.workOrb) {
+        rig.workOrb.visible = false;
+      }
     }
     for (const [id, rig] of this.personalSpiders.entries()) {
       if (!seenPersonal.has(id)) {

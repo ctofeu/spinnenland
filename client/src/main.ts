@@ -288,6 +288,11 @@ async function bootstrap(): Promise<void> {
       if (ability === 'boost') sound.playJump();
       else sound.playCraft();
     },
+    onCommandSpiderWork() {
+      sound.unlock();
+      adapter.sendCommand({ type: 'commandSpiderWork' });
+      sound.playSpider();
+    },
     onReleaseSpider() {
       sound.unlock();
       adapter.sendCommand({ type: 'releaseSpider' });
@@ -402,6 +407,9 @@ async function bootstrap(): Promise<void> {
       spiderLevel: mySpider?.level ?? 0,
       spiderMode: mySpider?.mode ?? 'follow',
       spiderColorHex: mySpider?.spiderColor ? SPIDER_COLOR_HEX[mySpider.spiderColor] : (mySpider?.color ?? null),
+      spiderRole: mySpider?.role,
+      spiderWorkState: mySpider?.workState,
+      spiderWorkProgress: mySpider?.workProgress,
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
@@ -434,6 +442,7 @@ async function bootstrap(): Promise<void> {
           break;
         case 'crafted':
         case 'fanWoven':
+        case 'spiderWorkDone':
           sound.playCraft();
           fallback.recordSuccess();
           break;

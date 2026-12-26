@@ -127,6 +127,67 @@ export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
   fountain: 'droplet',
 };
 
+export const SPIDER_WORK_SPECS: Record<
+  SpiderRole,
+  {
+    durationMs: number;
+    outputItem: ItemType;
+    outputCount: number;
+    preferredBlocks: BlockType[];
+    label: string;
+  }
+> = {
+  trampoline: {
+    durationMs: 3500,
+    outputItem: 'web_trampoline',
+    outputCount: 1,
+    preferredBlocks: ['wood', 'grass'],
+    label: 'Hüpf-Netz weben',
+  },
+  paint_base: {
+    durationMs: 4500,
+    outputItem: 'paint_base',
+    outputCount: 2,
+    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'water'],
+    label: 'Farbbasis anrühren',
+  },
+  rope: {
+    durationMs: 5000,
+    outputItem: 'rope',
+    outputCount: 3,
+    preferredBlocks: ['wood'],
+    label: 'Seile weben',
+  },
+  fan: {
+    durationMs: 6500,
+    outputItem: 'silk_fan',
+    outputCount: 1,
+    preferredBlocks: ['wood', 'grass'],
+    label: 'Seiden-Fächer weben',
+  },
+  sleeping_bag: {
+    durationMs: 8000,
+    outputItem: 'sleeping_bag',
+    outputCount: 1,
+    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'grass'],
+    label: 'Schlafsack weben',
+  },
+  balloon: {
+    durationMs: 9500,
+    outputItem: 'silk_balloon',
+    outputCount: 1,
+    preferredBlocks: ['wood', 'grass'],
+    label: 'Ballon bauen',
+  },
+  fountain: {
+    durationMs: 11000,
+    outputItem: 'water',
+    outputCount: 1,
+    preferredBlocks: ['stone', 'sand'],
+    label: 'Sprudelquelle formen',
+  },
+};
+
 export const BLOCK_PALETTE: BlockType[] = [
   'air',
   'grass',
@@ -197,6 +258,10 @@ export const HOTBAR_ITEMS: ItemType[] = [
   'flower_purple',
   'silk_balloon',
   'silk_fan',
+  'rope',
+  'web_trampoline',
+  'sleeping_bag',
+  'paint_base',
 ];
 
 export const PLAYER_PALETTE: PlayerLook[] = [

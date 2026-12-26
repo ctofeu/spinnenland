@@ -27,9 +27,14 @@ export type ItemType =
   | 'flower_red'
   | 'flower_yellow'
   | 'flower_blue'
-  | 'flower_purple';
+  | 'flower_purple'
+  | 'rope'
+  | 'web_trampoline'
+  | 'sleeping_bag'
+  | 'paint_base';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
+export type SpiderWorkState = 'idle' | 'going_to_work' | 'working' | 'delivering';
 export type SpiderRole =
   | 'trampoline'
   | 'paint_base'
@@ -112,6 +117,10 @@ export interface PersonalSpider {
   xp?: number;
   mode?: SpiderMode;
   tethered?: boolean;
+  workState?: SpiderWorkState;
+  workTarget?: { x: number; y: number; z: number } | null;
+  workProgress?: number;
+  carryingItem?: ItemType | null;
 }
 
 export interface WorldSpider {
@@ -246,6 +255,7 @@ export type ClientCommand =
   | { type: 'trainSpider'; action: 'pet' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
   | { type: 'spiderAbility'; ability: SpiderAbility }
+  | { type: 'commandSpiderWork' }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'releaseSpider' }
   | { type: 'collectBalloon'; balloonId: string };
@@ -263,6 +273,7 @@ export type SimEvent =
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
   | { type: 'spiderReleased'; playerId: string; spiderId: string }
   | { type: 'spiderWantedFlower'; playerId: string; spiderId: string; color: SpiderColor }
+  | { type: 'spiderWorkDone'; playerId: string; spiderId: string; item: ItemType; count: number }
   | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
   | { type: 'fanWoven'; playerId: string; spiderId: string }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }

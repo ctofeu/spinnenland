@@ -9,6 +9,7 @@ import {
   RECIPE_ORDER,
   SKIN_TONES,
   SPIDER_LEVEL_COLORS,
+  SPIDER_WORK_SPECS,
 } from '@shared/constants';
 
 const ITEM_LABELS: Record<ItemType, string> = {
@@ -26,6 +27,10 @@ const ITEM_LABELS: Record<ItemType, string> = {
   flower_yellow: 'Gelbe Blume (für gelbe Spinne)',
   flower_blue: 'Blaue Blume (für blaue Spinne)',
   flower_purple: 'Lila Blume (für lila Spinne)',
+  rope: 'Kletter-Seil',
+  web_trampoline: 'Hüpf-Netz (Trampolin)',
+  sleeping_bag: 'Schlafsack',
+  paint_base: 'Farbbasis (für Farben mischen)',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -53,6 +58,8 @@ import type {
   RecipeId,
   SpiderAbility,
   SpiderMode,
+  SpiderRole,
+  SpiderWorkState,
   ToolType,
 } from '@shared/types';
 
@@ -154,6 +161,14 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#42a5f5"/><circle cx="16" cy="10" r="3" fill="#e1f5fe"/></svg>`;
     case 'flower_purple':
       return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#ab47bc"/><circle cx="16" cy="10" r="3" fill="#ffe082"/></svg>`;
+    case 'rope':
+      return `<svg viewBox="0 0 32 32"><path d="M16 4v24" stroke="#c89d54" stroke-width="5" stroke-linecap="round"/><path d="M13 8l6 4M13 14l6 4M13 20l6 4" stroke="#8d6e3f" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'web_trampoline':
+      return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="17" rx="12" ry="7" fill="rgba(255,255,255,0.85)" stroke="#7e57c2" stroke-width="2.2"/><path d="M16 10v14M4 17h24M8 12l16 10M24 12L8 22" stroke="#b39ddb" stroke-width="1.5"/></svg>`;
+    case 'sleeping_bag':
+      return `<svg viewBox="0 0 32 32"><rect x="4" y="11" width="24" height="14" rx="5" fill="#5c6bc0"/><rect x="6" y="13" width="7" height="10" rx="2.5" fill="#fff9c4"/><path d="M13 13h11v10H13z" fill="#7986cb" opacity="0.7"/></svg>`;
+    case 'paint_base':
+      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#eceff1" stroke="#607d8b" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#ffffff"/><path d="M10 10h12" stroke="#607d8b" stroke-width="2.5" stroke-linecap="round"/></svg>`;
   }
 }
 
@@ -206,6 +221,7 @@ export interface HudCallbacks {
   onTrainSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
   onSpiderAbility(ability: SpiderAbility): void;
+  onCommandSpiderWork(): void;
   onReleaseSpider(): void;
   onToggleMute(): void;
   onCraft(recipeId: RecipeId): void;
@@ -234,6 +250,9 @@ export interface HudRenderState {
   spiderLevel: number;
   spiderMode: SpiderMode;
   spiderColorHex: string | null;
+  spiderRole?: SpiderRole;
+  spiderWorkState?: SpiderWorkState;
+  spiderWorkProgress?: number;
   hasSilkFan: boolean;
   autoTool: ToolType;
   muted: boolean;
@@ -297,6 +316,7 @@ export class HudUI {
   private hatBtns = new Map<HatStyle, HTMLButtonElement>();
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
   private spiderModeToggleBtn!: HTMLButtonElement;
+  private spiderWorkBtn!: HTMLButtonElement;
   private spiderWeaveFanBtn!: HTMLButtonElement;
   private spiderBoostBtn!: HTMLButtonElement;
   private spiderSpinBtn!: HTMLButtonElement;
@@ -819,7 +839,13 @@ export class HudUI {
       '',
       'Spinne wieder freilassen'
     );
-    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderWeaveFanBtn, this.spiderBoostBtn, this.spiderSpinBtn, releaseBtn);
+    this.spiderWorkBtn = this.makeBtn(
+      itemSvg('web_trampoline'),
+      () => this.cb.onCommandSpiderWork(),
+      'craft-ready',
+      'Auftrag starten'
+    );
+    actionRow.append(this.spiderWorkBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
 
     this.spiderPopover.append(this.starBarEl, actionRow);
     this.root.appendChild(this.spiderPopover);
@@ -1001,6 +1027,25 @@ export class HudUI {
         : 'Spinnen-Hüpfer (ab Türkis — einfach streicheln!)'
     );
 
+    const role: SpiderRole = state.spiderRole ?? 'trampoline';
+    const workSpec = SPIDER_WORK_SPECS[role];
+    const workState: SpiderWorkState = state.spiderWorkState ?? 'idle';
+    const isBusy = workState !== 'idle';
+    this.spiderWorkBtn.innerHTML = itemSvg(workSpec.outputItem);
+    this.spiderWorkBtn.classList.toggle('craft-ready', !isBusy);
+    this.spiderWorkBtn.classList.toggle('active', isBusy);
+    const secs = Math.round(workSpec.durationMs / 1000);
+    this.setTooltip(
+      this.spiderWorkBtn,
+      workState === 'going_to_work'
+        ? `Spinne läuft zum Material... (${workSpec.label})`
+        : workState === 'working'
+        ? `Spinne werkt fleißig... ${Math.round((state.spiderWorkProgress ?? 0) * 100)}%`
+        : workState === 'delivering'
+        ? 'Spinne bringt dir das fertige Teil!'
+        : `Auftrag: ${workSpec.label} (~${secs} s)`
+    );
+
     const hasSilk = (state.inventory.silk ?? 0) >= 1;
     this.spiderWeaveFanBtn.classList.toggle('active', state.hasSilkFan);
     this.spiderWeaveFanBtn.classList.toggle('craft-ready', !state.hasSilkFan && hasSilk);
@@ -1063,7 +1108,8 @@ export class HudUI {
       state.selectedItem !== null &&
       state.selectedItem !== 'silk_balloon' &&
       state.selectedItem !== 'silk_fan' &&
-      state.selectedItem !== 'silk';
+      state.selectedItem !== 'silk' &&
+      state.selectedItem !== 'paint_base';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
     this.setTooltip(

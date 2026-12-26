@@ -30,6 +30,7 @@ import {
   SPIDER_LEVEL_COLORS,
   SPIDER_MAX_LEVEL,
   SPIDER_ROLE_HATS,
+  SPIDER_WORK_SPECS,
   SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
   WADE_SPEED,
@@ -1002,6 +1003,31 @@ export class WorldSimulation {
         return;
       }
 
+      case 'commandSpiderWork': {
+        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
+        if (!sp) return;
+        if (sp.workState && sp.workState !== 'idle') return;
+        const role = sp.role ?? 'trampoline';
+        const spec = SPIDER_WORK_SPECS[role];
+        if (role === 'fan' && (player.inventory.silk_fan ?? 0) >= 1) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'commandSpiderWork',
+            reason: 'invalid_item',
+          });
+          return;
+        }
+        const spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
+        sp.mode = 'follow';
+        sp.workState = 'going_to_work';
+        sp.workTarget = spot;
+        sp.workProgress = 0;
+        sp.carryingItem = null;
+        sp.happyTimerMs = 900;
+        return;
+      }
+
       case 'trainSpider': {
         if (!player.personalSpiderId) {
           this.adoptPersonalSpider(player);
@@ -1920,12 +1946,118 @@ export class WorldSimulation {
     }
   }
 
+  private findNearbyMaterialSpot(
+    originX: number,
+    originZ: number,
+    preferredBlocks: BlockType[]
+  ): { x: number; y: number; z: number } {
+    const ox = Math.floor(originX);
+    const oz = Math.floor(originZ);
+    const preferred = new Set<BlockType>(preferredBlocks);
+    let bestX = -1;
+    let bestY = 0;
+    let bestZ = -1;
+    let bestDist = Infinity;
+    for (let r = 2; r <= 14; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const x = ox + dx;
+          const z = oz + dz;
+          if (x < 2 || x >= WORLD_WIDTH_X - 2 || z < 2 || z >= WORLD_WIDTH_Z - 2) continue;
+          const surfY = this.findSurfaceY(x, z);
+          const onTop = this.getBlock(x, surfY, z);
+          const below = this.getBlock(x, surfY - 1, z);
+          if (preferred.has(onTop) || preferred.has(below)) {
+            const dist = Math.hypot(dx, dz);
+            if (dist < bestDist) {
+              bestX = x + 0.5;
+              bestY = surfY;
+              bestZ = z + 0.5;
+              bestDist = dist;
+            }
+          }
+        }
+      }
+      if (bestX >= 0) return { x: bestX, y: bestY, z: bestZ };
+    }
+    const fx = Math.max(2, Math.min(WORLD_WIDTH_X - 2, originX + 3.2));
+    const fz = Math.max(2, Math.min(WORLD_WIDTH_Z - 2, originZ + 2.2));
+    return { x: fx, y: this.findSurfaceY(fx, fz), z: fz };
+  }
+
   private updatePersonalSpider(spider: PersonalSpider, dtMs: number, dtSec: number): void {
     if (spider.happyTimerMs > 0) {
       spider.happyTimerMs = Math.max(0, spider.happyTimerMs - dtMs);
     }
     const owner = this.players.get(spider.ownerId);
     if (!owner) return;
+
+    const workState = spider.workState ?? 'idle';
+    const role = spider.role ?? 'trampoline';
+    const spec = SPIDER_WORK_SPECS[role];
+
+    // Visible crafting state machine: walk to material -> work -> deliver happily!
+    if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
+      spider.tethered = false;
+      const dx = spider.workTarget.x - spider.x;
+      const dz = spider.workTarget.z - spider.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 0.65) {
+        spider.workState = 'working';
+        spider.workProgress = 0;
+        spider.happyTimerMs = 400;
+      } else {
+        const speed = 3.2;
+        spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
+        spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
+        spider.yaw = Math.atan2(dx, dz);
+      }
+      spider.y = this.findSurfaceY(spider.x, spider.z);
+      return;
+    }
+
+    if (workState === 'working' && spider.workTarget) {
+      spider.tethered = false;
+      const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
+      spider.workProgress = nextProgress;
+      spider.y = this.findSurfaceY(spider.x, spider.z);
+      spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
+      if (nextProgress >= 1) {
+        spider.workState = 'delivering';
+        spider.carryingItem = spec.outputItem;
+        spider.happyTimerMs = 1000;
+      }
+      return;
+    }
+
+    if (workState === 'delivering') {
+      const dx = owner.x - spider.x;
+      const dz = owner.z - spider.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 1.25 || owner.ridingBalloonId) {
+        this.addInventory(owner, spec.outputItem, spec.outputCount);
+        spider.workState = 'idle';
+        spider.workTarget = null;
+        spider.workProgress = 0;
+        spider.carryingItem = null;
+        spider.happyTimerMs = 2200;
+        this.pendingEvents.push({
+          type: 'spiderWorkDone',
+          playerId: owner.id,
+          spiderId: spider.id,
+          item: spec.outputItem,
+          count: spec.outputCount,
+        });
+      } else {
+        const speed = 4.6;
+        spider.x += (dx / dist) * Math.min(dist, speed * dtSec);
+        spider.z += (dz / dist) * Math.min(dist, speed * dtSec);
+        spider.yaw = Math.atan2(dx, dz);
+        spider.y = this.findSurfaceY(spider.x, spider.z);
+      }
+      return;
+    }
 
     const mode = spider.mode ?? 'follow';
     if (mode === 'stay') {
