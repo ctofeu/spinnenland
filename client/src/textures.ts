@@ -45,6 +45,10 @@ export interface VoxelMaterialSet {
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
+  flowerRed: THREE.MeshLambertMaterial;
+  flowerYellow: THREE.MeshLambertMaterial;
+  flowerBlue: THREE.MeshLambertMaterial;
+  flowerPurple: THREE.MeshLambertMaterial;
   web: THREE.MeshBasicMaterial;
   cutaway: THREE.MeshLambertMaterial;
 }
@@ -160,6 +164,30 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     lctx.fillRect(5, y, 22, 4);
   }
 
+  const makeFlowerMat = (petalHex: string, centerHex: string): THREE.MeshLambertMaterial => {
+    const [fc, fctx] = makeCanvas(32);
+    fctx.clearRect(0, 0, 32, 32);
+    // Green stem & cute leaves
+    fctx.fillStyle = '#43a047';
+    fctx.fillRect(14, 14, 4, 18);
+    fctx.fillRect(9, 22, 5, 4);
+    fctx.fillRect(18, 20, 5, 4);
+    // Cheerful blossom petals
+    fctx.fillStyle = petalHex;
+    fctx.fillRect(11, 4, 10, 10);
+    fctx.fillRect(7, 8, 18, 6);
+    fctx.fillRect(12, 2, 8, 14);
+    // Bright flower center
+    fctx.fillStyle = centerHex;
+    fctx.fillRect(13, 8, 6, 6);
+    return new THREE.MeshLambertMaterial({
+      map: toTexture(fc),
+      transparent: true,
+      alphaTest: 0.3,
+      side: THREE.DoubleSide,
+    });
+  };
+
   // Cobweb
   const [webc, webctx] = makeCanvas(64);
   webctx.clearRect(0, 0, 64, 64);
@@ -211,6 +239,10 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       alphaTest: 0.25,
       side: THREE.DoubleSide,
     }),
+    flowerRed: makeFlowerMat('#ef5350', '#ffeb3b'),
+    flowerYellow: makeFlowerMat('#ffca28', '#ff8f00'),
+    flowerBlue: makeFlowerMat('#42a5f5', '#e1f5fe'),
+    flowerPurple: makeFlowerMat('#ab47bc', '#ffe082'),
     web: new THREE.MeshBasicMaterial({
       map: toTexture(webc),
       transparent: true,

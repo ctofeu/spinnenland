@@ -105,6 +105,14 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
     case 'ladder':
       return 'ladder';
+    case 'flower_red':
+      return 'flowerRed';
+    case 'flower_yellow':
+      return 'flowerYellow';
+    case 'flower_blue':
+      return 'flowerBlue';
+    case 'flower_purple':
+      return 'flowerPurple';
     default:
       return 'dirt';
   }
@@ -241,6 +249,44 @@ export class ChunkMesher {
           const block = this.getBlock(x, y, z);
           if (block === 'air') continue;
 
+          if (
+            block === 'flower_red' ||
+            block === 'flower_yellow' ||
+            block === 'flower_blue' ||
+            block === 'flower_purple'
+          ) {
+            const mk = materialKeyForFace(block, 'py');
+            const bucket = getBucket(mk);
+            // Crossed 3D flower quads (X shape inside the voxel)
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.16, 0, 0.16],
+                [0.84, 0, 0.84],
+                [0.84, 0.86, 0.84],
+                [0.16, 0.86, 0.16],
+              ],
+              [0, 1, 0]
+            );
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.16, 0, 0.84],
+                [0.84, 0, 0.16],
+                [0.84, 0.86, 0.16],
+                [0.16, 0.86, 0.84],
+              ],
+              [0, 1, 0]
+            );
+            continue;
+          }
+
           if (block === 'ladder') {
             // Render ladder panel cleanly offset inside the voxel (double-sided)
             const bucket = getBucket('ladder');
@@ -318,7 +364,11 @@ export class ChunkMesher {
               neighbor !== 'air' &&
               neighbor !== 'water' &&
               neighbor !== 'water_flow' &&
-              neighbor !== 'ladder';
+              neighbor !== 'ladder' &&
+              neighbor !== 'flower_red' &&
+              neighbor !== 'flower_yellow' &&
+              neighbor !== 'flower_blue' &&
+              neighbor !== 'flower_purple';
             if (occluded) continue;
 
             const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
@@ -344,7 +394,10 @@ export class ChunkMesher {
       const isWater = mk === 'water' || mk === 'waterFlow';
       const isTransparentPass = isWater || mk === 'cutaway';
       mesh.receiveShadow = !isTransparentPass;
-      mesh.castShadow = !isTransparentPass && mk !== 'ladder' && mk !== 'fountainTop' && mk !== 'fountainSide';
+      const isFlower =
+        mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
+      mesh.castShadow =
+        !isTransparentPass && mk !== 'ladder' && !isFlower && mk !== 'fountainTop' && mk !== 'fountainSide';
       mesh.userData.isTerrain = !isTransparentPass;
       mesh.userData.isWater = isWater;
       group.add(mesh);

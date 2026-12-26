@@ -7,6 +7,9 @@ import type {
   PlayerLook,
   RecipeDefinition,
   RecipeId,
+  SpiderColor,
+  SpiderHat,
+  SpiderRole,
 } from './types';
 
 export const SAVE_FORMAT_ID = 'spinnenland-save' as const;
@@ -92,6 +95,38 @@ export const FALLBACK_INACTIVITY_MS = 20000;
 
 export const AUTOSAVE_INTERVAL_MS = 15000;
 
+export const SPIDER_COLORS: SpiderColor[] = ['red', 'yellow', 'blue', 'purple'];
+export const SPIDER_COLOR_HEX: Record<SpiderColor, string> = {
+  red: '#ef5350',
+  yellow: '#ffca28',
+  blue: '#42a5f5',
+  purple: '#ab47bc',
+};
+export const SPIDER_COLOR_FLOWER: Record<SpiderColor, ItemType> = {
+  red: 'flower_red',
+  yellow: 'flower_yellow',
+  blue: 'flower_blue',
+  purple: 'flower_purple',
+};
+export const SPIDER_ROLE_ORDER: SpiderRole[] = [
+  'trampoline',
+  'paint_base',
+  'rope',
+  'fan',
+  'sleeping_bag',
+  'balloon',
+  'fountain',
+];
+export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
+  trampoline: 'none',
+  paint_base: 'beret',
+  rope: 'cap',
+  fan: 'bow',
+  sleeping_bag: 'nightcap',
+  balloon: 'goggles',
+  fountain: 'droplet',
+};
+
 export const BLOCK_PALETTE: BlockType[] = [
   'air',
   'grass',
@@ -102,6 +137,10 @@ export const BLOCK_PALETTE: BlockType[] = [
   'wood',
   'ladder',
   'water_flow',
+  'flower_red',
+  'flower_yellow',
+  'flower_blue',
+  'flower_purple',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -114,6 +153,10 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   wood: 6,
   ladder: 7,
   water_flow: 8,
+  flower_red: 9,
+  flower_yellow: 10,
+  flower_blue: 11,
+  flower_purple: 12,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -124,6 +167,10 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'water',
   'wood',
   'ladder',
+  'flower_red',
+  'flower_yellow',
+  'flower_blue',
+  'flower_purple',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -144,6 +191,10 @@ export const HOTBAR_ITEMS: ItemType[] = [
   'wood',
   'ladder',
   'water',
+  'flower_red',
+  'flower_yellow',
+  'flower_blue',
+  'flower_purple',
   'silk_balloon',
   'silk_fan',
 ];
@@ -205,8 +256,23 @@ export function isWaterBlock(block: BlockType): boolean {
   return block === 'water' || block === 'water_flow';
 }
 
+export function isFlowerBlock(block: BlockType): boolean {
+  return (
+    block === 'flower_red' ||
+    block === 'flower_yellow' ||
+    block === 'flower_blue' ||
+    block === 'flower_purple'
+  );
+}
+
 export function isSolidBlock(block: BlockType): boolean {
-  return block !== 'air' && block !== 'water' && block !== 'water_flow' && block !== 'ladder';
+  return (
+    block !== 'air' &&
+    block !== 'water' &&
+    block !== 'water_flow' &&
+    block !== 'ladder' &&
+    !isFlowerBlock(block)
+  );
 }
 
 export function isBlockReplaceable(block: BlockType, incoming: BlockType): boolean {

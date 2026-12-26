@@ -22,6 +22,10 @@ const ITEM_LABELS: Record<ItemType, string> = {
   silk: 'Seide',
   silk_balloon: 'Ballon',
   silk_fan: 'Seiden-Fächer (für Flug in der Luft)',
+  flower_red: 'Rote Blume (für rote Spinne)',
+  flower_yellow: 'Gelbe Blume (für gelbe Spinne)',
+  flower_blue: 'Blaue Blume (für blaue Spinne)',
+  flower_purple: 'Lila Blume (für lila Spinne)',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -142,6 +146,14 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="9" ry="10" fill="#9b8cff"/><circle cx="13" cy="9" r="2.2" fill="#e1bee7"/><path d="M16 22v6" stroke="#666" stroke-width="2"/><path d="M14 22h4l-2 2.5z" fill="#7e57c2"/></svg>`;
     case 'silk_fan':
       return `<svg viewBox="0 0 32 32"><path d="M16 23L4 12a16 16 0 0 1 24 0z" fill="#f3e5f5" stroke="#7e57c2" stroke-width="2" stroke-linejoin="round"/><path d="M16 23L10 9.5M16 23V8M16 23L22 9.5" stroke="#b39ddb" stroke-width="1.6" stroke-linecap="round"/><rect x="14.6" y="22" width="2.8" height="7" rx="1.4" fill="#8d6e63"/></svg>`;
+    case 'flower_red':
+      return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#ef5350"/><circle cx="16" cy="10" r="3" fill="#ffeb3b"/></svg>`;
+    case 'flower_yellow':
+      return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#ffca28"/><circle cx="16" cy="10" r="3" fill="#ff8f00"/></svg>`;
+    case 'flower_blue':
+      return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#42a5f5"/><circle cx="16" cy="10" r="3" fill="#e1f5fe"/></svg>`;
+    case 'flower_purple':
+      return `<svg viewBox="0 0 32 32"><path d="M16 15v14M16 23l-5-3M16 21l5-3" stroke="#43a047" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="10" r="7" fill="#ab47bc"/><circle cx="16" cy="10" r="3" fill="#ffe082"/></svg>`;
   }
 }
 
@@ -194,6 +206,7 @@ export interface HudCallbacks {
   onTrainSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
   onSpiderAbility(ability: SpiderAbility): void;
+  onReleaseSpider(): void;
   onToggleMute(): void;
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
@@ -220,6 +233,7 @@ export interface HudRenderState {
   hasPersonalSpider: boolean;
   spiderLevel: number;
   spiderMode: SpiderMode;
+  spiderColorHex: string | null;
   hasSilkFan: boolean;
   autoTool: ToolType;
   muted: boolean;
@@ -796,7 +810,16 @@ export class HudUI {
       '',
       '1× Seide → Seiden-Fächer weben (für Steuerung in der Luft)'
     );
-    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderWeaveFanBtn, this.spiderBoostBtn, this.spiderSpinBtn);
+    const releaseBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M10 16h12M18 11l5 5-5 5M14 7H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" fill="none" stroke="#e53935" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => {
+        this.cb.onReleaseSpider();
+        this.spiderPopover.classList.add('hidden');
+      },
+      '',
+      'Spinne wieder freilassen'
+    );
+    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderWeaveFanBtn, this.spiderBoostBtn, this.spiderSpinBtn, releaseBtn);
 
     this.spiderPopover.append(this.starBarEl, actionRow);
     this.root.appendChild(this.spiderPopover);
@@ -938,17 +961,13 @@ export class HudUI {
       this.spiderBadge.className = 'count-badge zero';
       this.spiderBadge.style.background = '';
       this.spiderBadge.textContent = '0/1';
-      this.setTooltip(this.spiderBtn, 'Eigene Spinne holen (max. 1)');
+      this.setTooltip(this.spiderBtn, 'Keine Spinne — mit passender Blume füttern!');
     } else {
-      const stageColor = SPIDER_LEVEL_COLORS[Math.min(3, state.spiderLevel)];
-      this.spiderBadge.className = `count-badge spider-dot${state.spiderLevel >= 3 ? ' rainbow' : ''}`;
-      this.spiderBadge.style.background = state.spiderLevel >= 3 ? '' : stageColor;
+      const stageColor = state.spiderColorHex ?? SPIDER_LEVEL_COLORS[Math.min(3, state.spiderLevel)];
+      this.spiderBadge.className = 'count-badge spider-dot';
+      this.spiderBadge.style.background = stageColor;
       this.spiderBadge.textContent = '';
-      const stageNames = ['Lavendel', 'Türkis', 'Gold', 'Regenbogen'];
-      this.setTooltip(
-        this.spiderBtn,
-        `Eigene Spinne (${stageNames[Math.min(3, state.spiderLevel)]}) — klicken zum Spielen`
-      );
+      this.setTooltip(this.spiderBtn, 'Eigene Spinne — klicken zum Befehlen / Freilassen');
     }
 
     this.starBarEl.innerHTML = [0, 1, 2, 3]

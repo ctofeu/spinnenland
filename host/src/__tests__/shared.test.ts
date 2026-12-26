@@ -10,9 +10,8 @@ import {
   MAX_WATER_SOURCES,
   SAVE_FORMAT_ID,
   SAVE_VERSION,
-  SILK_BALL_MAX_NEARBY,
-  SILK_BALL_NEARBY_RADIUS,
-  SILK_DROP_COOLDOWN_MS,
+  SPIDER_COLOR_FLOWER,
+  SPIDER_ROLE_ORDER,
   TICK_INTERVAL_MS,
   WATER_TICK_INTERVAL,
 } from '@shared/constants';
@@ -42,7 +41,13 @@ describe('RLE & Save Format (.spinnenland.json)', () => {
     const sim = new WorldSimulation(12345);
     const p1 = sim.connectPlayer('alice', { colorIndex: 2 });
     sim.setBlock(24, 6, 25, 'stone');
-    sim.enqueueCommand(p1.id, { type: 'callSpider' });
+    const firstWild = Array.from(sim.worldSpiders.values())[0];
+    p1.x = firstWild.x;
+    p1.y = firstWild.y;
+    p1.z = firstWild.z;
+    const neededFlower = SPIDER_COLOR_FLOWER[firstWild.spiderColor!];
+    p1.inventory[neededFlower] = 1;
+    sim.enqueueCommand(p1.id, { type: 'feedSpider', spiderId: firstWild.id, flower: neededFlower });
     sim.enqueueCommand(p1.id, {
       type: 'placeBalloon',
       x: p1.x + 1,
@@ -260,32 +265,74 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeLessThan(sy - 0.6);
   });
 
-  it('enforces max 1 personal spider per player', () => {
+  it('spawns 7 free-roaming spiders with unique hats/roles, enforces flower feeding, max 1 pet, and releasing', () => {
     const sim = new WorldSimulation(42);
-    const p = sim.connectPlayer('p1');
-    sim.enqueueCommand(p.id, { type: 'callSpider' });
-    sim.enqueueCommand(p.id, { type: 'callSpider' });
-    sim.enqueueCommand(p.id, { type: 'interact', x: p.x, y: p.y, z: p.z, targetType: 'world_spider' });
-    sim.tick(TICK_INTERVAL_MS);
+    const roles = Array.from(sim.worldSpiders.values()).map((s) => s.role);
+    expect(sim.worldSpiders.size).toBe(SPIDER_ROLE_ORDER.length);
+    expect(new Set(roles).size).toBe(SPIDER_ROLE_ORDER.length);
 
+    const p = sim.connectPlayer('p1');
+    const sp1 = Array.from(sim.worldSpiders.values())[0];
+    const sp2 = Array.from(sim.worldSpiders.values())[1];
+    const rightFlower = SPIDER_COLOR_FLOWER[sp1.spiderColor!];
+    const wrongFlower = rightFlower === 'flower_red' ? 'flower_blue' : 'flower_red';
+
+    // Pick a starter flower right off the meadow
+    expect(sim.getBlock(21, 6, 22)).toBe('flower_red');
+    p.x = 21.5;
+    p.y = 6;
+    p.z = 22.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: 21.5, y: 6, z: 22.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(21, 6, 22)).toBe('air');
+    expect(p.inventory.flower_red).toBeGreaterThanOrEqual(1);
+
+    // Move next to first free-roaming spider
+    p.x = sp1.x;
+    p.y = sp1.y;
+    p.z = sp1.z;
+    p.inventory[wrongFlower] = 1;
+    p.inventory[rightFlower] = 1;
+
+    // Wrong flower shows wanted flower bubble instead of adopting
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp1.id, flower: wrongFlower });
+    const wrongEv = sim.tick(TICK_INTERVAL_MS);
+    expect(wrongEv.some((e) => e.type === 'spiderWantedFlower' && e.color === sp1.spiderColor)).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
+
+    // Right flower adopts it into personalSpiders
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp1.id, flower: rightFlower });
+    sim.tick(TICK_INTERVAL_MS);
     expect(sim.getPersonalSpiderCount(p.id)).toBe(MAX_PERSONAL_SPIDERS_PER_PLAYER);
+    expect(sim.worldSpiders.has(sp1.id)).toBe(false);
+
+    // Cannot adopt a second spider while already owning one
+    const sp2Flower = SPIDER_COLOR_FLOWER[sp2.spiderColor!];
+    p.x = sp2.x;
+    p.z = sp2.z;
+    p.inventory[sp2Flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp2.id, flower: sp2Flower });
+    const maxEv = sim.tick(TICK_INTERVAL_MS);
+    expect(maxEv.some((e) => e.type === 'rejected' && e.reason === 'already_has_spider')).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // Release returns the spider back to the wild with role & color preserved
+    sim.enqueueCommand(p.id, { type: 'releaseSpider' });
+    const relEv = sim.tick(TICK_INTERVAL_MS);
+    expect(relEv.some((e) => e.type === 'spiderReleased')).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
+    expect(sim.worldSpiders.get(sp1.id)?.role).toBe(sp1.role);
+    expect(sim.worldSpiders.get(sp1.id)?.spiderColor).toBe(sp1.spiderColor);
   });
 
-  it('enforces hard silk ball nearby limit around each world spider by recycling oldest', () => {
+  it('free-roaming spiders wander smoothly over time without throwing silk spam', () => {
     const sim = new WorldSimulation(42);
-    const spider = Array.from(sim.worldSpiders.values())[0];
-    expect(spider).toBeDefined();
-
-    // Advance well past many silk drop cooldowns
-    for (let i = 0; i < 15; i++) {
-      sim.tick(SILK_DROP_COOLDOWN_MS + 10);
-    }
-
-    const nearby = Array.from(sim.silkBalls.values()).filter(
-      (b) => Math.hypot(b.x - spider.homeX, b.z - spider.homeZ) <= SILK_BALL_NEARBY_RADIUS
-    );
-    expect(nearby.length).toBeLessThanOrEqual(SILK_BALL_MAX_NEARBY);
-    expect(nearby.length).toBe(SILK_BALL_MAX_NEARBY);
+    const sp = Array.from(sim.worldSpiders.values())[0];
+    const startX = sp.x;
+    const startZ = sp.z;
+    for (let i = 0; i < 60; i++) sim.tick(100);
+    expect(Math.hypot(sp.x - startX, sp.z - startZ)).toBeGreaterThan(0.2);
+    expect(sim.silkBalls.size).toBe(0);
   });
 
   it('selects auto-tool correctly and crafts only when ingredients are available', () => {
@@ -592,8 +639,18 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeGreaterThan(startY + 1.0);
     expect(p.x).toBeCloseTo(startX, 3);
 
-    // Adopt personal spider and weave the Silk Fan (1x silk -> 1x silk_fan)
-    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    // Feed a free-roaming spider to adopt it, then weave the Silk Fan (1x silk -> 1x silk_fan)
+    const wildSp = Array.from(sim.worldSpiders.values())[0];
+    const wildFlower = SPIDER_COLOR_FLOWER[wildSp.spiderColor!];
+    p.inventory[wildFlower] = 1;
+    p.x = wildSp.x;
+    p.y = wildSp.y;
+    p.z = wildSp.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wildSp.id, flower: wildFlower });
+    sim.tick(TICK_INTERVAL_MS);
+    // Re-place rider at flight spot after feeding
+    p.x = startX;
+    p.y = startY + 1.5;
     sim.enqueueCommand(p.id, { type: 'spiderAbility', ability: 'weave_fan' });
     const evFan = sim.tick(TICK_INTERVAL_MS);
     expect(evFan.some((e) => e.type === 'fanWoven')).toBe(true);
@@ -659,8 +716,14 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.inventory.silk = 1;
     p.inventory.silk_balloon = 0;
 
-    // Adopt personal spider (starts at stage 0: lavender)
-    sim.enqueueCommand(p.id, { type: 'callSpider' });
+    // Adopt personal spider via matching flower (starts at stage 0)
+    const sp0 = Array.from(sim.worldSpiders.values())[0];
+    const f0 = SPIDER_COLOR_FLOWER[sp0.spiderColor!];
+    p.x = sp0.x;
+    p.y = sp0.y;
+    p.z = sp0.z;
+    p.inventory[f0] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp0.id, flower: f0 });
     sim.tick(TICK_INTERVAL_MS);
     const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
     expect(spider.level).toBe(0);

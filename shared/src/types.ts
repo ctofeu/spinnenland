@@ -7,7 +7,11 @@ export type BlockType =
   | 'water'
   | 'wood'
   | 'ladder'
-  | 'water_flow';
+  | 'water_flow'
+  | 'flower_red'
+  | 'flower_yellow'
+  | 'flower_blue'
+  | 'flower_purple';
 
 export type ItemType =
   | 'grass'
@@ -19,7 +23,22 @@ export type ItemType =
   | 'ladder'
   | 'silk'
   | 'silk_balloon'
-  | 'silk_fan';
+  | 'silk_fan'
+  | 'flower_red'
+  | 'flower_yellow'
+  | 'flower_blue'
+  | 'flower_purple';
+
+export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
+export type SpiderRole =
+  | 'trampoline'
+  | 'paint_base'
+  | 'rope'
+  | 'fan'
+  | 'sleeping_bag'
+  | 'balloon'
+  | 'fountain';
+export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet';
 
 export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
 
@@ -85,6 +104,9 @@ export interface PersonalSpider {
   z: number;
   yaw: number;
   color: string;
+  spiderColor?: SpiderColor;
+  role?: SpiderRole;
+  hat?: SpiderHat;
   happyTimerMs: number;
   level?: number;
   xp?: number;
@@ -97,10 +119,17 @@ export interface WorldSpider {
   x: number;
   y: number;
   z: number;
+  yaw?: number;
   homeX: number;
   homeY: number;
   homeZ: number;
   dropTimerMs: number;
+  spiderColor?: SpiderColor;
+  role?: SpiderRole;
+  hat?: SpiderHat;
+  color?: string;
+  wanderTarget?: { x: number; z: number } | null;
+  wanderPauseMs?: number;
 }
 
 export interface SilkBall {
@@ -217,6 +246,8 @@ export type ClientCommand =
   | { type: 'trainSpider'; action: 'pet' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
   | { type: 'spiderAbility'; ability: SpiderAbility }
+  | { type: 'feedSpider'; spiderId: string; flower: ItemType }
+  | { type: 'releaseSpider' }
   | { type: 'collectBalloon'; balloonId: string };
 
 export type SimEvent =
@@ -230,6 +261,8 @@ export type SimEvent =
   | { type: 'rubberHarvested'; playerId: string }
   | { type: 'spiderAdopted'; playerId: string; spiderId: string }
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
+  | { type: 'spiderReleased'; playerId: string; spiderId: string }
+  | { type: 'spiderWantedFlower'; playerId: string; spiderId: string; color: SpiderColor }
   | { type: 'spiderTrained'; playerId: string; spiderId: string; level: number; leveledUp: boolean }
   | { type: 'fanWoven'; playerId: string; spiderId: string }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }

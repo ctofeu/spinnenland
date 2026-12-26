@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER_HEIGHT } from '@shared/constants';
+import { PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
 import type {
   Balloon,
   FaceStyle,
@@ -7,6 +7,8 @@ import type {
   PersonalSpider,
   PlayerState,
   SilkBall,
+  SpiderColor,
+  SpiderHat,
   WorldSpider,
 } from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
@@ -32,6 +34,8 @@ interface SpiderRig {
   group: THREE.Group;
   legs: THREE.Mesh[];
   bodyMat: THREE.MeshLambertMaterial;
+  hatStyle: SpiderHat;
+  wantedBubble?: THREE.Group;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
 }
@@ -45,13 +49,14 @@ interface FountainRig {
 
 export class EntitiesRenderer {
   private scene: THREE.Scene;
-  private webMat: THREE.MeshBasicMaterial;
   private players = new Map<string, PlayerRig>();
   private personalSpiders = new Map<string, SpiderRig>();
-  private worldSpiders = new Map<string, THREE.Group>();
+  private worldSpiders = new Map<string, SpiderRig>();
   private silkBalls = new Map<string, THREE.Mesh>();
   private balloons = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
+  private wantedFlowerTimers = new Map<string, { color: SpiderColor; untilSec: number }>();
+  private lastTimeSec = 0;
 
   private fountainJetGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
   private fountainJetMat = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.85 });
@@ -76,9 +81,8 @@ export class EntitiesRenderer {
   private tmpTarget = new THREE.Vector3();
   private tmpDir = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, materials: VoxelMaterialSet) {
+  constructor(scene: THREE.Scene, _materials: VoxelMaterialSet) {
     this.scene = scene;
-    this.webMat = materials.web;
 
     // Placement Ghost (green = valid, red = rejected/occupied)
     this.ghostMesh = new THREE.Group();
@@ -161,7 +165,7 @@ export class EntitiesRenderer {
 
   getInteractableObjects(): THREE.Object3D[] {
     const out: THREE.Object3D[] = [];
-    for (const grp of this.worldSpiders.values()) out.push(grp);
+    for (const rig of this.worldSpiders.values()) out.push(rig.group);
     for (const rig of this.personalSpiders.values()) out.push(rig.group);
     for (const mesh of this.silkBalls.values()) out.push(mesh);
     for (const grp of this.balloons.values()) out.push(grp);
@@ -347,9 +351,102 @@ export class EntitiesRenderer {
     };
   }
 
-  private createSpiderMesh(color: string, withWeb: boolean): SpiderRig {
+  private createSpiderHatMesh(hat: SpiderHat): THREE.Group {
+    const g = new THREE.Group();
+    if (hat === 'beret') {
+      // Painter's tilted beret
+      const mat = new THREE.MeshLambertMaterial({ color: 0x37474f });
+      const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.1, 10), mat);
+      dome.position.set(0.02, 0.45, 0.14);
+      dome.rotation.z = -0.22;
+      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), mat);
+      stem.position.set(0.04, 0.52, 0.14);
+      g.add(dome, stem);
+    } else if (hat === 'cap') {
+      // Explorer cap with visor
+      const mat = new THREE.MeshLambertMaterial({ color: 0x8d6e63 });
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.3), mat);
+      dome.position.set(0, 0.45, 0.2);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.16), mat);
+      visor.position.set(0, 0.41, 0.38);
+      g.add(dome, visor);
+    } else if (hat === 'bow') {
+      // Cheerful pink ribbon bow (fan weaver!)
+      const mat = new THREE.MeshLambertMaterial({ color: 0xff80ab });
+      const l = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), mat);
+      l.position.set(-0.1, 0.48, 0.16);
+      l.rotation.z = 0.25;
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), mat);
+      r.position.set(0.1, 0.48, 0.16);
+      r.rotation.z = -0.25;
+      const c = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshLambertMaterial({ color: 0xf48fb1 }));
+      c.position.set(0, 0.48, 0.18);
+      g.add(l, r, c);
+    } else if (hat === 'nightcap') {
+      // Cozy curved sleeping cap with white pom-pom
+      const mat = new THREE.MeshLambertMaterial({ color: 0x5c6bc0 });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.36, 8), mat);
+      cone.position.set(0, 0.56, 0.1);
+      cone.rotation.x = -0.45;
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      pom.position.set(0, 0.69, -0.06);
+      g.add(cone, pom);
+    } else if (hat === 'goggles') {
+      // Aviator goggles (balloon maker!)
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.24), new THREE.MeshLambertMaterial({ color: 0x5d4037 }));
+      band.position.set(0, 0.43, 0.22);
+      const lensMat = new THREE.MeshLambertMaterial({ color: 0x80deea, emissive: 0x006064, emissiveIntensity: 0.25 });
+      const rimMat = new THREE.MeshLambertMaterial({ color: 0xffb300 });
+      for (const sx of [-0.1, 0.1]) {
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), rimMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.set(sx, 0.44, 0.34);
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.07, 10), lensMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(sx, 0.44, 0.345);
+        g.add(rim, lens);
+      }
+      g.add(band);
+    } else if (hat === 'droplet') {
+      // Shimmering cyan water-droplet crown (fountain weaver!)
+      const mat = new THREE.MeshLambertMaterial({ color: 0x29b6f6, emissive: 0x0277bd, emissiveIntensity: 0.3 });
+      const drop = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 8), mat);
+      drop.position.set(0, 0.56, 0.18);
+      const base = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat);
+      base.position.set(0, 0.46, 0.18);
+      g.add(drop, base);
+    }
+    return g;
+  }
+
+  private createWantedFlowerBubble(color: SpiderColor): THREE.Group {
+    const g = new THREE.Group();
+    const bg = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 })
+    );
+    const petal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.15, 0),
+      new THREE.MeshBasicMaterial({ color: SPIDER_COLOR_HEX[color] })
+    );
+    petal.position.z = 0.18;
+    const center = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 8, 8),
+      new THREE.MeshBasicMaterial({ color: color === 'yellow' ? 0xff8f00 : 0xffeb3b })
+    );
+    center.position.z = 0.27;
+    g.add(bg, petal, center);
+    g.position.set(0, 1.08, 0);
+    return g;
+  }
+
+  showSpiderWantedFlower(spiderId: string, color: SpiderColor): void {
+    this.wantedFlowerTimers.set(spiderId, { color, untilSec: this.lastTimeSec + 2.4 });
+  }
+
+  private createSpiderMesh(color: string, hat: SpiderHat = 'none'): SpiderRig {
     const group = new THREE.Group();
-    const bodyMat = new THREE.MeshLambertMaterial({ color: withWeb ? 0x5d4a66 : color });
+    const bodyMat = new THREE.MeshLambertMaterial({ color });
     const legMat = new THREE.MeshLambertMaterial({ color: 0x3b2f42 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
@@ -385,13 +482,11 @@ export class EntitiesRenderer {
       }
     }
 
-    if (withWeb) {
-      const webPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), this.webMat);
-      webPlane.position.set(0, 0.25, -0.05);
-      group.add(webPlane);
+    if (hat !== 'none') {
+      group.add(this.createSpiderHatMesh(hat));
     }
 
-    return { group, legs, bodyMat, tetherProgress: 0 };
+    return { group, legs, bodyMat, hatStyle: hat, tetherProgress: 0 };
   }
 
   private createBalloonMesh(b: Balloon): THREE.Group {
@@ -442,6 +537,7 @@ export class EntitiesRenderer {
     timeSec: number,
     dtSec: number
   ): void {
+    this.lastTimeSec = timeSec;
     // 1. Sync players + LOS semi-transparent fade when blocked
     const seenPlayers = new Set<string>();
     for (const p of players) {
@@ -549,8 +645,13 @@ export class EntitiesRenderer {
     for (const sp of personalSpiders) {
       seenPersonal.add(sp.id);
       let rig = this.personalSpiders.get(sp.id);
-      if (!rig) {
-        rig = this.createSpiderMesh(sp.color, false);
+      const desiredHat: SpiderHat = sp.hat ?? 'none';
+      if (!rig || rig.hatStyle !== desiredHat) {
+        if (rig) {
+          this.scene.remove(rig.group);
+          if (rig.threadMesh) this.scene.remove(rig.threadMesh);
+        }
+        rig = this.createSpiderMesh(sp.color, desiredHat);
         rig.group.position.set(sp.x, sp.y, sp.z);
         rig.group.userData = { targetType: 'personal_spider', targetId: sp.id };
         const threadMesh = new THREE.Mesh(this.silkThreadGeo, this.silkThreadMat);
@@ -611,17 +712,10 @@ export class EntitiesRenderer {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
       }
-      const level = sp.level ?? 0;
-      if (level >= 3) {
-        // Level 3: joyful animated rainbow glow!
-        rig.bodyMat.color.setHSL((timeSec * 0.22) % 1, 0.85, 0.62);
-        rig.bodyMat.emissive.setHSL((timeSec * 0.22) % 1, 0.7, 0.28);
-        rig.bodyMat.emissiveIntensity = 0.45;
-      } else {
-        rig.bodyMat.color.set(sp.color);
-        rig.bodyMat.emissive.set(level > 0 ? sp.color : '#000000');
-        rig.bodyMat.emissiveIntensity = level * 0.16;
-      }
+      const spColorHex = sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : sp.color;
+      rig.bodyMat.color.set(spColorHex);
+      rig.bodyMat.emissive.set(sp.happyTimerMs > 0 ? spColorHex : '#000000');
+      rig.bodyMat.emissiveIntensity = sp.happyTimerMs > 0 ? 0.25 : 0;
     }
     for (const [id, rig] of this.personalSpiders.entries()) {
       if (!seenPersonal.has(id)) {
@@ -631,22 +725,56 @@ export class EntitiesRenderer {
       }
     }
 
-    // 3. Sync world spiders
+    // 3. Sync free-roaming world spiders (color = favorite flower, hat = character role!)
     const seenWorld = new Set<string>();
     for (const sp of worldSpiders) {
       seenWorld.add(sp.id);
-      let grp = this.worldSpiders.get(sp.id);
-      if (!grp) {
-        grp = this.createSpiderMesh('#5d4a66', true).group;
-        grp.userData = { targetType: 'world_spider', targetId: sp.id };
-        this.scene.add(grp);
-        this.worldSpiders.set(sp.id, grp);
+      const desiredHat: SpiderHat = sp.hat ?? 'none';
+      const hex = sp.color ?? (sp.spiderColor ? SPIDER_COLOR_HEX[sp.spiderColor] : '#ab47bc');
+      let rig = this.worldSpiders.get(sp.id);
+      if (!rig || rig.hatStyle !== desiredHat) {
+        if (rig) this.scene.remove(rig.group);
+        rig = this.createSpiderMesh(hex, desiredHat);
+        rig.group.position.set(sp.x, sp.y, sp.z);
+        rig.group.userData = { targetType: 'world_spider', targetId: sp.id };
+        this.scene.add(rig.group);
+        this.worldSpiders.set(sp.id, rig);
       }
-      grp.position.set(sp.x, sp.y + Math.sin(timeSec * 2 + sp.homeX) * 0.08, sp.z);
+      const alpha = Math.min(1, dtSec * 12);
+      const distW = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
+      if (distW > 4) {
+        rig.group.position.set(sp.x, sp.y, sp.z);
+      } else {
+        rig.group.position.x += (sp.x - rig.group.position.x) * alpha;
+        rig.group.position.y += (sp.y - rig.group.position.y) * alpha;
+        rig.group.position.z += (sp.z - rig.group.position.z) * alpha;
+      }
+      rig.group.rotation.y = sp.yaw ?? 0;
+      rig.bodyMat.color.set(hex);
+      const legSpeed = distW > 0.04 ? 12 : 3;
+      for (let i = 0; i < rig.legs.length; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * legSpeed + i) * (distW > 0.04 ? 0.18 : 0.05));
+      }
+
+      // Floating wanted-flower bubble when clicked without matching flower
+      const wanted = this.wantedFlowerTimers.get(sp.id);
+      if (wanted && wanted.untilSec > timeSec) {
+        if (!rig.wantedBubble) {
+          rig.wantedBubble = this.createWantedFlowerBubble(wanted.color);
+          rig.group.add(rig.wantedBubble);
+        }
+        rig.wantedBubble.position.y = 1.08 + Math.sin(timeSec * 5) * 0.08;
+        rig.wantedBubble.lookAt(camera.position);
+      } else if (rig.wantedBubble) {
+        rig.group.remove(rig.wantedBubble);
+        rig.wantedBubble = undefined;
+        this.wantedFlowerTimers.delete(sp.id);
+      }
     }
-    for (const [id, grp] of this.worldSpiders.entries()) {
+    for (const [id, rig] of this.worldSpiders.entries()) {
       if (!seenWorld.has(id)) {
-        this.scene.remove(grp);
+        this.scene.remove(rig.group);
         this.worldSpiders.delete(id);
       }
     }

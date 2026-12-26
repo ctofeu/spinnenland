@@ -2,6 +2,10 @@ import {
   BLOCK_TO_ID,
   CHUNK_SIZE,
   CHUNK_VOLUME,
+  SPIDER_COLORS,
+  SPIDER_COLOR_HEX,
+  SPIDER_ROLE_HATS,
+  SPIDER_ROLE_ORDER,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
@@ -85,6 +89,10 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       'wood',
       'ladder',
       'water_flow',
+      'flower_red',
+      'flower_yellow',
+      'flower_blue',
+      'flower_purple',
     ];
     return names[id] ?? 'air';
   };
@@ -292,24 +300,68 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     plantTree(tx, tz, 3 + (rng() < 0.4 ? 1 : 0));
   }
 
-  // Place 3 friendly Web/World Spiders near accessible spots so kids find silk balls quickly
+  // Guaranteed vibrant clusters of all 4 flower colors right around the sunny meadow
+  const flowerSpots: [number, number, BlockType][] = [
+    [21, 22, 'flower_red'],
+    [22, 22, 'flower_red'],
+    [21, 23, 'flower_red'],
+    [26, 22, 'flower_yellow'],
+    [27, 22, 'flower_yellow'],
+    [26, 23, 'flower_yellow'],
+    [22, 26, 'flower_blue'],
+    [23, 27, 'flower_blue'],
+    [21, 27, 'flower_blue'],
+    [26, 26, 'flower_purple'],
+    [27, 27, 'flower_purple'],
+    [25, 27, 'flower_purple'],
+  ];
+  for (const [fx, fz, flower] of flowerSpots) {
+    const gy = findSurfaceY(fx, fz);
+    if (getVoxel(fx, gy, fz) === 'grass' && getVoxel(fx, gy + 1, fz) === 'air') {
+      setVoxel(fx, gy + 1, fz, flower);
+    }
+  }
+  const allFlowers: BlockType[] = ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple'];
+  for (let i = 0; i < 28; i++) {
+    const fx = 4 + Math.floor(rng() * (WORLD_WIDTH_X - 8));
+    const fz = 4 + Math.floor(rng() * (WORLD_WIDTH_Z - 8));
+    const gy = findSurfaceY(fx, fz);
+    if (getVoxel(fx, gy, fz) === 'grass' && getVoxel(fx, gy + 1, fz) === 'air') {
+      setVoxel(fx, gy + 1, fz, allFlowers[i % allFlowers.length]);
+    }
+  }
+
+  // Place 7 free-roaming spiders near the meadow — 1 for each character role & hat!
   const spiderSpots: [number, number][] = [
     [22, 18],
     [29, 25],
     [18, 28],
+    [26, 17],
+    [29, 21],
+    [23, 29],
+    [28, 30],
   ];
-  const worldSpiders: WorldSpider[] = spiderSpots.map(([sx, sz], idx) => {
+  const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((role, idx) => {
+    const [sx, sz] = spiderSpots[idx % spiderSpots.length];
     const groundY = findSurfaceY(sx, sz);
-    const wy = Math.min(WORLD_HEIGHT - 3, groundY + 2.3);
+    const wy = groundY + 1;
+    const spiderColor = SPIDER_COLORS[idx % SPIDER_COLORS.length];
     return {
       id: `world-spider-${idx + 1}`,
       x: sx + 0.5,
       y: wy,
       z: sz + 0.5,
+      yaw: (idx * 1.1) % (Math.PI * 2),
       homeX: sx + 0.5,
       homeY: wy,
       homeZ: sz + 0.5,
-      dropTimerMs: 2500 + idx * 1800,
+      dropTimerMs: 0,
+      spiderColor,
+      role,
+      hat: SPIDER_ROLE_HATS[role],
+      color: SPIDER_COLOR_HEX[spiderColor],
+      wanderTarget: null,
+      wanderPauseMs: 800 + idx * 350,
     };
   });
 

@@ -24,13 +24,12 @@ import {
   PLAYER_TURN_SPEED,
   PLACE_RADIUS,
   RECIPE_ORDER,
-  SILK_BALL_MAX_GLOBAL,
-  SILK_BALL_MAX_NEARBY,
-  SILK_BALL_NEARBY_RADIUS,
-  SILK_DROP_COOLDOWN_MS,
   SILK_PICKUP_RADIUS,
+  SPIDER_COLOR_FLOWER,
+  SPIDER_COLOR_HEX,
   SPIDER_LEVEL_COLORS,
   SPIDER_MAX_LEVEL,
+  SPIDER_ROLE_HATS,
   SPIDER_XP_PER_LEVEL,
   STARTER_INVENTORY,
   WADE_SPEED,
@@ -41,6 +40,7 @@ import {
   WORLD_WIDTH_X,
   WORLD_WIDTH_Z,
   isBlockReplaceable,
+  isFlowerBlock,
   isSolidBlock,
   isWaterBlock,
 } from './constants';
@@ -88,7 +88,7 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
 }
 
 export function isDualActionTarget(block: BlockType): boolean {
-  return block === 'ladder' || block === 'water';
+  return block === 'ladder' || block === 'water' || isFlowerBlock(block);
 }
 
 /**
@@ -532,9 +532,9 @@ export class WorldSimulation {
       this.updatePersonalSpider(spider, dtMs, dtSec);
     }
 
-    // 4. Step world spiders (drop silk balls with hard nearby cap)
+    // 4. Step world spiders (free-roaming wandering spiders with distinct hats & flower colors)
     for (const spider of this.worldSpiders.values()) {
-      this.updateWorldSpider(spider, dtMs);
+      this.updateWorldSpider(spider, dtMs, dtSec);
     }
 
     // 5. Step balloons (smooth lift/bobbing according to BalloonKind specs)
@@ -888,16 +888,17 @@ export class WorldSimulation {
         if (command.skinColor) player.look.skinColor = command.skinColor;
         if (command.hatStyle) player.look.hatStyle = command.hatStyle;
         if (command.faceStyle) player.look.faceStyle = command.faceStyle;
-        if (player.personalSpiderId) {
-          const sp = this.personalSpiders.get(player.personalSpiderId);
-          if (sp) sp.color = player.look.accentColor;
-        }
         return;
       }
 
       case 'callSpider': {
         if (!player.personalSpiderId) {
-          this.adoptPersonalSpider(player);
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'callSpider',
+            reason: 'no_spider',
+          });
         } else {
           const sp = this.personalSpiders.get(player.personalSpiderId);
           if (sp) {
@@ -909,6 +910,95 @@ export class WorldSimulation {
             this.pendingEvents.push({ type: 'spiderPetted', playerId, spiderId: sp.id });
           }
         }
+        return;
+      }
+
+      case 'feedSpider': {
+        const ws = this.worldSpiders.get(command.spiderId);
+        if (!ws) return;
+        const dist = Math.hypot(ws.x - player.x, ws.z - player.z);
+        if (dist > INTERACT_RADIUS + 1.5) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'feedSpider',
+            reason: 'out_of_range',
+          });
+          return;
+        }
+        if (this.getPersonalSpiderCount(playerId) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'feedSpider',
+            reason: 'already_has_spider',
+          });
+          return;
+        }
+        const wantedColor = ws.spiderColor ?? 'purple';
+        const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+        if (command.flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
+          this.pendingEvents.push({
+            type: 'spiderWantedFlower',
+            playerId,
+            spiderId: ws.id,
+            color: wantedColor,
+          });
+          return;
+        }
+        this.addInventory(player, neededFlower, -1);
+        this.worldSpiders.delete(ws.id);
+        const role = ws.role ?? 'trampoline';
+        const ps: PersonalSpider = {
+          id: ws.id,
+          ownerId: playerId,
+          x: ws.x,
+          y: ws.y,
+          z: ws.z,
+          yaw: ws.yaw ?? player.yaw,
+          color: ws.color ?? SPIDER_COLOR_HEX[wantedColor],
+          spiderColor: wantedColor,
+          role,
+          hat: ws.hat ?? SPIDER_ROLE_HATS[role],
+          happyTimerMs: 2200,
+          level: 0,
+          xp: 0,
+          mode: 'follow',
+        };
+        this.personalSpiders.set(ps.id, ps);
+        player.personalSpiderId = ps.id;
+        this.pendingEvents.push({ type: 'spiderAdopted', playerId, spiderId: ps.id });
+        return;
+      }
+
+      case 'releaseSpider': {
+        if (!player.personalSpiderId) return;
+        const ps = this.personalSpiders.get(player.personalSpiderId);
+        player.personalSpiderId = null;
+        if (!ps) return;
+        this.personalSpiders.delete(ps.id);
+        const spiderColor = ps.spiderColor ?? 'purple';
+        const role = ps.role ?? 'trampoline';
+        const groundY = this.findSurfaceY(ps.x, ps.z);
+        const ws: WorldSpider = {
+          id: ps.id,
+          x: ps.x,
+          y: groundY,
+          z: ps.z,
+          yaw: ps.yaw,
+          homeX: ps.x,
+          homeY: groundY,
+          homeZ: ps.z,
+          dropTimerMs: 0,
+          spiderColor,
+          role,
+          hat: ps.hat ?? SPIDER_ROLE_HATS[role],
+          color: SPIDER_COLOR_HEX[spiderColor],
+          wanderTarget: null,
+          wanderPauseMs: 1200,
+        };
+        this.worldSpiders.set(ws.id, ws);
+        this.pendingEvents.push({ type: 'spiderReleased', playerId, spiderId: ws.id });
         return;
       }
 
@@ -1099,10 +1189,21 @@ export class WorldSimulation {
       return;
     }
 
-    if (command.targetType === 'world_spider' || command.targetType === 'personal_spider') {
-      if (this.getPersonalSpiderCount(player.id) < MAX_PERSONAL_SPIDERS_PER_PLAYER) {
-        this.adoptPersonalSpider(player);
-      } else if (player.personalSpiderId) {
+    if (command.targetType === 'world_spider' && command.targetId) {
+      const ws = this.worldSpiders.get(command.targetId);
+      if (ws) {
+        this.pendingEvents.push({
+          type: 'spiderWantedFlower',
+          playerId: player.id,
+          spiderId: ws.id,
+          color: ws.spiderColor ?? 'purple',
+        });
+      }
+      return;
+    }
+
+    if (command.targetType === 'personal_spider') {
+      if (player.personalSpiderId) {
         const sp = this.personalSpiders.get(player.personalSpiderId);
         if (sp) sp.happyTimerMs = 1500;
         this.pendingEvents.push({
@@ -1116,6 +1217,24 @@ export class WorldSimulation {
 
     // Block interactions
     const block = this.getBlock(command.x, command.y, command.z);
+    if (isFlowerBlock(block)) {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      this.setBlock(ix, iy, iz, 'air');
+      const dropped = block as ItemType;
+      this.addInventory(player, dropped, 1);
+      this.pendingEvents.push({
+        type: 'mined',
+        playerId: player.id,
+        x: ix,
+        y: iy,
+        z: iz,
+        block,
+        dropped,
+      });
+      return;
+    }
     if (block === 'water') {
       const ix = Math.floor(command.x);
       const iy = Math.floor(command.y);
@@ -1845,53 +1964,53 @@ export class WorldSimulation {
     spider.y = groundY;
   }
 
-  private updateWorldSpider(spider: WorldSpider, dtMs: number): void {
-    spider.dropTimerMs -= dtMs;
-    if (spider.dropTimerMs > 0) return;
-    spider.dropTimerMs = SILK_DROP_COOLDOWN_MS;
+  private updateWorldSpider(spider: WorldSpider, dtMs: number, dtSec: number): void {
+    // Free-roaming gentle wandering around home area (no stationary cobwebs or silk spam!)
+    if ((spider.wanderPauseMs ?? 0) > 0) {
+      spider.wanderPauseMs = Math.max(0, (spider.wanderPauseMs ?? 0) - dtMs);
+      spider.y = this.findSurfaceY(spider.x, spider.z);
+      return;
+    }
 
-    // Enforce hard nearby cap around this spider: recycle oldest if at limit
-    const nearby: SilkBall[] = [];
-    for (const ball of this.silkBalls.values()) {
-      const d = Math.hypot(ball.x - spider.homeX, ball.z - spider.homeZ);
-      if (d <= SILK_BALL_NEARBY_RADIUS) {
-        nearby.push(ball);
+    if (!spider.wanderTarget) {
+      const seedAngle = (this.tickCount * 0.6180339 + spider.homeX * 1.7 + spider.homeZ * 2.3) % (Math.PI * 2);
+      const dist = 2.2 + ((Math.floor(this.simTimeMs / 137) + Math.floor(spider.homeX * 3)) % 5);
+      const tx = Math.max(2, Math.min(WORLD_WIDTH_X - 2, spider.homeX + Math.cos(seedAngle) * dist));
+      const tz = Math.max(2, Math.min(WORLD_WIDTH_Z - 2, spider.homeZ + Math.sin(seedAngle) * dist));
+      const ty = this.findSurfaceY(tx, tz);
+      if (!isWaterBlock(this.getBlock(Math.floor(tx), ty, Math.floor(tz)))) {
+        spider.wanderTarget = { x: tx, z: tz };
+      } else {
+        spider.wanderPauseMs = 1200;
       }
-    }
-    while (nearby.length >= SILK_BALL_MAX_NEARBY) {
-      nearby.sort((a, b) => a.seq - b.seq);
-      const oldest = nearby.shift();
-      if (oldest) this.silkBalls.delete(oldest.id);
+      return;
     }
 
-    // Enforce global cap too
-    while (this.silkBalls.size >= SILK_BALL_MAX_GLOBAL) {
-      let oldestGlobal: SilkBall | null = null;
-      for (const ball of this.silkBalls.values()) {
-        if (!oldestGlobal || ball.seq < oldestGlobal.seq) oldestGlobal = ball;
-      }
-      if (oldestGlobal) this.silkBalls.delete(oldestGlobal.id);
-      else break;
+    const dx = spider.wanderTarget.x - spider.x;
+    const dz = spider.wanderTarget.z - spider.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= 0.25) {
+      spider.wanderTarget = null;
+      spider.wanderPauseMs = 1500 + ((this.tickCount * 173) % 2000);
+      return;
     }
-
-    // Deterministic gentle radial spread around the web
-    const angle = ((this.nextEntitySeq * 2.39996) % (Math.PI * 2));
-    const rad = 0.7 + ((this.nextEntitySeq % 3) * 0.45);
-    const sx = Math.max(1, Math.min(WORLD_WIDTH_X - 1, spider.homeX + Math.cos(angle) * rad));
-    const sz = Math.max(1, Math.min(WORLD_WIDTH_Z - 1, spider.homeZ + Math.sin(angle) * rad));
-    const groundY = this.findSurfaceY(sx, sz);
-
-    const seq = this.nextEntitySeq;
-    const id = this.nextId('silk');
-    this.silkBalls.set(id, {
-      id,
-      spiderId: spider.id,
-      x: sx,
-      y: groundY + 0.35,
-      z: sz,
-      createdAtMs: this.simTimeMs,
-      seq,
-    });
+    const speed = 1.6;
+    const nx = spider.x + (dx / d) * Math.min(d, speed * dtSec);
+    const nz = spider.z + (dz / d) * Math.min(d, speed * dtSec);
+    const nextFloor = this.findSurfaceY(nx, nz);
+    const curFloor = Math.round(spider.y);
+    if (
+      Math.abs(nextFloor - curFloor) <= 1 &&
+      !isWaterBlock(this.getBlock(Math.floor(nx), nextFloor, Math.floor(nz)))
+    ) {
+      spider.x = nx;
+      spider.z = nz;
+      spider.y = nextFloor;
+      spider.yaw = Math.atan2(dx, dz);
+    } else {
+      spider.wanderTarget = null;
+      spider.wanderPauseMs = 1000;
+    }
   }
 
   private updateBalloon(balloon: Balloon, dtSec: number): void {

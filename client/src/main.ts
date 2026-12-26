@@ -7,12 +7,15 @@ import {
   PLACE_RADIUS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
+  SPIDER_COLOR_HEX,
   WORLD_HEIGHT,
   WORLD_WIDTH_X,
   WORLD_WIDTH_Z,
+  isFlowerBlock,
 } from '@shared/constants';
 import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
 import type {
+  BlockType,
   CameraMode,
   ControlMode,
   ItemType,
@@ -285,6 +288,11 @@ async function bootstrap(): Promise<void> {
       if (ability === 'boost') sound.playJump();
       else sound.playCraft();
     },
+    onReleaseSpider() {
+      sound.unlock();
+      adapter.sendCommand({ type: 'releaseSpider' });
+      sound.playSpider();
+    },
     onToggleMute() {
       sound.muted = !sound.muted;
       syncHud();
@@ -393,6 +401,7 @@ async function bootstrap(): Promise<void> {
       hasPersonalSpider: Boolean(p?.personalSpiderId),
       spiderLevel: mySpider?.level ?? 0,
       spiderMode: mySpider?.mode ?? 'follow',
+      spiderColorHex: mySpider?.spiderColor ? SPIDER_COLOR_HEX[mySpider.spiderColor] : (mySpider?.color ?? null),
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
@@ -430,8 +439,13 @@ async function bootstrap(): Promise<void> {
           break;
         case 'spiderAdopted':
         case 'spiderPetted':
+        case 'spiderReleased':
           sound.playSpider();
           fallback.recordSuccess();
+          break;
+        case 'spiderWantedFlower':
+          entities.showSpiderWantedFlower(ev.spiderId, ev.color);
+          sound.playSpider();
           break;
         case 'spiderTrained':
           if (ev.leveledUp) sound.playCraft();
@@ -625,6 +639,22 @@ async function bootstrap(): Promise<void> {
         dirZ = hit.point.z - p.z;
       }
       adapter.sendCommand({ type: 'doubleClickJump', dirX, dirZ });
+      return;
+    }
+
+    // Feeding a free-roaming spider directly by clicking it while holding a flower!
+    if (
+      selectedItem &&
+      isFlowerBlock(selectedItem as BlockType) &&
+      hit.kind === 'entity' &&
+      hit.targetType === 'world_spider' &&
+      hit.targetId
+    ) {
+      adapter.sendCommand({
+        type: 'feedSpider',
+        spiderId: hit.targetId,
+        flower: selectedItem,
+      });
       return;
     }
 
