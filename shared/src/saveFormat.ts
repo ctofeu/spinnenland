@@ -1,0 +1,173 @@
+import {
+  BLOCK_PALETTE,
+  CHUNK_SIZE,
+  SAVE_FORMAT_ID,
+  SAVE_VERSION,
+  WORLD_CHUNKS_X,
+  WORLD_CHUNKS_Z,
+  WORLD_HEIGHT,
+} from './constants';
+import { decodeChunkRLE, encodeChunkRLE } from './rle';
+import type {
+  Balloon,
+  BlockType,
+  ChunkData,
+  PersonalSpider,
+  PlayerState,
+  SerializedChunk,
+  SilkBall,
+  SpinnenlandSaveFile,
+  WorldSpider,
+} from './types';
+import { chunkIndex } from './worldGen';
+
+export interface SaveableWorldState {
+  seed: number;
+  chunks: Map<string, ChunkData>;
+  players: PlayerState[];
+  personalSpiders: PersonalSpider[];
+  worldSpiders: WorldSpider[];
+  silkBalls: SilkBall[];
+  balloons: Balloon[];
+}
+
+export interface DeserializedWorldState {
+  seed: number;
+  chunkSize: number;
+  worldChunksX: number;
+  worldChunksZ: number;
+  worldHeight: number;
+  palette: BlockType[];
+  chunks: Map<string, ChunkData>;
+  players: PlayerState[];
+  personalSpiders: PersonalSpider[];
+  worldSpiders: WorldSpider[];
+  silkBalls: SilkBall[];
+  balloons: Balloon[];
+}
+
+export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
+  const result: SerializedChunk[] = [];
+  for (const chunk of chunks.values()) {
+    result.push({
+      cx: chunk.cx,
+      cz: chunk.cz,
+      rle: encodeChunkRLE(chunk.blocks),
+    });
+  }
+  result.sort((a, b) => a.cz - b.cz || a.cx - b.cx);
+  return result;
+}
+
+export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
+  return {
+    format: SAVE_FORMAT_ID,
+    version: SAVE_VERSION,
+    seed: state.seed,
+    chunkSize: CHUNK_SIZE,
+    worldChunksX: WORLD_CHUNKS_X,
+    worldChunksZ: WORLD_CHUNKS_Z,
+    worldHeight: WORLD_HEIGHT,
+    palette: [...BLOCK_PALETTE],
+    chunks: serializeChunks(state.chunks),
+    players: state.players.map((p) => ({
+      ...p,
+      look: { ...p.look },
+      inventory: { ...p.inventory },
+      moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
+    })),
+    personalSpiders: state.personalSpiders.map((s) => ({ ...s })),
+    worldSpiders: state.worldSpiders.map((s) => ({ ...s })),
+    silkBalls: state.silkBalls.map((b) => ({ ...b })),
+    balloons: state.balloons.map((b) => ({ ...b })),
+    savedAt: new Date().toISOString(),
+  };
+}
+
+export function validateSaveFile(input: unknown): asserts input is SpinnenlandSaveFile {
+  if (!input || typeof input !== 'object') {
+    throw new Error('Save file must be a JSON object');
+  }
+  const obj = input as Record<string, unknown>;
+  if (obj.format !== SAVE_FORMAT_ID) {
+    throw new Error(`Invalid save format: expected "${SAVE_FORMAT_ID}"`);
+  }
+  if (obj.version !== SAVE_VERSION) {
+    throw new Error(`Unsupported save version: ${String(obj.version)}`);
+  }
+  if (typeof obj.seed !== 'number' || !Number.isFinite(obj.seed)) {
+    throw new Error('Save file missing valid numeric seed');
+  }
+  if (
+    typeof obj.chunkSize !== 'number' ||
+    obj.chunkSize <= 0 ||
+    typeof obj.worldChunksX !== 'number' ||
+    obj.worldChunksX <= 0 ||
+    typeof obj.worldChunksZ !== 'number' ||
+    obj.worldChunksZ <= 0 ||
+    typeof obj.worldHeight !== 'number' ||
+    obj.worldHeight <= 0
+  ) {
+    throw new Error('Save file has invalid world dimensions');
+  }
+  if (!Array.isArray(obj.palette) || obj.palette.length === 0) {
+    throw new Error('Save file missing block palette');
+  }
+  if (!Array.isArray(obj.chunks) || obj.chunks.length === 0) {
+    throw new Error('Save file missing chunks');
+  }
+  for (const key of ['players', 'personalSpiders', 'worldSpiders', 'silkBalls', 'balloons'] as const) {
+    if (!Array.isArray(obj[key])) {
+      throw new Error(`Save file missing array "${key}"`);
+    }
+  }
+}
+
+export function deserializeSave(input: string | unknown): DeserializedWorldState {
+  const parsed: unknown = typeof input === 'string' ? JSON.parse(input) : input;
+  validateSaveFile(parsed);
+
+  const expectedVolume = parsed.chunkSize * parsed.worldHeight * parsed.chunkSize;
+  const chunks = new Map<string, ChunkData>();
+  const paletteMap = new Map<number, number>();
+  for (let i = 0; i < parsed.palette.length; i++) {
+    const block = parsed.palette[i];
+    const targetIdx = BLOCK_PALETTE.indexOf(block);
+    paletteMap.set(i, targetIdx >= 0 ? targetIdx : 0);
+  }
+
+  for (const sc of parsed.chunks) {
+    const rawBlocks = decodeChunkRLE(sc.rle, expectedVolume, parsed.palette.length);
+    const mapped = new Uint8Array(expectedVolume);
+    for (let i = 0; i < rawBlocks.length; i++) {
+      mapped[i] = paletteMap.get(rawBlocks[i]) ?? 0;
+    }
+    chunks.set(chunkIndex(sc.cx, sc.cz), {
+      cx: sc.cx,
+      cz: sc.cz,
+      blocks: mapped,
+    });
+  }
+
+  return {
+    seed: parsed.seed,
+    chunkSize: parsed.chunkSize,
+    worldChunksX: parsed.worldChunksX,
+    worldChunksZ: parsed.worldChunksZ,
+    worldHeight: parsed.worldHeight,
+    palette: [...BLOCK_PALETTE],
+    chunks,
+    players: parsed.players.map((p) => ({
+      ...p,
+      look: { ...p.look },
+      inventory: { ...p.inventory },
+      moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
+      connected: false,
+      frozen: true,
+    })),
+    personalSpiders: parsed.personalSpiders.map((s) => ({ ...s })),
+    worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
+    silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
+    balloons: parsed.balloons.map((b) => ({ ...b })),
+  };
+}

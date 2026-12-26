@@ -1,0 +1,231 @@
+export type BlockType =
+  | 'air'
+  | 'grass'
+  | 'dirt'
+  | 'sand'
+  | 'stone'
+  | 'water'
+  | 'rubber_tree'
+  | 'wood'
+  | 'ladder';
+
+export type ItemType =
+  | 'grass'
+  | 'dirt'
+  | 'sand'
+  | 'stone'
+  | 'water'
+  | 'wood'
+  | 'rubber_tree'
+  | 'ladder'
+  | 'rubber'
+  | 'silk'
+  | 'rubber_balloon'
+  | 'silk_balloon';
+
+export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
+
+export type ControlMode = 'one-button' | 'multi-button';
+export type ActionMode = 'interact' | 'mine';
+export type CameraMode = 'follow' | 'free';
+export type BalloonKind = 'rubber' | 'silk';
+export type RecipeId = 'ladder' | 'rubber_balloon' | 'silk_balloon';
+
+export interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface IntVec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface PlayerLook {
+  colorIndex: number;
+  bodyColor: string;
+  accentColor: string;
+}
+
+export interface PlayerState {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+  yaw: number;
+  onGround: boolean;
+  onLadder: boolean;
+  atChasmEdge: boolean;
+  connected: boolean;
+  frozen: boolean;
+  look: PlayerLook;
+  inventory: Partial<Record<ItemType, number>>;
+  moveTarget: Vec3 | null;
+  ridingBalloonId: string | null;
+  moving: boolean;
+  lastActionTick: number;
+  personalSpiderId: string | null;
+}
+
+export interface PersonalSpider {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  color: string;
+  happyTimerMs: number;
+}
+
+export interface WorldSpider {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  homeX: number;
+  homeY: number;
+  homeZ: number;
+  dropTimerMs: number;
+}
+
+export interface SilkBall {
+  id: string;
+  spiderId: string;
+  x: number;
+  y: number;
+  z: number;
+  createdAtMs: number;
+  seq: number;
+}
+
+export interface Balloon {
+  id: string;
+  kind: BalloonKind;
+  x: number;
+  y: number;
+  z: number;
+  anchorX: number;
+  anchorY: number;
+  anchorZ: number;
+  color: string;
+  riderId: string | null;
+  active: boolean;
+}
+
+export interface RecipeDefinition {
+  id: RecipeId;
+  inputs: Partial<Record<ItemType, number>>;
+  output: {
+    item: ItemType;
+    count: number;
+  };
+}
+
+export interface ChunkData {
+  cx: number;
+  cz: number;
+  blocks: Uint8Array;
+}
+
+export interface SerializedChunk {
+  cx: number;
+  cz: number;
+  rle: [number, number][];
+}
+
+export interface SpinnenlandSaveFile {
+  format: 'spinnenland-save';
+  version: number;
+  seed: number;
+  chunkSize: number;
+  worldChunksX: number;
+  worldChunksZ: number;
+  worldHeight: number;
+  palette: BlockType[];
+  chunks: SerializedChunk[];
+  players: PlayerState[];
+  personalSpiders: PersonalSpider[];
+  worldSpiders: WorldSpider[];
+  silkBalls: SilkBall[];
+  balloons: Balloon[];
+  savedAt: string;
+}
+
+export type PlacementRejectionReason =
+  | 'out_of_bounds'
+  | 'out_of_range'
+  | 'occupied'
+  | 'no_item'
+  | 'pillar_blocked'
+  | 'invalid_item'
+  | 'player_frozen'
+  | 'player_missing';
+
+export interface PlacementCheckResult {
+  ok: boolean;
+  reason?: PlacementRejectionReason;
+  pillarLift?: boolean;
+}
+
+export type ClientCommand =
+  | { type: 'moveTo'; x: number; y: number; z: number }
+  | { type: 'stopMove' }
+  | { type: 'moveDir'; dx: number; dz: number }
+  | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
+  | { type: 'placeBlock'; x: number; y: number; z: number; item: ItemType }
+  | { type: 'placeBalloon'; x: number; y: number; z: number; kind: BalloonKind }
+  | { type: 'mineBlock'; x: number; y: number; z: number }
+  | {
+      type: 'interact';
+      x: number;
+      y: number;
+      z: number;
+      targetType?: 'block' | 'world_spider' | 'personal_spider' | 'balloon' | 'silk_ball';
+      targetId?: string;
+    }
+  | { type: 'craft'; recipeId: RecipeId }
+  | { type: 'setLook'; colorIndex: number }
+  | { type: 'callSpider' };
+
+export type SimEvent =
+  | { type: 'placed'; playerId: string; x: number; y: number; z: number; block: BlockType; pillarLift: boolean }
+  | { type: 'mined'; playerId: string; x: number; y: number; z: number; block: BlockType; dropped: ItemType }
+  | { type: 'rejected'; playerId: string; action: string; reason: string; x?: number; y?: number; z?: number }
+  | { type: 'jumped'; playerId: string }
+  | { type: 'chasmStop'; playerId: string }
+  | { type: 'crafted'; playerId: string; recipeId: RecipeId; item: ItemType; count: number }
+  | { type: 'silkCollected'; playerId: string; silkId: string }
+  | { type: 'rubberHarvested'; playerId: string }
+  | { type: 'spiderAdopted'; playerId: string; spiderId: string }
+  | { type: 'spiderPetted'; playerId: string; spiderId: string }
+  | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
+  | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
+  | { type: 'playerFrozen'; playerId: string }
+  | { type: 'playerReconnected'; playerId: string };
+
+export interface WorldSnapshot {
+  tick: number;
+  seed: number;
+  chunkSize: number;
+  worldChunksX: number;
+  worldChunksZ: number;
+  worldHeight: number;
+  palette: BlockType[];
+  chunks?: SerializedChunk[];
+  players: PlayerState[];
+  personalSpiders: PersonalSpider[];
+  worldSpiders: WorldSpider[];
+  silkBalls: SilkBall[];
+  balloons: Balloon[];
+  events: SimEvent[];
+}
+
+export type ServerMessage =
+  | { type: 'welcome'; playerId: string; roomCode: string; snapshot: WorldSnapshot }
+  | { type: 'snapshot'; snapshot: WorldSnapshot }
+  | { type: 'chunkUpdates'; updates: { x: number; y: number; z: number; block: BlockType }[] }
+  | { type: 'error'; message: string };

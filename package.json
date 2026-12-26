@@ -1,0 +1,16 @@
+{
+  "name": "spinnenland",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Kleines Voxel-/Bau-Spiel im Browser fuer 5-Jaehrige mit lokalem LAN-Host",
+  "scripts": {
+    "dev:client": "npm --prefix client run dev",
+    "dev:host": "npm --prefix host run dev",
+    "build:client": "npm --prefix client run build",
+    "build:host": "npm --prefix host run build",
+    "build": "npm run build:client && npm run build:host",
+    "start:host": "node host/dist/server.mjs",
+    "test": "npm --prefix host run test",
+    "typecheck": "npm --prefix client run typecheck && npm --prefix host run typecheck"
+  }
+}
