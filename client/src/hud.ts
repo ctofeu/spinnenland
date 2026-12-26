@@ -1,8 +1,40 @@
 import {
+  CRAFTING_RECIPES,
   HOTBAR_ITEMS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
 } from '@shared/constants';
+
+const ITEM_LABELS: Record<ItemType, string> = {
+  grass: 'Gras',
+  dirt: 'Erde',
+  sand: 'Sand',
+  stone: 'Stein',
+  water: 'Wasserquelle',
+  wood: 'Holz',
+  rubber_tree: 'Gummibaum',
+  ladder: 'Leiter',
+  rubber: 'Gummi',
+  silk: 'Seide',
+  rubber_balloon: 'Gummi-Ballon',
+  silk_balloon: 'Seide-Ballon',
+};
+
+const TOOL_LABELS: Record<ToolType, string> = {
+  hand: 'Hand (Interagieren)',
+  pickaxe: 'Spitzhacke (Stein)',
+  shovel: 'Schaufel (Erde/Gras/Sand)',
+  axe: 'Axt (Holz/Gummibaum)',
+};
+
+function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
+  const def = CRAFTING_RECIPES[recipeId];
+  const needs = Object.entries(def.inputs)
+    .map(([k, n]) => `${n}× ${ITEM_LABELS[k as ItemType]}`)
+    .join(' + ');
+  const out = `${def.output.count > 1 ? `${def.output.count}× ` : ''}${ITEM_LABELS[def.output.item]}`;
+  return ready ? `Basteln: ${out} (${needs})` : `Braucht ${needs} → ${out}`;
+}
 import type {
   ActionMode,
   CameraMode,
@@ -159,6 +191,10 @@ export class HudUI {
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
 
+  private tooltipEl!: HTMLDivElement;
+  private activeTooltipTarget: HTMLElement | null = null;
+  private readyRecipes = new Set<RecipeId>();
+
   private qrModal!: HTMLDivElement;
   private qrFrame!: HTMLDivElement;
   private roomCodePill!: HTMLDivElement;
@@ -171,17 +207,66 @@ export class HudUI {
     this.buildDom();
   }
 
-  private makeBtn(html: string, onClick: () => void, cls = ''): HTMLButtonElement {
+  private makeBtn(html: string, onClick: () => void, cls = '', tooltip = ''): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `icon-btn ${cls}`.trim();
     btn.innerHTML = html;
+    if (tooltip) this.setTooltip(btn, tooltip);
     btn.addEventListener('pointerdown', (e) => e.stopPropagation());
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       onClick();
     });
     return btn;
+  }
+
+  private setTooltip(el: HTMLElement, text: string): void {
+    if (el.dataset.tooltip === text) return;
+    el.dataset.tooltip = text;
+    el.setAttribute('aria-label', text);
+    if (this.activeTooltipTarget === el && this.tooltipEl) {
+      this.tooltipEl.textContent = text;
+      this.positionTooltip(el);
+    }
+  }
+
+  private positionTooltip(target: HTMLElement): void {
+    const rect = target.getBoundingClientRect();
+    this.tooltipEl.classList.remove('hidden');
+    const tipRect = this.tooltipEl.getBoundingClientRect();
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    left = Math.max(10, Math.min(window.innerWidth - tipRect.width - 10, left));
+    let top = rect.top - tipRect.height - 10;
+    if (top < 10) {
+      top = Math.min(window.innerHeight - tipRect.height - 10, rect.bottom + 10);
+    }
+    this.tooltipEl.style.left = `${left}px`;
+    this.tooltipEl.style.top = `${top}px`;
+  }
+
+  private hideTooltip(): void {
+    this.activeTooltipTarget = null;
+    if (this.tooltipEl) this.tooltipEl.classList.add('hidden');
+  }
+
+  private initTooltipListeners(): void {
+    this.root.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const target = (e.target as HTMLElement | null)?.closest?.('[data-tooltip]') as HTMLElement | null;
+      if (!target || !target.dataset.tooltip) return;
+      this.activeTooltipTarget = target;
+      this.tooltipEl.textContent = target.dataset.tooltip;
+      this.positionTooltip(target);
+    });
+    this.root.addEventListener('pointerout', (e) => {
+      if (!this.activeTooltipTarget) return;
+      const related = (e.relatedTarget as HTMLElement | null)?.closest?.('[data-tooltip]') as HTMLElement | null;
+      if (related !== this.activeTooltipTarget) {
+        this.hideTooltip();
+      }
+    });
+    this.root.addEventListener('pointerdown', () => this.hideTooltip());
   }
 
   private buildDom(): void {
@@ -194,12 +279,12 @@ export class HudUI {
     const topLeft = document.createElement('div');
     topLeft.className = 'hud-group';
 
-    this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode());
-    this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode());
-    const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera());
-    this.colorBtn = this.makeBtn('', () => this.cb.onCycleColor(), 'swatch-btn');
+    this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '', '1-Button-Modus (einfach)');
+    this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '', 'Kamera folgt Figur');
+    const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '', 'Kamera hinter Figur zurücksetzen');
+    this.colorBtn = this.makeBtn('', () => this.cb.onCycleColor(), 'swatch-btn', 'Figur-Farbe wechseln');
 
-    this.spiderBtn = this.makeBtn(ICONS.spider, () => this.cb.onCallSpider());
+    this.spiderBtn = this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '', 'Spinne holen (max. 1)');
     this.spiderBadge = document.createElement('span');
     this.spiderBadge.className = 'count-badge zero';
     this.spiderBadge.textContent = '0/1';
@@ -210,8 +295,8 @@ export class HudUI {
     const topRight = document.createElement('div');
     topRight.className = 'hud-group';
 
-    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute());
-    const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave());
+    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute(), '', 'Ton ausschalten');
+    const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave(), '', 'Welt speichern (.spinnenland.json)');
 
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
@@ -222,17 +307,27 @@ export class HudUI {
       if (f) this.cb.onImportSave(f);
       this.fileInput.value = '';
     });
-    const loadBtn = this.makeBtn(ICONS.load, () => this.fileInput.click());
+    const loadBtn = this.makeBtn(ICONS.load, () => this.fileInput.click(), '', 'Welt laden (.spinnenland.json)');
 
-    this.qrBtn = this.makeBtn(ICONS.qr, () => {
-      this.cb.onOpenQr();
-      this.qrModal.classList.remove('hidden');
-    });
+    this.qrBtn = this.makeBtn(
+      ICONS.qr,
+      () => {
+        this.cb.onOpenQr();
+        this.qrModal.classList.remove('hidden');
+      },
+      '',
+      'Mitspieler einladen (QR-Code & LAN-Link)'
+    );
     this.netDot = document.createElement('span');
     this.netDot.className = 'status-dot local';
     this.qrBtn.appendChild(this.netDot);
 
-    this.cleanupBtn = this.makeBtn(ICONS.cleanup, () => this.cb.onCleanupDisconnected(), 'hidden');
+    this.cleanupBtn = this.makeBtn(
+      ICONS.cleanup,
+      () => this.cb.onCleanupDisconnected(),
+      'hidden',
+      'Eingefrorene Spieler aufräumen'
+    );
     this.cleanupBadge = document.createElement('span');
     this.cleanupBadge.className = 'count-badge';
     this.cleanupBtn.appendChild(this.cleanupBadge);
@@ -250,7 +345,7 @@ export class HudUI {
     this.underwaterOverlay.className = 'underwater-overlay hidden';
     this.root.appendChild(this.underwaterOverlay);
 
-    // Near-figure floating directional arrows (shown while flying a balloon or swimming/diving)
+    // Near-figure floating directional arrows (shown while flying a balloon)
     this.figureArrows = document.createElement('div');
     this.figureArrows.className = 'figure-arrows hidden';
     const makeFloatBtn = (
@@ -258,12 +353,14 @@ export class HudUI {
       cls: string,
       dx: number,
       dy: number,
-      dz: number
+      dz: number,
+      tooltip: string
     ): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `float-arrow-btn ${cls}`;
       b.innerHTML = svg;
+      this.setTooltip(b, tooltip);
       let held = false;
       let downAt = 0;
       b.addEventListener('pointerdown', (e) => {
@@ -290,14 +387,14 @@ export class HudUI {
       });
       return b;
     };
-    this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land');
+    this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land', 'Vom Ballon absteigen');
     this.figureArrows.append(
-      makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1),
-      makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1),
-      makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0),
-      makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0),
-      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0),
-      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0),
+      makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1, 'Vorwärts fliegen'),
+      makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1, 'Rückwärts fliegen'),
+      makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0, 'Nach links fliegen'),
+      makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0, 'Nach rechts fliegen'),
+      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'Höher fliegen (E / Leertaste)'),
+      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'Tiefer fliegen / Landen (Q / Shift)'),
       this.landBtn
     );
     this.root.appendChild(this.figureArrows);
@@ -306,8 +403,8 @@ export class HudUI {
     this.swimPad = document.createElement('div');
     this.swimPad.className = 'swim-pad hidden';
     this.swimPad.append(
-      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0),
-      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0)
+      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'Auftauchen / Hochschwimmen (E / Leertaste)'),
+      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'Abtauchen / Tieferschwimmen (Q / Shift)')
     );
     this.root.appendChild(this.swimPad);
 
@@ -317,21 +414,27 @@ export class HudUI {
 
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
-    this.actionModeBtn = this.makeBtn(ICONS.interact, () => this.cb.onToggleActionMode(), 'mode-interact');
-    this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden');
+    this.actionModeBtn = this.makeBtn(ICONS.interact, () => this.cb.onToggleActionMode(), 'mode-interact', 'Modus: Interagieren');
+    this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden', 'Abwärts bauen (Treppen & Leitern)');
     this.toolWrap = document.createElement('div');
     this.toolWrap.className = 'tool-badge-wrap';
     this.toolWrap.innerHTML = toolSvg('hand');
+    this.setTooltip(this.toolWrap, `Werkzeug: ${TOOL_LABELS.hand}`);
     modeGroup.append(this.actionModeBtn, this.buildDownBtn, this.toolWrap);
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
 
-    this.noneBtn = this.makeBtn(ICONS.noSelect, () => this.cb.onSelectItem(null), 'active');
+    this.noneBtn = this.makeBtn(
+      ICONS.noSelect,
+      () => this.cb.onSelectItem(null),
+      'active',
+      'Laufen, Interagieren & Abbauen (kein Block gewählt)'
+    );
     hotbarGroup.appendChild(this.noneBtn);
 
     for (const item of HOTBAR_ITEMS) {
-      const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item));
+      const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item), '', ITEM_LABELS[item]);
       const badge = document.createElement('span');
       badge.className = 'count-badge';
       badge.textContent = '0';
@@ -343,7 +446,14 @@ export class HudUI {
     const craftGroup = document.createElement('div');
     craftGroup.className = 'hud-group';
     for (const recipeId of RECIPE_ORDER) {
-      const btn = this.makeBtn(itemSvg(recipeId), () => this.cb.onCraft(recipeId), 'craft-disabled');
+      const btn = this.makeBtn(
+        itemSvg(recipeId),
+        () => {
+          if (this.readyRecipes.has(recipeId)) this.cb.onCraft(recipeId);
+        },
+        'craft-disabled',
+        recipeTooltip(recipeId, false)
+      );
       craftGroup.appendChild(btn);
       this.craftButtons.set(recipeId, btn);
     }
@@ -355,20 +465,21 @@ export class HudUI {
     this.multiPad = document.createElement('div');
     this.multiPad.className = 'multi-pad hidden';
     this.multiPad.append(
-      this.makeBtn(ICONS.jump, () => this.cb.onJump()),
-      this.makeBtn(ICONS.mine, () => this.cb.onToggleActionMode()),
-      this.makeBtn(ICONS.spider, () => this.cb.onCallSpider()),
-      this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null))
+      this.makeBtn(ICONS.jump, () => this.cb.onJump(), '', 'Springen (Leertaste)'),
+      this.makeBtn(ICONS.mine, () => this.cb.onToggleActionMode(), '', 'Interagieren / Abbauen wechseln'),
+      this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '', 'Spinne holen / rufen'),
+      this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null), '', 'Auswahl aufheben')
     );
     this.root.appendChild(this.multiPad);
 
     this.dpadLeft = document.createElement('div');
     this.dpadLeft.className = 'dpad-left hidden';
-    const makePad = (svg: string, dx: number, dz: number): HTMLButtonElement => {
+    const makePad = (svg: string, dx: number, dz: number, tooltip: string): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dpad-btn';
       b.innerHTML = svg;
+      this.setTooltip(b, tooltip);
       const start = (e: PointerEvent) => {
         e.stopPropagation();
         this.cb.onMoveDir(dx, dz);
@@ -386,13 +497,13 @@ export class HudUI {
     const spacer = () => document.createElement('div');
     this.dpadLeft.append(
       spacer(),
-      makePad(ICONS.arrowUp, 0, -1),
+      makePad(ICONS.arrowUp, 0, -1, 'Vorwärts gehen (W / ↑)'),
       spacer(),
-      makePad(ICONS.arrowLeft, -1, 0),
+      makePad(ICONS.arrowLeft, -1, 0, 'Nach links gehen (A / ←)'),
       spacer(),
-      makePad(ICONS.arrowRight, 1, 0),
+      makePad(ICONS.arrowRight, 1, 0, 'Nach rechts gehen (D / →)'),
       spacer(),
-      makePad(ICONS.arrowDown, 0, 1),
+      makePad(ICONS.arrowDown, 0, 1, 'Rückwärts gehen (S / ↓)'),
       spacer()
     );
     this.root.appendChild(this.dpadLeft);
@@ -435,10 +546,16 @@ export class HudUI {
     this.qrLink.style.color = '#1e88e5';
     this.qrLink.style.fontWeight = '700';
     this.qrLink.style.fontSize = '14px';
-    const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'));
+    const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'), '', 'Schließen');
     card.append(this.qrFrame, this.roomCodePill, this.qrLink, closeBtn);
     this.qrModal.appendChild(card);
     this.root.appendChild(this.qrModal);
+
+    // Floating mouse-over tooltip element (rendered outside scroll containers)
+    this.tooltipEl = document.createElement('div');
+    this.tooltipEl.className = 'hud-tooltip hidden';
+    this.root.appendChild(this.tooltipEl);
+    this.initTooltipListeners();
   }
 
   setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
@@ -473,12 +590,24 @@ export class HudUI {
     // Control mode
     this.modeBtn.innerHTML = state.controlMode === 'one-button' ? ICONS.oneBtn : ICONS.multiBtn;
     this.modeBtn.classList.toggle('active', state.controlMode === 'multi-button');
+    this.setTooltip(
+      this.modeBtn,
+      state.controlMode === 'one-button'
+        ? '1-Button-Modus aktiv (klicken für Mehrbutton)'
+        : 'Mehrbutton-Modus aktiv (klicken für 1-Button)'
+    );
     this.multiPad.classList.toggle('hidden', state.controlMode !== 'multi-button');
     this.dpadLeft.classList.toggle('hidden', state.controlMode !== 'multi-button');
 
     // Camera mode
     this.camBtn.innerHTML = state.cameraMode === 'follow' ? ICONS.camFollow : ICONS.camFree;
     this.camBtn.classList.toggle('active', state.cameraMode === 'free');
+    this.setTooltip(
+      this.camBtn,
+      state.cameraMode === 'follow'
+        ? 'Kamera folgt Figur (klicken für freie Kamera)'
+        : 'Freie Kamera (klicken für Folgen)'
+    );
 
     // Color swatch
     const look = PLAYER_PALETTE[state.colorIndex % PLAYER_PALETTE.length];
@@ -488,9 +617,14 @@ export class HudUI {
     // Personal spider badge (max 1)
     this.spiderBadge.textContent = state.hasPersonalSpider ? '1/1' : '0/1';
     this.spiderBadge.classList.toggle('zero', !state.hasPersonalSpider);
+    this.setTooltip(
+      this.spiderBtn,
+      state.hasPersonalSpider ? 'Eigene Spinne rufen & streicheln (1/1)' : 'Eigene Spinne holen (0/1)'
+    );
 
     // Mute
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
+    this.setTooltip(this.muteBtn, state.muted ? 'Ton einschalten' : 'Ton ausschalten');
 
     // LAN indicator
     this.netDot.className = `status-dot ${state.isLan ? 'online' : 'local'}`;
@@ -507,20 +641,32 @@ export class HudUI {
     this.cleanupBtn.classList.toggle('hidden', !showCleanup);
     if (showCleanup) {
       this.cleanupBadge.textContent = `${state.frozenCount}`;
+      this.setTooltip(this.cleanupBtn, `Eingefrorene Spieler aufräumen (${state.frozenCount})`);
     }
 
     // Action mode toggle (interact vs mine) beside hotbar
     this.actionModeBtn.innerHTML = state.actionMode === 'interact' ? ICONS.interact : ICONS.mine;
     this.actionModeBtn.classList.toggle('mode-interact', state.actionMode === 'interact');
     this.actionModeBtn.classList.toggle('mode-mine', state.actionMode === 'mine');
+    this.setTooltip(
+      this.actionModeBtn,
+      state.actionMode === 'interact'
+        ? 'Modus: Interagieren (klicken für Abbauen)'
+        : 'Modus: Abbauen (klicken für Interagieren)'
+    );
 
     // Step-down build toggle (visible when a placeable item is selected)
     const showBuildDown = state.selectedItem !== null && state.selectedItem !== 'rubber_balloon' && state.selectedItem !== 'silk_balloon';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
+    this.setTooltip(
+      this.buildDownBtn,
+      state.buildDownMode ? 'Abwärts bauen: AN (Treppen & Leitern)' : 'Abwärts bauen: AUS'
+    );
 
     // Auto tool indicator
     this.toolWrap.innerHTML = toolSvg(state.autoTool);
+    this.setTooltip(this.toolWrap, `Automatisches Werkzeug: ${TOOL_LABELS[state.autoTool]}`);
 
     // Hotbar
     this.noneBtn.classList.toggle('active', state.selectedItem === null);
@@ -529,14 +675,17 @@ export class HudUI {
       badge.textContent = `${count}`;
       badge.classList.toggle('zero', count <= 0);
       btn.classList.toggle('active', state.selectedItem === item);
+      this.setTooltip(btn, `${ITEM_LABELS[item]} (${count})`);
     }
 
-    // Crafting tiles (only valid recipes active!)
+    // Crafting tiles (only valid recipes active; dimmed tiles remain hoverable for tooltips!)
+    this.readyRecipes = new Set(state.availableRecipes);
     for (const [recipeId, btn] of this.craftButtons.entries()) {
-      const ready = state.availableRecipes.includes(recipeId);
+      const ready = this.readyRecipes.has(recipeId);
       btn.classList.toggle('craft-ready', ready);
       btn.classList.toggle('craft-disabled', !ready);
-      btn.disabled = !ready;
+      btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
+      this.setTooltip(btn, recipeTooltip(recipeId, ready));
     }
 
     // Chasm edge indicator, underwater tint & compact swim up/down pill
