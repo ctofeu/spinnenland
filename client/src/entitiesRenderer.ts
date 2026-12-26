@@ -21,6 +21,7 @@ interface PlayerRig {
   rightLeg: THREE.Mesh;
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
+  silkFan: THREE.Group;
   frozenHalo: THREE.Mesh;
   hatStyle: HatStyle;
   faceStyle: FaceStyle;
@@ -31,6 +32,8 @@ interface SpiderRig {
   group: THREE.Group;
   legs: THREE.Mesh[];
   bodyMat: THREE.MeshLambertMaterial;
+  threadMesh?: THREE.Mesh;
+  tetherProgress: number;
 }
 
 interface FountainRig {
@@ -54,6 +57,13 @@ export class EntitiesRenderer {
   private fountainDropGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   private fountainDropMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   private fountainDropMatAqua = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.88 });
+
+  private silkThreadGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 6);
+  private silkThreadMat = new THREE.MeshBasicMaterial({ color: 0xf3e5f5, transparent: true, opacity: 0.9 });
+  private tmpThreadStart = new THREE.Vector3();
+  private tmpThreadEnd = new THREE.Vector3();
+  private tmpThreadDelta = new THREE.Vector3();
+  private readonly upVec = new THREE.Vector3(0, 1, 0);
 
   private ghostMesh: THREE.Group;
   private ghostFillMat: THREE.MeshBasicMaterial;
@@ -272,6 +282,35 @@ export class EntitiesRenderer {
     leftArm.position.set(-0.31, 0.58, 0);
     const rightArm = new THREE.Mesh(armGeo, bodyMat);
     rightArm.position.set(0.31, 0.58, 0);
+
+    // Cute 3D pleated Silk Fan held in right hand while flying
+    const silkFan = new THREE.Group();
+    const handleMat = new THREE.MeshLambertMaterial({ color: 0x8d6e63 });
+    const fanHandle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.03), handleMat);
+    fanHandle.position.set(0, 0.08, 0);
+    silkFan.add(fanHandle);
+    const fanBladeMat = new THREE.MeshLambertMaterial({
+      color: 0xf3e5f5,
+      emissive: 0x7e57c2,
+      emissiveIntensity: 0.2,
+      side: THREE.DoubleSide,
+    });
+    const bladeAngles = [-0.55, -0.28, 0, 0.28, 0.55];
+    for (let i = 0; i < bladeAngles.length; i++) {
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.075, 0.28, i % 2 === 0 ? 0.018 : 0.012),
+        fanBladeMat
+      );
+      const a = bladeAngles[i];
+      blade.position.set(Math.sin(a) * 0.14, 0.18 + Math.cos(a) * 0.08, (i - 2) * 0.008);
+      blade.rotation.z = -a;
+      silkFan.add(blade);
+    }
+    silkFan.position.set(0, -0.18, 0.12);
+    silkFan.rotation.x = 0.5;
+    silkFan.visible = false;
+    rightArm.add(silkFan);
+
     group.add(leftArm, rightArm);
 
     // Ice halo ring shown only when disconnected & frozen
@@ -294,6 +333,7 @@ export class EntitiesRenderer {
       rightLeg,
       leftArm,
       rightArm,
+      silkFan,
       frozenHalo,
       hatStyle,
       faceStyle,
@@ -345,7 +385,7 @@ export class EntitiesRenderer {
       group.add(webPlane);
     }
 
-    return { group, legs, bodyMat };
+    return { group, legs, bodyMat, tetherProgress: 0 };
   }
 
   private createBalloonMesh(b: Balloon): THREE.Group {
@@ -428,11 +468,33 @@ export class EntitiesRenderer {
       rig.skinMat.color.set(p.look.skinColor ?? '#ffdcb8');
       rig.frozenHalo.visible = p.frozen;
 
-      const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
-      rig.leftLeg.rotation.x = swing;
-      rig.rightLeg.rotation.x = -swing;
-      rig.leftArm.rotation.x = -swing * 0.7;
-      rig.rightArm.rotation.x = swing * 0.7;
+      if (p.ridingBalloonId) {
+        // Calm legs during balloon flight; fan air briskly with arms holding Silk Fan!
+        rig.leftLeg.rotation.x = 0.14;
+        rig.rightLeg.rotation.x = 0.14;
+        const hasFan = (p.inventory.silk_fan ?? 0) >= 1;
+        rig.silkFan.visible = hasFan;
+        if (p.moving) {
+          rig.rightArm.rotation.x = -0.95 + Math.sin(timeSec * 16) * 0.55;
+          rig.rightArm.rotation.z = -0.3 + Math.cos(timeSec * 16) * 0.25;
+          rig.leftArm.rotation.x = -0.45 + Math.sin(timeSec * 10) * 0.22;
+          rig.leftArm.rotation.z = 0.22;
+        } else {
+          rig.rightArm.rotation.x = -0.35 + Math.sin(timeSec * 2.4) * 0.08;
+          rig.rightArm.rotation.z = -0.08;
+          rig.leftArm.rotation.x = -0.25 - Math.sin(timeSec * 2.4) * 0.08;
+          rig.leftArm.rotation.z = 0.08;
+        }
+      } else {
+        const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
+        rig.leftLeg.rotation.x = swing;
+        rig.rightLeg.rotation.x = -swing;
+        rig.leftArm.rotation.x = -swing * 0.7;
+        rig.rightArm.rotation.x = swing * 0.7;
+        rig.leftArm.rotation.z = 0;
+        rig.rightArm.rotation.z = 0;
+        rig.silkFan.visible = false;
+      }
 
       // Line-of-sight opacity fade when camera sightline to player is obstructed
       let targetOpacity = p.frozen ? 0.65 : 1.0;
@@ -485,20 +547,60 @@ export class EntitiesRenderer {
         rig = this.createSpiderMesh(sp.color, false);
         rig.group.position.set(sp.x, sp.y, sp.z);
         rig.group.userData = { targetType: 'personal_spider', targetId: sp.id };
+        const threadMesh = new THREE.Mesh(this.silkThreadGeo, this.silkThreadMat);
+        threadMesh.visible = false;
+        this.scene.add(threadMesh);
+        rig.threadMesh = threadMesh;
         this.scene.add(rig.group);
         this.personalSpiders.set(sp.id, rig);
       }
-      const bounce = sp.happyTimerMs > 0 ? Math.abs(Math.sin(timeSec * 14)) * 0.35 : 0;
+      const ownerRig = this.players.get(sp.ownerId);
+      const isTethered = Boolean(sp.tethered && ownerRig);
+      const bounce = !isTethered && sp.happyTimerMs > 0 ? Math.abs(Math.sin(timeSec * 14)) * 0.35 : 0;
       const distSp = Math.hypot(sp.x - rig.group.position.x, sp.z - rig.group.position.z);
+      if (isTethered) {
+        rig.tetherProgress = Math.min(1, rig.tetherProgress + dtSec * 3.2);
+      } else {
+        rig.tetherProgress = Math.max(0, rig.tetherProgress - dtSec * 5.0);
+      }
+      const swayX = isTethered ? Math.sin(timeSec * 3.1) * 0.14 * rig.tetherProgress : 0;
+      const swayZ = isTethered ? Math.cos(timeSec * 2.6) * 0.1 * rig.tetherProgress : 0;
       if (distSp > 4) {
-        rig.group.position.set(sp.x, sp.y + bounce, sp.z);
+        rig.group.position.set(sp.x + swayX, sp.y + bounce, sp.z + swayZ);
       } else {
         const alpha = Math.min(1, dtSec * 14);
-        rig.group.position.x += (sp.x - rig.group.position.x) * alpha;
-        rig.group.position.z += (sp.z - rig.group.position.z) * alpha;
+        rig.group.position.x += (sp.x + swayX - rig.group.position.x) * alpha;
+        rig.group.position.z += (sp.z + swayZ - rig.group.position.z) * alpha;
         rig.group.position.y += (sp.y + bounce - rig.group.position.y) * Math.min(1, dtSec * 18);
       }
       rig.group.rotation.y = sp.yaw;
+      rig.group.rotation.z = isTethered ? swayX * 1.3 : 0;
+      rig.group.rotation.x = isTethered ? -swayZ * 1.1 : 0;
+
+      if (rig.threadMesh) {
+        if (rig.tetherProgress > 0.01 && ownerRig) {
+          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.3, rig.group.position.z);
+          this.tmpThreadEnd.set(
+            ownerRig.group.position.x,
+            ownerRig.group.position.y + 0.48,
+            ownerRig.group.position.z
+          );
+          this.tmpThreadEnd.lerpVectors(this.tmpThreadStart, this.tmpThreadEnd, rig.tetherProgress);
+          this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
+          const len = this.tmpThreadDelta.length();
+          if (len > 0.08) {
+            rig.threadMesh.visible = true;
+            rig.threadMesh.position.addVectors(this.tmpThreadStart, this.tmpThreadEnd).multiplyScalar(0.5);
+            rig.threadMesh.scale.set(1, len, 1);
+            this.tmpThreadDelta.divideScalar(len);
+            rig.threadMesh.quaternion.setFromUnitVectors(this.upVec, this.tmpThreadDelta);
+          } else {
+            rig.threadMesh.visible = false;
+          }
+        } else {
+          rig.threadMesh.visible = false;
+        }
+      }
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * 10 + i) * 0.12);
@@ -518,6 +620,7 @@ export class EntitiesRenderer {
     for (const [id, rig] of this.personalSpiders.entries()) {
       if (!seenPersonal.has(id)) {
         this.scene.remove(rig.group);
+        if (rig.threadMesh) this.scene.remove(rig.threadMesh);
         this.personalSpiders.delete(id);
       }
     }

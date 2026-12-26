@@ -82,7 +82,9 @@ async function bootstrap(): Promise<void> {
   const keysHeld = new Set<string>();
   let lastSentKeyVecX = 0;
   let lastSentKeyVecZ = 0;
-  let lastSentPreserveYaw = false;
+  let lastSentFwd = 0;
+  let lastSentTurn = 0;
+  let lastSentWasFlying = false;
   let lastSentKeyVert = 0;
 
   const getLocalPlayer = (): PlayerState | null => {
@@ -391,6 +393,7 @@ async function bootstrap(): Promise<void> {
       hasPersonalSpider: Boolean(p?.personalSpiderId),
       spiderLevel: mySpider?.level ?? 0,
       spiderMode: mySpider?.mode ?? 'follow',
+      hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
       isLan: adapter.mode === 'lan',
@@ -421,6 +424,7 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'crafted':
+        case 'fanWoven':
           sound.playCraft();
           fallback.recordSuccess();
           break;
@@ -441,7 +445,11 @@ async function bootstrap(): Promise<void> {
           break;
         case 'rejected':
           sound.playReject();
-          triggerFallbackIfNeeded('blocked');
+          if (ev.reason === 'no_fan') {
+            hud.pulseSpiderHint();
+          } else {
+            triggerFallbackIfNeeded('blocked');
+          }
           break;
         case 'chasmStop':
           triggerFallbackIfNeeded('blocked');
@@ -723,43 +731,87 @@ async function bootstrap(): Promise<void> {
     { passive: false }
   );
 
-  // Compute continuous camera/look-aligned WASD vector (never grid-locked!)
-  // Pressing S walks cleanly backwards (preserveYaw = true) without spinning the camera.
+  // Ground: orientation-based curve walking (W/S forward/back, A/D smooth left/right curves).
+  // Balloon flight: camera-relative horizontal air movement while keeping body orientation fixed.
   const sendFacingAlignedKeyMove = (): void => {
     let fwdInput = 0;
+    let turnInput = 0;
     let rightInput = 0;
     if (keysHeld.has('KeyW') || keysHeld.has('ArrowUp')) fwdInput += 1;
     if (keysHeld.has('KeyS') || keysHeld.has('ArrowDown')) fwdInput -= 1;
-    if (keysHeld.has('KeyD') || keysHeld.has('ArrowRight')) rightInput += 1;
-    if (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft')) rightInput -= 1;
+    if (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft')) {
+      turnInput += 1;
+      rightInput -= 1;
+    }
+    if (keysHeld.has('KeyD') || keysHeld.has('ArrowRight')) {
+      turnInput -= 1;
+      rightInput += 1;
+    }
 
-    if (fwdInput === 0 && rightInput === 0) {
-      if (lastSentKeyVecX !== 0 || lastSentKeyVecZ !== 0) {
-        lastSentKeyVecX = 0;
-        lastSentKeyVecZ = 0;
-        lastSentPreserveYaw = false;
-        adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0 });
+    const p = getLocalPlayer();
+    const isFlying = Boolean(p?.ridingBalloonId);
+
+    if (!isFlying) {
+      if (fwdInput === 0 && turnInput === 0) {
+        if (lastSentFwd !== 0 || lastSentTurn !== 0 || lastSentWasFlying) {
+          lastSentFwd = 0;
+          lastSentTurn = 0;
+          lastSentKeyVecX = 0;
+          lastSentKeyVecZ = 0;
+          lastSentWasFlying = false;
+          adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+        }
+      } else {
+        const effectiveForward =
+          fwdInput !== 0 ? (turnInput !== 0 ? fwdInput * 0.9 : fwdInput) : 0.85;
+        if (
+          effectiveForward !== lastSentFwd ||
+          turnInput !== lastSentTurn ||
+          isFlying !== lastSentWasFlying
+        ) {
+          lastSentFwd = effectiveForward;
+          lastSentTurn = turnInput;
+          lastSentWasFlying = false;
+          adapter.sendCommand({
+            type: 'moveDir',
+            dx: 0,
+            dz: 0,
+            forward: effectiveForward,
+            turn: turnInput,
+          });
+        }
       }
     } else {
-      const fwd = gameScene.getCameraForwardFlat();
-      const rightX = -fwd.z;
-      const rightZ = fwd.x;
-      const wx = fwd.x * fwdInput + rightX * rightInput;
-      const wz = fwd.z * fwdInput + rightZ * rightInput;
-      const len = Math.hypot(wx, wz) || 1;
-      const nx = wx / len;
-      const nz = wz / len;
-      const preserveYaw = fwdInput < 0;
-      if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02 || preserveYaw !== lastSentPreserveYaw) {
-        lastSentKeyVecX = nx;
-        lastSentKeyVecZ = nz;
-        lastSentPreserveYaw = preserveYaw;
-        adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz, preserveYaw });
+      if (fwdInput === 0 && rightInput === 0) {
+        if (lastSentKeyVecX !== 0 || lastSentKeyVecZ !== 0 || !lastSentWasFlying) {
+          lastSentKeyVecX = 0;
+          lastSentKeyVecZ = 0;
+          lastSentFwd = 0;
+          lastSentTurn = 0;
+          lastSentWasFlying = true;
+          adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, preserveYaw: true });
+        }
+      } else {
+        const fwd = gameScene.getCameraForwardFlat();
+        const rightX = -fwd.z;
+        const rightZ = fwd.x;
+        const wx = fwd.x * fwdInput + rightX * rightInput;
+        const wz = fwd.z * fwdInput + rightZ * rightInput;
+        const len = Math.hypot(wx, wz) || 1;
+        const nx = wx / len;
+        const nz = wz / len;
+        if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02 || !lastSentWasFlying) {
+          lastSentKeyVecX = nx;
+          lastSentKeyVecZ = nz;
+          lastSentFwd = 0;
+          lastSentTurn = 0;
+          lastSentWasFlying = true;
+          adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz, preserveYaw: true });
+        }
       }
     }
 
     // Simultaneous vertical key input when flying a balloon
-    const p = getLocalPlayer();
     if (p && p.ridingBalloonId) {
       let vert = 0;
       if (keysHeld.has('Space') || keysHeld.has('KeyE')) vert += 1;
@@ -888,10 +940,7 @@ async function bootstrap(): Promise<void> {
         const backOrStrafe =
           keysHeld.has('KeyS') ||
           keysHeld.has('ArrowDown') ||
-          keysHeld.has('KeyA') ||
-          keysHeld.has('ArrowLeft') ||
-          keysHeld.has('KeyD') ||
-          keysHeld.has('ArrowRight');
+          Boolean(me.ridingBalloonId);
         gameScene.updateCamera(
           { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
           dtSec,

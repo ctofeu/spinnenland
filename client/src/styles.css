@@ -449,6 +449,11 @@ body {
 .float-arrow-btn.pos-down { right: 0; bottom: 18px; background: rgba(227, 242, 253, 0.92); border-color: #1e88e5; color: #1565c0; }
 .float-arrow-btn.pos-land { left: 54px; top: 54px; background: rgba(255, 243, 224, 0.92); border-color: #fb8c00; color: #e65100; }
 
+.float-arrow-btn.arrow-locked {
+  opacity: 0.42;
+  filter: grayscale(0.75);
+}
+
 .hud-tooltip {
   position: fixed;
   z-index: 80;

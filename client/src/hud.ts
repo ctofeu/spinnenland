@@ -24,6 +24,7 @@ const ITEM_LABELS: Record<ItemType, string> = {
   silk: 'Seide',
   rubber_balloon: 'Gummi-Ballon',
   silk_balloon: 'Seide-Ballon',
+  silk_fan: 'Seiden-Fächer (für Flug in der Luft)',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -148,6 +149,8 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="8.5" ry="9.5" fill="#ff6b6b"/><path d="M16 21v7" stroke="#666" stroke-width="2"/><path d="M14 21h4l-2 2.5z" fill="#e53935"/></svg>`;
     case 'silk_balloon':
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="12" rx="9" ry="10" fill="#9b8cff"/><circle cx="13" cy="9" r="2.2" fill="#e1bee7"/><path d="M16 22v6" stroke="#666" stroke-width="2"/><path d="M14 22h4l-2 2.5z" fill="#7e57c2"/></svg>`;
+    case 'silk_fan':
+      return `<svg viewBox="0 0 32 32"><path d="M16 23L4 12a16 16 0 0 1 24 0z" fill="#f3e5f5" stroke="#7e57c2" stroke-width="2" stroke-linejoin="round"/><path d="M16 23L10 9.5M16 23V8M16 23L22 9.5" stroke="#b39ddb" stroke-width="1.6" stroke-linecap="round"/><rect x="14.6" y="22" width="2.8" height="7" rx="1.4" fill="#8d6e63"/></svg>`;
   }
 }
 
@@ -226,6 +229,7 @@ export interface HudRenderState {
   hasPersonalSpider: boolean;
   spiderLevel: number;
   spiderMode: SpiderMode;
+  hasSilkFan: boolean;
   autoTool: ToolType;
   muted: boolean;
   isLan: boolean;
@@ -267,6 +271,7 @@ export class HudUI {
   private chasmChip!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
+  private horizArrowBtns: { btn: HTMLButtonElement; label: string }[] = [];
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -287,6 +292,7 @@ export class HudUI {
   private hatBtns = new Map<HatStyle, HTMLButtonElement>();
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
   private spiderModeToggleBtn!: HTMLButtonElement;
+  private spiderWeaveFanBtn!: HTMLButtonElement;
   private spiderBoostBtn!: HTMLButtonElement;
   private spiderSpinBtn!: HTMLButtonElement;
   private spiderLevelCurrent = 0;
@@ -503,11 +509,21 @@ export class HudUI {
       return b;
     };
     this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land', 'Vom Ballon absteigen');
+    const arrowN = makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1, 'Vorwärts fliegen');
+    const arrowS = makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1, 'Rückwärts fliegen');
+    const arrowW = makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0, 'Nach links fliegen');
+    const arrowE = makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0, 'Nach rechts fliegen');
+    this.horizArrowBtns = [
+      { btn: arrowN, label: 'Vorwärts fliegen' },
+      { btn: arrowS, label: 'Rückwärts fliegen' },
+      { btn: arrowW, label: 'Nach links fliegen' },
+      { btn: arrowE, label: 'Nach rechts fliegen' },
+    ];
     this.figureArrows.append(
-      makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1, 'Vorwärts fliegen'),
-      makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1, 'Rückwärts fliegen'),
-      makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0, 'Nach links fliegen'),
-      makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0, 'Nach rechts fliegen'),
+      arrowN,
+      arrowS,
+      arrowW,
+      arrowE,
       makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'Höher fliegen (E / Leertaste)'),
       makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'Tiefer fliegen / Landen (Q / Shift)'),
       this.landBtn
@@ -783,7 +799,13 @@ export class HudUI {
       '',
       '1× Seide → Seide-Ballon spinnen (ab Gold)'
     );
-    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderBoostBtn, this.spiderSpinBtn);
+    this.spiderWeaveFanBtn = this.makeBtn(
+      itemSvg('silk_fan'),
+      () => this.cb.onSpiderAbility('weave_fan'),
+      '',
+      '1× Seide → Seiden-Fächer weben (für Steuerung in der Luft)'
+    );
+    actionRow.append(petBtn, this.spiderModeToggleBtn, this.spiderWeaveFanBtn, this.spiderBoostBtn, this.spiderSpinBtn);
 
     this.spiderPopover.append(this.starBarEl, actionRow);
     this.root.appendChild(this.spiderPopover);
@@ -834,6 +856,12 @@ export class HudUI {
     this.modeBtn.classList.remove('pulse-fallback');
     void this.modeBtn.offsetWidth;
     this.modeBtn.classList.add('pulse-fallback');
+  }
+
+  pulseSpiderHint(): void {
+    this.spiderBtn.classList.remove('pulse-fallback');
+    void this.spiderBtn.offsetWidth;
+    this.spiderBtn.classList.add('pulse-fallback');
   }
 
   setMineProgress(clientX: number, clientY: number, progress: number | null): void {
@@ -964,6 +992,28 @@ export class HudUI {
     );
 
     const hasSilk = (state.inventory.silk ?? 0) >= 1;
+    this.spiderWeaveFanBtn.classList.toggle('active', state.hasSilkFan);
+    this.spiderWeaveFanBtn.classList.toggle('craft-ready', !state.hasSilkFan && hasSilk);
+    this.spiderWeaveFanBtn.classList.toggle('craft-disabled', !state.hasSilkFan && !hasSilk);
+    this.setTooltip(
+      this.spiderWeaveFanBtn,
+      state.hasSilkFan
+        ? 'Seiden-Fächer gewebt! (Du kannst jetzt in der Luft fächern)'
+        : hasSilk
+        ? '1× Seide → Seiden-Fächer weben (für Steuerung in der Luft)'
+        : 'Braucht 1× Seide → Seiden-Fächer weben'
+    );
+
+    for (const entry of this.horizArrowBtns) {
+      entry.btn.classList.toggle('arrow-locked', !state.hasSilkFan);
+      this.setTooltip(
+        entry.btn,
+        state.hasSilkFan
+          ? entry.label
+          : 'Braucht Seiden-Fächer — von deiner Spinne weben lassen!'
+      );
+    }
+
     const spinReady = state.spiderLevel >= 2 && hasSilk;
     this.spiderSpinBtn.classList.toggle('craft-disabled', !spinReady);
     this.spiderSpinBtn.classList.toggle('craft-ready', spinReady);
@@ -998,8 +1048,14 @@ export class HudUI {
       this.setTooltip(this.cleanupBtn, `Eingefrorene Spieler aufräumen (${state.frozenCount})`);
     }
 
-    // Step-down build toggle (visible when a placeable item is selected)
-    const showBuildDown = state.selectedItem !== null && state.selectedItem !== 'rubber_balloon' && state.selectedItem !== 'silk_balloon';
+    // Step-down build toggle (visible when a placeable block item is selected)
+    const showBuildDown =
+      state.selectedItem !== null &&
+      state.selectedItem !== 'rubber_balloon' &&
+      state.selectedItem !== 'silk_balloon' &&
+      state.selectedItem !== 'silk_fan' &&
+      state.selectedItem !== 'rubber' &&
+      state.selectedItem !== 'silk';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
     this.setTooltip(
