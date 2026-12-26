@@ -189,14 +189,14 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     water: new THREE.MeshLambertMaterial({
       map: toTexture(wc),
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.76,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),
     waterFlow: new THREE.MeshLambertMaterial({
       map: toTexture(wfc),
       transparent: true,
-      opacity: 0.64,
+      opacity: 0.68,
       depthWrite: false,
       side: THREE.DoubleSide,
     }),

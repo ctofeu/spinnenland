@@ -199,6 +199,18 @@ export class ChunkMesher {
     return list;
   }
 
+  getWaterMeshes(): THREE.Object3D[] {
+    const list: THREE.Object3D[] = [];
+    for (const grp of this.groups.values()) {
+      for (const child of grp.children) {
+        if (child.userData.isWater) {
+          list.push(child);
+        }
+      }
+    }
+    return list;
+  }
+
   rebuildChunk(cx: number, cz: number): void {
     const key = `${cx},${cz}`;
     const old = this.groups.get(key);
@@ -256,23 +268,34 @@ export class ChunkMesher {
           if (block === 'water' || block === 'water_flow') {
             const above = this.getBlock(x, y + 1, z);
             const isWaterAbove = above === 'water' || above === 'water_flow';
-            const lvl = block === 'water' ? MAX_WATER_LEVEL : Math.max(1, Math.min(MAX_WATER_LEVEL, this.getWaterLevel(x, y, z)));
+            const lvl =
+              block === 'water'
+                ? MAX_WATER_LEVEL
+                : Math.max(1, Math.min(MAX_WATER_LEVEL, this.getWaterLevel(x, y, z)));
             const topScale = isWaterAbove
               ? 1.0
               : block === 'water'
               ? 0.92
-              : 0.22 + (lvl / MAX_WATER_LEVEL) * 0.66;
+              : 0.18 + (lvl / MAX_WATER_LEVEL) * 0.72;
             const mk: MatKey = block === 'water' ? 'water' : 'waterFlow';
             const bucket = getBucket(mk);
             if (!isWaterAbove) {
               pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, topScale);
             }
-            // Side faces where water borders air (creates visible waterfalls & stream edges)
+            // Side faces only against air/ladder or lower-level water (no internal seams)
             for (const { name, spec } of FACES) {
               if (name === 'py' || name === 'ny') continue;
-              const nb = this.getBlock(x + spec.dir[0], y + spec.dir[1], z + spec.dir[2]);
+              const nbx = x + spec.dir[0];
+              const nby = y + spec.dir[1];
+              const nbz = z + spec.dir[2];
+              const nb = this.getBlock(nbx, nby, nbz);
               if (nb === 'air' || nb === 'ladder') {
                 pushQuad(bucket, x, y, z, spec.corners, spec.dir, topScale);
+              } else if (nb === 'water_flow' && !isWaterAbove) {
+                const nbLvl = Math.max(1, Math.min(MAX_WATER_LEVEL, this.getWaterLevel(nbx, nby, nbz)));
+                if (nbLvl < lvl) {
+                  pushQuad(bucket, x, y, z, spec.corners, spec.dir, topScale);
+                }
               }
             }
             continue;
@@ -313,10 +336,12 @@ export class ChunkMesher {
       geo.computeBoundingSphere();
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
-      const isTransparentPass = mk === 'water' || mk === 'waterFlow' || mk === 'cutaway';
+      const isWater = mk === 'water' || mk === 'waterFlow';
+      const isTransparentPass = isWater || mk === 'cutaway';
       mesh.receiveShadow = !isTransparentPass;
       mesh.castShadow = !isTransparentPass && mk !== 'ladder';
       mesh.userData.isTerrain = !isTransparentPass;
+      mesh.userData.isWater = isWater;
       group.add(mesh);
     }
 

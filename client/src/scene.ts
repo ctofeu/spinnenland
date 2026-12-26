@@ -7,6 +7,8 @@ export interface RayHitResult {
   point: THREE.Vector3;
   voxel?: { x: number; y: number; z: number };
   placeVoxel?: { x: number; y: number; z: number };
+  waterPoint?: THREE.Vector3;
+  waterVoxel?: { x: number; y: number; z: number };
   targetType?: 'world_spider' | 'personal_spider' | 'balloon' | 'silk_ball';
   targetId?: string;
 }
@@ -242,11 +244,24 @@ export class GameScene {
     };
   }
 
+  setUnderwaterFog(submerged: boolean): void {
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (!fog) return;
+    if (submerged) {
+      fog.color.setHex(0x2899cc);
+      fog.density = 0.045;
+    } else {
+      fog.color.setHex(0xc4ecfb);
+      fog.density = 0.012;
+    }
+  }
+
   raycast(
     clientX: number,
     clientY: number,
     terrainMeshes: THREE.Object3D[],
-    entityMeshes: THREE.Object3D[]
+    entityMeshes: THREE.Object3D[],
+    waterMeshes: THREE.Object3D[] = []
   ): RayHitResult {
     this.ndc.x = (clientX / window.innerWidth) * 2 - 1;
     this.ndc.y = -(clientY / window.innerHeight) * 2 + 1;
@@ -271,6 +286,25 @@ export class GameScene {
       }
     }
 
+    let waterPoint: THREE.Vector3 | undefined;
+    let waterVoxel: { x: number; y: number; z: number } | undefined;
+    let waterDist = Infinity;
+    if (waterMeshes.length > 0) {
+      const whits = this.raycaster.intersectObjects(waterMeshes, false);
+      if (whits.length > 0) {
+        const wh = whits[0];
+        waterDist = wh.distance;
+        waterPoint = wh.point.clone();
+        const wnormal = wh.face?.normal ?? new THREE.Vector3(0, 1, 0);
+        const winside = wh.point.clone().addScaledVector(wnormal, -0.05);
+        waterVoxel = {
+          x: Math.floor(winside.x),
+          y: Math.floor(winside.y),
+          z: Math.floor(winside.z),
+        };
+      }
+    }
+
     if (terrainMeshes.length > 0) {
       const hits = this.raycaster.intersectObjects(terrainMeshes, false);
       if (hits.length > 0) {
@@ -291,11 +325,13 @@ export class GameScene {
             y: Math.floor(outside.y),
             z: Math.floor(outside.z),
           },
+          waterPoint: waterDist < hit.distance ? waterPoint : undefined,
+          waterVoxel: waterDist < hit.distance ? waterVoxel : undefined,
         };
       }
     }
 
-    return { kind: 'none', point: new THREE.Vector3() };
+    return { kind: 'none', point: new THREE.Vector3(), waterPoint, waterVoxel };
   }
 
   render(): void {

@@ -118,6 +118,7 @@ export interface HudRenderState {
   qrSvg: string;
   frozenCount: number;
   atChasmEdge: boolean;
+  inWater: boolean;
   submerged: boolean;
 }
 
@@ -153,6 +154,7 @@ export class HudUI {
   private underwaterOverlay!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
+  private swimPad!: HTMLDivElement;
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -299,6 +301,15 @@ export class HudUI {
       this.landBtn
     );
     this.root.appendChild(this.figureArrows);
+
+    // Compact non-intrusive Swim-Up / Dive-Down pill (keeps center clear for 1-click swimming!)
+    this.swimPad = document.createElement('div');
+    this.swimPad.className = 'swim-pad hidden';
+    this.swimPad.append(
+      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0),
+      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0)
+    );
+    this.root.appendChild(this.swimPad);
 
     // BOTTOM BAR: [ActionMode | AutoTool] [Hotbar items] [Crafting recipes]
     const bottomRow = document.createElement('div');
@@ -528,8 +539,9 @@ export class HudUI {
       btn.disabled = !ready;
     }
 
-    // Chasm edge indicator & underwater tint
+    // Chasm edge indicator, underwater tint & compact swim up/down pill
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
     this.underwaterOverlay.classList.toggle('hidden', !state.submerged);
+    this.swimPad.classList.toggle('hidden', !state.inWater);
   }
 }

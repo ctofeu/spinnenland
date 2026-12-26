@@ -9,6 +9,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH_X,
   WORLD_WIDTH_Z,
+  isWaterBlock,
 } from '@shared/constants';
 import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
 import type {
@@ -349,6 +350,7 @@ async function bootstrap(): Promise<void> {
       qrSvg: session.qrSvg,
       frozenCount,
       atChasmEdge: Boolean(p?.atChasmEdge),
+      inWater: Boolean(p?.inWater),
       submerged: Boolean(p?.submerged),
     });
   };
@@ -395,10 +397,12 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  adapter.onSnapshot((snapshot, chunksChanged) => {
+  adapter.onSnapshot((snapshot, dirtyChunks) => {
     latestSnapshot = snapshot;
-    if (chunksChanged) {
+    if (dirtyChunks === 'all') {
       mesher.rebuildAll(snapshot.worldChunksX, snapshot.worldChunksZ);
+    } else if (dirtyChunks && dirtyChunks.length > 0) {
+      mesher.rebuildChunks(dirtyChunks);
     }
     if (snapshot.events.length > 0) {
       handleEvents(snapshot.events);
@@ -424,7 +428,8 @@ async function bootstrap(): Promise<void> {
       e.clientX,
       e.clientY,
       mesher.getVoxelMeshes(),
-      entities.getInteractableObjects()
+      entities.getInteractableObjects(),
+      mesher.getWaterMeshes()
     );
     hoverHit = hit;
 
@@ -457,7 +462,8 @@ async function bootstrap(): Promise<void> {
       e.clientX,
       e.clientY,
       mesher.getVoxelMeshes(),
-      entities.getInteractableObjects()
+      entities.getInteractableObjects(),
+      mesher.getWaterMeshes()
     );
   });
 
@@ -484,7 +490,8 @@ async function bootstrap(): Promise<void> {
       e.clientX,
       e.clientY,
       mesher.getVoxelMeshes(),
-      entities.getInteractableObjects()
+      entities.getInteractableObjects(),
+      mesher.getWaterMeshes()
     );
     hoverHit = hit;
     const p = getLocalPlayer();
@@ -566,12 +573,58 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
-      // Otherwise click-to-move!
+      // 1-Click Swimming & Diving:
+      // - If already in water and clicking a deep underwater block -> dive directly to that spot.
+      // - If already submerged and clicking the surface -> swim up to surface.
+      // - If clicking a pond/stream from land -> swim right in at the surface!
+      if (!p.inWater && hit.waterPoint) {
+        adapter.sendCommand({
+          type: 'moveTo',
+          x: hit.waterPoint.x,
+          y: hit.waterPoint.y - 0.4,
+          z: hit.waterPoint.z,
+        });
+        return;
+      }
+      if (p.inWater) {
+        const blockAboveHit = adapter.getBlock(hit.voxel.x, hit.voxel.y + 1, hit.voxel.z);
+        if (isWaterBlock(blockAboveHit)) {
+          adapter.sendCommand({
+            type: 'moveTo',
+            x: hit.point.x,
+            y: hit.point.y,
+            z: hit.point.z,
+          });
+          return;
+        }
+        if (p.submerged && hit.waterPoint && hit.waterPoint.y > p.y + 0.7) {
+          adapter.sendCommand({
+            type: 'moveTo',
+            x: hit.waterPoint.x,
+            y: hit.waterPoint.y - 0.5,
+            z: hit.waterPoint.z,
+          });
+          return;
+        }
+      }
+
+      // Otherwise standard click-to-move (or swim onto dry shore)!
       adapter.sendCommand({
         type: 'moveTo',
         x: hit.point.x,
         y: hit.point.y,
         z: hit.point.z,
+      });
+      return;
+    }
+
+    // Clicked open water surface with no terrain behind it
+    if (hit.waterPoint) {
+      adapter.sendCommand({
+        type: 'moveTo',
+        x: hit.waterPoint.x,
+        y: hit.waterPoint.y - 0.5,
+        z: hit.waterPoint.z,
       });
     }
   };
@@ -662,6 +715,7 @@ async function bootstrap(): Promise<void> {
       const me = getLocalPlayer();
       if (me) {
         gameScene.updateCamera(me, dtSec);
+        gameScene.setUnderwaterFog(Boolean(me.submerged));
         const camPos = gameScene.camera.position;
         if (
           Math.hypot(me.x - lastOccCheckX, me.y - lastOccCheckY, me.z - lastOccCheckZ) > 0.15 ||
@@ -676,10 +730,12 @@ async function bootstrap(): Promise<void> {
             gameScene.computeOccludingVoxels(me, (x, y, z) => adapter.getBlock(x, y, z))
           );
         }
-        const showArrows = Boolean(me.ridingBalloonId || me.inWater);
+        // Floating near-figure arrow cluster ONLY while flying a balloon,
+        // keeping the center completely clear for 1-click swimming & diving!
+        const showArrows = Boolean(me.ridingBalloonId);
         if (showArrows) {
           const sp = gameScene.projectToScreen({ x: me.x, y: me.y + 0.65, z: me.z });
-          hud.setFigureArrows(sp.visible, sp.x, sp.y, Boolean(me.ridingBalloonId));
+          hud.setFigureArrows(sp.visible, sp.x, sp.y, true);
         } else {
           hud.setFigureArrows(false, 0, 0, false);
         }

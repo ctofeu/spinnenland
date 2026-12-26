@@ -22,6 +22,20 @@ export interface SessionInfo {
   frozenCount: number;
 }
 
+export type DirtyChunkSignal = string[] | 'all' | null;
+
+function expandBorderChunks(x: number, z: number, out: Set<string>): void {
+  const cx = Math.floor(x / CHUNK_SIZE);
+  const cz = Math.floor(z / CHUNK_SIZE);
+  out.add(`${cx},${cz}`);
+  const lx = x - cx * CHUNK_SIZE;
+  const lz = z - cz * CHUNK_SIZE;
+  if (lx === 0 && cx > 0) out.add(`${cx - 1},${cz}`);
+  if (lx === CHUNK_SIZE - 1) out.add(`${cx + 1},${cz}`);
+  if (lz === 0 && cz > 0) out.add(`${cx},${cz - 1}`);
+  if (lz === CHUNK_SIZE - 1) out.add(`${cx},${cz + 1}`);
+}
+
 export interface GameAdapter {
   readonly mode: 'local' | 'lan';
   readonly playerId: string;
@@ -34,7 +48,7 @@ export interface GameAdapter {
   importSave(save: SpinnenlandSaveFile): Promise<void>;
   refreshSession(): Promise<SessionInfo>;
   cleanupDisconnected(): Promise<void>;
-  onSnapshot(cb: (snapshot: WorldSnapshot, chunksChanged: boolean) => void): void;
+  onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void;
   start(): Promise<void>;
   dispose(): void;
 }
@@ -56,7 +70,7 @@ export class LocalGameAdapter implements GameAdapter {
   readonly mode = 'local' as const;
   readonly playerId: string;
   readonly sim: WorldSimulation;
-  private listener: ((snapshot: WorldSnapshot, chunksChanged: boolean) => void) | null = null;
+  private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
   private timer: number | null = null;
 
   constructor(seed = 421337) {
@@ -98,7 +112,7 @@ export class LocalGameAdapter implements GameAdapter {
   async importSave(save: SpinnenlandSaveFile): Promise<void> {
     this.sim.loadSave(save);
     this.sim.connectPlayer(this.playerId);
-    this.listener?.(this.sim.getSnapshot(true, []), true);
+    this.listener?.(this.sim.getSnapshot(true, []), 'all');
   }
 
   async refreshSession(): Promise<SessionInfo> {
@@ -109,17 +123,24 @@ export class LocalGameAdapter implements GameAdapter {
     this.sim.cleanupDisconnectedPlayers();
   }
 
-  onSnapshot(cb: (snapshot: WorldSnapshot, chunksChanged: boolean) => void): void {
+  onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void {
     this.listener = cb;
   }
 
   async start(): Promise<void> {
-    this.listener?.(this.sim.getSnapshot(true, []), true);
+    this.listener?.(this.sim.getSnapshot(true, []), 'all');
     this.timer = window.setInterval(() => {
       const events = this.sim.tick(TICK_INTERVAL_MS);
       const dirty = this.sim.consumeDirtyChunks();
-      this.sim.consumeChunkUpdates();
-      this.listener?.(this.sim.getSnapshot(false, events), dirty.length > 0);
+      const updates = this.sim.consumeChunkUpdates();
+      const waterChanged = this.sim.consumeWaterChanged();
+      const out = new Set<string>(dirty);
+      for (const u of updates) {
+        expandBorderChunks(u.x, u.z, out);
+      }
+      const signal: DirtyChunkSignal =
+        out.size > 0 ? Array.from(out) : waterChanged ? 'all' : null;
+      this.listener?.(this.sim.getSnapshot(false, events), signal);
     }, TICK_INTERVAL_MS);
   }
 
@@ -136,12 +157,13 @@ export class LanGameAdapter implements GameAdapter {
   playerId: string;
   private session: SessionInfo;
   private ws: WebSocket | null = null;
-  private listener: ((snapshot: WorldSnapshot, chunksChanged: boolean) => void) | null = null;
+  private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
   private worldBlocks = new Map<string, Uint8Array>();
   private waterLevels: Record<string, number> = {};
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private disposed = false;
   private reconnectTimer: number | null = null;
+  private pendingDirtyChunks = new Set<string>();
 
   constructor(initialSession: SessionInfo) {
     this.playerId = getOrCreatePlayerId();
@@ -246,7 +268,7 @@ export class LanGameAdapter implements GameAdapter {
     await this.refreshSession();
   }
 
-  onSnapshot(cb: (snapshot: WorldSnapshot, chunksChanged: boolean) => void): void {
+  onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void {
     this.listener = cb;
   }
 
@@ -267,25 +289,40 @@ export class LanGameAdapter implements GameAdapter {
           this.playerId = msg.playerId;
           if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
           this.applySnapshotChunks(msg.snapshot);
-          this.listener?.(msg.snapshot, true);
+          this.pendingDirtyChunks.clear();
+          this.listener?.(msg.snapshot, 'all');
         } else if (msg.type === 'chunkUpdates') {
           for (const u of msg.updates) {
             this.applyBlockUpdate(u.x, u.y, u.z, u.block);
+            expandBorderChunks(u.x, u.z, this.pendingDirtyChunks);
           }
-          // Trigger mesher rebuild on next snapshot
-          this.pendingChunksChanged = true;
         } else if (msg.type === 'snapshot') {
           if (msg.snapshot.waterLevels) {
-            const prevCount = Object.keys(this.waterLevels).length;
-            const nextCount = Object.keys(msg.snapshot.waterLevels).length;
-            this.waterLevels = msg.snapshot.waterLevels;
-            if (prevCount !== nextCount) this.pendingChunksChanged = true;
+            const nextLevels = msg.snapshot.waterLevels;
+            for (const [k, v] of Object.entries(nextLevels)) {
+              if (this.waterLevels[k] !== v) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            for (const k of Object.keys(this.waterLevels)) {
+              if (!(k in nextLevels)) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            this.waterLevels = nextLevels;
           }
           const hadChunks = Boolean(msg.snapshot.chunks);
           if (hadChunks) this.applySnapshotChunks(msg.snapshot);
-          const changed = hadChunks || this.pendingChunksChanged;
-          this.pendingChunksChanged = false;
-          this.listener?.(msg.snapshot, changed);
+          let signal: DirtyChunkSignal = null;
+          if (hadChunks) {
+            signal = 'all';
+          } else if (this.pendingDirtyChunks.size > 0) {
+            signal = Array.from(this.pendingDirtyChunks);
+          }
+          this.pendingDirtyChunks.clear();
+          this.listener?.(msg.snapshot, signal);
         }
       } catch {
         // Ignore malformed server frame
@@ -298,8 +335,6 @@ export class LanGameAdapter implements GameAdapter {
       }
     });
   }
-
-  private pendingChunksChanged = false;
 
   async start(): Promise<void> {
     this.connectWs();
