@@ -457,6 +457,42 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.submerged).toBe(false);
   });
 
+  it('allows full 3D balloon flight and safe landing dismount', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (!placed || placed.type !== 'balloonPlaced') return;
+
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: p.x + 1,
+      y: p.y + 1,
+      z: p.z,
+      targetType: 'balloon',
+      targetId: placed.balloonId,
+    });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.ridingBalloonId).toBe(placed.balloonId);
+
+    const startX = p.x;
+    const startY = p.y;
+    // Fly forward (-X over dry meadow) and up (+Y)
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 1, dz: 0 });
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeLessThan(startX - 1.5);
+    expect(p.y).toBeGreaterThan(startY + 1.0);
+
+    // Descend cleanly to land and auto-dismount
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 60; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.ridingBalloonId).toBeNull();
+    expect(p.onGround).toBe(true);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

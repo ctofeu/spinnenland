@@ -303,6 +303,20 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       adapter.sendCommand({ type: 'moveDir', dx, dz });
     },
+    onMove3d(dx, dy, dz, step) {
+      sound.unlock();
+      // Map screen-relative horizontal inputs onto camera forward/right vectors
+      const fwd = gameScene.getCameraForwardFlat();
+      const rightX = -fwd.z;
+      const rightZ = fwd.x;
+      const worldX = rightX * dx - fwd.x * dz;
+      const worldZ = rightZ * dx - fwd.z * dz;
+      adapter.sendCommand({ type: 'move3d', dx: worldX, dy, dz: worldZ, step });
+    },
+    onDismountBalloon() {
+      sound.unlock();
+      adapter.sendCommand({ type: 'dismountBalloon' });
+    },
   });
 
   const syncHud = (): void => {
@@ -591,8 +605,17 @@ async function bootstrap(): Promise<void> {
         updateKeyDir();
       }
     } else if (e.code === 'Space') {
-      const fwd = gameScene.getCameraForwardFlat();
-      adapter.sendCommand({ type: 'doubleClickJump', dirX: fwd.x, dirZ: fwd.z });
+      const p = getLocalPlayer();
+      if (p && (p.ridingBalloonId || p.inWater)) {
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0, step: true });
+      } else {
+        const fwd = gameScene.getCameraForwardFlat();
+        adapter.sendCommand({ type: 'doubleClickJump', dirX: fwd.x, dirZ: fwd.z });
+      }
+    } else if (e.code === 'KeyE') {
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0, step: true });
+    } else if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: -1, dz: 0, step: true });
     }
   });
   window.addEventListener('keyup', (e) => {
@@ -634,6 +657,13 @@ async function bootstrap(): Promise<void> {
       const me = getLocalPlayer();
       if (me) {
         gameScene.updateCamera(me, dtSec);
+        const showArrows = Boolean(me.ridingBalloonId || me.inWater);
+        if (showArrows) {
+          const sp = gameScene.projectToScreen({ x: me.x, y: me.y + 0.65, z: me.z });
+          hud.setFigureArrows(sp.visible, sp.x, sp.y, Boolean(me.ridingBalloonId));
+        } else {
+          hud.setFigureArrows(false, 0, 0, false);
+        }
         if (selectedItem) {
           const ghostTarget = resolvePlacementTarget(hoverClientX, hoverClientY, hoverHit, me, selectedItem);
           if (ghostTarget) {

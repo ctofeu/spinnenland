@@ -1072,17 +1072,84 @@ export class WorldSimulation {
   }
 
   private updatePlayerPhysics(player: PlayerState, dtSec: number): void {
-    // Riding a balloon: smoothly track balloon height (no damage ever)
+    // Riding a balloon: full 3D steering with floating arrows (no damage ever)
     if (player.ridingBalloonId) {
       const balloon = this.balloons.get(player.ridingBalloonId);
       if (!balloon) {
         player.ridingBalloonId = null;
       } else {
+        const spec = BALLOON_SPECS[balloon.kind];
+        let dx = 0;
+        let dy = 0;
+        let dz = 0;
+        let hasManualInput = false;
+
+        const m3 = this.move3dByPlayer.get(player.id);
+        if (m3 && (m3.expiresAtMs === null || this.simTimeMs < m3.expiresAtMs)) {
+          dx = m3.dx;
+          dy = m3.dy;
+          dz = m3.dz;
+          hasManualInput = true;
+        } else {
+          if (m3 && m3.expiresAtMs !== null && this.simTimeMs >= m3.expiresAtMs) {
+            this.move3dByPlayer.delete(player.id);
+          }
+          const hd = this.moveDirByPlayer.get(player.id);
+          if (hd) {
+            dx = hd.dx;
+            dz = hd.dz;
+            hasManualInput = true;
+          }
+        }
+
+        if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
+          const len = Math.hypot(dx, dz);
+          dx /= len;
+          dz /= len;
+          player.yaw = Math.atan2(dx, dz);
+          const nx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, balloon.x + dx * spec.flightSpeed * dtSec));
+          const nz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, balloon.z + dz * spec.flightSpeed * dtSec));
+          const rideFeetY = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
+          if (!this.isColumnBlocked(nx, rideFeetY, nz)) {
+            balloon.x = nx;
+            balloon.z = nz;
+            balloon.anchorX = nx;
+            balloon.anchorZ = nz;
+          }
+        }
+
+        const groundBelow = this.findSurfaceY(balloon.x, balloon.z);
+        const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.2);
+        const minBalloonY = groundBelow + PLAYER_HEIGHT + 0.4;
+
+        if (dy > 0.01) {
+          balloon.y = Math.min(maxBalloonY, balloon.y + spec.ascentSpeed * dtSec);
+          balloon.anchorY = Math.max(1, Math.min(balloon.y - 1.2, groundBelow));
+          balloon.active = false; // Manual hover after steering
+        } else if (dy < -0.01) {
+          balloon.y = Math.max(minBalloonY, balloon.y - spec.descentSpeed * dtSec);
+          balloon.anchorY = Math.max(1, groundBelow);
+          balloon.active = false;
+          // Land safely & dismount when reaching solid floor
+          if (balloon.y <= minBalloonY + 0.05) {
+            player.x = balloon.x;
+            player.z = balloon.z;
+            player.y = groundBelow;
+            player.onGround = true;
+            player.vy = 0;
+            this.move3dByPlayer.delete(player.id);
+            this.dismountBalloon(player);
+            return;
+          }
+        } else if (hasManualInput) {
+          balloon.active = false;
+        }
+
         player.x = balloon.x;
         player.z = balloon.z;
         player.y = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
         player.onGround = false;
-        player.moving = false;
+        player.moving = hasManualInput;
         return;
       }
     }
@@ -1486,6 +1553,10 @@ export class WorldSimulation {
 
   private updateBalloon(balloon: Balloon, dtSec: number): void {
     const spec = BALLOON_SPECS[balloon.kind];
+    if (balloon.riderId && !balloon.active) {
+      // Hover smoothly where piloted
+      return;
+    }
     const targetY = balloon.active
       ? Math.min(WORLD_HEIGHT - 1.5, balloon.anchorY + spec.maxHeightOffset)
       : balloon.anchorY + 1.2;

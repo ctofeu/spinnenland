@@ -96,6 +96,8 @@ export interface HudCallbacks {
   onCleanupDisconnected(): void;
   onJump(): void;
   onMoveDir(dx: number, dz: number): void;
+  onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
+  onDismountBalloon(): void;
 }
 
 export interface HudRenderState {
@@ -149,6 +151,8 @@ export class HudUI {
   private dpadLeft!: HTMLDivElement;
   private chasmChip!: HTMLDivElement;
   private underwaterOverlay!: HTMLDivElement;
+  private figureArrows!: HTMLDivElement;
+  private landBtn!: HTMLButtonElement;
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -243,6 +247,58 @@ export class HudUI {
     this.underwaterOverlay = document.createElement('div');
     this.underwaterOverlay.className = 'underwater-overlay hidden';
     this.root.appendChild(this.underwaterOverlay);
+
+    // Near-figure floating directional arrows (shown while flying a balloon or swimming/diving)
+    this.figureArrows = document.createElement('div');
+    this.figureArrows.className = 'figure-arrows hidden';
+    const makeFloatBtn = (
+      svg: string,
+      cls: string,
+      dx: number,
+      dy: number,
+      dz: number
+    ): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `float-arrow-btn ${cls}`;
+      b.innerHTML = svg;
+      let held = false;
+      let downAt = 0;
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        held = true;
+        downAt = performance.now();
+        this.cb.onMove3d(dx, dy, dz, false);
+      });
+      const release = (e: PointerEvent) => {
+        e.stopPropagation();
+        if (held) {
+          held = false;
+          this.cb.onMove3d(0, 0, 0, false);
+        }
+      };
+      b.addEventListener('pointerup', release);
+      b.addEventListener('pointerleave', release);
+      b.addEventListener('pointercancel', release);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (performance.now() - downAt < 220) {
+          this.cb.onMove3d(dx, dy, dz, true);
+        }
+      });
+      return b;
+    };
+    this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land');
+    this.figureArrows.append(
+      makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1),
+      makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1),
+      makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0),
+      makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0),
+      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0),
+      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0),
+      this.landBtn
+    );
+    this.root.appendChild(this.figureArrows);
 
     // BOTTOM BAR: [ActionMode | AutoTool] [Hotbar items] [Crafting recipes]
     const bottomRow = document.createElement('div');
@@ -372,6 +428,16 @@ export class HudUI {
     card.append(this.qrFrame, this.roomCodePill, this.qrLink, closeBtn);
     this.qrModal.appendChild(card);
     this.root.appendChild(this.qrModal);
+  }
+
+  setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
+    this.figureArrows.classList.toggle('hidden', !visible);
+    if (!visible) return;
+    const cx = Math.max(110, Math.min(window.innerWidth - 110, screenX));
+    const cy = Math.max(110, Math.min(window.innerHeight - 140, screenY));
+    this.figureArrows.style.left = `${cx}px`;
+    this.figureArrows.style.top = `${cy}px`;
+    this.landBtn.classList.toggle('hidden', !isFlying);
   }
 
   pulseFallback(): void {

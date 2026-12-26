@@ -136,6 +136,15 @@ export class GameScene {
     return this.raycaster.ray.intersectPlane(plane, target);
   }
 
+  projectToScreen(pos: { x: number; y: number; z: number }): { x: number; y: number; visible: boolean } {
+    const v = new THREE.Vector3(pos.x, pos.y, pos.z).project(this.camera);
+    return {
+      x: (v.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
+      visible: v.z >= -1 && v.z <= 1,
+    };
+  }
+
   raycast(
     clientX: number,
     clientY: number,

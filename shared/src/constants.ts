@@ -44,14 +44,23 @@ export const SILK_BALL_MAX_GLOBAL = 40;
 
 export const BALLOON_SPECS: Record<
   BalloonKind,
-  { lift: number; maxPayload: number; maxHeightOffset: number; ascentSpeed: number; descentSpeed: number; color: string }
+  {
+    lift: number;
+    maxPayload: number;
+    maxHeightOffset: number;
+    ascentSpeed: number;
+    descentSpeed: number;
+    flightSpeed: number;
+    color: string;
+  }
 > = {
   rubber: {
     lift: 1.0,
     maxPayload: 1,
     maxHeightOffset: 6,
     ascentSpeed: 1.6,
-    descentSpeed: 1.3,
+    descentSpeed: 1.5,
+    flightSpeed: 3.2,
     color: '#ff6b6b',
   },
   silk: {
@@ -59,7 +68,8 @@ export const BALLOON_SPECS: Record<
     maxPayload: 3,
     maxHeightOffset: 11,
     ascentSpeed: 2.3,
-    descentSpeed: 1.3,
+    descentSpeed: 1.7,
+    flightSpeed: 4.6,
     color: '#9b8cff',
   },
 };
