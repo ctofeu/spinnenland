@@ -27,6 +27,8 @@ export interface GameAdapter {
   readonly playerId: string;
   getSession(): SessionInfo;
   getBlock(x: number, y: number, z: number): BlockType;
+  getWaterLevel(x: number, y: number, z: number): number;
+  getWaterSourceCount(): number;
   sendCommand(cmd: ClientCommand): void;
   exportSave(): Promise<SpinnenlandSaveFile>;
   importSave(save: SpinnenlandSaveFile): Promise<void>;
@@ -75,6 +77,14 @@ export class LocalGameAdapter implements GameAdapter {
 
   getBlock(x: number, y: number, z: number): BlockType {
     return this.sim.getBlock(x, y, z);
+  }
+
+  getWaterLevel(x: number, y: number, z: number): number {
+    return this.sim.getWaterLevel(x, y, z);
+  }
+
+  getWaterSourceCount(): number {
+    return this.sim.countWaterSources();
   }
 
   sendCommand(cmd: ClientCommand): void {
@@ -128,6 +138,7 @@ export class LanGameAdapter implements GameAdapter {
   private ws: WebSocket | null = null;
   private listener: ((snapshot: WorldSnapshot, chunksChanged: boolean) => void) | null = null;
   private worldBlocks = new Map<string, Uint8Array>();
+  private waterLevels: Record<string, number> = {};
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private disposed = false;
   private reconnectTimer: number | null = null;
@@ -175,6 +186,28 @@ export class LanGameAdapter implements GameAdapter {
     const arr = this.worldBlocks.get(`${cx},${cz}`);
     if (!arr) return 'air';
     return this.palette[arr[(iy * CHUNK_SIZE + lz) * CHUNK_SIZE + lx]] ?? 'air';
+  }
+
+  getWaterLevel(x: number, y: number, z: number): number {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const iz = Math.floor(z);
+    const b = this.getBlock(ix, iy, iz);
+    if (b === 'water') return 5;
+    if (b === 'water_flow') return this.waterLevels[`${ix},${iy},${iz}`] ?? 1;
+    return 0;
+  }
+
+  getWaterSourceCount(): number {
+    const waterId = this.palette.indexOf('water');
+    if (waterId < 0) return 0;
+    let count = 0;
+    for (const arr of this.worldBlocks.values()) {
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] === waterId) count++;
+      }
+    }
+    return count;
   }
 
   sendCommand(cmd: ClientCommand): void {
@@ -232,6 +265,7 @@ export class LanGameAdapter implements GameAdapter {
         const msg = JSON.parse(String(evt.data)) as ServerMessage;
         if (msg.type === 'welcome') {
           this.playerId = msg.playerId;
+          if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
           this.applySnapshotChunks(msg.snapshot);
           this.listener?.(msg.snapshot, true);
         } else if (msg.type === 'chunkUpdates') {
@@ -241,6 +275,12 @@ export class LanGameAdapter implements GameAdapter {
           // Trigger mesher rebuild on next snapshot
           this.pendingChunksChanged = true;
         } else if (msg.type === 'snapshot') {
+          if (msg.snapshot.waterLevels) {
+            const prevCount = Object.keys(this.waterLevels).length;
+            const nextCount = Object.keys(msg.snapshot.waterLevels).length;
+            this.waterLevels = msg.snapshot.waterLevels;
+            if (prevCount !== nextCount) this.pendingChunksChanged = true;
+          }
           const hadChunks = Boolean(msg.snapshot.chunks);
           if (hadChunks) this.applySnapshotChunks(msg.snapshot);
           const changed = hadChunks || this.pendingChunksChanged;

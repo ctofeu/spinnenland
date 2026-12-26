@@ -42,8 +42,11 @@ async function bootstrap(): Promise<void> {
   const fallback = new AutoFallbackDetector();
   const adapter: GameAdapter = await createGameAdapter();
 
-  const mesher = new ChunkMesher(gameScene.scene, materials, (x, y, z) =>
-    adapter.getBlock(x, y, z)
+  const mesher = new ChunkMesher(
+    gameScene.scene,
+    materials,
+    (x, y, z) => adapter.getBlock(x, y, z),
+    (x, y, z) => adapter.getWaterLevel(x, y, z)
   );
 
   let latestSnapshot: WorldSnapshot | null = null;
@@ -192,7 +195,8 @@ async function bootstrap(): Promise<void> {
       vz,
       item,
       (bx, by, bz) => adapter.getBlock(bx, by, bz),
-      inWorldBounds
+      inWorldBounds,
+      adapter.getWaterSourceCount()
     ).ok;
   };
 
@@ -331,6 +335,7 @@ async function bootstrap(): Promise<void> {
       qrSvg: session.qrSvg,
       frozenCount,
       atChasmEdge: Boolean(p?.atChasmEdge),
+      submerged: Boolean(p?.submerged),
     });
   };
 

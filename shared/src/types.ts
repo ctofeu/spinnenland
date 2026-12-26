@@ -7,7 +7,8 @@ export type BlockType =
   | 'water'
   | 'rubber_tree'
   | 'wood'
-  | 'ladder';
+  | 'ladder'
+  | 'water_flow';
 
 export type ItemType =
   | 'grass'
@@ -58,6 +59,8 @@ export interface PlayerState {
   yaw: number;
   onGround: boolean;
   onLadder: boolean;
+  inWater: boolean;
+  submerged: boolean;
   atChasmEdge: boolean;
   connected: boolean;
   frozen: boolean;
@@ -152,6 +155,7 @@ export interface SpinnenlandSaveFile {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  waterLevels?: Record<string, number>;
   savedAt: string;
 }
 
@@ -161,6 +165,7 @@ export type PlacementRejectionReason =
   | 'occupied'
   | 'no_item'
   | 'pillar_blocked'
+  | 'water_source_limit'
   | 'invalid_item'
   | 'player_frozen'
   | 'player_missing';
@@ -175,6 +180,8 @@ export type ClientCommand =
   | { type: 'moveTo'; x: number; y: number; z: number }
   | { type: 'stopMove' }
   | { type: 'moveDir'; dx: number; dz: number }
+  | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }
+  | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
   | { type: 'placeBlock'; x: number; y: number; z: number; item: ItemType }
   | { type: 'placeBalloon'; x: number; y: number; z: number; kind: BalloonKind }
@@ -221,6 +228,7 @@ export interface WorldSnapshot {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  waterLevels?: Record<string, number>;
   events: SimEvent[];
 }
 

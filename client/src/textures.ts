@@ -39,6 +39,7 @@ export interface VoxelMaterialSet {
   sand: THREE.MeshLambertMaterial;
   stone: THREE.MeshLambertMaterial;
   water: THREE.MeshLambertMaterial;
+  waterFlow: THREE.MeshLambertMaterial;
   rubberTreeTop: THREE.MeshLambertMaterial;
   rubberTreeSide: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
@@ -92,14 +93,22 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   stctx.strokeRect(2, 2, 14, 14);
   stctx.strokeRect(16, 16, 14, 14);
 
-  // Water
+  // Water (source = deeper turquoise, flowing = brighter clear aqua)
   const [wc, wctx] = makeCanvas();
-  wctx.fillStyle = '#3fb8f0';
+  wctx.fillStyle = '#29a9e8';
   wctx.fillRect(0, 0, 32, 32);
-  wctx.fillStyle = 'rgba(255,255,255,0.28)';
+  wctx.fillStyle = 'rgba(255,255,255,0.34)';
   wctx.fillRect(2, 6, 12, 3);
   wctx.fillRect(16, 18, 12, 3);
   wctx.fillRect(6, 26, 10, 2);
+
+  const [wfc, wfctx] = makeCanvas();
+  wfctx.fillStyle = '#56cbf5';
+  wfctx.fillRect(0, 0, 32, 32);
+  wfctx.fillStyle = 'rgba(255,255,255,0.42)';
+  wfctx.fillRect(4, 4, 14, 3);
+  wfctx.fillRect(14, 16, 14, 3);
+  wfctx.fillRect(2, 24, 12, 3);
 
   // Rubber tree (bark with cute white latex drops)
   const [rts, rtsctx] = makeCanvas();
@@ -179,8 +188,16 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     water: new THREE.MeshLambertMaterial({
       map: toTexture(wc),
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    waterFlow: new THREE.MeshLambertMaterial({
+      map: toTexture(wfc),
+      transparent: true,
+      opacity: 0.64,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
     rubberTreeTop: new THREE.MeshLambertMaterial({ map: toTexture(rtt) }),
     rubberTreeSide: new THREE.MeshLambertMaterial({ map: toTexture(rts) }),

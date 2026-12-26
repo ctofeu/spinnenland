@@ -6,12 +6,14 @@ import {
   FALLBACK_BLOCKED_THRESHOLD,
   FALLBACK_INACTIVITY_MS,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
+  MAX_WATER_SOURCES,
   SAVE_FORMAT_ID,
   SAVE_VERSION,
   SILK_BALL_MAX_NEARBY,
   SILK_BALL_NEARBY_RADIUS,
   SILK_DROP_COOLDOWN_MS,
   TICK_INTERVAL_MS,
+  WATER_TICK_INTERVAL,
 } from '@shared/constants';
 import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
 import { deserializeSave, validateSaveFile } from '@shared/saveFormat';
@@ -376,6 +378,83 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     // Does not trigger while already in one-button mode
     const det3 = new AutoFallbackDetector(0);
     expect(det3.recordBlocked('one-button', 100)).toBe(false);
+  });
+
+  it('enforces water source limit, flows downward/horizontally, and drains when source removed', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.water = 20;
+
+    // 1. Starter world has <= MAX_WATER_SOURCES sources
+    const initialSources = sim.countWaterSources();
+    expect(initialSources).toBeGreaterThan(0);
+    expect(initialSources).toBeLessThan(MAX_WATER_SOURCES);
+
+    // Build stone basin away from starter stream so test is isolated
+    for (let x = 10; x <= 14; x++) {
+      for (let z = 10; z <= 14; z++) {
+        sim.setBlock(x, 6, z, 'stone');
+        sim.setBlock(x, 7, z, 'air');
+        sim.setBlock(x, 8, z, 'air');
+      }
+    }
+    // Carve a 2-block drop at x=12, z=10 to test downward fill
+    sim.setBlock(12, 6, 10, 'air');
+    sim.setBlock(12, 5, 10, 'air');
+    sim.setBlock(12, 4, 10, 'stone');
+
+    sim.setBlock(10, 7, 10, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 8; i++) sim.tick(TICK_INTERVAL_MS);
+
+    // Water spread horizontally and filled downward into the pit
+    expect(sim.getBlock(11, 7, 10)).toBe('water_flow');
+    expect(sim.getWaterLevel(11, 7, 10)).toBe(4);
+    expect(sim.getBlock(12, 6, 10)).toBe('water_flow');
+    expect(sim.getBlock(12, 5, 10)).toBe('water_flow');
+
+    // Remove the source -> flowing water drains away cleanly (top + pit bottom)
+    sim.setBlock(10, 7, 10, 'air');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 18; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(11, 7, 10)).toBe('air');
+    expect(sim.getBlock(12, 6, 10)).toBe('air');
+    expect(sim.getBlock(12, 5, 10)).toBe('air');
+
+    // Enforces MAX_WATER_SOURCES limit when placing
+    let wx = 2;
+    while (sim.countWaterSources() < MAX_WATER_SOURCES) {
+      sim.setBlock(wx++, 6, 2, 'water');
+    }
+    p.x = 5.5;
+    p.y = 6;
+    p.z = 5.5;
+    sim.setBlock(6, 6, 5, 'air');
+    const limited = sim.canPlaceBlock(p.id, 6, 6, 5, 'water');
+    expect(limited.ok).toBe(false);
+    expect(limited.reason).toBe('water_source_limit');
+  });
+
+  it('supports swimming and diving underwater without damage', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    // Put player inside the 3-block-deep starter pond (x=32, z=26, y=5)
+    p.x = 32.5;
+    p.y = 5.0;
+    p.z = 26.5;
+    p.onGround = false;
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inWater).toBe(true);
+
+    // Dive downward using move3d
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 18; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeLessThan(4.2);
+    expect(p.submerged).toBe(true);
+
+    // Swim back up to the surface
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: 1, dz: 0 });
+    for (let i = 0; i < 22; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeGreaterThan(4.8);
+    expect(p.submerged).toBe(false);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

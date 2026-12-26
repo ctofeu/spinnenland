@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE, WORLD_HEIGHT } from '@shared/constants';
+import { CHUNK_SIZE, MAX_WATER_LEVEL, WORLD_HEIGHT } from '@shared/constants';
 import type { BlockType } from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
 
@@ -99,6 +99,8 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'stone';
     case 'water':
       return 'water';
+    case 'water_flow':
+      return 'waterFlow';
     case 'rubber_tree':
       return face === 'py' || face === 'ny' ? 'rubberTreeTop' : 'rubberTreeSide';
     case 'wood':
@@ -141,15 +143,18 @@ export class ChunkMesher {
   private scene: THREE.Scene;
   private materials: VoxelMaterialSet;
   private getBlock: (x: number, y: number, z: number) => BlockType;
+  private getWaterLevel: (x: number, y: number, z: number) => number;
 
   constructor(
     scene: THREE.Scene,
     materials: VoxelMaterialSet,
-    getBlock: (x: number, y: number, z: number) => BlockType
+    getBlock: (x: number, y: number, z: number) => BlockType,
+    getWaterLevel: (x: number, y: number, z: number) => number = () => MAX_WATER_LEVEL
   ) {
     this.scene = scene;
     this.materials = materials;
     this.getBlock = getBlock;
+    this.getWaterLevel = getWaterLevel;
   }
 
   getVoxelMeshes(): THREE.Object3D[] {
@@ -218,11 +223,27 @@ export class ChunkMesher {
             continue;
           }
 
-          if (block === 'water') {
+          if (block === 'water' || block === 'water_flow') {
             const above = this.getBlock(x, y + 1, z);
-            if (above !== 'water') {
-              const bucket = getBucket('water');
-              pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, 0.86);
+            const isWaterAbove = above === 'water' || above === 'water_flow';
+            const lvl = block === 'water' ? MAX_WATER_LEVEL : Math.max(1, Math.min(MAX_WATER_LEVEL, this.getWaterLevel(x, y, z)));
+            const topScale = isWaterAbove
+              ? 1.0
+              : block === 'water'
+              ? 0.92
+              : 0.22 + (lvl / MAX_WATER_LEVEL) * 0.66;
+            const mk: MatKey = block === 'water' ? 'water' : 'waterFlow';
+            const bucket = getBucket(mk);
+            if (!isWaterAbove) {
+              pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, topScale);
+            }
+            // Side faces where water borders air (creates visible waterfalls & stream edges)
+            for (const { name, spec } of FACES) {
+              if (name === 'py' || name === 'ny') continue;
+              const nb = this.getBlock(x + spec.dir[0], y + spec.dir[1], z + spec.dir[2]);
+              if (nb === 'air' || nb === 'ladder') {
+                pushQuad(bucket, x, y, z, spec.corners, spec.dir, topScale);
+              }
             }
             continue;
           }
@@ -233,7 +254,10 @@ export class ChunkMesher {
             const nz = z + spec.dir[2];
             const neighbor = this.getBlock(nx, ny, nz);
             const occluded =
-              neighbor !== 'air' && neighbor !== 'water' && neighbor !== 'ladder';
+              neighbor !== 'air' &&
+              neighbor !== 'water' &&
+              neighbor !== 'water_flow' &&
+              neighbor !== 'ladder';
             if (occluded) continue;
 
             const mk = materialKeyForFace(block, name);
@@ -256,14 +280,25 @@ export class ChunkMesher {
       geo.computeBoundingSphere();
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
-      mesh.receiveShadow = mk !== 'water';
-      mesh.castShadow = mk !== 'water' && mk !== 'ladder';
-      mesh.userData.isTerrain = mk !== 'water';
+      mesh.receiveShadow = mk !== 'water' && mk !== 'waterFlow';
+      mesh.castShadow = mk !== 'water' && mk !== 'waterFlow' && mk !== 'ladder';
+      mesh.userData.isTerrain = mk !== 'water' && mk !== 'waterFlow';
       group.add(mesh);
     }
 
     this.scene.add(group);
     this.groups.set(key, group);
+  }
+
+  rebuildChunks(keys: Iterable<string>): void {
+    for (const key of keys) {
+      const [cxs, czs] = key.split(',');
+      const cx = Number(cxs);
+      const cz = Number(czs);
+      if (Number.isInteger(cx) && Number.isInteger(cz)) {
+        this.rebuildChunk(cx, cz);
+      }
+    }
   }
 
   rebuildAll(chunksX: number, chunksZ: number): void {

@@ -116,6 +116,7 @@ export interface HudRenderState {
   qrSvg: string;
   frozenCount: number;
   atChasmEdge: boolean;
+  submerged: boolean;
 }
 
 /**
@@ -147,6 +148,7 @@ export class HudUI {
   private multiPad!: HTMLDivElement;
   private dpadLeft!: HTMLDivElement;
   private chasmChip!: HTMLDivElement;
+  private underwaterOverlay!: HTMLDivElement;
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -236,6 +238,11 @@ export class HudUI {
     this.chasmChip = document.createElement('div');
     this.chasmChip.className = 'chasm-chip hidden';
     this.chasmChip.innerHTML = ICONS.jump;
+
+    // Soft aqua tint while diving underwater
+    this.underwaterOverlay = document.createElement('div');
+    this.underwaterOverlay.className = 'underwater-overlay hidden';
+    this.root.appendChild(this.underwaterOverlay);
 
     // BOTTOM BAR: [ActionMode | AutoTool] [Hotbar items] [Crafting recipes]
     const bottomRow = document.createElement('div');
@@ -455,7 +462,8 @@ export class HudUI {
       btn.disabled = !ready;
     }
 
-    // Chasm edge indicator
+    // Chasm edge indicator & underwater tint
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
+    this.underwaterOverlay.classList.toggle('hidden', !state.submerged);
   }
 }

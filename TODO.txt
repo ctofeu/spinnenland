@@ -1,5 +1,5 @@
 - [x] treppen auch nach unten bauen können
 - [x] bei block setzen nahe figur wird block oft trotz andersartiger anzeige unter die figur gesetzt
-- [ ] wasser braucht wasserphysik, muss fließen können, wir unterscheiden quellen (die an anzahl limitiert sind) und fluss (fliesst leicht abwärts und füllt nach unten hin). schwimmen und tauchen soll möglich sein
+- [x] wasser braucht wasserphysik, muss fließen können, wir unterscheiden quellen (die an anzahl limitiert sind) und fluss (fliesst leicht abwärts und füllt nach unten hin). schwimmen und tauchen soll möglich sein
 - [ ] fliegen braucht bewegungsmöglichkeiten, am besten mit pfeilen nahe figur.
 - [ ] kameramodus default im 1click sollte immer sinnvoller blickwinkel meist von schräg oben hinter figur sein, in höhlen vermutlich teile im weg transparent machen

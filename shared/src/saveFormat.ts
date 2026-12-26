@@ -29,6 +29,7 @@ export interface SaveableWorldState {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  waterLevels?: Record<string, number>;
 }
 
 export interface DeserializedWorldState {
@@ -44,6 +45,7 @@ export interface DeserializedWorldState {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  waterLevels: Record<string, number>;
 }
 
 export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
@@ -80,6 +82,7 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     worldSpiders: state.worldSpiders.map((s) => ({ ...s })),
     silkBalls: state.silkBalls.map((b) => ({ ...b })),
     balloons: state.balloons.map((b) => ({ ...b })),
+    waterLevels: state.waterLevels ? { ...state.waterLevels } : undefined,
     savedAt: new Date().toISOString(),
   };
 }
@@ -162,6 +165,8 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
       look: { ...p.look },
       inventory: { ...p.inventory },
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
+      inWater: Boolean(p.inWater),
+      submerged: Boolean(p.submerged),
       connected: false,
       frozen: true,
     })),
@@ -169,5 +174,6 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
     silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
     balloons: parsed.balloons.map((b) => ({ ...b })),
+    waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
   };
 }

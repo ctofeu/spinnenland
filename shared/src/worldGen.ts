@@ -85,6 +85,7 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       'rubber_tree',
       'wood',
       'ladder',
+      'water_flow',
     ];
     return names[id] ?? 'air';
   };
@@ -141,8 +142,30 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       }
 
       if (isStream) {
+        // Carve sandy channel; only 3 source blocks at the north head feed flowing water + pond
         setVoxel(x, baseHeight - 1, z, 'sand');
-        setVoxel(x, baseHeight, z, 'water');
+        setVoxel(x, baseHeight, z, 'air');
+      }
+    }
+  }
+
+  // Deep swimming & diving pond east of the meadow (3 blocks deep: y=3,4,5 inside sandy rim)
+  for (let z = 22; z <= 29; z++) {
+    for (let x = 30; x <= 36; x++) {
+      const isEdge = z === 22 || z === 29 || x === 30 || x === 36;
+      if (isEdge) {
+        if (z === 22 && x >= 32 && x <= 34) {
+          setVoxel(x, baseHeight, z, 'water');
+          setVoxel(x, baseHeight - 1, z, 'sand');
+        } else {
+          setVoxel(x, baseHeight, z, 'sand');
+          setVoxel(x, baseHeight - 1, z, 'sand');
+        }
+      } else {
+        setVoxel(x, 2, z, 'sand');
+        setVoxel(x, 3, z, 'water_flow');
+        setVoxel(x, 4, z, 'water_flow');
+        setVoxel(x, 5, z, 'water_flow');
       }
     }
   }
@@ -200,7 +223,7 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
   const findSurfaceY = (x: number, z: number): number => {
     for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
       const b = getVoxel(x, y, z);
-      if (b !== 'air' && b !== 'water' && b !== 'ladder') {
+      if (b !== 'air' && b !== 'water' && b !== 'water_flow' && b !== 'ladder') {
         return y;
       }
     }

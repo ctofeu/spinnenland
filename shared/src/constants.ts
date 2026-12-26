@@ -15,9 +15,15 @@ export const PLAYER_HEIGHT = 1.2;
 export const PLAYER_RADIUS = 0.32;
 export const PLAYER_SPEED = 4.2;
 export const CLIMB_SPEED = 3.0;
+export const SWIM_SPEED = 3.0;
+export const SWIM_VERTICAL_SPEED = 2.6;
 export const JUMP_VELOCITY = 7.4;
 export const JUMP_HORIZONTAL_SPEED = 4.4;
 export const GRAVITY = 18.0;
+
+export const MAX_WATER_SOURCES = 12;
+export const MAX_WATER_LEVEL = 5;
+export const WATER_TICK_INTERVAL = 3;
 
 export const TICK_RATE_HZ = 15;
 export const TICK_INTERVAL_MS = 1000 / TICK_RATE_HZ;
@@ -74,6 +80,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'rubber_tree',
   'wood',
   'ladder',
+  'water_flow',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -86,6 +93,7 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   rubber_tree: 6,
   wood: 7,
   ladder: 8,
+  water_flow: 9,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -127,6 +135,7 @@ export const HOTBAR_ITEMS: ItemType[] = [
   'wood',
   'rubber_tree',
   'ladder',
+  'water',
   'rubber',
   'silk',
   'rubber_balloon',
@@ -151,15 +160,23 @@ export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {
   rubber: 4,
   silk: 2,
   ladder: 4,
+  water: 3,
   rubber_balloon: 1,
 };
 
+export function isWaterBlock(block: BlockType): boolean {
+  return block === 'water' || block === 'water_flow';
+}
+
 export function isSolidBlock(block: BlockType): boolean {
-  return block !== 'air' && block !== 'water' && block !== 'ladder';
+  return block !== 'air' && block !== 'water' && block !== 'water_flow' && block !== 'ladder';
 }
 
 export function isBlockReplaceable(block: BlockType, incoming: BlockType): boolean {
   if (block === 'air') return true;
-  if (incoming !== 'ladder' && incoming !== 'water' && block === 'water') return true;
+  if (incoming === 'water' && block === 'water_flow') return true;
+  if (incoming !== 'ladder' && incoming !== 'water' && incoming !== 'water_flow' && (block === 'water' || block === 'water_flow')) {
+    return true;
+  }
   return false;
 }

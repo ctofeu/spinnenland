@@ -10,6 +10,8 @@ import {
   JUMP_HORIZONTAL_SPEED,
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
+  MAX_WATER_LEVEL,
+  MAX_WATER_SOURCES,
   MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
   PLAYER_HEIGHT,
@@ -24,6 +26,9 @@ import {
   SILK_DROP_COOLDOWN_MS,
   SILK_PICKUP_RADIUS,
   STARTER_INVENTORY,
+  SWIM_SPEED,
+  SWIM_VERTICAL_SPEED,
+  WATER_TICK_INTERVAL,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
@@ -31,6 +36,7 @@ import {
   WORLD_WIDTH_Z,
   isBlockReplaceable,
   isSolidBlock,
+  isWaterBlock,
 } from './constants';
 import { deserializeSave, serializeChunks, serializeSave } from './saveFormat';
 import type {
@@ -93,7 +99,8 @@ export function evaluatePlacement(
   z: number,
   item: ItemType,
   getBlock: (bx: number, by: number, bz: number) => BlockType,
-  inBounds: (bx: number, by: number, bz: number) => boolean
+  inBounds: (bx: number, by: number, bz: number) => boolean,
+  waterSourceCount = 0
 ): PlacementCheckResult {
   if (player.frozen) return { ok: false, reason: 'player_frozen' };
   if (!PLACEABLE_BLOCK_ITEMS.has(item)) return { ok: false, reason: 'invalid_item' };
@@ -116,6 +123,11 @@ export function evaluatePlacement(
   const current = getBlock(ix, iy, iz);
   if (!isBlockReplaceable(current, incoming)) {
     return { ok: false, reason: 'occupied' };
+  }
+
+  // Enforce hard limit on placed water sources (flowing water does not count)
+  if (incoming === 'water' && current !== 'water' && waterSourceCount >= MAX_WATER_SOURCES) {
+    return { ok: false, reason: 'water_source_limit' };
   }
 
   // Note: Other players' figures NEVER block placement!
@@ -153,6 +165,7 @@ export class WorldSimulation {
   worldSpiders = new Map<string, WorldSpider>();
   silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
+  waterLevels = new Map<string, number>();
   spawnPoint: { x: number; y: number; z: number };
 
   private commandQueue: QueuedCommand[] = [];
@@ -163,6 +176,7 @@ export class WorldSimulation {
   private nextEntitySeq = 1;
   private jumpDirByPlayer = new Map<string, { x: number; z: number }>();
   private moveDirByPlayer = new Map<string, { dx: number; dz: number }>();
+  private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
 
   constructor(seed = 421337) {
     const generated = generateStarterWorld(seed);
@@ -172,6 +186,46 @@ export class WorldSimulation {
     for (const s of generated.worldSpiders) {
       this.worldSpiders.set(s.id, s);
     }
+    this.initWaterLevels();
+  }
+
+  private waterKey(x: number, y: number, z: number): string {
+    return `${x},${y},${z}`;
+  }
+
+  private initWaterLevels(): void {
+    this.waterLevels.clear();
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
+        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+          const b = this.getBlock(x, y, z);
+          if (b === 'water' || b === 'water_flow') {
+            this.waterLevels.set(this.waterKey(x, y, z), MAX_WATER_LEVEL);
+          }
+        }
+      }
+    }
+  }
+
+  getWaterLevel(x: number, y: number, z: number): number {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const iz = Math.floor(z);
+    const b = this.getBlock(ix, iy, iz);
+    if (b === 'water') return MAX_WATER_LEVEL;
+    if (b === 'water_flow') return this.waterLevels.get(this.waterKey(ix, iy, iz)) ?? 1;
+    return 0;
+  }
+
+  countWaterSources(): number {
+    let count = 0;
+    for (const chunk of this.chunks.values()) {
+      const waterId = BLOCK_TO_ID.water;
+      for (let i = 0; i < chunk.blocks.length; i++) {
+        if (chunk.blocks[i] === waterId) count++;
+      }
+    }
+    return count;
   }
 
   private nextId(prefix: string): string {
@@ -210,6 +264,12 @@ export class WorldSimulation {
     if (!chunk) return false;
     const nextId = BLOCK_TO_ID[block];
     const idx = voxelIndex(lx, iy, lz);
+    const keyW = this.waterKey(ix, iy, iz);
+    if (block === 'water') {
+      this.waterLevels.set(keyW, MAX_WATER_LEVEL);
+    } else if (block !== 'water_flow') {
+      this.waterLevels.delete(keyW);
+    }
     if (chunk.blocks[idx] === nextId) return false;
     chunk.blocks[idx] = nextId;
     this.dirtyChunks.add(key);
@@ -275,6 +335,8 @@ export class WorldSimulation {
       yaw: 0,
       onGround: true,
       onLadder: false,
+      inWater: false,
+      submerged: false,
       atChasmEdge: false,
       connected: true,
       frozen: false,
@@ -366,7 +428,8 @@ export class WorldSimulation {
       z,
       item,
       (bx, by, bz) => this.getBlock(bx, by, bz),
-      (bx, by, bz) => this.inBounds(bx, by, bz)
+      (bx, by, bz) => this.inBounds(bx, by, bz),
+      this.countWaterSources()
     );
   }
 
@@ -408,6 +471,11 @@ export class WorldSimulation {
       this.updateBalloon(balloon, dtSec);
     }
 
+    // 6. Step flowing water physics (sources limited; flow falls down & spreads gently)
+    if (this.tickCount % WATER_TICK_INTERVAL === 0) {
+      this.stepWaterPhysics();
+    }
+
     const events = this.pendingEvents;
     this.pendingEvents = [];
     return events;
@@ -441,6 +509,26 @@ export class WorldSimulation {
         player.moveTarget = null;
         player.moving = false;
         this.moveDirByPlayer.delete(playerId);
+        return;
+      }
+
+      case 'move3d': {
+        if (Math.abs(command.dx) < 0.01 && Math.abs(command.dy) < 0.01 && Math.abs(command.dz) < 0.01) {
+          this.move3dByPlayer.delete(playerId);
+          return;
+        }
+        player.moveTarget = null;
+        this.move3dByPlayer.set(playerId, {
+          dx: command.dx,
+          dy: command.dy,
+          dz: command.dz,
+          expiresAtMs: command.step ? this.simTimeMs + 280 : null,
+        });
+        return;
+      }
+
+      case 'dismountBalloon': {
+        this.dismountBalloon(player);
         return;
       }
 
@@ -873,6 +961,116 @@ export class WorldSimulation {
     return b === 'ladder';
   }
 
+  /**
+   * Flowing water simulation:
+   * - `'water'` source blocks always stay at level MAX_WATER_LEVEL (5).
+   * - Water falling into air below fills downward at full level 5 ("füllt nach unten hin").
+   * - Water supported below spreads horizontally with level - 1 ("fliesst leicht abwärts").
+   * - Unsupported `'water_flow'` decays by 1 per water step until returning to `'air'`.
+   */
+  stepWaterPhysics(): void {
+    const nextLevels = new Map<string, number>();
+    const activeCells: [number, number, number, number, BlockType][] = [];
+
+    // Gather all current water cells
+    for (const [k, level] of this.waterLevels.entries()) {
+      const [xs, ys, zs] = k.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      const z = Number(zs);
+      const b = this.getBlock(x, y, z);
+      if (b === 'water') {
+        activeCells.push([x, y, z, MAX_WATER_LEVEL, 'water']);
+        nextLevels.set(k, MAX_WATER_LEVEL);
+      } else if (b === 'water_flow') {
+        activeCells.push([x, y, z, level, 'water_flow']);
+      }
+    }
+
+    // Pass 1: Propagate from every water cell downward & horizontally
+    const dirs: [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    const proposedFlow = new Map<string, number>();
+
+    for (const [x, y, z, lvl] of activeCells) {
+      // Check below: fill downward with full level
+      if (y > 1) {
+        const below = this.getBlock(x, y - 1, z);
+        if (below === 'air' || below === 'water_flow') {
+          const bk = this.waterKey(x, y - 1, z);
+          if ((proposedFlow.get(bk) ?? 0) < MAX_WATER_LEVEL) {
+            proposedFlow.set(bk, MAX_WATER_LEVEL);
+          }
+          // If below is empty air, prefer falling straight down before wide horizontal spread
+          if (below === 'air') continue;
+        }
+      }
+
+      // Supported below (solid or water/water_flow): spread horizontally
+      if (lvl > 1) {
+        const spreadLvl = lvl - 1;
+        for (const [dx, dz] of dirs) {
+          const nx = x + dx;
+          const nz = z + dz;
+          if (!this.inBounds(nx, y, nz)) continue;
+          const nb = this.getBlock(nx, y, nz);
+          if (nb === 'air' || nb === 'water_flow') {
+            const nk = this.waterKey(nx, y, nz);
+            if ((proposedFlow.get(nk) ?? 0) < spreadLvl) {
+              proposedFlow.set(nk, spreadLvl);
+            }
+          }
+        }
+      }
+    }
+
+    // Pass 2: Apply new/increased flow levels
+    for (const [k, propLvl] of proposedFlow.entries()) {
+      const [xs, ys, zs] = k.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      const z = Number(zs);
+      const curBlock = this.getBlock(x, y, z);
+      if (curBlock === 'water') continue; // Sources stay sources
+      if (curBlock === 'air') {
+        this.waterLevels.set(k, propLvl);
+        this.setBlock(x, y, z, 'water_flow');
+        nextLevels.set(k, propLvl);
+      } else if (curBlock === 'water_flow') {
+        const curLvl = this.waterLevels.get(k) ?? 1;
+        if (propLvl > curLvl) {
+          this.waterLevels.set(k, propLvl);
+          this.dirtyChunks.add(chunkIndex(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
+          nextLevels.set(k, propLvl);
+        } else if (propLvl === curLvl) {
+          nextLevels.set(k, curLvl);
+        }
+      }
+    }
+
+    // Pass 3: Drain any water_flow whose upstream support dropped
+    for (const [x, y, z, curLvl, b] of activeCells) {
+      if (b !== 'water_flow') continue;
+      const k = this.waterKey(x, y, z);
+      const supported = proposedFlow.get(k) ?? 0;
+      if (supported < curLvl) {
+        const decayed = curLvl - 1;
+        if (decayed <= 0) {
+          this.waterLevels.delete(k);
+          this.setBlock(x, y, z, 'air');
+        } else {
+          this.waterLevels.set(k, decayed);
+          this.dirtyChunks.add(chunkIndex(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
+          nextLevels.set(k, decayed);
+        }
+      }
+    }
+  }
+
   private updatePlayerPhysics(player: PlayerState, dtSec: number): void {
     // Riding a balloon: smoothly track balloon height (no damage ever)
     if (player.ridingBalloonId) {
@@ -887,6 +1085,93 @@ export class WorldSimulation {
         player.moving = false;
         return;
       }
+    }
+
+    // Check water immersion state (swimming & diving)
+    const feetBlock = this.getBlock(Math.floor(player.x), Math.floor(player.y + 0.15), Math.floor(player.z));
+    const headBlock = this.getBlock(Math.floor(player.x), Math.floor(player.y + PLAYER_HEIGHT - 0.15), Math.floor(player.z));
+    player.inWater = isWaterBlock(feetBlock) || isWaterBlock(headBlock);
+    player.submerged = isWaterBlock(headBlock);
+
+    // Swimming & Diving physics (no drowning, no fall damage)
+    if (player.inWater) {
+      player.onGround = false;
+      player.onLadder = false;
+      player.atChasmEdge = false;
+      this.jumpDirByPlayer.delete(player.id);
+
+      let dx = 0;
+      let dy = 0;
+      let dz = 0;
+      const m3 = this.move3dByPlayer.get(player.id);
+      if (m3 && (m3.expiresAtMs === null || this.simTimeMs < m3.expiresAtMs)) {
+        dx = m3.dx;
+        dy = m3.dy;
+        dz = m3.dz;
+      } else {
+        if (m3 && m3.expiresAtMs !== null && this.simTimeMs >= m3.expiresAtMs) {
+          this.move3dByPlayer.delete(player.id);
+        }
+        const hd = this.moveDirByPlayer.get(player.id);
+        if (hd) {
+          dx = hd.dx;
+          dz = hd.dz;
+        } else if (player.moveTarget) {
+          const tdx = player.moveTarget.x - player.x;
+          const tdy = player.moveTarget.y - player.y;
+          const tdz = player.moveTarget.z - player.z;
+          const distH = Math.hypot(tdx, tdz);
+          if (distH > 0.18) {
+            dx = tdx / distH;
+            dz = tdz / distH;
+          } else if (Math.abs(tdy) <= 0.35) {
+            player.moveTarget = null;
+          }
+          if (tdy < -0.35) dy = -1;
+          else if (tdy > 0.45) dy = 1;
+        }
+      }
+
+      if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
+        const len = Math.hypot(dx, dz);
+        dx /= len;
+        dz /= len;
+        player.yaw = Math.atan2(dx, dz);
+        const nx = Math.max(0.4, Math.min(WORLD_WIDTH_X - 0.4, player.x + dx * SWIM_SPEED * dtSec));
+        const nz = Math.max(0.4, Math.min(WORLD_WIDTH_Z - 0.4, player.z + dz * SWIM_SPEED * dtSec));
+        if (!this.isColumnBlocked(nx, player.y, nz)) {
+          player.x = nx;
+          player.z = nz;
+        } else if (!this.isColumnBlocked(nx, player.y + 1, nz)) {
+          // Effortlessly swim onto a 1-block-higher dry shore!
+          player.x = nx;
+          player.z = nz;
+          player.y = Math.floor(player.y) + 1;
+          player.onGround = true;
+          player.inWater = false;
+          player.submerged = false;
+        }
+        player.moving = true;
+      } else {
+        player.moving = Math.abs(dy) > 0.01;
+      }
+
+      if (dy !== 0) {
+        const ny = Math.max(1, Math.min(WORLD_HEIGHT - 2, player.y + dy * SWIM_VERTICAL_SPEED * dtSec));
+        const hitRoof = dy > 0 && isSolidBlock(this.getBlock(Math.floor(player.x), Math.floor(ny + PLAYER_HEIGHT), Math.floor(player.z)));
+        const hitFloor = dy < 0 && this.hasFloorAt(player.x, ny, player.z) && !isWaterBlock(this.getBlock(Math.floor(player.x), Math.floor(ny - 0.05), Math.floor(player.z)));
+        if (!hitRoof && !hitFloor) {
+          player.y = ny;
+        }
+        player.vy = 0;
+      } else {
+        // Gentle float check: keep resting safely if touching bottom, otherwise slight buoy near surface
+        player.vy = 0;
+      }
+      // Update submerged after moving
+      const newHead = this.getBlock(Math.floor(player.x), Math.floor(player.y + PLAYER_HEIGHT - 0.15), Math.floor(player.z));
+      player.submerged = isWaterBlock(newHead);
+      return;
     }
 
     // Check ladder state (including ladder directly under feet when descending)
@@ -1076,6 +1361,20 @@ export class WorldSimulation {
       return;
     }
 
+    // Stepping into water (stream or deep pond) enters swim mode instead of chasm stop
+    const nextIsWater =
+      isWaterBlock(this.getBlock(Math.floor(nx), Math.floor(player.y), Math.floor(nz))) ||
+      isWaterBlock(this.getBlock(Math.floor(nx), Math.floor(player.y - 0.5), Math.floor(nz)));
+    if (nextIsWater) {
+      player.x = nx;
+      player.z = nz;
+      player.onGround = false;
+      player.inWater = true;
+      player.atChasmEdge = false;
+      player.moving = true;
+      return;
+    }
+
     // Check ground depth at next position:
     // - 0 drop: flat walk
     // - 1 block drop: gentle step down
@@ -1218,6 +1517,7 @@ export class WorldSimulation {
       worldSpiders: Array.from(this.worldSpiders.values()).map((s) => ({ ...s })),
       silkBalls: Array.from(this.silkBalls.values()).map((b) => ({ ...b })),
       balloons: Array.from(this.balloons.values()).map((b) => ({ ...b })),
+      waterLevels: Object.fromEntries(this.waterLevels),
       events,
     };
   }
@@ -1231,6 +1531,7 @@ export class WorldSimulation {
       worldSpiders: Array.from(this.worldSpiders.values()),
       silkBalls: Array.from(this.silkBalls.values()),
       balloons: Array.from(this.balloons.values()),
+      waterLevels: Object.fromEntries(this.waterLevels),
     });
   }
 
@@ -1251,6 +1552,14 @@ export class WorldSimulation {
     }
     this.balloons.clear();
     for (const b of loaded.balloons) this.balloons.set(b.id, b);
+    this.waterLevels.clear();
+    if (loaded.waterLevels && Object.keys(loaded.waterLevels).length > 0) {
+      for (const [k, v] of Object.entries(loaded.waterLevels)) {
+        this.waterLevels.set(k, v);
+      }
+    } else {
+      this.initWaterLevels();
+    }
     this.commandQueue = [];
     this.pendingEvents = [];
     this.pendingChunkUpdates = [];
