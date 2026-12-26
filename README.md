@@ -10,20 +10,23 @@ Die vollständige Spezifikation befindet sich in [`SPECS.md`](SPECS.md).
 - `host/` — Lokaler LAN-Host (Node.js- oder Go-Binary mit HTTP, WebSocket & QR-Code)
 - `shared/` — Gemeinsame Typen, Protokoll-Definitionen und Save-Format (`.spinnenland.json`)
 
-## GitHub Pages (Browser-Client)
+## GitHub Pages & LAN-Bereitstellung
+
+### GitHub Pages (Einzelspieler / direkter Browser-Start)
 
 Der Browser-Client wird automatisch über [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) veröffentlicht:
 
 - **Ziel-URL:** `https://ctofeu.github.io/spinnenland/`
 - **Trigger:** Push auf `main` bei Änderungen unter `client/**`, `shared/**` oder der Workflow-Datei selbst (sowie manuell via `workflow_dispatch`).
 - Solange `client/package.json` noch nicht existiert, überspringt der Workflow Build und Deployment fehlerfrei.
+- **Basis-Pfad:** Der Workflow übergibt `VITE_BASE` und `BASE_PATH` (`/spinnenland/`) an den Build; der lokale Build für den LAN-Host nutzt standardmäßig `/`.
 
-### Einmalige Einrichtung auf GitHub
+#### Einmalige Einrichtung auf GitHub
 
 1. Im Repository **Settings → Pages** öffnen.
 2. Unter **Build and deployment → Source** den Eintrag **GitHub Actions** auswählen.
 
-### Hinweise für Client & Multiplayer
+### Lokaler LAN-Host (Multiplayer)
 
-- **Basis-Pfad:** Der Workflow übergibt `VITE_BASE` und `BASE_PATH` (z. B. `/spinnenland/`) an den Build. Die Build-Konfiguration in `client/` sollte diesen Wert für Asset-Pfade verwenden.
-- **Mixed-Content-Hinweis:** Wird der Client über `https://` (GitHub Pages) geladen, blockieren Browser in der Regel unverschlüsselte WebSocket-Verbindungen (`ws://`) zu einem lokalen LAN-Host. Für LAN-Multiplayer sollte der Client daher direkt vom lokalen Host ausgeliefert werden oder der Host HTTPS/WSS bereitstellen.
+- Der lokale Host (`host/`) liefert den gebauten Browser-Client direkt über seinen eingebauten lokalen HTTP-Webserver aus und teilt die Beitritts-URL (LAN-IP, Port, Raum-Code) per Link und QR-Code.
+- Mitspieler (Desktop, Android, iPhone/iPad) öffnen das Spiel direkt über diesen Link bzw. QR-Code, sodass HTTP und WebSocket über dieselbe lokale Origin laufen und keine Mixed-Content-Blockade (`https://` → `ws://`) entsteht.

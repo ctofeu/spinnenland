@@ -10,10 +10,13 @@
 ## 2. Architektur & Plattformen
 - **Client (Browser, WebGL/Three.js + TypeScript):**
   - Läuft auf Desktop, Android und iPhone/iPad.
+  - Auslieferung wahlweise über GitHub Pages (Einzelspieler / direkter Browser-Start) oder direkt über den lokalen Webserver des LAN-Hosts (Multiplayer).
   - Spielerfigur: ca. 1,2 Blockhöhen, sichtbar im Default, halbtransparentes Ausblenden bei blockierter Sichtlinie.
   - Figuren blockieren **keinen** Bauplatz.
 - **Host (lokaler Begleitprozess):**
   - Zielplattformen für Hosting: Linux, macOS, Windows (einzelnes Node.js- oder Go-Binary mit HTTP + WebSocket + LAN-IP/QR-Code).
+  - Der Host stellt über seinen eingebauten lokalen HTTP-Webserver den gebauten Browser-Client direkt im LAN bereit und teilt die Beitritts-URL (LAN-IP, Port, Raum-Code) als Link und QR-Code.
+  - Mitspieler (Desktop, Android, iPhone/iPad) öffnen diesen Link bzw. QR-Code direkt vom lokalen Host, sodass HTTP und WebSocket über dieselbe lokale Origin laufen (keine Mixed-Content-Blockade wie bei `https://` → `ws://`).
   - **iOS/iPhone ist strikt nur Client** (kein verlässlicher LAN-Host).
   - Autoritative Server-Ticks (z. B. 10–20 Hz): „wer zuerst am Server ankommt, gewinnt“ bei Konflikten.
   - **Reconnect:** Disconnectete Spielerfigur bleibt bis zum Reconnect eingefroren (optionales Aufräumen nur nach explizitem Host-Eingriff/Session-Ende).
