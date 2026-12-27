@@ -107,6 +107,8 @@ export class DemoController {
   private vaseVoxel: IntVec3 | null = null;
   private subCounter = 0;
   private subCooldown = 0;
+  private turnSendCooldown = 0;
+  private lockedGazeYaw: number | null = null;
 
   // House building state
   private activeBlueprint: HouseBlueprint | null = null;
@@ -200,17 +202,17 @@ export class DemoController {
   private calmCam(pitch = 0.28, dist = 12.2, dtSec = 0.016): DemoFrameResult {
     return {
       demoCameraActive: true,
-      yawDelta: dtSec * 0.045, // Calm, unhurried panoramic drift
+      yawDelta: dtSec * 0.022, // Ultra-gentle panoramic steadycam drift (~1.25°/s)
       desiredPitch: pitch,
       desiredDist: dist,
     };
   }
 
-  private gazeCamera(lookYaw: number, pitch = 0.14, dist = 10.5): DemoFrameResult {
-    // Camera sits softly behind and slightly off-shoulder of the player facing lookYaw
+  private gazeCamera(lookYaw: number, pitch = 0.14, dist = 10.5, sway = 0): DemoFrameResult {
+    // Camera rests calmly behind and slightly off-shoulder of the player facing lookYaw
     return {
       demoCameraActive: true,
-      targetYaw: lookYaw + Math.PI + 0.18,
+      targetYaw: lookYaw + Math.PI + 0.18 + sway,
       desiredPitch: pitch,
       desiredDist: dist,
     };
@@ -219,16 +221,18 @@ export class DemoController {
   private faceToward(me: PlayerState, tx: number, tz: number): number {
     const yaw = Math.atan2(tx - me.x, tz - me.z);
     this.currentGazeYaw = yaw;
+    if (this.turnSendCooldown > 0) return yaw;
+    this.turnSendCooldown = 0.16;
     let diff = yaw - me.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(diff) > 0.14) {
+    if (Math.abs(diff) > 0.22) {
       this.deps.sendCommand({
         type: 'moveDir',
         dx: 0,
         dz: 0,
         forward: 0,
-        turn: diff > 0 ? 0.65 : -0.65,
+        turn: diff > 0 ? 0.42 : -0.42,
       });
     } else {
       this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
@@ -323,7 +327,14 @@ export class DemoController {
     this.walkStuckSec = 0;
     this.walkLastX = me?.x ?? tx;
     this.walkLastZ = me?.z ?? tz;
-    this.deps.sendCommand({ type: 'moveTo', x: tx, y: ty, z: tz });
+    this.deps.sendCommand({
+      type: 'moveTo',
+      x: tx,
+      y: ty,
+      z: tz,
+      speedScale: 0.56,
+      avoidChasms: true,
+    });
   }
 
   private tickWalk(dtSec: number, arriveDist = 1.4): 'arrived' | 'walking' | 'stuck' {
@@ -341,7 +352,7 @@ export class DemoController {
       this.walkStuckSec = 0;
     } else {
       this.walkStuckSec += dtSec;
-      if (this.walkStuckSec > 6.5) {
+      if (this.walkStuckSec > 8.0) {
         this.walkTarget = null;
         return 'stuck';
       }
@@ -604,14 +615,21 @@ export class DemoController {
 
     this.phaseTime += dtSec;
     if (this.subCooldown > 0) this.subCooldown = Math.max(0, this.subCooldown - dtSec);
+    if (this.turnSendCooldown > 0) this.turnSendCooldown = Math.max(0, this.turnSendCooldown - dtSec);
 
     // 1. Calm contemplative pondering phase: look slowly left/right with '•••' bubble
     if (this.phase === 'ponder') {
       this.setIdea('thinking');
-      if (this.phaseTime < 1.8) {
-        this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: this.lookDir * 0.42 });
-      } else if (this.phaseTime < 3.6) {
-        this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: -this.lookDir * 0.42 });
+      if (this.phaseTime < 2.6) {
+        if (this.turnSendCooldown <= 0) {
+          this.turnSendCooldown = 0.2;
+          this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: this.lookDir * 0.26 });
+        }
+      } else if (this.phaseTime < 5.2) {
+        if (this.turnSendCooldown <= 0) {
+          this.turnSendCooldown = 0.2;
+          this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: -this.lookDir * 0.26 });
+        }
       } else {
         this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
         this.phase = 'inspire';
@@ -623,9 +641,10 @@ export class DemoController {
 
     // 2. Pop up the chosen story's icon thought-bubble peacefully before acting
     if (this.phase === 'inspire') {
-      if (this.phaseTime >= 2.4) {
+      if (this.phaseTime >= 3.8) {
         this.phase = 'start';
         this.phaseTime = 0;
+        this.lockedGazeYaw = null;
         this.setIdea(null);
       }
       return this.calmCam(0.26, 11.2, dtSec);
@@ -699,6 +718,7 @@ export class DemoController {
           return this.calmCam(0.24, 11.5, dtSec);
         }
         this.currentGazeYaw = me.yaw;
+        this.lockedGazeYaw = me.yaw;
         this.phase = 'scenic_pause';
         this.phaseTime = 0;
       }
@@ -706,12 +726,22 @@ export class DemoController {
     }
 
     if (this.phase === 'scenic_pause') {
-      if (this.phaseTime < 1.8) {
-        this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0.35 });
-      } else if (this.phaseTime < 3.6) {
-        this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: -0.35 });
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = me.yaw;
+      if (this.phaseTime < 3.5) {
+        if (this.turnSendCooldown <= 0) {
+          this.turnSendCooldown = 0.22;
+          this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0.25 });
+        }
+      } else if (this.phaseTime < 7.0) {
+        if (this.turnSendCooldown <= 0) {
+          this.turnSendCooldown = 0.22;
+          this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: -0.25 });
+        }
       } else {
         this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+      }
+      if (this.phaseTime >= 9.0) {
+        this.lockedGazeYaw = null;
         if (this.pendingWaypoints.length > 0) {
           const next = this.pendingWaypoints.shift()!;
           this.startWalk(next.x, next.y, next.z);
@@ -721,7 +751,8 @@ export class DemoController {
           this.beginNextStory();
         }
       }
-      return this.gazeCamera(me.yaw, 0.14, 10.6);
+      const sway = Math.sin(this.phaseTime * 0.42) * 0.16;
+      return this.gazeCamera(this.lockedGazeYaw, 0.14, 10.6, sway);
     }
 
     this.beginNextStory();
@@ -737,6 +768,7 @@ export class DemoController {
         this.setIdea('sunrise');
         this.phase = 'watch_sun';
       }
+      this.lockedGazeYaw = null;
       this.phaseTime = 0;
       return this.calmCam(0.12, 10.0, dtSec);
     }
@@ -744,19 +776,23 @@ export class DemoController {
     if (this.phase === 'watch_sun') {
       const sunDir = this.deps.getSunDirection();
       const targetYaw = Math.atan2(sunDir.x, sunDir.z);
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = targetYaw;
       this.faceToward(me, me.x + sunDir.x * 10, me.z + sunDir.z * 10);
-      if (this.phaseTime >= 9.0) {
+      if (this.phaseTime >= 20.0) {
         this.setIdea(null);
         this.beginNextStory();
       }
-      return this.gazeCamera(targetYaw, -0.1, 9.5);
+      const sway = Math.sin(this.phaseTime * 0.25) * 0.14;
+      return this.gazeCamera(this.lockedGazeYaw, -0.1, 9.8, sway);
     }
 
     if (this.phase === 'watch_moon') {
       const moonDir = this.deps.getMoonDirection();
       const targetYaw = Math.atan2(moonDir.x, moonDir.z);
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = targetYaw;
       this.faceToward(me, me.x + moonDir.x * 10, me.z + moonDir.z * 10);
-      if (this.phaseTime >= 7.0) {
+      if (this.phaseTime >= 15.0) {
+        this.lockedGazeYaw = null;
         if (snap.nightBalloon) {
           this.setIdea('night');
           this.startWalk(
@@ -777,13 +813,15 @@ export class DemoController {
           this.beginNextStory();
         }
       }
-      return this.gazeCamera(targetYaw, -0.14, 9.6);
+      const sway = Math.sin(this.phaseTime * 0.28) * 0.14;
+      return this.gazeCamera(this.lockedGazeYaw, -0.15, 10.0, sway);
     }
 
     if (this.phase === 'walk_night_balloon' && snap.nightBalloon) {
       const st = this.tickWalk(dtSec, 2.2);
-      if (st === 'arrived' || st === 'stuck' || this.phaseTime > 8.0) {
+      if (st === 'arrived' || st === 'stuck' || this.phaseTime > 12.0) {
         this.deps.sendCommand({ type: 'stopMove' });
+        this.lockedGazeYaw = null;
         this.phase = 'watch_night_balloon';
         this.phaseTime = 0;
       }
@@ -792,19 +830,23 @@ export class DemoController {
 
     if (this.phase === 'watch_night_balloon' && snap.nightBalloon) {
       const yaw = this.faceToward(me, snap.nightBalloon.x, snap.nightBalloon.z);
-      if (this.phaseTime >= 9.0) {
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
+      if (this.phaseTime >= 16.0) {
         this.beginNextStory();
       }
-      return this.gazeCamera(yaw, 0.14, 10.8);
+      const sway = Math.sin(this.phaseTime * 0.24) * 0.18;
+      return this.gazeCamera(this.lockedGazeYaw, 0.14, 11.0, sway);
     }
 
     if (this.phase === 'watch_fireflies' && this.targetVoxel) {
       this.tickWalk(dtSec, 2.2);
       const yaw = this.faceToward(me, this.targetVoxel.x + 0.5, this.targetVoxel.z + 0.5);
-      if (this.phaseTime >= 8.5) {
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
+      if (this.phaseTime >= 16.0) {
         this.beginNextStory();
       }
-      return this.gazeCamera(yaw, 0.08, 9.8);
+      const sway = Math.sin(this.phaseTime * 0.24) * 0.16;
+      return this.gazeCamera(this.lockedGazeYaw, 0.08, 9.8, sway);
     }
 
     this.beginNextStory();
@@ -984,9 +1026,9 @@ export class DemoController {
       if (this.subCounter < 3 && this.subCooldown <= 0) {
         this.deps.sendCommand({ type: 'petSpider' });
         this.subCounter++;
-        this.subCooldown = 1.6;
+        this.subCooldown = 2.6;
       }
-      if (this.subCounter >= 3 && this.phaseTime > 5.0) {
+      if (this.subCounter >= 3 && this.phaseTime > 8.5) {
         this.setIdea('bouquet');
         this.phase = 'wait_bouquet';
         this.phaseTime = 0;
@@ -1036,15 +1078,17 @@ export class DemoController {
 
     if (this.phase === 'admire_bouquet' && this.vaseVoxel) {
       const yaw = this.faceToward(me, this.vaseVoxel.x + 0.5, this.vaseVoxel.z + 0.5);
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
       if (this.subCounter === 0 && myPet && Math.hypot(myPet.x - me.x, myPet.z - me.z) > 3.0) {
         this.subCounter = 1;
         this.deps.sendCommand({ type: 'callSpider' });
         this.deps.sendCommand({ type: 'setSpiderMode', mode: 'follow' });
       }
-      if (this.phaseTime > 6.5) {
+      if (this.phaseTime > 13.0) {
         this.beginNextStory();
       }
-      return this.gazeCamera(yaw, 0.2, 8.8);
+      const sway = Math.sin(this.phaseTime * 0.28) * 0.16;
+      return this.gazeCamera(this.lockedGazeYaw, 0.18, 9.0, sway);
     }
 
     this.beginNextStory();
@@ -1100,10 +1144,11 @@ export class DemoController {
         this.faceToward(me, next.x + 0.5, next.z + 0.5);
         this.deps.sendCommand({ type: 'mineBlock', x: next.x, y: next.y, z: next.z });
         this.pendingMined.shift();
-        this.subCooldown = 0.9; // Unhurried chopping rhythm
+        this.subCooldown = 1.7; // Calm, unhurried chopping rhythm
         if (this.pendingMined.length === 0 && (me.inventory.sapling ?? 0) >= 1 && this.choppedSpots.length > 0) {
           const sp = this.choppedSpots[this.choppedSpots.length - 1];
           this.deps.sendCommand({ type: 'placeBlock', x: sp.x, y: sp.y, z: sp.z, item: 'sapling' });
+          this.subCooldown = 2.0;
         }
       } else if (this.tickWalk(dtSec, 2.2) === 'stuck' || this.phaseTime > 12) {
         this.pendingMined = [];
@@ -1116,7 +1161,7 @@ export class DemoController {
         if (this.subCooldown <= 0) {
           const rid = this.craftQueue.shift()!;
           this.deps.sendCommand({ type: 'craft', recipeId: rid });
-          this.subCooldown = 0.5;
+          this.subCooldown = 0.85;
         }
         return this.calmCam(0.26, 11.4, dtSec);
       }
@@ -1182,7 +1227,7 @@ export class DemoController {
           });
           this.recordBuilt(tx, ty, tz);
           if (spec.item === 'wood_door') this.recordBuilt(tx, ty + 1, tz);
-          this.subCooldown = 1.05; // Calm, watchable building tempo
+          this.subCooldown = 1.85; // Calm, watchable building tempo
           this.phaseTime = 0;
         }
       } else if (!this.walkTarget) {
@@ -1203,18 +1248,22 @@ export class DemoController {
     if (this.phase === 'mid_admire' && this.activeSite) {
       this.tickWalk(dtSec, 1.8);
       const yaw = this.faceToward(me, this.activeSite.x + 0.5, this.activeSite.z + 0.5);
-      if (this.phaseTime >= 4.2) {
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
+      if (this.phaseTime >= 7.5) {
+        this.lockedGazeYaw = null;
         this.phase = 'build_walls';
         this.phaseTime = 0;
       }
-      return this.gazeCamera(yaw, 0.16, 12.6);
+      const sway = Math.sin(this.phaseTime * 0.35) * 0.2;
+      return this.gazeCamera(this.lockedGazeYaw, 0.16, 12.8, sway);
     }
 
     if (this.phase === 'admire_house' && this.activeSite) {
       this.tickWalk(dtSec, 1.8);
       const yaw = this.faceToward(me, this.activeSite.x + 0.5, this.activeSite.z + 0.5);
-      // Optional bright paint accents after admiring!
-      if (this.phaseTime >= 6.5) {
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
+      // Optional bright paint accents after a long calm admiration!
+      if (this.phaseTime >= 15.0) {
         const paintColors: SpiderColor[] = ['red', 'yellow', 'blue', 'purple'];
         const avail = paintColors.find((c) => (me.inventory[`paint_${c}` as ItemType] ?? 0) >= 1);
         if (avail && this.builtVoxels.length > 0 && this.subCounter < 2 && this.subCooldown <= 0) {
@@ -1230,13 +1279,14 @@ export class DemoController {
               color: avail,
             });
             this.subCounter++;
-            this.subCooldown = 1.1;
-            return this.gazeCamera(yaw, 0.18, 12.8);
+            this.subCooldown = 1.6;
+            return this.gazeCamera(this.lockedGazeYaw, 0.16, 13.4, 0.12);
           }
         }
         this.beginNextStory();
       }
-      return this.gazeCamera(yaw, 0.18, 13.5);
+      const sway = Math.sin(this.phaseTime * 0.26) * 0.26;
+      return this.gazeCamera(this.lockedGazeYaw, 0.14, 13.8, sway);
     }
 
     this.beginNextStory();
@@ -1301,7 +1351,7 @@ export class DemoController {
         const b = this.deps.getBlock(next.x, next.y, next.z);
         if (b === 'grass' || b === 'dirt' || b === 'sand') {
           this.deps.sendCommand({ type: 'mineBlock', x: next.x, y: next.y, z: next.z });
-          this.subCooldown = 0.95; // Unhurried excavation rhythm
+          this.subCooldown = 1.75; // Unhurried excavation rhythm
         }
       } else if (this.tickWalk(dtSec, 2.0) === 'stuck' || this.phaseTime > 12) {
         this.digQueue.shift();
@@ -1340,6 +1390,7 @@ export class DemoController {
     if (this.phase === 'admire_fountain' && this.fountainCenter) {
       const fc = this.fountainCenter;
       const yaw = this.faceToward(me, fc.x + 0.5, fc.z + 0.5);
+      if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
       if (this.subCounter === 0 && this.subCooldown <= 0) {
         this.deps.sendCommand({
           type: 'interact',
@@ -1350,12 +1401,13 @@ export class DemoController {
         });
         this.subCounter = 1;
       }
-      if (this.phaseTime >= 6.0) {
+      if (this.phaseTime >= 13.0) {
         this.startWalk(fc.x + 3.2, fc.y + 1, fc.z + 0.5);
         this.phase = 'wade_canal';
         this.phaseTime = 0;
       }
-      return this.gazeCamera(yaw, 0.24, 11.4);
+      const sway = Math.sin(this.phaseTime * 0.28) * 0.18;
+      return this.gazeCamera(this.lockedGazeYaw, 0.22, 11.6, sway);
     }
 
     if (this.phase === 'wade_canal') {
@@ -1561,11 +1613,11 @@ export class DemoController {
         dy: 0,
         dz: hasFan ? 0.35 : 0,
       });
-      if (this.phaseTime > 6.5) {
+      if (this.phaseTime > 14.0) {
         this.phase = 'fly_down';
         this.phaseTime = 0;
       }
-      return this.calmCam(0.12, 15.2, dtSec);
+      return this.calmCam(0.1, 15.6, dtSec);
     }
 
     if (this.phase === 'fly_down') {

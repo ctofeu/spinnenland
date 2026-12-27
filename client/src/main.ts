@@ -1511,7 +1511,8 @@ async function bootstrap(): Promise<void> {
           { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
           dtSec,
           !backOrStrafe && !inDemo,
-          { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y }
+          { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y },
+          inDemo
         );
         if (!prevInWater && me.inWater) {
           sound.playSplash();

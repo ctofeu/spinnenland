@@ -24,6 +24,9 @@ export class GameScene {
   private pitch = 0.44;
   private distance = 10.5;
   private renderDistance = 10.5;
+  private demoYawVel = 0;
+  private demoPitchVel = 0;
+  private demoDistVel = 0;
   private manualOrbitCooldownSec = 0;
   private target = new THREE.Vector3(WORLD_WIDTH_X / 2 + 0.5, 6, WORLD_WIDTH_Z / 2 + 0.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
@@ -322,20 +325,33 @@ export class GameScene {
     dtSec: number;
   }): void {
     const dt = Math.max(0.001, Math.min(0.1, opts.dtSec));
-    const lerpAlpha = Math.min(1, dt * 1.6);
+    const maxYawSpeed = 0.34;
+    const maxPitchSpeed = 0.12;
+    const maxDistSpeed = 1.4;
+    const velEase = Math.min(1, dt * 2.2);
+
     const clampedPitch = Math.max(-0.28, Math.min(1.3, opts.pitch));
     const clampedDist = Math.max(6, Math.min(28, opts.distance));
-    this.pitch += (clampedPitch - this.pitch) * lerpAlpha;
-    this.distance += (clampedDist - this.distance) * lerpAlpha;
+    const desiredPitchVel = Math.max(-maxPitchSpeed, Math.min(maxPitchSpeed, (clampedPitch - this.pitch) * 0.9));
+    const desiredDistVel = Math.max(-maxDistSpeed, Math.min(maxDistSpeed, (clampedDist - this.distance) * 0.9));
 
+    let desiredYawVel = 0;
     if (opts.targetYaw !== undefined) {
       let delta = opts.targetYaw - this.yaw;
       while (delta > Math.PI) delta -= Math.PI * 2;
       while (delta < -Math.PI) delta += Math.PI * 2;
-      this.yaw += delta * Math.min(1, dt * 1.4);
+      desiredYawVel = Math.max(-maxYawSpeed, Math.min(maxYawSpeed, delta * 0.85));
     } else if (opts.yawDelta) {
-      this.yaw += opts.yawDelta;
+      desiredYawVel = Math.max(-maxYawSpeed, Math.min(maxYawSpeed, opts.yawDelta / dt));
     }
+
+    this.demoYawVel += (desiredYawVel - this.demoYawVel) * velEase;
+    this.demoPitchVel += (desiredPitchVel - this.demoPitchVel) * velEase;
+    this.demoDistVel += (desiredDistVel - this.demoDistVel) * velEase;
+
+    this.yaw += this.demoYawVel * dt;
+    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + this.demoPitchVel * dt));
+    this.distance = Math.max(6, Math.min(28, this.distance + this.demoDistVel * dt));
     this.manualOrbitCooldownSec = 1.0;
   }
 
@@ -351,16 +367,23 @@ export class GameScene {
     focusPos: { x: number; y: number; z: number; yaw?: number; moving?: boolean },
     dtSec: number,
     allowAutoYaw = true,
-    trampolineMode?: { active: boolean; anchorY: number }
+    trampolineMode?: { active: boolean; anchorY: number },
+    demoMode = false
   ): void {
+    if (!demoMode) {
+      this.demoYawVel = 0;
+      this.demoPitchVel = 0;
+      this.demoDistVel = 0;
+    }
     if (this.manualOrbitCooldownSec > 0) {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
     const onTrampoline = Boolean(trampolineMode?.active);
 
-    // In default follow mode (not mouse-look, not backpedaling/strafing, not bouncing), smoothly glide behind player
+    // In default follow mode (not mouse-look, not backpedaling/strafing, not bouncing, not demo), smoothly glide behind player
     if (
+      !demoMode &&
       !onTrampoline &&
       allowAutoYaw &&
       this.cameraMode === 'follow' &&
@@ -379,14 +402,23 @@ export class GameScene {
     // Calm zoom-out camera during trampoline jumps so the full bounce arc stays in view without bobbing!
     const desiredY = onTrampoline && trampolineMode ? trampolineMode.anchorY + 2.5 : focusPos.y + 0.8;
     const desiredDist = onTrampoline ? Math.max(this.distance, 15.5) : this.distance;
-    this.renderDistance += (desiredDist - this.renderDistance) * Math.min(1, dtSec * 4.5);
+    this.renderDistance += (desiredDist - this.renderDistance) * Math.min(1, dtSec * (demoMode ? 1.6 : 4.5));
 
     const desired = new THREE.Vector3(focusPos.x, desiredY, focusPos.z);
     if (this.cameraMode === 'follow') {
       this.freeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 4));
     }
     desired.add(this.freeOffset);
-    this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : 6)));
+    if (demoMode) {
+      // Extra-smooth steadycam tracking: Y glides very gently so 1-block steps never jolt the view
+      const alphaXZ = Math.min(1, dtSec * 2.0);
+      const alphaY = Math.min(1, dtSec * 1.25);
+      this.target.x += (desired.x - this.target.x) * alphaXZ;
+      this.target.z += (desired.z - this.target.z) * alphaXZ;
+      this.target.y += (desired.y - this.target.y) * alphaY;
+    } else {
+      this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : 6)));
+    }
 
     const horiz = Math.cos(this.pitch) * this.renderDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
