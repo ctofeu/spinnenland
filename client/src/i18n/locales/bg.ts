@@ -30,6 +30,8 @@ const bg: TranslationDict = {
     sapling: 'Фиданка (засади на трева/пръст!)',
     cloud: 'Облак (ходи се по него — качи се с балон!)',
     flower_vase: "Ваза с цветя (4 цветя)",
+    glow_mushroom: "Светеща гъба (25 сек.)",
+    firefly_lamp: "Лампа със светулки (постоянна светлина)",
   },
   tools: {
     hand: 'Ръка (действие)',
@@ -59,6 +61,7 @@ const bg: TranslationDict = {
     balloon: 'Построй балон',
     fountain: 'Оформи фонтан',
     woodcutter: "Събиране на дърво и засаждане",
+    firefly_lamp: "Хвани светулки и направи лампа",
   },
   categories: {
     blocks: 'Блокчета',

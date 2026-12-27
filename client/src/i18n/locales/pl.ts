@@ -30,6 +30,8 @@ const pl: TranslationDict = {
     sapling: 'Sadzonka drzewa (posadź na trawie lub ziemi!)',
     cloud: 'Chmura (można po niej chodzić — wleć balonem!)',
     flower_vase: "Wazon z kwiatami (4 kwiaty)",
+    glow_mushroom: "Świecący grzyb (25 s)",
+    firefly_lamp: "Lampa ze świetlików (stałe światło)",
   },
   tools: {
     hand: 'Ręka (interakcja)',
@@ -59,6 +61,7 @@ const pl: TranslationDict = {
     balloon: 'Zbudować balon',
     fountain: 'Uformować fontannę',
     woodcutter: "Zbierać drewno i sadzić",
+    firefly_lamp: "Łapać świetliki i zrobić lampę",
   },
   categories: {
     blocks: 'Klocki',

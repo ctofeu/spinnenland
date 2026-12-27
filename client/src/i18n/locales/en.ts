@@ -30,6 +30,8 @@ const en: TranslationDict = {
     sapling: 'Tree Sapling (plant on grass/dirt to grow a tree!)',
     cloud: 'Cloud (walkable — fly up with a balloon!)',
     flower_vase: "Flower Vase (splits into 4 flowers)",
+    glow_mushroom: "Glow Mushroom (25 s light)",
+    firefly_lamp: "Firefly Lamp (permanent glow)",
   },
   tools: {
     hand: 'Hand (Interact)',
@@ -59,6 +61,7 @@ const en: TranslationDict = {
     balloon: 'Build balloon',
     fountain: 'Shape spring fountain',
     woodcutter: "Collect wood & replant",
+    firefly_lamp: "Catch fireflies & build lamp",
   },
   categories: {
     blocks: 'Building blocks',

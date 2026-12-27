@@ -30,6 +30,8 @@ const ja: TranslationDict = {
     sapling: '木のなえ（草や土にうえると育つよ！）',
     cloud: '雲（あるけるよ — 気球でのぼろう！）',
     flower_vase: "かびん（4つの花にもどせるよ）",
+    glow_mushroom: "光るキノコ (25秒)",
+    firefly_lamp: "ホタルのランプ (ずっと光る)",
   },
   tools: {
     hand: '手（さわる）',
@@ -59,6 +61,7 @@ const ja: TranslationDict = {
     balloon: '気球を作る',
     fountain: 'ふん水を作る',
     woodcutter: "木をあつめてなえをうえる",
+    firefly_lamp: "ホタルを捕まえてランプを作る",
   },
   categories: {
     blocks: 'ブロック',

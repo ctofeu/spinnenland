@@ -30,6 +30,8 @@ const de: TranslationDict = {
     sapling: 'Baum-Setzling (auf Gras/Erde pflanzen — wächst zum Baum!)',
     cloud: 'Wolke (begehbar — flieg mit dem Ballon hinauf!)',
     flower_vase: "Blumenvase (lässt sich in 4 Blumen zerlegen)",
+    glow_mushroom: "Leuchtpilz (25 s Taschenlampe)",
+    firefly_lamp: "Glühwürmchenlampe (leuchtet dauerhaft)",
   },
   tools: {
     hand: 'Hand (Interagieren)',
@@ -59,6 +61,7 @@ const de: TranslationDict = {
     balloon: 'Ballon bauen',
     fountain: 'Sprudelquelle formen',
     woodcutter: "Holz sammeln & Setzling pflanzen",
+    firefly_lamp: "Glühwürmchen fangen & Lampe bauen",
   },
   categories: {
     blocks: 'Bausteine',

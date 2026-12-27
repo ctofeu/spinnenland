@@ -30,6 +30,8 @@ const nb: TranslationDict = {
     sapling: 'Treskudd (plant på gress/jord!)',
     cloud: 'Sky (kan gå på — fly opp med ballong!)',
     flower_vase: "Blomstervase (4 blomster)",
+    glow_mushroom: "Glødesopp (25 s)",
+    firefly_lamp: "Ildfluelampe (lyser alltid)",
   },
   tools: {
     hand: 'Hånd (samhandle)',
@@ -59,6 +61,7 @@ const nb: TranslationDict = {
     balloon: 'Bygg ballong',
     fountain: 'Form fontene',
     woodcutter: "Samle ved og plante",
+    firefly_lamp: "Fang ildfluer og lag lampe",
   },
   categories: {
     blocks: 'Byggeklosser',

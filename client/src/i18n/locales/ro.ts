@@ -30,6 +30,8 @@ const ro: TranslationDict = {
     sapling: 'Puiet de copac (plantează pe iarbă/pământ!)',
     cloud: 'Nor (poți merge pe el — urcă cu balonul!)',
     flower_vase: "Vază cu flori (4 flori)",
+    glow_mushroom: "Ciupercă luminoasă (25 s)",
+    firefly_lamp: "Lampă cu licurici (lumină permanentă)",
   },
   tools: {
     hand: 'Mână (interacțiune)',
@@ -59,6 +61,7 @@ const ro: TranslationDict = {
     balloon: 'Construiește balon',
     fountain: 'Modelează fântână',
     woodcutter: "Strânge lemn și plantează",
+    firefly_lamp: "Prinde licurici și fă o lampă",
   },
   categories: {
     blocks: 'Blocuri',

@@ -30,6 +30,8 @@ const hi: TranslationDict = {
     sapling: 'पौधा (घास/मिट्टी पर लगाएँ!)',
     cloud: 'बादल (चलने योग्य — गुब्बारे से ऊपर उड़ें!)',
     flower_vase: "फूलदान (4 फूलों में टूटता है)",
+    glow_mushroom: "चमकता मशरूम (25 सेकंड)",
+    firefly_lamp: "जुगनू लैंप (स्थायी रोशनी)",
   },
   tools: {
     hand: 'हाथ (इस्तेमाल)',
@@ -59,6 +61,7 @@ const hi: TranslationDict = {
     balloon: 'गुब्बारा बनाना',
     fountain: 'फव्वारा बनाना',
     woodcutter: "लकड़ी इकट्ठा करना और पौधा लगाना",
+    firefly_lamp: "जुगनू पकड़ें और लैंप बनाएं",
   },
   categories: {
     blocks: 'ब्लॉक्स',

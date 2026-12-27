@@ -28,7 +28,17 @@ export class GameScene {
   private target = new THREE.Vector3(WORLD_WIDTH_X / 2 + 0.5, 6, WORLD_WIDTH_Z / 2 + 0.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
   private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
   private decorativeClouds: THREE.Group;
+  private moonMesh: THREE.Mesh;
+  private starPoints: THREE.Points;
+  private fireflyPoints: THREE.Points;
+  private playerLight: THREE.PointLight;
+  private lampLights: THREE.PointLight[] = [];
+  private tmpColorDaySky = new THREE.Color(0x9bdaf7);
+  private tmpColorDuskSky = new THREE.Color(0xffb784);
+  private tmpColorNightSky = new THREE.Color(0x1f355c);
+  private tmpColorWork = new THREE.Color();
 
   private raycaster = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
@@ -46,8 +56,9 @@ export class GameScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Bright cheerful kid-friendly daylight
+    // Bright cheerful kid-friendly daylight (interpolates gently in Night Mode)
     const hemi = new THREE.HemisphereLight(0xf6fbff, 0x86b865, 0.95);
+    this.hemi = hemi;
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff5d6, 1.15);
@@ -80,6 +91,56 @@ export class GameScene {
       this.decorativeClouds.add(grp);
     }
     this.scene.add(this.decorativeClouds);
+
+    // Night sky props: Moon, Starfield, gentle floating Fireflies
+    this.moonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff8d6 })
+    );
+    this.moonMesh.visible = false;
+    this.scene.add(this.moonMesh);
+
+    const starPos = new Float32Array(260 * 3);
+    for (let i = 0; i < 260; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const elev = 0.25 + Math.random() * 1.15;
+      const r = 115;
+      starPos[i * 3] = Math.cos(elev) * Math.cos(a) * r;
+      starPos[i * 3 + 1] = Math.sin(elev) * r;
+      starPos[i * 3 + 2] = Math.cos(elev) * Math.sin(a) * r;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    this.starPoints = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xfffde7, size: 1.15, transparent: true, opacity: 0 })
+    );
+    this.starPoints.visible = false;
+    this.scene.add(this.starPoints);
+
+    const ffPos = new Float32Array(42 * 3);
+    for (let i = 0; i < 42; i++) {
+      ffPos[i * 3] = (Math.random() - 0.5) * 44;
+      ffPos[i * 3 + 1] = 1.2 + Math.random() * 4.5;
+      ffPos[i * 3 + 2] = (Math.random() - 0.5) * 44;
+    }
+    const ffGeo = new THREE.BufferGeometry();
+    ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+    this.fireflyPoints = new THREE.Points(
+      ffGeo,
+      new THREE.PointsMaterial({ color: 0xffee58, size: 0.42, transparent: true, opacity: 0 })
+    );
+    this.fireflyPoints.visible = false;
+    this.scene.add(this.fireflyPoints);
+
+    // Dynamic warm flashlight / lantern PointLight for local player
+    this.playerLight = new THREE.PointLight(0xffe082, 0, 12, 1.4);
+    this.scene.add(this.playerLight);
+    for (let i = 0; i < 4; i++) {
+      const pl = new THREE.PointLight(0xffd54f, 0, 10, 1.6);
+      this.scene.add(pl);
+      this.lampLights.push(pl);
+    }
 
     window.addEventListener('resize', this.handleResize);
   }
@@ -361,6 +422,81 @@ export class GameScene {
     }
 
     return { kind: 'none', point: new THREE.Vector3(), waterPoint, waterVoxel };
+  }
+
+  updateAtmosphere(
+    nightMode: boolean,
+    dayTime: number,
+    playerPos: { x: number; y: number; z: number } | null,
+    playerHasGlowLight: boolean,
+    lampPositions: { x: number; y: number; z: number }[],
+    timeSec: number
+  ): void {
+    // 0 = bright day, 0..1 dusk/dawn transition, 1 = moonlit cozy deep blue night
+    let nightFactor = 0;
+    let duskFactor = 0;
+    if (nightMode) {
+      if (dayTime >= 0.625 && dayTime < 0.6875) {
+        const t = (dayTime - 0.625) / 0.0625;
+        nightFactor = t;
+        duskFactor = Math.sin(t * Math.PI);
+      } else if (dayTime >= 0.6875 && dayTime < 0.9375) {
+        nightFactor = 1;
+      } else if (dayTime >= 0.9375) {
+        const t = (dayTime - 0.9375) / 0.0625;
+        nightFactor = 1 - t;
+        duskFactor = Math.sin(t * Math.PI);
+      }
+    }
+
+    this.tmpColorWork.copy(this.tmpColorDaySky).lerp(this.tmpColorNightSky, nightFactor);
+    if (duskFactor > 0.01) {
+      this.tmpColorWork.lerp(this.tmpColorDuskSky, duskFactor * 0.55);
+    }
+    (this.scene.background as THREE.Color).copy(this.tmpColorWork);
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.copy(this.tmpColorWork);
+      this.scene.fog.density = 0.0085 + nightFactor * 0.003;
+    }
+
+    // Moonlit cozy blue outdoors (never pitch black/scary!)
+    this.hemi.intensity = 0.95 - nightFactor * 0.52;
+    this.sun.intensity = 1.15 - nightFactor * 0.82;
+    this.sun.color.setHex(nightFactor > 0.5 ? 0xb3d4ff : duskFactor > 0.2 ? 0xffcc99 : 0xfff5d6);
+
+    const showNight = nightMode && nightFactor > 0.15;
+    this.moonMesh.visible = showNight;
+    this.starPoints.visible = showNight;
+    this.fireflyPoints.visible = showNight;
+    if (showNight && playerPos) {
+      this.moonMesh.position.set(playerPos.x - 45, 58, playerPos.z - 55);
+      this.starPoints.position.set(playerPos.x, 0, playerPos.z);
+      (this.starPoints.material as THREE.PointsMaterial).opacity = Math.min(0.95, nightFactor);
+      this.fireflyPoints.position.set(
+        playerPos.x + Math.sin(timeSec * 0.25) * 1.2,
+        playerPos.y + Math.sin(timeSec * 0.9) * 0.4,
+        playerPos.z + Math.cos(timeSec * 0.22) * 1.2
+      );
+      (this.fireflyPoints.material as THREE.PointsMaterial).opacity =
+        nightFactor * (0.6 + Math.sin(timeSec * 4) * 0.3);
+    }
+
+    if (playerPos && playerHasGlowLight) {
+      this.playerLight.position.set(playerPos.x, playerPos.y + 1.1, playerPos.z);
+      this.playerLight.intensity = 2.6 + Math.sin(timeSec * 5) * 0.15;
+    } else {
+      this.playerLight.intensity = 0;
+    }
+
+    for (let i = 0; i < this.lampLights.length; i++) {
+      const lp = lampPositions[i];
+      if (lp) {
+        this.lampLights[i].position.set(lp.x + 0.5, lp.y + 0.6, lp.z + 0.5);
+        this.lampLights[i].intensity = 2.2;
+      } else {
+        this.lampLights[i].intensity = 0;
+      }
+    }
   }
 
   render(): void {

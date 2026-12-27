@@ -30,6 +30,8 @@ const it: TranslationDict = {
     sapling: 'Alberello (piantalo su erba o terra!)',
     cloud: 'Nuvola (calpestabile — sali col pallone!)',
     flower_vase: "Vaso di fiori (si divide in 4 fiori)",
+    glow_mushroom: "Fungo luminoso (25 s)",
+    firefly_lamp: "Lampada di lucciole (luce permanente)",
   },
   tools: {
     hand: 'Mano (interagisci)',
@@ -59,6 +61,7 @@ const it: TranslationDict = {
     balloon: 'Costruire pallone',
     fountain: 'Modellare fontana',
     woodcutter: "Raccogliere legno e ripiantare",
+    firefly_lamp: "Cattura lucciole e crea lampada",
   },
   categories: {
     blocks: 'Blocchi',

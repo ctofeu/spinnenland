@@ -30,6 +30,8 @@ const ar: TranslationDict = {
     sapling: 'شتلة شجرة (ازرعها على العشب أو التراب!)',
     cloud: 'سحابة (يمكن المشي عليها — اصعد بالمنطاد!)',
     flower_vase: "مزهرية زهور (تنقسم إلى 4 زهور)",
+    glow_mushroom: "فطر مضيء (25 ثانية)",
+    firefly_lamp: "مصباح اليراعات (يضيء دائماً)",
   },
   tools: {
     hand: 'يد (تفاعل)',
@@ -59,6 +61,7 @@ const ar: TranslationDict = {
     balloon: 'صنع منطاد',
     fountain: 'تشكيل نافورة',
     woodcutter: "جمع الخشب وزراعة شتلة",
+    firefly_lamp: "اصطياد اليراعات وصنع مصباح",
   },
   categories: {
     blocks: 'مكعبات البناء',

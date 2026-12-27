@@ -30,6 +30,8 @@ const sl: TranslationDict = {
     sapling: 'Sadika drevesa (posadi na travo/zemljo!)',
     cloud: 'Oblak (pohoden — poleti z balonom!)',
     flower_vase: "Vaza z rožami (4 rože)",
+    glow_mushroom: "Svetleča goba (25 s)",
+    firefly_lamp: "Svetilka s kresničkami (stalna svetloba)",
   },
   tools: {
     hand: 'Roka (interakcija)',
@@ -59,6 +61,7 @@ const sl: TranslationDict = {
     balloon: 'Zgradi balon',
     fountain: 'Oblikuj vodnjak',
     woodcutter: "Zbirati les in saditi",
+    firefly_lamp: "Ulovi kresničke in naredi svetilko",
   },
   categories: {
     blocks: 'Kocke',

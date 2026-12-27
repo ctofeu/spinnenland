@@ -30,6 +30,8 @@ const lt: TranslationDict = {
     sapling: 'Medžio daigas (sodink ant žolės/žemės!)',
     cloud: 'Debesis (vaikštomas — pakilk balionu!)',
     flower_vase: "Gėlių vaza (4 gėlės)",
+    glow_mushroom: "Šviečiantis grybas (25 s)",
+    firefly_lamp: "Jonvabalių žibintas (nuolatinė šviesa)",
   },
   tools: {
     hand: 'Ranka (veiksmas)',
@@ -59,6 +61,7 @@ const lt: TranslationDict = {
     balloon: 'Pastatyti balioną',
     fountain: 'Suformuoti fontaną',
     woodcutter: "Rinkti medį ir sodinti",
+    firefly_lamp: "Sugauti jonvabalius ir padaryti žibintą",
   },
   categories: {
     blocks: 'Kaladėlės',

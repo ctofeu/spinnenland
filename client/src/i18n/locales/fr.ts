@@ -30,6 +30,8 @@ const fr: TranslationDict = {
     sapling: 'Jeune pousse (planter sur herbe/terre pour un arbre !)',
     cloud: 'Nuage (marchable — vole jusqu’en haut en ballon !)',
     flower_vase: "Vase de fleurs (se sépare en 4 fleurs)",
+    glow_mushroom: "Champignon lumineux (25 s)",
+    firefly_lamp: "Lampe à lucioles (lumière permanente)",
   },
   tools: {
     hand: 'Main (interagir)',
@@ -59,6 +61,7 @@ const fr: TranslationDict = {
     balloon: 'Fabriquer un ballon',
     fountain: 'Modeler une fontaine',
     woodcutter: "Collecter du bois et replanter",
+    firefly_lamp: "Attraper des lucioles et créer une lampe",
   },
   categories: {
     blocks: 'Blocs de construction',

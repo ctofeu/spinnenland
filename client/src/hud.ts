@@ -41,6 +41,7 @@ function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
 import type {
   CameraMode,
   ControlMode,
+  DaySpiderColor,
   FaceStyle,
   HatStyle,
   ItemType,
@@ -164,6 +165,10 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><path d="M8 23h16a5 5 0 0 0 .5-10A7 7 0 0 0 11 11a5.5 5.5 0 0 0-3 12z" fill="#ffffff" stroke="#90caf9" stroke-width="2" stroke-linejoin="round"/></svg>`;
     case 'flower_vase':
       return `<svg viewBox="0 0 32 32"><path d="M11 16h10l1 11H10z" fill="#d7ccc8" stroke="#6d4c41" stroke-width="1.6" stroke-linejoin="round"/><rect x="11" y="16" width="10" height="3" fill="#4fc3f7"/><line x1="16" y1="16" x2="16" y2="9" stroke="#43a047" stroke-width="2"/><circle cx="11" cy="10" r="3.4" fill="#ef5350"/><circle cx="21" cy="10" r="3.4" fill="#ffca28"/><circle cx="14" cy="6.5" r="3.2" fill="#42a5f5"/><circle cx="19" cy="7.5" r="3.2" fill="#ab47bc"/></svg>`;
+    case 'glow_mushroom':
+      return `<svg viewBox="0 0 32 32"><rect x="13" y="16" width="6" height="11" rx="2" fill="#e0f2f1" stroke="#00897b" stroke-width="1.5"/><path d="M6 17a10 10 0 0 1 20 0z" fill="#64ffda" stroke="#00796b" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="#e0fff9"/><circle cx="20" cy="13" r="1.6" fill="#e0fff9"/></svg>`;
+    case 'firefly_lamp':
+      return `<svg viewBox="0 0 32 32"><rect x="8" y="9" width="16" height="15" rx="3" fill="#fff59d" stroke="#5d4037" stroke-width="2.2"/><path d="M12 9V6h8v3" fill="none" stroke="#5d4037" stroke-width="2.2"/><rect x="6" y="24" width="20" height="3.5" rx="1.5" fill="#5d4037"/><circle cx="14" cy="15" r="1.8" fill="#ffee58"/><circle cx="19" cy="18" r="1.5" fill="#ffb300"/></svg>`;
   }
 }
 
@@ -226,7 +231,12 @@ export interface HudCallbacks {
   onImportSave(file: File): void;
   onOpenQr(): void;
   onCleanupDisconnected(): void;
-  onNewWorld(opts: { seed: number; sizeChunks: number; walkableClouds: boolean }): void;
+  onNewWorld(opts: {
+    seed: number;
+    sizeChunks: number;
+    walkableClouds: boolean;
+    nightMode?: boolean;
+  }): void;
   onJump(): void;
   onMoveDir(dx: number, dz: number): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
@@ -267,6 +277,7 @@ export interface HudRenderState {
   worldSeed: number;
   worldSizeChunks: number;
   walkableClouds: boolean;
+  nightMode?: boolean;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
 }
@@ -293,7 +304,7 @@ export class HudUI {
   private buildDownBtn!: HTMLButtonElement;
   private brushBtn!: HTMLButtonElement;
   private brushPopover!: HTMLDivElement;
-  private brushColorBtns = new Map<SpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private brushColorBtns = new Map<DaySpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private toolWrap!: HTMLDivElement;
   private crosshairEl!: HTMLDivElement;
   private hotbarSlots: ItemType[] = [...DEFAULT_HOTBAR_SLOTS];
@@ -360,6 +371,7 @@ export class HudUI {
   private seedInput!: HTMLInputElement;
   private sizeBtns = new Map<number, HTMLButtonElement>();
   private cloudsCheckbox!: HTMLInputElement;
+  private nightCheckbox!: HTMLInputElement;
   private draftSizeChunks = 7;
   private lastSyncedWorldSeed: number | null = null;
   private fileInput!: HTMLInputElement;
@@ -1089,6 +1101,18 @@ export class HudUI {
     this.bindText(cloudsTxt, () => t('walkableClouds'));
     cloudsRow.append(this.cloudsCheckbox, cloudsIcon, cloudsTxt);
 
+    const nightRow = document.createElement('label');
+    nightRow.className = 'world-clouds-row';
+    this.nightCheckbox = document.createElement('input');
+    this.nightCheckbox.type = 'checkbox';
+    this.nightCheckbox.checked = false;
+    const nightIcon = document.createElement('span');
+    nightIcon.className = 'world-inline-icon';
+    nightIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/><circle cx="26" cy="16" r="1" fill="#fff59d"/></svg>`;
+    const nightTxt = document.createElement('span');
+    nightTxt.textContent = 'Night Mode';
+    nightRow.append(this.nightCheckbox, nightIcon, nightTxt);
+
     const newWorldBtn = document.createElement('button');
     newWorldBtn.type = 'button';
     newWorldBtn.className = 'world-create-btn';
@@ -1106,11 +1130,12 @@ export class HudUI {
         seed: nextSeed,
         sizeChunks: this.draftSizeChunks,
         walkableClouds: this.cloudsCheckbox.checked,
+        nightMode: this.nightCheckbox.checked,
       });
       this.infoModal.classList.add('hidden');
     });
 
-    this.worldGenSection.append(seedRow, sizeRow, cloudsRow, newWorldBtn);
+    this.worldGenSection.append(seedRow, sizeRow, cloudsRow, nightRow, newWorldBtn);
 
     const infoLinks = document.createElement('div');
     infoLinks.className = 'info-links';
@@ -1671,6 +1696,7 @@ export class HudUI {
       this.seedInput.value = `${state.worldSeed}`;
       this.draftSizeChunks = state.worldSizeChunks;
       this.cloudsCheckbox.checked = state.walkableClouds;
+      this.nightCheckbox.checked = Boolean(state.nightMode);
       for (const [k, btn] of this.sizeBtns.entries()) {
         btn.classList.toggle('active', k === state.worldSizeChunks);
       }

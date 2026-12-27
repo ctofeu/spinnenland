@@ -19,6 +19,7 @@ export interface HostOptions {
   seed?: number;
   sizeChunks?: number;
   walkableClouds?: boolean;
+  nightMode?: boolean;
   tickIntervalMs?: number;
   autosaveIntervalMs?: number;
   autoRecover?: boolean;
@@ -144,6 +145,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   let sim = new WorldSimulation(options.seed ?? randomWorldSeed(), {
     sizeChunks: options.sizeChunks,
     walkableClouds: options.walkableClouds,
+    nightMode: options.nightMode,
   });
   let recovery = saveManager.detectAutosaveRecovery();
 
@@ -187,6 +189,10 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
         pendingRecovery: recovery.available ? recovery : null,
         playerCount: sim.players.size,
         frozenCount,
+        seed: sim.seed,
+        sizeChunks: sim.worldChunksX,
+        walkableClouds: sim.walkableClouds,
+        nightMode: sim.nightMode,
       });
       return;
     }
@@ -242,6 +248,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
             seed?: number;
             sizeChunks?: number;
             walkableClouds?: boolean;
+            nightMode?: boolean;
           };
           const nextSeed =
             typeof parsed.seed === 'number' && Number.isFinite(parsed.seed)
@@ -253,10 +260,13 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
               : sim.worldChunksX;
           const nextClouds =
             typeof parsed.walkableClouds === 'boolean' ? parsed.walkableClouds : true;
+          const nextNight =
+            typeof parsed.nightMode === 'boolean' ? parsed.nightMode : false;
 
           sim = new WorldSimulation(nextSeed, {
             sizeChunks: nextSize,
             walkableClouds: nextClouds,
+            nightMode: nextNight,
           });
           saveManager.writeFinalAndCleanup(sim.exportSave());
           recovery = { ...recovery, available: false };
@@ -279,6 +289,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
             seed: sim.seed,
             sizeChunks: sim.worldChunksX,
             walkableClouds: sim.walkableClouds,
+            nightMode: sim.nightMode,
           });
         } catch {
           sendJson(res, 400, { ok: false, message: 'Invalid new-world payload' });

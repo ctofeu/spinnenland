@@ -30,6 +30,8 @@ const es: TranslationDict = {
     sapling: 'Brote de árbol (¡plántalo en hierba o tierra!)',
     cloud: 'Nube (se camina encima — ¡sube en globo!)',
     flower_vase: "Jarrón de flores (se divide en 4 flores)",
+    glow_mushroom: "Seta luminosa (25 s)",
+    firefly_lamp: "Lámpara de luciérnagas (luz permanente)",
   },
   tools: {
     hand: 'Mano (interactuar)',
@@ -59,6 +61,7 @@ const es: TranslationDict = {
     balloon: 'Construir globo',
     fountain: 'Moldear fuente',
     woodcutter: "Recoger madera y plantar",
+    firefly_lamp: "Atrapar luciérnagas y crear lámpara",
   },
   categories: {
     blocks: 'Bloques',

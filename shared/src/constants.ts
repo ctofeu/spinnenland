@@ -1,6 +1,7 @@
 import type {
   BalloonKind,
   BlockType,
+  DaySpiderColor,
   FaceStyle,
   HatStyle,
   ItemType,
@@ -52,6 +53,13 @@ export const WATER_TICK_INTERVAL = 3;
 export const GRASS_GROW_DELAY_MS = 8000;
 export const SAPLING_GROW_DELAY_MS = 10000;
 export const CLOUD_DRIFT_INTERVAL_MS = 2200;
+
+export const DAY_NIGHT_CYCLE_MS = 480000; // 8 min total: 5:00 day, 0:30 dusk, 2:00 night, 0:30 dawn
+export const DAY_PHASE_DUSK_START = 0.625;
+export const DAY_PHASE_NIGHT_START = 0.6875;
+export const DAY_PHASE_DAWN_START = 0.9375;
+export const GLOW_MUSHROOM_DURATION_MS = 25000;
+export const MAX_WILD_GLOW_MUSHROOMS = 8;
 
 export type FountainStrength = 1 | 2 | 3;
 export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
@@ -109,18 +117,20 @@ export const FALLBACK_INACTIVITY_MS = 20000;
 
 export const AUTOSAVE_INTERVAL_MS = 15000;
 
-export const SPIDER_COLORS: SpiderColor[] = ['red', 'yellow', 'blue', 'purple'];
+export const SPIDER_COLORS: DaySpiderColor[] = ['red', 'yellow', 'blue', 'purple'];
 export const SPIDER_COLOR_HEX: Record<SpiderColor, string> = {
   red: '#ef5350',
   yellow: '#ffca28',
   blue: '#42a5f5',
   purple: '#ab47bc',
+  glow: '#a7ffeb',
 };
 export const SPIDER_COLOR_FLOWER: Record<SpiderColor, ItemType> = {
   red: 'flower_red',
   yellow: 'flower_yellow',
   blue: 'flower_blue',
   purple: 'flower_purple',
+  glow: 'glow_mushroom',
 };
 export const SPIDER_ROLE_ORDER: SpiderRole[] = [
   'trampoline',
@@ -141,6 +151,7 @@ export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
   balloon: 'goggles',
   fountain: 'droplet',
   woodcutter: 'hardhat',
+  firefly_lamp: 'glow_halo',
 };
 
 export const SPIDER_WORK_SPECS: Record<
@@ -209,6 +220,13 @@ export const SPIDER_WORK_SPECS: Record<
     preferredBlocks: ['wood'],
     label: 'Holz sammeln',
   },
+  firefly_lamp: {
+    durationMs: 6500,
+    outputItem: 'firefly_lamp',
+    outputCount: 1,
+    preferredBlocks: ['grass', 'leaves'],
+    label: 'Glühwürmchenlampe bauen',
+  },
 };
 
 export const BLOCK_PALETTE: BlockType[] = [
@@ -236,6 +254,8 @@ export const BLOCK_PALETTE: BlockType[] = [
   'sapling',
   'cloud',
   'flower_vase',
+  'glow_mushroom',
+  'firefly_lamp',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -263,6 +283,8 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   sapling: 21,
   cloud: 22,
   flower_vase: 23,
+  glow_mushroom: 24,
+  firefly_lamp: 25,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -286,6 +308,8 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'sapling',
   'cloud',
   'flower_vase',
+  'glow_mushroom',
+  'firefly_lamp',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -386,7 +410,7 @@ export const INVENTORY_CATEGORIES: {
 }[] = [
   { id: 'blocks', items: ['dirt', 'sand', 'stone', 'wood', 'water', 'cloud'] },
   { id: 'woodwork', items: ['wood_wall', 'wood_window', 'wood_door', 'wood_stairs', 'ladder'] },
-  { id: 'toys', items: ['rope', 'web_trampoline', 'sleeping_bag', 'silk_balloon', 'boomerang', 'silk_fan'] },
+  { id: 'toys', items: ['rope', 'web_trampoline', 'sleeping_bag', 'silk_balloon', 'firefly_lamp', 'boomerang', 'silk_fan'] },
   {
     id: 'nature',
     items: [
@@ -396,6 +420,7 @@ export const INVENTORY_CATEGORIES: {
       'flower_blue',
       'flower_purple',
       'flower_vase',
+      'glow_mushroom',
       'paint_base',
       'paint_red',
       'paint_yellow',
@@ -504,6 +529,9 @@ export function isSolidBlock(block: BlockType): boolean {
     block !== 'sleeping_bag' &&
     block !== 'leaves' &&
     block !== 'sapling' &&
+    block !== 'glow_mushroom' &&
+    block !== 'firefly_lamp' &&
+    block !== 'flower_vase' &&
     !isFlowerBlock(block)
   );
 }
@@ -521,6 +549,8 @@ export function preservesGrassBelow(block: BlockType): boolean {
     block === 'rope' ||
     block === 'sapling' ||
     block === 'flower_vase' ||
+    block === 'glow_mushroom' ||
+    block === 'firefly_lamp' ||
     isFlowerBlock(block)
   );
 }

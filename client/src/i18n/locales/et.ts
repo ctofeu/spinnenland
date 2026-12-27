@@ -30,6 +30,8 @@ const et: TranslationDict = {
     sapling: 'Puuistik (istuta murule/mullale!)',
     cloud: 'Pilv (kõnnitav — lenda õhupalliga üles!)',
     flower_vase: "Lillevaas (4 lille)",
+    glow_mushroom: "Helendav seen (25 s)",
+    firefly_lamp: "Jaanimardikalamp (püsiv valgus)",
   },
   tools: {
     hand: 'Käsi (kasuta)',
@@ -59,6 +61,7 @@ const et: TranslationDict = {
     balloon: 'Ehita õhupall',
     fountain: 'Vormi purskkaev',
     woodcutter: "Puitu koguda ja istutada",
+    firefly_lamp: "Püüa jaanimardikaid ja tee lamp",
   },
   categories: {
     blocks: 'Klotsid',

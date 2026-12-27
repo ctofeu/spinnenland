@@ -30,6 +30,8 @@ const lv: TranslationDict = {
     sapling: 'Koka stāds (stādi zālē/zemē!)',
     cloud: 'Mākonis (staigājams — uzlido ar balonu!)',
     flower_vase: "Ziedu vāze (4 ziedi)",
+    glow_mushroom: "Spīdošā sēne (25 s)",
+    firefly_lamp: "Jāņtārpiņu lampa (pastāvīga gaisma)",
   },
   tools: {
     hand: 'Roka (darbība)',
@@ -59,6 +61,7 @@ const lv: TranslationDict = {
     balloon: 'Uzbūvēt balonu',
     fountain: 'Izveidot strūklaku',
     woodcutter: "Vākt koku un stādīt",
+    firefly_lamp: "Noķert jāņtārpiņus un izveidot lampu",
   },
   categories: {
     blocks: 'Kluči',

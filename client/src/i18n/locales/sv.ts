@@ -30,6 +30,8 @@ const sv: TranslationDict = {
     sapling: 'Trädskott (plantera på gräs/jord!)',
     cloud: 'Moln (gåbart — flyg upp med ballong!)',
     flower_vase: "Blomvas (4 blommor)",
+    glow_mushroom: "Lysande svamp (25 s)",
+    firefly_lamp: "Eldflugelampa (permanent ljus)",
   },
   tools: {
     hand: 'Hand (interagera)',
@@ -59,6 +61,7 @@ const sv: TranslationDict = {
     balloon: 'Bygg ballong',
     fountain: 'Forma springbrunn',
     woodcutter: "Samla trä och plantera",
+    firefly_lamp: "Fånga eldflugor och bygg lampa",
   },
   categories: {
     blocks: 'Byggblock',

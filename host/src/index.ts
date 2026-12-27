@@ -10,6 +10,7 @@ interface CliArgs {
   seed?: number;
   sizeChunks?: number;
   walkableClouds?: boolean;
+  nightMode?: boolean;
   autoRecover: boolean;
   discardAutosave: boolean;
 }
@@ -41,6 +42,10 @@ function parseArgs(argv: string[]): CliArgs {
       args.walkableClouds = true;
     } else if (flag === '--no-clouds') {
       args.walkableClouds = false;
+    } else if (flag === '--night') {
+      args.nightMode = true;
+    } else if (flag === '--no-night') {
+      args.nightMode = false;
     } else if (flag === '--recover') {
       args.autoRecover = true;
     } else if (flag === '--discard-autosave') {
@@ -85,6 +90,7 @@ async function main(): Promise<void> {
     seed: args.seed,
     sizeChunks: args.sizeChunks,
     walkableClouds: args.walkableClouds,
+    nightMode: args.nightMode,
     autoRecover: args.autoRecover,
     discardAutosave: args.discardAutosave,
   });
@@ -94,6 +100,7 @@ async function main(): Promise<void> {
   console.log(`Seed:      ${host.sim.seed}`);
   console.log(`Groesse:   ${host.sim.worldChunksX}x${host.sim.worldChunksZ} Chunks (${host.sim.worldWidthX}x${host.sim.worldWidthZ})`);
   console.log(`Wolken:    ${host.sim.walkableClouds ? 'begehbar' : 'aus'}`);
+  console.log(`Nachtmodus:${host.sim.nightMode ? ' an' : ' aus'}`);
   console.log(`Link:      ${host.joinUrl}`);
   console.log(`Lokal:     http://localhost:${host.port}/?room=${host.roomCode}`);
   console.log(`Save:      ${host.saveManager.mainSavePath}`);

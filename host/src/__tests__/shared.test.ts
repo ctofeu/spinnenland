@@ -5,9 +5,13 @@ import {
   BALLOON_SPECS,
   BLOCK_PALETTE,
   CHUNK_VOLUME,
+  DAY_NIGHT_CYCLE_MS,
+  DAY_PHASE_DAWN_START,
+  DAY_PHASE_DUSK_START,
   FALLBACK_BLOCKED_THRESHOLD,
   FALLBACK_INACTIVITY_MS,
   FOUNTAIN_STRENGTH_BUDGETS,
+  GLOW_MUSHROOM_DURATION_MS,
   GRASS_GROW_DELAY_MS,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
@@ -1905,6 +1909,131 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     sim.setBlock(edgeX, 16, 20, 'cloud');
     sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
     expect(sim.getBlock(edgeX, 16, 20)).toBe('air');
+  });
+
+  it('keeps daytime pets forever and omits glow content when nightMode is off', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    expect(sim.nightMode).toBe(false);
+    expect(sim.glowCocoon).toBeNull();
+    expect(sim.nightBalloon).toBeNull();
+    expect(Array.from(sim.worldSpiders.values()).some((s) => s.spiderColor === 'glow')).toBe(false);
+
+    const p = sim.connectPlayer('p1');
+    const wild = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[wild.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = wild.x + 0.5;
+    p.y = wild.y;
+    p.z = wild.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wild.id, flower: needed });
+    tickLureComplete(sim);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // Even after a full cycle duration, nightMode=false keeps the world in daytime with the pet intact
+    sim.tick(DAY_NIGHT_CYCLE_MS);
+    expect(sim.nightBalloon).toBeNull();
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+    expect(sim.glowCocoon).toBeNull();
+  });
+
+  it('runs optional night mode cycle, cocoon drop, 18x sleep fast-forward, glow light expiry, and grumpy popped balloon', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: true });
+    expect(sim.nightMode).toBe(true);
+    expect(sim.glowCocoon).not.toBeNull();
+    expect(sim.glowCocoon!.active).toBe(true);
+
+    // 1. Chopping the tree leaf supporting the daytime glow cocoon drops it to the ground
+    const cocoon = sim.glowCocoon!;
+    if (!cocoon.onGround) {
+      sim.setBlock(Math.floor(cocoon.x), Math.floor(cocoon.y + 0.25), Math.floor(cocoon.z), 'air');
+      sim.tick(TICK_INTERVAL_MS);
+      expect(cocoon.onGround).toBe(true);
+    }
+
+    // 2. Adopt a daytime pet spider before dusk
+    const p = sim.connectPlayer('p1');
+    const daySpider = Array.from(sim.worldSpiders.values()).find((s) => !s.nocturnal)!;
+    const needed = SPIDER_COLOR_FLOWER[daySpider.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = daySpider.x + 0.5;
+    p.y = daySpider.y;
+    p.z = daySpider.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: daySpider.id, flower: needed });
+    tickLureComplete(sim);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // 3. Cross Dusk threshold -> releases daytime pet, wakes glow spider, starts knitting nightBalloon
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
+    expect(sim.glowCocoon!.active).toBe(false);
+    expect(Array.from(sim.worldSpiders.values()).some((s) => s.spiderColor === 'glow')).toBe(true);
+    expect(sim.nightBalloon).not.toBeNull();
+    expect(sim.nightBalloon!.phase).toBe('knitting');
+
+    // 4. All connected players sleeping accelerates dusk/night by 18x!
+    const beforeSleepTime = sim.dayTime;
+    p.sleeping = true;
+    const sleepStepMs = 1000;
+    sim.tick(sleepStepMs);
+    const deltaSleep = sim.dayTime - beforeSleepTime;
+    const expectedNormal = sleepStepMs / DAY_NIGHT_CYCLE_MS;
+    expect(deltaSleep).toBeGreaterThan(expectedNormal * 15);
+
+    // 5. Glow mushroom temporary flashlight expires after 25s; firefly_lamp stays lit permanently
+    p.sleeping = false;
+    const mx = Math.floor(p.x) + 1;
+    const my = Math.floor(p.y);
+    const mz = Math.floor(p.z);
+    sim.setBlock(mx, my, mz, 'glow_mushroom');
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: mx, y: my, z: mz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.hasGlowLight).toBe(true);
+    sim.tick(GLOW_MUSHROOM_DURATION_MS + 500);
+    expect(p.inventory.glow_mushroom ?? 0).toBe(0);
+    expect(p.hasGlowLight).toBe(false);
+    p.inventory.firefly_lamp = 1;
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.hasGlowLight).toBe(true);
+
+    // 6. Boomerang popping nightBalloon sets grumpyUntilDay > dayCount and emits spiderGrumpy on click
+    const nb = sim.nightBalloon!;
+    const victimId = nb.spiderIds[0];
+    p.inventory.boomerang = 1;
+    p.x = nb.x;
+    p.y = nb.y - 0.85;
+    p.z = nb.z - 2.0;
+    sim.enqueueCommand(p.id, { type: 'throwBoomerang', dirX: 0, dirY: 0, dirZ: 1 });
+    let popped = false;
+    for (let i = 0; i < 20; i++) {
+      const evs = sim.tick(100);
+      if (evs.some((e) => e.type === 'balloonPopped')) popped = true;
+    }
+    expect(popped).toBe(true);
+    expect(sim.nightBalloon).toBeNull();
+    const victim = sim.worldSpiders.get(victimId)!;
+    expect((victim.grumpyUntilDay ?? 0) > sim.dayCount).toBe(true);
+    p.x = victim.x + 0.5;
+    p.y = victim.y;
+    p.z = victim.z;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: victim.x,
+      y: victim.y,
+      z: victim.z,
+      targetType: 'world_spider',
+      targetId: victim.id,
+    });
+    const grumpyEvs = sim.tick(TICK_INTERVAL_MS);
+    expect(grumpyEvs.some((e) => e.type === 'spiderGrumpy' && e.spiderId === victim.id)).toBe(true);
+
+    // 7. Advance into Dawn -> increments dayCount, sends glow spider back to cocoon, wakes player
+    const prevDay = sim.dayCount;
+    sim.dayTime = DAY_PHASE_DAWN_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(sim.dayCount).toBe(prevDay + 1);
+    expect(sim.glowCocoon!.active).toBe(true);
+    expect(p.sleeping).toBe(false);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

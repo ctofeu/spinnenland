@@ -187,8 +187,20 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
       body: JSON.stringify({ seed: 777888, sizeChunks: 3, walkableClouds: false }),
     });
     expect(res.ok).toBe(true);
-    const data = (await res.json()) as { ok: boolean; seed: number; sizeChunks: number; walkableClouds: boolean };
-    expect(data).toEqual({ ok: true, seed: 777888, sizeChunks: 3, walkableClouds: false });
+    const data = (await res.json()) as {
+      ok: boolean;
+      seed: number;
+      sizeChunks: number;
+      walkableClouds: boolean;
+      nightMode: boolean;
+    };
+    expect(data).toEqual({
+      ok: true,
+      seed: 777888,
+      sizeChunks: 3,
+      walkableClouds: false,
+      nightMode: false,
+    });
     expect(host.sim.seed).toBe(777888);
     expect(host.sim.worldChunksX).toBe(3);
     expect(host.sim.walkableClouds).toBe(false);

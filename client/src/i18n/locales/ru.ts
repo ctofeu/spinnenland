@@ -30,6 +30,8 @@ const ru: TranslationDict = {
     sapling: 'Саженец дерева (посади на траву/землю!)',
     cloud: 'Облако (можно ходить — лети на шаре!)',
     flower_vase: "Ваза с цветами (4 цветка)",
+    glow_mushroom: "Светящийся гриб (25 с)",
+    firefly_lamp: "Лампа со светлячками (постоянный свет)",
   },
   tools: {
     hand: 'Рука (действие)',
@@ -59,6 +61,7 @@ const ru: TranslationDict = {
     balloon: 'Сделать шар',
     fountain: 'Создать фонтан',
     woodcutter: "Собирать дерево и сажать",
+    firefly_lamp: "Поймать светлячков и сделать лампу",
   },
   categories: {
     blocks: 'Блоки',

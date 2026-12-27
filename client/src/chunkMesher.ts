@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE, WORLD_HEIGHT } from '@shared/constants';
+import { CHUNK_SIZE, WORLD_HEIGHT, isSolidBlock } from '@shared/constants';
 import type { BlockRotation, BlockType } from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
 
@@ -157,7 +157,9 @@ function pushQuad(
   corners: [number, number, number][],
   normal: [number, number, number],
   yTopScale = 1,
-  tintHex: string | null = null
+  tintHex: string | null = null,
+  lightFactor = 1,
+  warmBoost = 0
 ): void {
   let cr = 1;
   let cg = 1;
@@ -168,6 +170,10 @@ function pushQuad(
     cg = tmpPaintColor.g;
     cb = tmpPaintColor.b;
   }
+  const lf = Math.max(0.22, Math.min(1, lightFactor));
+  cr = Math.min(1, cr * lf + warmBoost * 0.16);
+  cg = Math.min(1, cg * lf + warmBoost * 0.11);
+  cb = Math.min(1, cb * lf);
   const base = bucket.positions.length / 3;
   for (let i = 0; i < 4; i++) {
     const [cx, cy, cz] = corners[i];
@@ -283,6 +289,56 @@ export class ChunkMesher {
 
     const startX = cx * CHUNK_SIZE;
     const startZ = cz * CHUNK_SIZE;
+    // Collect local light emitters (firefly_lamp radius 7, glow_mushroom radius 3) for real indoor/tunnel lighting
+    const localLights: { x: number; y: number; z: number; radius: number; warm: boolean }[] = [];
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      for (let z = startZ - 7; z < startZ + CHUNK_SIZE + 7; z++) {
+        for (let x = startX - 7; x < startX + CHUNK_SIZE + 7; x++) {
+          const lb = this.getBlock(x, y, z);
+          if (lb === 'firefly_lamp') {
+            localLights.push({ x, y, z, radius: 7, warm: true });
+          } else if (lb === 'glow_mushroom') {
+            localLights.push({ x, y, z, radius: 3.5, warm: false });
+          }
+        }
+      }
+    }
+    const firstRoofY = new Int8Array(CHUNK_SIZE * CHUNK_SIZE);
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+        let roofY = -1;
+        for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
+          const rb = this.getBlock(startX + lx, y, startZ + lz);
+          if (
+            isSolidBlock(rb) &&
+            rb !== 'wood_window' &&
+            rb !== 'wood_door' &&
+            rb !== 'wood_stairs' &&
+            rb !== 'cloud'
+          ) {
+            roofY = y;
+            break;
+          }
+        }
+        firstRoofY[lz * CHUNK_SIZE + lx] = roofY;
+      }
+    }
+    const computeLight = (wx: number, wy: number, wz: number, lx: number, lz: number): { lf: number; warm: number } => {
+      const roof = firstRoofY[lz * CHUNK_SIZE + lx];
+      // Strictly under a solid opaque roof/ceiling (tunnel or enclosed house) = dim shade!
+      let lf = roof > wy ? 0.28 : 1.0;
+      let warm = 0;
+      for (let i = 0; i < localLights.length; i++) {
+        const lt = localLights[i];
+        const d = Math.hypot(wx - lt.x, wy - lt.y, wz - lt.z);
+        if (d < lt.radius) {
+          const strength = 1 - d / lt.radius;
+          if (strength > lf) lf = Math.min(1, strength * 1.15);
+          if (lt.warm && strength * 0.85 > warm) warm = strength * 0.85;
+        }
+      }
+      return { lf, warm };
+    };
     const isSlimTrunk = (wx: number, wy: number, wz: number): boolean => {
       if (this.getBlock(wx, wy, wz) !== 'wood') return false;
       for (let dy = 1; dy <= 5; dy++) {
@@ -299,6 +355,7 @@ export class ChunkMesher {
           const block = this.getBlock(x, y, z);
           if (block === 'air') continue;
           const tint = this.getBlockColor(x, y, z);
+          const { lf, warm } = computeLight(x, y, z, lx, lz);
 
           if (
             block === 'flower_red' ||
@@ -417,13 +474,30 @@ export class ChunkMesher {
           ) => {
             const bkt = getBucket(mk);
             const t = overrideTint === undefined ? tint : overrideTint;
-            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, t);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, t);
-            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, t);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, t);
-            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, t);
-            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t);
+            const useLf = mk === 'glowMushroom' || mk === 'fireflyLampGlass' ? 1 : lf;
+            const useWarm = mk === 'glowMushroom' || mk === 'fireflyLampGlass' ? 0 : warm;
+            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, t, useLf, useWarm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, t, useLf, useWarm);
+            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, t, useLf, useWarm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, t, useLf, useWarm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, t, useLf, useWarm);
+            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t, useLf, useWarm);
           };
+
+          if (block === 'glow_mushroom') {
+            pushBox('cloud', 0.42, 0, 0.42, 0.58, 0.3, 0.58, '#e0f2f1');
+            pushBox('glowMushroom', 0.24, 0.3, 0.24, 0.76, 0.5, 0.76, '#a7ffeb');
+            pushBox('glowMushroom', 0.32, 0.5, 0.32, 0.68, 0.6, 0.68, '#e0f7fa');
+            continue;
+          }
+
+          if (block === 'firefly_lamp') {
+            pushBox('woodWall', 0.34, 0, 0.34, 0.66, 0.14, 0.66, '#5d4037');
+            pushBox('fireflyLampGlass', 0.3, 0.14, 0.3, 0.7, 0.62, 0.7, '#ffe082');
+            pushBox('woodWall', 0.26, 0.62, 0.26, 0.74, 0.74, 0.74, '#4e342e');
+            pushBox('woodWall', 0.44, 0.74, 0.44, 0.56, 0.88, 0.56, '#795548');
+            continue;
+          }
 
           if (block === 'flower_vase') {
             // Charming ceramic vase filled with blue water + 4 colorful miniature flowers!
@@ -809,7 +883,10 @@ export class ChunkMesher {
               neighbor !== 'wood_wall' &&
               neighbor !== 'wood_window' &&
               neighbor !== 'wood_door' &&
-              neighbor !== 'wood_stairs';
+              neighbor !== 'wood_stairs' &&
+              neighbor !== 'flower_vase' &&
+              neighbor !== 'glow_mushroom' &&
+              neighbor !== 'firefly_lamp';
             if (occluded) continue;
 
             const mk: MatKey = isCutaway
@@ -817,7 +894,7 @@ export class ChunkMesher {
               : block === 'wood' && tint
               ? 'woodPainted'
               : materialKeyForFace(block, name);
-            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint);
+            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint, isCutaway ? 1 : lf, isCutaway ? 0 : warm);
           }
         }
       }

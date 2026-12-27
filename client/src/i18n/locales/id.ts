@@ -30,6 +30,8 @@ const id: TranslationDict = {
     sapling: 'Bibit pohon (tanam di rumput/tanah!)',
     cloud: 'Awan (bisa diinjak — naik dengan balon!)',
     flower_vase: "Vas bunga (4 bunga)",
+    glow_mushroom: "Jamur Menyala (25 dtk)",
+    firefly_lamp: "Lampu Kunang-Kunang (cahaya permanen)",
   },
   tools: {
     hand: 'Tangan (interaksi)',
@@ -59,6 +61,7 @@ const id: TranslationDict = {
     balloon: 'Membuat balon',
     fountain: 'Membentuk air mancur',
     woodcutter: "Kumpulkan kayu & tanam",
+    firefly_lamp: "Tangkap kunang-kunang & buat lampu",
   },
   categories: {
     blocks: 'Balok',

@@ -71,6 +71,8 @@ export interface VoxelMaterialSet {
   sleepingBagSide: THREE.MeshLambertMaterial;
   web: THREE.MeshBasicMaterial;
   cutaway: THREE.MeshLambertMaterial;
+  glowMushroom: THREE.MeshBasicMaterial;
+  fireflyLampGlass: THREE.MeshBasicMaterial;
 }
 
 export function createVoxelMaterials(): VoxelMaterialSet {
@@ -536,6 +538,12 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       transparent: true,
       opacity: 0.22,
       depthWrite: false,
+    }),
+    glowMushroom: new THREE.MeshBasicMaterial({
+      color: 0xa7ffeb,
+    }),
+    fireflyLampGlass: new THREE.MeshBasicMaterial({
+      color: 0xffe082,
     }),
   };
 }

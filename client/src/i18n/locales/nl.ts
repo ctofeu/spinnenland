@@ -30,6 +30,8 @@ const nl: TranslationDict = {
     sapling: 'Boompje (plant op gras/aarde voor een boom!)',
     cloud: 'Wolk (begaanbaar — vlieg erheen met een ballon!)',
     flower_vase: "Bloemenvaas (4 bloemen)",
+    glow_mushroom: "Gloeipaddenstoel (25 s)",
+    firefly_lamp: "Vuurvlieglamp (blijvend licht)",
   },
   tools: {
     hand: 'Hand (gebruiken)',
@@ -59,6 +61,7 @@ const nl: TranslationDict = {
     balloon: 'Ballon bouwen',
     fountain: 'Fontein vormen',
     woodcutter: "Hout verzamelen en planten",
+    firefly_lamp: "Vuurvliegjes vangen & lamp maken",
   },
   categories: {
     blocks: 'Bouwblokken',

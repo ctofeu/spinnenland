@@ -30,6 +30,8 @@ const hu: TranslationDict = {
     sapling: 'Facsemete (ültesd fűre vagy földre!)',
     cloud: 'Felhő (ráléphető — repülj fel lufival!)',
     flower_vase: "Virágváza (4 virágra bontható)",
+    glow_mushroom: "Világító gomba (25 mp)",
+    firefly_lamp: "Szentjánosbogár-lámpa (örök fény)",
   },
   tools: {
     hand: 'Kéz (használat)',
@@ -59,6 +61,7 @@ const hu: TranslationDict = {
     balloon: 'Lufit készíteni',
     fountain: 'Szökőkutat formázni',
     woodcutter: "Fát gyűjteni és ültetni",
+    firefly_lamp: "Szentjánosbogarat fog és lámpát készít",
   },
   categories: {
     blocks: 'Építőkockák',

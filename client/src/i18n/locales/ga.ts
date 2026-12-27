@@ -30,6 +30,8 @@ const ga: TranslationDict = {
     sapling: 'Crannóg óg (cuir ar fhéar nó ar chré!)',
     cloud: 'Scamall (is féidir siúl air — eitil suas le balún!)',
     flower_vase: "Vása bláthanna (4 bláth)",
+    glow_mushroom: "Beacán lonrach (25 s)",
+    firefly_lamp: "Lampa cuileog tintrí (solas buan)",
   },
   tools: {
     hand: 'Lámh (gníomh)',
@@ -59,6 +61,7 @@ const ga: TranslationDict = {
     balloon: 'Balún a thógáil',
     fountain: 'Scairdeán a mhúnlú',
     woodcutter: "Adhmad a bhailiú",
+    firefly_lamp: "Beir ar chuileoga tintrí & déan lampa",
   },
   categories: {
     blocks: 'Bloic thógála',

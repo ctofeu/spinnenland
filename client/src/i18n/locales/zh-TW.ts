@@ -30,6 +30,8 @@ const zhTW: TranslationDict = {
     sapling: '樹苗（種在草地/泥土上會長成大樹！）',
     cloud: '雲朵（可以站上去 — 搭氣球飛上去！）',
     flower_vase: "花瓶（拆開可得4朵花）",
+    glow_mushroom: "發光蘑菇 (25秒照明)",
+    firefly_lamp: "螢火蟲燈 (永久發光)",
   },
   tools: {
     hand: '手（互動）',
@@ -59,6 +61,7 @@ const zhTW: TranslationDict = {
     balloon: '做氣球',
     fountain: '塑噴泉',
     woodcutter: "收集木頭並補種樹苗",
+    firefly_lamp: "捕捉螢火蟲並製作燈",
   },
   categories: {
     blocks: '積木',

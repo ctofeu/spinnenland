@@ -90,6 +90,7 @@ async function bootstrap(): Promise<void> {
   let hoverClientY = window.innerHeight / 2;
   let hoverHit: RayHitResult = { kind: 'none', point: gameScene.camera.position.clone() };
   let hasWalkableClouds = true;
+  let lampPositions: { x: number; y: number; z: number }[] = [];
   let lastTapTime = 0;
   let lastTapX = 0;
   let lastTapY = 0;
@@ -467,15 +468,20 @@ async function bootstrap(): Promise<void> {
   const refreshFountains = (): void => {
     const { widthX, widthZ } = getWorldDims();
     const positions: { x: number; y: number; z: number; strength: 1 | 2 | 3 }[] = [];
+    const lamps: { x: number; y: number; z: number }[] = [];
     for (let y = 0; y < WORLD_HEIGHT; y++) {
       for (let z = 0; z < widthZ; z++) {
         for (let x = 0; x < widthX; x++) {
-          if (adapter.getBlock(x, y, z) === 'water') {
+          const b = adapter.getBlock(x, y, z);
+          if (b === 'water') {
             positions.push({ x, y, z, strength: adapter.getFountainStrength(x, y, z) });
+          } else if (b === 'firefly_lamp') {
+            lamps.push({ x, y, z });
           }
         }
       }
     }
+    lampPositions = lamps;
     entities.setFountains(positions);
   };
 
@@ -549,6 +555,7 @@ async function bootstrap(): Promise<void> {
       worldSeed: latestSnapshot?.seed ?? session.seed ?? 0,
       worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
+      nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? false,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
     });
@@ -618,6 +625,10 @@ async function bootstrap(): Promise<void> {
         case 'spiderWantedFlower':
           entities.showSpiderWantedFlower(ev.spiderId, ev.color);
           sound.playSpider();
+          break;
+        case 'spiderGrumpy':
+          entities.showSpiderGrumpy(ev.spiderId);
+          sound.playReject();
           break;
         case 'painted':
           sound.playPlace();
@@ -1415,6 +1426,14 @@ async function bootstrap(): Promise<void> {
           entities.setGhost(null, true, timeSec);
         }
       }
+      gameScene.updateAtmosphere(
+        Boolean(latestSnapshot.nightMode),
+        latestSnapshot.dayTime ?? 0.15,
+        me ? { x: me.x, y: me.y, z: me.z } : null,
+        Boolean(me?.hasGlowLight),
+        lampPositions,
+        timeSec
+      );
       entities.update(
         latestSnapshot.players,
         adapter.playerId,
@@ -1425,7 +1444,9 @@ async function bootstrap(): Promise<void> {
         mesher.getVoxelMeshes(),
         timeSec,
         dtSec,
-        latestSnapshot.boomerangs ?? []
+        latestSnapshot.boomerangs ?? [],
+        latestSnapshot.nightBalloon ?? null,
+        latestSnapshot.glowCocoon ?? null
       );
     }
 

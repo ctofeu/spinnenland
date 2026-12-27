@@ -5,7 +5,9 @@ import type {
   BlockRotation,
   BoomerangProjectile,
   FaceStyle,
+  GlowCocoonState,
   HatStyle,
+  NightBalloonState,
   PersonalSpider,
   PlayerState,
   SpiderColor,
@@ -27,6 +29,8 @@ interface PlayerRig {
   silkFan: THREE.Group;
   lureFlower: THREE.Group;
   lureFlowerPetalMat: THREE.MeshBasicMaterial;
+  heldLamp: THREE.Group;
+  heldMushroom: THREE.Group;
   sleepMotes?: THREE.Group;
   frozenHalo: THREE.Mesh;
   hatStyle: HatStyle;
@@ -55,6 +59,7 @@ interface SpiderRig {
   hatStyle: SpiderHat;
   wantedBubble?: THREE.Sprite;
   wantedBubbleColor?: SpiderColor;
+  grumpyBubble?: THREE.Sprite;
   workOrb?: THREE.Group;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
@@ -76,6 +81,10 @@ export class EntitiesRenderer {
   private fountains = new Map<string, FountainRig>();
   private wantedBubbleTextures = new Map<SpiderColor, THREE.CanvasTexture>();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; startSec: number; untilSec: number }>();
+  private grumpyBubbleTexture: THREE.CanvasTexture | null = null;
+  private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
+  private nightBalloonGroup: THREE.Group | null = null;
+  private glowCocoonGroup: THREE.Group | null = null;
   private activeCues: InteractionCue[] = [];
   private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
   private cueOrbGeo = new THREE.SphereGeometry(0.14, 10, 8);
@@ -442,6 +451,36 @@ export class EntitiesRenderer {
     lureFlower.visible = false;
     rightArm.add(lureFlower);
 
+    // Held permanent Firefly Lamp in hand
+    const heldLamp = new THREE.Group();
+    const lampFrameMat = new THREE.MeshLambertMaterial({ color: 0x5d4037 });
+    const lampGlassMat = new THREE.MeshBasicMaterial({ color: 0xfff59d });
+    const lampCore = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18), lampGlassMat);
+    const lampCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.24), lampFrameMat);
+    lampCap.position.y = 0.12;
+    const lampBase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.22), lampFrameMat);
+    lampBase.position.y = -0.12;
+    heldLamp.add(lampCore, lampCap, lampBase);
+    heldLamp.position.set(0, -0.22, 0.14);
+    heldLamp.visible = false;
+    rightArm.add(heldLamp);
+
+    // Held temporary glowing mushroom flashlight (25s)
+    const heldMushroom = new THREE.Group();
+    const mStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2f1 })
+    );
+    const mCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshBasicMaterial({ color: 0x64ffda })
+    );
+    mCap.position.y = 0.06;
+    heldMushroom.add(mStem, mCap);
+    heldMushroom.position.set(0, -0.18, 0.14);
+    heldMushroom.visible = false;
+    rightArm.add(heldMushroom);
+
     group.add(leftArm, rightArm);
 
     // Ice halo ring shown only when disconnected & frozen
@@ -467,6 +506,8 @@ export class EntitiesRenderer {
       silkFan,
       lureFlower,
       lureFlowerPetalMat,
+      heldLamp,
+      heldMushroom,
       frozenHalo,
       hatStyle,
       faceStyle,
@@ -552,6 +593,18 @@ export class EntitiesRenderer {
       const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.32), ridgeMat);
       ridge.position.set(0, 0.61, 0.16);
       g.add(dome, brim, ridge);
+    } else if (hat === 'glow_halo') {
+      // Soft glowing teal firefly halo (nocturnal glow spider!)
+      const haloMat = new THREE.MeshBasicMaterial({ color: 0xa7ffeb, transparent: true, opacity: 0.9 });
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 8, 18), haloMat);
+      halo.rotation.x = Math.PI / 2;
+      halo.position.set(0, 0.56, 0.12);
+      const star = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.075, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffee58 })
+      );
+      star.position.set(0, 0.62, 0.3);
+      g.add(halo, star);
     }
     return g;
   }
@@ -618,80 +671,108 @@ export class EntitiesRenderer {
       ctx.stroke();
     }
 
-    // Curved green stem
-    ctx.strokeStyle = '#43a047';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(128, 92);
-    ctx.quadraticCurveTo(132, 116, 125, 138);
-    ctx.stroke();
-
-    // Two cute flanking green leaves
-    ctx.fillStyle = '#66bb6a';
-    ctx.strokeStyle = '#2e7d32';
-    ctx.lineWidth = 3;
-    ctx.save();
-    ctx.translate(110, 124);
-    ctx.rotate(-0.55);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 14, 7.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(143, 120);
-    ctx.rotate(0.5);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // 5 plump rounded flower petals in the spider's wanted color
-    const strokeByColor: Record<SpiderColor, string> = {
-      red: '#b71c1c',
-      yellow: '#d89000',
-      blue: '#1565c0',
-      purple: '#6a1b9a',
-    };
-    ctx.fillStyle = SPIDER_COLOR_HEX[color];
-    ctx.strokeStyle = strokeByColor[color];
-    ctx.lineWidth = 3.5;
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-      const px = 128 + Math.cos(a) * 20;
-      const py = 86 + Math.sin(a) * 20;
+    // If nocturnal glow spider wants a glow mushroom, draw a glowing mint mushroom instead of flower petals!
+    if (color === 'glow') {
+      ctx.fillStyle = '#e0f2f1';
+      ctx.strokeStyle = '#00897b';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(px, py, 16.5, 0, Math.PI * 2);
+      ctx.roundRect(114, 96, 28, 42, 8);
       ctx.fill();
       ctx.stroke();
-    }
-    // Inner petal fill pass to keep petal center crisp without crossing strokes
-    ctx.fillStyle = SPIDER_COLOR_HEX[color];
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-      const px = 128 + Math.cos(a) * 20;
-      const py = 86 + Math.sin(a) * 20;
+
+      ctx.fillStyle = '#64ffda';
+      ctx.strokeStyle = '#00796b';
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(px, py, 14.5, 0, Math.PI * 2);
+      ctx.arc(128, 96, 36, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#e0fff9';
+      ctx.beginPath();
+      ctx.arc(114, 80, 6, 0, Math.PI * 2);
+      ctx.arc(138, 76, 5, 0, Math.PI * 2);
+      ctx.arc(126, 88, 4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Curved green stem
+      ctx.strokeStyle = '#43a047';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(128, 92);
+      ctx.quadraticCurveTo(132, 116, 125, 138);
+      ctx.stroke();
+
+      // Two cute flanking green leaves
+      ctx.fillStyle = '#66bb6a';
+      ctx.strokeStyle = '#2e7d32';
+      ctx.lineWidth = 3;
+      ctx.save();
+      ctx.translate(110, 124);
+      ctx.rotate(-0.55);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(143, 120);
+      ctx.rotate(0.5);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 5 plump rounded flower petals in the spider's wanted color
+      const strokeByColor: Record<SpiderColor, string> = {
+        red: '#b71c1c',
+        yellow: '#d89000',
+        blue: '#1565c0',
+        purple: '#6a1b9a',
+        glow: '#00897b',
+      };
+      ctx.fillStyle = SPIDER_COLOR_HEX[color];
+      ctx.strokeStyle = strokeByColor[color];
+      ctx.lineWidth = 3.5;
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        const px = 128 + Math.cos(a) * 20;
+        const py = 86 + Math.sin(a) * 20;
+        ctx.beginPath();
+        ctx.arc(px, py, 16.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Inner petal fill pass to keep petal center crisp without crossing strokes
+      ctx.fillStyle = SPIDER_COLOR_HEX[color];
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+        const px = 128 + Math.cos(a) * 20;
+        const py = 86 + Math.sin(a) * 20;
+        ctx.beginPath();
+        ctx.arc(px, py, 14.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Sunny flower center with warm outline & tiny white shine dot
+      ctx.fillStyle = color === 'yellow' ? '#ff8f00' : '#ffeb3b';
+      ctx.strokeStyle = color === 'yellow' ? '#e65100' : '#f9a825';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(128, 86, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.beginPath();
+      ctx.arc(124, 82, 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
-
-    // Sunny flower center with warm outline & tiny white shine dot
-    ctx.fillStyle = color === 'yellow' ? '#ff8f00' : '#ffeb3b';
-    ctx.strokeStyle = color === 'yellow' ? '#e65100' : '#f9a825';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(128, 86, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.beginPath();
-    ctx.arc(124, 82, 3.6, 0, Math.PI * 2);
-    ctx.fill();
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -718,6 +799,168 @@ export class EntitiesRenderer {
       startSec: this.lastTimeSec,
       untilSec: this.lastTimeSec + 3.8,
     });
+  }
+
+  private getGrumpyBubbleTexture(): THREE.CanvasTexture {
+    if (this.grumpyBubbleTexture) return this.grumpyBubbleTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    const cloudPuffs: [number, number, number][] = [
+      [128, 94, 58],
+      [74, 102, 36],
+      [90, 62, 36],
+      [130, 50, 38],
+      [168, 62, 36],
+      [182, 102, 36],
+      [162, 134, 34],
+      [98, 134, 34],
+    ];
+    const dots: [number, number, number][] = [
+      [116, 178, 14],
+      [106, 206, 9.5],
+      [100, 227, 6],
+    ];
+    const tracePuffs = (ox = 0, oy = 0, grow = 0): void => {
+      for (const [cx, cy, r] of cloudPuffs) {
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, r + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    ctx.fillStyle = 'rgba(35, 50, 70, 0.22)';
+    tracePuffs(3, 5, 4);
+    ctx.fillStyle = '#546e7a';
+    tracePuffs(0, 0, 5.5);
+    ctx.fillStyle = '#fff3e0';
+    tracePuffs(0, 0, 0);
+    ctx.fillStyle = '#fff3e0';
+    ctx.strokeStyle = '#546e7a';
+    ctx.lineWidth = 4.5;
+    for (const [dx, dy, dr] of dots) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Sleepy / grumpy face inside thought bubble (no text!)
+    ctx.strokeStyle = '#4e342e';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    // Furrowed brows / closed tired eyes
+    ctx.beginPath();
+    ctx.moveTo(92, 82);
+    ctx.lineTo(114, 92);
+    ctx.moveTo(164, 82);
+    ctx.lineTo(142, 92);
+    ctx.stroke();
+    // Grumpy frown
+    ctx.beginPath();
+    ctx.arc(128, 128, 20, Math.PI * 1.18, Math.PI * 1.82);
+    ctx.stroke();
+    // Tiny sleepy moon/zzz accent
+    ctx.fillStyle = '#ff7043';
+    ctx.beginPath();
+    ctx.arc(162, 58, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3e0';
+    ctx.beginPath();
+    ctx.arc(166, 55, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.grumpyBubbleTexture = tex;
+    return tex;
+  }
+
+  showSpiderGrumpy(spiderId: string): void {
+    this.wantedFlowerTimers.delete(spiderId);
+    this.grumpyTimers.set(spiderId, {
+      startSec: this.lastTimeSec,
+      untilSec: this.lastTimeSec + 3.6,
+    });
+  }
+
+  private ensureNightBalloonMesh(): THREE.Group {
+    if (this.nightBalloonGroup) return this.nightBalloonGroup;
+    const grp = new THREE.Group();
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(1.55, 22, 18),
+      new THREE.MeshLambertMaterial({
+        color: 0x9b8cff,
+        emissive: 0x4527a0,
+        emissiveIntensity: 0.35,
+      })
+    );
+    orb.scale.set(1, 1.12, 1);
+    const knot = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.32, 10),
+      new THREE.MeshLambertMaterial({ color: 0x7e57c2 })
+    );
+    knot.position.y = -1.78;
+
+    // Knitted silk band ribbons wrapping the big night balloon
+    const bandMat = new THREE.MeshBasicMaterial({ color: 0xf3e5f5, transparent: true, opacity: 0.72 });
+    for (const rotY of [0, Math.PI / 3, (Math.PI * 2) / 3]) {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.045, 6, 28), bandMat);
+      band.rotation.y = rotY;
+      band.scale.set(1, 1.12, 1);
+      grp.add(band);
+    }
+
+    // Hanging silk cocoon pods underneath
+    const cocoonMat = new THREE.MeshLambertMaterial({
+      color: 0xf3e5f5,
+      emissive: 0x9575cd,
+      emissiveIntensity: 0.25,
+    });
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+    const cocoons = new THREE.Group();
+    cocoons.name = 'cocoons';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const sx = Math.cos(a) * 0.85;
+      const sz = Math.sin(a) * 0.85;
+      const string = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.25, 6), lineMat);
+      string.position.set(sx, -1.9, sz);
+      const pod = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), cocoonMat);
+      pod.scale.set(0.85, 1.4, 0.85);
+      pod.position.set(sx, -2.55, sz);
+      cocoons.add(string, pod);
+    }
+    grp.add(orb, knot, cocoons);
+    this.scene.add(grp);
+    this.nightBalloonGroup = grp;
+    return grp;
+  }
+
+  private ensureGlowCocoonMesh(): THREE.Group {
+    if (this.glowCocoonGroup) return this.glowCocoonGroup;
+    const grp = new THREE.Group();
+    const pod = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 10),
+      new THREE.MeshLambertMaterial({
+        color: 0xa7ffeb,
+        emissive: 0x26a69a,
+        emissiveIntensity: 0.55,
+      })
+    );
+    pod.scale.set(0.85, 1.35, 0.85);
+    const thread = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 0.65, 6),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2f1 })
+    );
+    thread.position.y = 0.52;
+    grp.add(pod, thread);
+    this.scene.add(grp);
+    this.glowCocoonGroup = grp;
+    return grp;
   }
 
   /** Plays a sweet, loving 3D interaction animation between player and spider (feed / order / deliver / release). */
@@ -963,7 +1206,9 @@ export class EntitiesRenderer {
     terrainMeshes: THREE.Object3D[],
     timeSec: number,
     dtSec: number,
-    boomerangs: BoomerangProjectile[] = []
+    boomerangs: BoomerangProjectile[] = [],
+    nightBalloon: NightBalloonState | null = null,
+    glowCocoon: GlowCocoonState | null = null
   ): void {
     this.lastTimeSec = timeSec;
     // 1. Sync players + LOS semi-transparent fade when blocked
@@ -1065,6 +1310,8 @@ export class EntitiesRenderer {
         rig.rightLeg.rotation.x = 0.14;
         const hasFan = (p.inventory.silk_fan ?? 0) >= 1;
         rig.silkFan.visible = hasFan;
+        rig.heldLamp.visible = false;
+        rig.heldMushroom.visible = false;
         if (p.moving) {
           rig.rightArm.rotation.x = -0.95 + Math.sin(timeSec * 16) * 0.55;
           rig.rightArm.rotation.z = -0.3 + Math.cos(timeSec * 16) * 0.25;
@@ -1085,6 +1332,8 @@ export class EntitiesRenderer {
         rig.rightLeg.rotation.z = 0.35;
         rig.silkFan.visible = false;
         rig.lureFlower.visible = false;
+        rig.heldLamp.visible = false;
+        rig.heldMushroom.visible = false;
       } else if (p.lure) {
         // Kneeling gently & presenting flower during spider luring animation!
         rig.group.position.y -= 0.22;
@@ -1097,6 +1346,8 @@ export class EntitiesRenderer {
         rig.rightArm.rotation.x = -1.18 + Math.sin(timeSec * 4) * 0.04;
         rig.rightArm.rotation.z = -0.06;
         rig.silkFan.visible = false;
+        rig.heldLamp.visible = false;
+        rig.heldMushroom.visible = false;
         rig.lureFlowerPetalMat.color.set(SPIDER_COLOR_HEX[p.lure.flowerColor]);
         rig.lureFlower.visible = p.lure.stage === 'approach' || p.lure.stage === 'sniff';
         if (p.lure.stage !== rig.lastLureStage) {
@@ -1126,6 +1377,13 @@ export class EntitiesRenderer {
           rig.rightArm.rotation.z = 0;
         }
         rig.silkFan.visible = false;
+        const carryLamp = !p.sleeping && (p.inventory.firefly_lamp ?? 0) >= 1;
+        const carryMushroom = !p.sleeping && !carryLamp && Boolean(p.hasGlowLight);
+        rig.heldLamp.visible = carryLamp;
+        rig.heldMushroom.visible = carryMushroom;
+        if (carryLamp || carryMushroom) {
+          rig.rightArm.rotation.x = -0.65 + Math.sin(timeSec * 3) * 0.04;
+        }
       }
 
       // Line-of-sight opacity fade when camera sightline to player is obstructed
@@ -1189,6 +1447,10 @@ export class EntitiesRenderer {
           if (rig.wantedBubble) {
             this.scene.remove(rig.wantedBubble);
             rig.wantedBubble.material.dispose();
+          }
+          if (rig.grumpyBubble) {
+            this.scene.remove(rig.grumpyBubble);
+            rig.grumpyBubble.material.dispose();
           }
         }
         rig = this.createSpiderMesh(hex, desiredHat);
@@ -1296,11 +1558,17 @@ export class EntitiesRenderer {
       const isWorking = ps?.workState === 'working';
       const isDelivering = ps?.workState === 'delivering' || (ps?.workState === 'bouquet_gathering' && ps?.bouquetStage === 'deliver');
       const isGathering = ps?.workState === 'bouquet_gathering';
+      const isGlowSpider = sp.spiderColor === 'glow';
       rig.bodyMat.color.set(hex);
-      rig.bodyMat.emissive.set(
-        isWorking || isGathering || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
-      );
-      rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : isGathering ? 0.22 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+      if (isGlowSpider) {
+        rig.bodyMat.emissive.set('#4db6ac');
+        rig.bodyMat.emissiveIntensity = isWorking ? 0.65 : 0.45 + Math.sin(timeSec * 2.5) * 0.08;
+      } else {
+        rig.bodyMat.emissive.set(
+          isWorking || isGathering || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
+        );
+        rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : isGathering ? 0.22 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+      }
 
       // Extra cautious sniffing / eating / joyful bounce when being lured!
       const activeLure = players.find((pl) => pl.lure?.spiderId === sp.id)?.lure;
@@ -1382,6 +1650,35 @@ export class EntitiesRenderer {
         rig.wantedBubbleColor = undefined;
         this.wantedFlowerTimers.delete(sp.id);
       }
+
+      // Floating grumpy/sleepy thought bubble after night balloon was popped
+      const grumpy = !isPersonal ? this.grumpyTimers.get(sp.id) : undefined;
+      if (grumpy && grumpy.untilSec > timeSec) {
+        if (!rig.grumpyBubble) {
+          const mat = new THREE.SpriteMaterial({
+            map: this.getGrumpyBubbleTexture(),
+            transparent: true,
+            depthWrite: false,
+          });
+          rig.grumpyBubble = new THREE.Sprite(mat);
+          rig.grumpyBubble.renderOrder = 26;
+          rig.grumpyBubble.center.set(0.5, 0.05);
+          this.scene.add(rig.grumpyBubble);
+        }
+        const remaining = Math.max(0, grumpy.untilSec - timeSec);
+        rig.grumpyBubble.scale.set(1.25, 1.25, 1);
+        rig.grumpyBubble.material.opacity = remaining < 0.45 ? remaining / 0.45 : 1;
+        rig.grumpyBubble.position.set(
+          rig.group.position.x,
+          rig.group.position.y + 0.88 + Math.sin(timeSec * 5) * 0.06,
+          rig.group.position.z
+        );
+      } else if (rig.grumpyBubble) {
+        this.scene.remove(rig.grumpyBubble);
+        rig.grumpyBubble.material.dispose();
+        rig.grumpyBubble = undefined;
+        this.grumpyTimers.delete(sp.id);
+      }
     }
 
     for (const [id, rig] of this.spiders.entries()) {
@@ -1391,6 +1688,10 @@ export class EntitiesRenderer {
         if (rig.wantedBubble) {
           this.scene.remove(rig.wantedBubble);
           rig.wantedBubble.material.dispose();
+        }
+        if (rig.grumpyBubble) {
+          this.scene.remove(rig.grumpyBubble);
+          rig.grumpyBubble.material.dispose();
         }
         this.spiders.delete(id);
       }
@@ -1517,6 +1818,34 @@ export class EntitiesRenderer {
         c.mesh.rotation.y = timeSec * 6;
         mat.opacity = 1 - t * t;
       }
+    }
+
+    // 8. Night Mode knitted giant balloon + hanging silk cocoons
+    if (nightBalloon && nightBalloon.phase !== 'popped') {
+      const grp = this.ensureNightBalloonMesh();
+      grp.visible = true;
+      const scale =
+        nightBalloon.phase === 'knitting' ? Math.max(0.2, nightBalloon.progress) : 1.0;
+      grp.scale.setScalar(scale);
+      const bob = nightBalloon.phase === 'floating' ? Math.sin(timeSec * 1.4) * 0.25 : 0;
+      grp.position.set(nightBalloon.x, nightBalloon.y + bob, nightBalloon.z);
+      grp.rotation.y = timeSec * (nightBalloon.phase === 'knitting' ? 0.55 : 0.12);
+      const cocoons = grp.getObjectByName('cocoons');
+      if (cocoons) cocoons.visible = nightBalloon.phase === 'floating' || nightBalloon.phase === 'departing';
+    } else if (this.nightBalloonGroup) {
+      this.nightBalloonGroup.visible = false;
+    }
+
+    // 9. Nocturnal Glow Spider daytime tree/ground cocoon
+    if (glowCocoon && glowCocoon.active) {
+      const grp = this.ensureGlowCocoonMesh();
+      grp.visible = true;
+      grp.position.set(glowCocoon.x, glowCocoon.y + (glowCocoon.onGround ? 0.35 : 0.1), glowCocoon.z);
+      grp.rotation.z = glowCocoon.onGround ? Math.PI * 0.48 : Math.sin(timeSec * 1.8) * 0.08;
+      const thread = grp.children[1];
+      if (thread) thread.visible = !glowCocoon.onGround;
+    } else if (this.glowCocoonGroup) {
+      this.glowCocoonGroup.visible = false;
     }
   }
 }

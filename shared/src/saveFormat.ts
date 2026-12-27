@@ -13,6 +13,8 @@ import type {
   BlockRotation,
   BlockType,
   ChunkData,
+  GlowCocoonState,
+  NightBalloonState,
   PersonalSpider,
   PlayerState,
   SerializedChunk,
@@ -37,6 +39,11 @@ export interface SaveableWorldState {
   blockColors?: Record<string, string>;
   blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
+  nightMode?: boolean;
+  dayTime?: number;
+  dayCount?: number;
+  nightBalloon?: NightBalloonState | null;
+  glowCocoon?: GlowCocoonState | null;
 }
 
 export interface DeserializedWorldState {
@@ -57,6 +64,11 @@ export interface DeserializedWorldState {
   blockColors: Record<string, string>;
   blockRotations: Record<string, BlockRotation>;
   openDoors: string[];
+  nightMode: boolean;
+  dayTime: number;
+  dayCount: number;
+  nightBalloon: NightBalloonState | null;
+  glowCocoon: GlowCocoonState | null;
 }
 
 export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
@@ -106,6 +118,11 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     blockColors: state.blockColors ? { ...state.blockColors } : undefined,
     blockRotations: state.blockRotations ? { ...state.blockRotations } : undefined,
     openDoors: state.openDoors ? [...state.openDoors] : undefined,
+    nightMode: state.nightMode,
+    dayTime: state.dayTime,
+    dayCount: state.dayCount,
+    nightBalloon: state.nightBalloon ? { ...state.nightBalloon, spiderIds: [...state.nightBalloon.spiderIds] } : null,
+    glowCocoon: state.glowCocoon ? { ...state.glowCocoon } : null,
     savedAt: new Date().toISOString(),
   };
 }
@@ -214,5 +231,10 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     blockColors: parsed.blockColors ? { ...parsed.blockColors } : {},
     blockRotations: parsed.blockRotations ? { ...parsed.blockRotations } : {},
     openDoors: Array.isArray(parsed.openDoors) ? [...parsed.openDoors] : [],
+    nightMode: Boolean(parsed.nightMode),
+    dayTime: typeof parsed.dayTime === 'number' ? parsed.dayTime : 0.15,
+    dayCount: typeof parsed.dayCount === 'number' ? parsed.dayCount : 1,
+    nightBalloon: parsed.nightBalloon ?? null,
+    glowCocoon: parsed.glowCocoon ?? null,
   };
 }

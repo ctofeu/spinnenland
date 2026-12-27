@@ -7,8 +7,13 @@ import {
   CLIMB_SPEED,
   CLOUD_DRIFT_INTERVAL_MS,
   CRAFTING_RECIPES,
+  DAY_NIGHT_CYCLE_MS,
+  DAY_PHASE_DAWN_START,
+  DAY_PHASE_DUSK_START,
+  DAY_PHASE_NIGHT_START,
   DEFAULT_FOUNTAIN_STRENGTH,
   FOUNTAIN_STRENGTH_BUDGETS,
+  GLOW_MUSHROOM_DURATION_MS,
   GRASS_GROW_DELAY_MS,
   GRAVITY,
   type FountainStrength,
@@ -17,6 +22,7 @@ import {
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
+  MAX_WILD_GLOW_MUSHROOMS,
   MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
   PLAYER_HEIGHT,
@@ -57,7 +63,9 @@ import type {
   BoomerangProjectile,
   ChunkData,
   ClientCommand,
+  GlowCocoonState,
   ItemType,
+  NightBalloonState,
   PersonalSpider,
   PlacementCheckResult,
   PlayerLook,
@@ -322,6 +330,11 @@ export class WorldSimulation {
   worldWidthX: number;
   worldWidthZ: number;
   walkableClouds: boolean;
+  nightMode: boolean;
+  dayTime = 0.15;
+  dayCount = 1;
+  nightBalloon: NightBalloonState | null = null;
+  glowCocoon: GlowCocoonState | null = null;
   landmarks: WorldLandmarks;
   tickCount = 0;
   chunks: Map<string, ChunkData>;
@@ -359,6 +372,7 @@ export class WorldSimulation {
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
   private cloudDriftTimerMs = 0;
+  private glowMushroomSpawnTimerMs = 0;
 
   constructor(seed = 421337, options: WorldGenOptions = {}) {
     const generated = generateStarterWorld(seed, options);
@@ -368,11 +382,15 @@ export class WorldSimulation {
     this.worldWidthX = generated.worldChunksX * CHUNK_SIZE;
     this.worldWidthZ = generated.worldChunksZ * CHUNK_SIZE;
     this.walkableClouds = generated.walkableClouds;
+    this.nightMode = Boolean(options.nightMode);
     this.landmarks = generated.landmarks;
     this.chunks = generated.chunks;
     this.spawnPoint = generated.spawnPoint;
     for (const s of generated.worldSpiders) {
       this.worldSpiders.set(s.id, s);
+    }
+    if (this.nightMode) {
+      this.ensureGlowSpiderAndCocoon();
     }
     this.initWaterLevels();
     this.stepWaterPhysics();
@@ -559,6 +577,23 @@ export class WorldSimulation {
       this.markWaterDirtyIfAdjacent(ix, iy, iz);
     }
     this.dirtyChunks.add(key);
+    if (
+      block === 'firefly_lamp' ||
+      block === 'glow_mushroom' ||
+      prevId === BLOCK_TO_ID.firefly_lamp ||
+      prevId === BLOCK_TO_ID.glow_mushroom
+    ) {
+      // Rebuild adjacent chunks so warm indoor/tunnel lighting updates immediately!
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const ncx = cx + dx;
+          const ncz = cz + dz;
+          if (ncx >= 0 && ncx < this.worldChunksX && ncz >= 0 && ncz < this.worldChunksZ) {
+            this.dirtyChunks.add(chunkIndex(ncx, ncz));
+          }
+        }
+      }
+    }
     this.pendingChunkUpdates.push({ x: ix, y: iy, z: iz, block });
     return true;
   }
@@ -818,6 +853,12 @@ export class WorldSimulation {
         this.cloudDriftTimerMs = 0;
         this.stepCloudDrift();
       }
+    }
+
+    // 8. Optional night mode cycle, sleep fast-forward, glow mushrooms & spider night balloon ritual
+    this.updateGlowLights(dtMs);
+    if (this.nightMode) {
+      this.stepDayNightCycle(dtMs);
     }
 
     const events = this.pendingEvents;
@@ -1280,6 +1321,19 @@ export class WorldSimulation {
           });
           return;
         }
+        if (block === 'glow_mushroom') {
+          this.addGlowMushroom(player);
+          this.pendingEvents.push({
+            type: 'mined',
+            playerId,
+            x: ix,
+            y: iy,
+            z: iz,
+            block,
+            dropped: 'glow_mushroom',
+          });
+          return;
+        }
         // Mining grass drops dirt (exposed dirt regrows grass automatically!)
         const dropped: ItemType = block === 'grass' ? 'dirt' : (block as ItemType);
         this.addInventory(player, dropped, 1);
@@ -1621,6 +1675,14 @@ export class WorldSimulation {
     ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
     ws.wanderTarget = null;
     ws.wanderPauseMs = Math.max(ws.wanderPauseMs ?? 0, 2200);
+    if ((ws.grumpyUntilDay ?? 0) > this.dayCount) {
+      this.pendingEvents.push({
+        type: 'spiderGrumpy',
+        playerId: player.id,
+        spiderId: ws.id,
+      });
+      return;
+    }
     this.pendingEvents.push({
       type: 'spiderWantedFlower',
       playerId: player.id,
@@ -1682,6 +1744,10 @@ export class WorldSimulation {
     if (command.targetType === 'world_spider' && command.targetId) {
       const ws = this.worldSpiders.get(command.targetId);
       if (ws) {
+        if ((ws.grumpyUntilDay ?? 0) > this.dayCount) {
+          this.showWorldSpiderWantedFlower(player, ws);
+          return;
+        }
         // Auto-feed if matching flower is already in inventory (no need to select it!)
         const wantedColor = ws.spiderColor ?? 'purple';
         const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
@@ -1735,6 +1801,23 @@ export class WorldSimulation {
         z: iz,
         block,
         dropped,
+      });
+      return;
+    }
+    if (block === 'glow_mushroom') {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      this.setBlock(ix, iy, iz, 'air');
+      this.addGlowMushroom(player);
+      this.pendingEvents.push({
+        type: 'mined',
+        playerId: player.id,
+        x: ix,
+        y: iy,
+        z: iz,
+        block,
+        dropped: 'glow_mushroom',
       });
       return;
     }
@@ -2877,6 +2960,329 @@ export class WorldSimulation {
     return true;
   }
 
+  private addGlowMushroom(player: PlayerState): void {
+    this.addInventory(player, 'glow_mushroom', 1);
+    if (!player.glowMushroomExpiresAt) player.glowMushroomExpiresAt = [];
+    player.glowMushroomExpiresAt.push(this.simTimeMs + GLOW_MUSHROOM_DURATION_MS);
+    player.hasGlowLight = true;
+  }
+
+  private updateGlowLights(_dtMs: number): void {
+    for (const p of this.players.values()) {
+      if (p.glowMushroomExpiresAt && p.glowMushroomExpiresAt.length > 0) {
+        let expired = 0;
+        const kept: number[] = [];
+        for (const exp of p.glowMushroomExpiresAt) {
+          if (this.simTimeMs >= exp) expired++;
+          else kept.push(exp);
+        }
+        p.glowMushroomExpiresAt = kept;
+        if (expired > 0) {
+          p.inventory.glow_mushroom = Math.max(0, (p.inventory.glow_mushroom ?? 0) - expired);
+        }
+      }
+      const hasLamp = (p.inventory.firefly_lamp ?? 0) > 0;
+      const hasMush = (p.glowMushroomExpiresAt?.length ?? 0) > 0;
+      p.hasGlowLight = hasLamp || hasMush;
+    }
+  }
+
+  protected findTreeCocoonSpot(): { x: number; y: number; z: number } {
+    const sx = Math.floor(this.spawnPoint.x);
+    const sz = Math.floor(this.spawnPoint.z);
+    for (let r = 2; r <= 18; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const tx = sx + dx;
+          const tz = sz + dz;
+          if (tx < 2 || tx >= this.worldWidthX - 2 || tz < 2 || tz >= this.worldWidthZ - 2) continue;
+          for (let y = 4; y < WORLD_HEIGHT - 2; y++) {
+            if (this.getBlock(tx, y, tz) === 'leaves' && this.getBlock(tx, y - 1, tz) === 'air') {
+              return { x: tx + 0.5, y: y - 0.15, z: tz + 0.5 };
+            }
+          }
+        }
+      }
+    }
+    const gy = this.findSurfaceY(sx + 4, sz + 3);
+    return { x: sx + 4.5, y: gy, z: sz + 3.5 };
+  }
+
+  protected ensureGlowSpiderAndCocoon(): void {
+    const spot = this.findTreeCocoonSpot();
+    const glowId = 'glow-spider';
+    if (!this.glowCocoon) {
+      this.glowCocoon = {
+        spiderId: glowId,
+        x: spot.x,
+        y: spot.y,
+        z: spot.z,
+        onGround: this.getBlock(Math.floor(spot.x), Math.floor(spot.y + 0.25), Math.floor(spot.z)) !== 'leaves',
+        active: this.dayTime < DAY_PHASE_DUSK_START || this.dayTime >= DAY_PHASE_DAWN_START,
+      };
+    }
+    const isNightish = this.dayTime >= DAY_PHASE_DUSK_START && this.dayTime < DAY_PHASE_DAWN_START;
+    if (isNightish && !this.worldSpiders.has(glowId) && !this.personalSpiders.has(glowId)) {
+      const groundY = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y + 0.5);
+      this.worldSpiders.set(glowId, {
+        id: glowId,
+        x: this.glowCocoon.x,
+        y: groundY,
+        z: this.glowCocoon.z,
+        yaw: 0,
+        homeX: this.glowCocoon.x,
+        homeY: groundY,
+        homeZ: this.glowCocoon.z,
+        dropTimerMs: 0,
+        spiderColor: 'glow',
+        role: 'firefly_lamp',
+        hat: 'glow_halo',
+        color: SPIDER_COLOR_HEX.glow,
+        nocturnal: true,
+        wanderTarget: null,
+        wanderPauseMs: 900,
+      });
+    }
+  }
+
+  private releasePersonalSpiderToWild(player: PlayerState): void {
+    if (!player.personalSpiderId) return;
+    const ps = this.personalSpiders.get(player.personalSpiderId);
+    player.personalSpiderId = null;
+    if (!ps) return;
+    this.personalSpiders.delete(ps.id);
+    const spiderColor = ps.spiderColor ?? 'purple';
+    const role = ps.role ?? 'trampoline';
+    const groundY = this.getSpiderSupportY(ps.x, ps.y, ps.z);
+    const ws: WorldSpider = {
+      id: ps.id,
+      x: ps.x,
+      y: groundY,
+      z: ps.z,
+      yaw: Math.atan2(player.x - ps.x, player.z - ps.z),
+      homeX: ps.x,
+      homeY: groundY,
+      homeZ: ps.z,
+      dropTimerMs: 0,
+      spiderColor,
+      role,
+      hat: ps.hat ?? SPIDER_ROLE_HATS[role],
+      color: SPIDER_COLOR_HEX[spiderColor],
+      nocturnal: ps.spiderColor === 'glow',
+      locomotion: 'walk',
+      rappelAnchor: null,
+      wanderTarget: null,
+      wanderPauseMs: 1200,
+    };
+    this.worldSpiders.set(ws.id, ws);
+    this.pendingEvents.push({ type: 'spiderReleased', playerId: player.id, spiderId: ws.id });
+  }
+
+  private spawnWildGlowMushroom(): void {
+    let count = 0;
+    for (let y = 1; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < this.worldWidthZ; z++) {
+        for (let x = 0; x < this.worldWidthX; x++) {
+          if (this.getBlock(x, y, z) === 'glow_mushroom') count++;
+        }
+      }
+    }
+    if (count >= MAX_WILD_GLOW_MUSHROOMS) return;
+    let s = (this.seed ^ Math.imul(this.tickCount + 1, 2654435761)) >>> 0;
+    const rand = () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let attempt = 0; attempt < 36; attempt++) {
+      const mx = 4 + Math.floor(rand() * (this.worldWidthX - 8));
+      const mz = 4 + Math.floor(rand() * (this.worldWidthZ - 8));
+      const gy = this.findSurfaceY(mx, mz);
+      if (gy < 2 || gy >= WORLD_HEIGHT - 1) continue;
+      if (this.getBlock(mx, gy - 1, mz) === 'grass' && this.getBlock(mx, gy, mz) === 'air') {
+        this.setBlock(mx, gy, mz, 'glow_mushroom');
+        return;
+      }
+    }
+  }
+
+  private clearWildGlowMushrooms(): void {
+    for (let y = 1; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < this.worldWidthZ; z++) {
+        for (let x = 0; x < this.worldWidthX; x++) {
+          if (this.getBlock(x, y, z) === 'glow_mushroom') {
+            this.setBlock(x, y, z, 'air');
+          }
+        }
+      }
+    }
+  }
+
+  protected onDuskEntered(): void {
+    // 1-day pet rule in night mode: daytime pet spiders say goodbye at dusk!
+    for (const p of this.players.values()) {
+      if (p.personalSpiderId) {
+        const sp = this.personalSpiders.get(p.personalSpiderId);
+        if (sp && sp.spiderColor !== 'glow') {
+          this.releasePersonalSpiderToWild(p);
+        }
+      }
+    }
+    // Wake the nocturnal Glow Spider from her cocoon!
+    this.ensureGlowSpiderAndCocoon();
+    if (this.glowCocoon) {
+      this.glowCocoon.active = false;
+      const glowId = this.glowCocoon.spiderId;
+      if (!this.worldSpiders.has(glowId) && !this.personalSpiders.has(glowId)) {
+        const groundY = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y + 0.5);
+        this.worldSpiders.set(glowId, {
+          id: glowId,
+          x: this.glowCocoon.x,
+          y: groundY,
+          z: this.glowCocoon.z,
+          yaw: 0,
+          homeX: this.glowCocoon.x,
+          homeY: groundY,
+          homeZ: this.glowCocoon.z,
+          dropTimerMs: 0,
+          spiderColor: 'glow',
+          role: 'firefly_lamp',
+          hat: 'glow_halo',
+          color: SPIDER_COLOR_HEX.glow,
+          nocturnal: true,
+          wanderTarget: null,
+          wanderPauseMs: 600,
+        });
+      }
+    }
+    // Daytime wild spiders gather centrally and begin knitting the big night balloon!
+    const dayIds = Array.from(this.worldSpiders.values())
+      .filter((s) => !s.nocturnal)
+      .map((s) => s.id);
+    const gx = Math.floor(this.spawnPoint.x) + 3.5;
+    const gz = Math.floor(this.spawnPoint.z) + 3.5;
+    const gy = this.findSurfaceY(gx, gz);
+    this.nightBalloon = {
+      id: `night-balloon-${this.dayCount}`,
+      x: gx,
+      y: gy + 1.8,
+      z: gz,
+      phase: 'knitting',
+      progress: 0,
+      spiderIds: dayIds,
+      color: '#9b8cff',
+    };
+    this.spawnWildGlowMushroom();
+  }
+
+  private onDawnEntered(): void {
+    this.dayCount++;
+    // Depart night balloon gracefully upward
+    if (this.nightBalloon && this.nightBalloon.phase !== 'popped') {
+      this.nightBalloon.phase = 'departing';
+      this.nightBalloon.progress = 0;
+    }
+    // Release nocturnal Glow Spider back into her tree cocoon!
+    for (const p of this.players.values()) {
+      if (p.personalSpiderId) {
+        const sp = this.personalSpiders.get(p.personalSpiderId);
+        if (sp && sp.spiderColor === 'glow') {
+          this.releasePersonalSpiderToWild(p);
+        }
+      }
+    }
+    const glowId = this.glowCocoon?.spiderId ?? 'glow-spider';
+    this.worldSpiders.delete(glowId);
+    const spot = this.findTreeCocoonSpot();
+    this.glowCocoon = {
+      spiderId: glowId,
+      x: spot.x,
+      y: spot.y,
+      z: spot.z,
+      onGround: this.getBlock(Math.floor(spot.x), Math.floor(spot.y + 0.25), Math.floor(spot.z)) !== 'leaves',
+      active: true,
+    };
+    // Wild glow mushrooms fade softly at dawn
+    this.clearWildGlowMushrooms();
+    // Wake sleeping players gently at dawn
+    for (const p of this.players.values()) {
+      if (p.sleeping) p.sleeping = false;
+    }
+  }
+
+  private stepDayNightCycle(dtMs: number): void {
+    // Check if daytime Glow Cocoon's supporting tree leaf was chopped -> drop cocoon gently to ground!
+    if (this.glowCocoon && this.glowCocoon.active && !this.glowCocoon.onGround) {
+      const cx = Math.floor(this.glowCocoon.x);
+      const cy = Math.floor(this.glowCocoon.y + 0.25);
+      const cz = Math.floor(this.glowCocoon.z);
+      if (this.getBlock(cx, cy, cz) !== 'leaves' && this.getBlock(cx, cy, cz) !== 'wood') {
+        const gy = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y);
+        this.glowCocoon.y = gy;
+        this.glowCocoon.onGround = true;
+      }
+    }
+
+    // Fast-forward night (18×) when ALL connected players are sleeping in dusk/night!
+    const connected = Array.from(this.players.values()).filter((p) => p.connected && !p.frozen);
+    const allSleeping = connected.length > 0 && connected.every((p) => Boolean(p.sleeping));
+    const speedMult =
+      allSleeping && this.dayTime >= DAY_PHASE_DUSK_START && this.dayTime < 0.96 ? 18 : 1;
+    const prev = this.dayTime;
+    const rawNext = prev + (dtMs * speedMult) / DAY_NIGHT_CYCLE_MS;
+    const next = rawNext % 1;
+    this.dayTime = next;
+
+    // Dusk transition (including single-tick wrap-around)
+    const crossedDusk =
+      (prev < DAY_PHASE_DUSK_START && rawNext >= DAY_PHASE_DUSK_START) ||
+      (rawNext >= 1 && next >= DAY_PHASE_DUSK_START);
+    // Dawn transition (including single-tick wrap-around)
+    const crossedDawn =
+      (prev < DAY_PHASE_DAWN_START && rawNext >= DAY_PHASE_DAWN_START) ||
+      (rawNext >= 1 && next >= DAY_PHASE_DAWN_START);
+
+    if (prev < DAY_PHASE_DUSK_START && crossedDusk) {
+      this.onDuskEntered();
+    }
+    // Night transition & periodic mushroom sprouts
+    if (next >= DAY_PHASE_NIGHT_START && next < DAY_PHASE_DAWN_START) {
+      this.glowMushroomSpawnTimerMs += dtMs * speedMult;
+      if (this.glowMushroomSpawnTimerMs >= 15000) {
+        this.glowMushroomSpawnTimerMs = 0;
+        this.spawnWildGlowMushroom();
+      }
+    }
+    if (crossedDawn) {
+      this.onDawnEntered();
+    }
+    if (prev >= DAY_PHASE_DUSK_START && rawNext >= 1 && next >= DAY_PHASE_DUSK_START) {
+      this.onDuskEntered();
+    }
+
+    // Update big knitted spider night balloon
+    if (this.nightBalloon) {
+      const nb = this.nightBalloon;
+      if (nb.phase === 'knitting') {
+        nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 14000);
+        if (nb.progress >= 1) {
+          nb.phase = 'floating';
+          nb.progress = 0;
+        }
+      } else if (nb.phase === 'floating') {
+        const groundY = this.findSurfaceY(nb.x, nb.z);
+        const targetY = Math.min(WORLD_HEIGHT - 2.5, groundY + 4.5);
+        nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2500);
+      } else if (nb.phase === 'departing') {
+        nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 10000);
+        nb.y += (dtMs * speedMult) * 0.0012;
+        if (nb.progress >= 1 || nb.y > WORLD_HEIGHT + 6) {
+          this.nightBalloon = null;
+        }
+      }
+    }
+  }
+
   private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {
     if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
       this.pendingEvents.push({
@@ -2888,6 +3294,10 @@ export class WorldSimulation {
       return;
     }
     if (player.lure) return;
+    if ((ws.grumpyUntilDay ?? 0) > this.dayCount) {
+      this.showWorldSpiderWantedFlower(player, ws);
+      return;
+    }
     const wantedColor = ws.spiderColor ?? 'purple';
     const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
     if (flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
@@ -3377,6 +3787,46 @@ export class WorldSimulation {
   }
 
   private updateWorldSpider(spider: WorldSpider, dtMs: number, dtSec: number): void {
+    // During Night Mode, participating daytime spiders gather to knit and hang in cocoons on the big night balloon!
+    if (
+      this.nightBalloon &&
+      (this.nightBalloon.phase === 'knitting' || this.nightBalloon.phase === 'floating')
+    ) {
+      const nb = this.nightBalloon;
+      const idx = nb.spiderIds.indexOf(spider.id);
+      if (idx !== -1) {
+        const count = Math.max(1, nb.spiderIds.length);
+        const angle = (idx / count) * Math.PI * 2;
+        if (nb.phase === 'knitting') {
+          const rx = nb.x + Math.cos(angle) * 1.45;
+          const rz = nb.z + Math.sin(angle) * 1.45;
+          const dist = Math.hypot(rx - spider.x, rz - spider.z);
+          if (dist > 0.35) {
+            this.stepSpiderTowards(spider, rx, rz, 2.2, dtSec);
+          } else {
+            spider.x += (rx - spider.x) * Math.min(1, dtSec * 8);
+            spider.z += (rz - spider.z) * Math.min(1, dtSec * 8);
+            spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
+            spider.yaw = Math.atan2(nb.x - spider.x, nb.z - spider.z);
+            spider.locomotion = 'walk';
+            spider.rappelAnchor = null;
+          }
+        } else {
+          // Floating in cozy silk cocoons suspended beneath the big knitted balloon!
+          const cx = nb.x + Math.cos(angle) * 0.85;
+          const cz = nb.z + Math.sin(angle) * 0.85;
+          const cy = nb.y - 1.35;
+          spider.x += (cx - spider.x) * Math.min(1, dtSec * 6);
+          spider.y += (cy - spider.y) * Math.min(1, dtSec * 6);
+          spider.z += (cz - spider.z) * Math.min(1, dtSec * 6);
+          spider.yaw = angle + Math.PI;
+          spider.locomotion = 'walk';
+          spider.rappelAnchor = null;
+        }
+        return;
+      }
+    }
+
     // Finish active vertical climb or silk rappel even during pauses
     if (spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
       this.stepSpiderTowards(spider, spider.wanderTarget?.x ?? spider.x, spider.wanderTarget?.z ?? spider.z, 1.6, dtSec);
@@ -3433,6 +3883,36 @@ export class WorldSimulation {
     b.x = baseX + b.dirX * reach + perpX * side;
     b.y = Math.max(1.0, baseY + b.dirY * reach);
     b.z = baseZ + b.dirZ * reach + perpZ * side;
+
+    // Pop the big knitted night balloon if hit by a boomerang -> wakes spiders grumpy for next day!
+    if (
+      this.nightBalloon &&
+      (this.nightBalloon.phase === 'knitting' || this.nightBalloon.phase === 'floating')
+    ) {
+      const nb = this.nightBalloon;
+      if (Math.hypot(nb.x - b.x, nb.y - b.y, nb.z - b.z) < 2.2) {
+        this.pendingEvents.push({
+          type: 'balloonPopped',
+          playerId: b.ownerId,
+          balloonId: nb.id,
+          x: nb.x,
+          y: nb.y,
+          z: nb.z,
+          color: nb.color,
+        });
+        for (const sid of nb.spiderIds) {
+          const ws = this.worldSpiders.get(sid);
+          if (ws) {
+            ws.grumpyUntilDay = this.dayCount + 2; // Grumpy through the rest of tonight & tomorrow!
+            ws.locomotion = 'rappel_down';
+            ws.rappelAnchor = { x: ws.x, y: Math.max(ws.y, nb.y), z: ws.z };
+          }
+        }
+        this.nightBalloon = null;
+        this.boomerangs.delete(b.id);
+        return;
+      }
+    }
 
     // Pop any balloon hit along the flight path (safely dismounts any rider!)
     for (const [bid, balloon] of Array.from(this.balloons.entries())) {
@@ -3507,6 +3987,11 @@ export class WorldSimulation {
       blockColors: Object.fromEntries(this.blockColors.entries()),
       blockRotations: Object.fromEntries(this.blockRotations.entries()),
       openDoors: Array.from(this.openDoors),
+      nightMode: this.nightMode,
+      dayTime: this.dayTime,
+      dayCount: this.dayCount,
+      nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
+      glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
       events,
     };
   }
@@ -3533,12 +4018,22 @@ export class WorldSimulation {
       blockColors: Object.fromEntries(this.blockColors.entries()),
       blockRotations: Object.fromEntries(this.blockRotations.entries()),
       openDoors: Array.from(this.openDoors),
+      nightMode: this.nightMode,
+      dayTime: this.dayTime,
+      dayCount: this.dayCount,
+      nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
+      glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
     });
   }
 
   loadSave(saveData: string | SpinnenlandSaveFile): void {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
+    this.nightMode = Boolean(loaded.nightMode);
+    this.dayTime = loaded.dayTime ?? 0.15;
+    this.dayCount = loaded.dayCount ?? 1;
+    this.nightBalloon = loaded.nightBalloon ?? null;
+    this.glowCocoon = loaded.glowCocoon ?? null;
     this.worldChunksX = loaded.worldChunksX;
     this.worldChunksZ = loaded.worldChunksZ;
     this.worldWidthX = loaded.worldChunksX * CHUNK_SIZE;

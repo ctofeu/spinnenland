@@ -30,6 +30,8 @@ const uk: TranslationDict = {
     sapling: 'Саджанець дерева (сади на траву/землю!)',
     cloud: 'Хмара (можна ходити — лети на кулі!)',
     flower_vase: "Ваза з квітами (4 квіти)",
+    glow_mushroom: "Світний гриб (25 с)",
+    firefly_lamp: "Лампа зі світлячками (постійне світло)",
   },
   tools: {
     hand: 'Рука (взаємодія)',
@@ -59,6 +61,7 @@ const uk: TranslationDict = {
     balloon: 'Збудувати кулю',
     fountain: 'Сформувати фонтан',
     woodcutter: "Збирати дерево та садити",
+    firefly_lamp: "Зловити світлячків і зробити лампу",
   },
   categories: {
     blocks: 'Блоки',

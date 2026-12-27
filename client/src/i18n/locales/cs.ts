@@ -30,6 +30,8 @@ const cs: TranslationDict = {
     sapling: 'Sazenice stromu (zasaď na trávu/hlínu!)',
     cloud: 'Mrak (dá se po něm chodit — vyleť balónem!)',
     flower_vase: "Váza s květinami (4 květiny)",
+    glow_mushroom: "Svítící houba (25 s)",
+    firefly_lamp: "Světlušková lampa (svítí stále)",
   },
   tools: {
     hand: 'Ruka (interakce)',
@@ -59,6 +61,7 @@ const cs: TranslationDict = {
     balloon: 'Postavit balón',
     fountain: 'Vytvarovat fontánu',
     woodcutter: "Sbírat dřevo a sázet",
+    firefly_lamp: "Chytat světlušky a vyrobit lampu",
   },
   categories: {
     blocks: 'Kostky',

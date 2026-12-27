@@ -30,6 +30,8 @@ const tr: TranslationDict = {
     sapling: 'Ağaç fidanı (çimene/toprağa dik!)',
     cloud: 'Bulut (yürünür — balonla çık!)',
     flower_vase: "Çiçek vazosu (4 çiçeğe ayrılır)",
+    glow_mushroom: "Parlayan mantar (25 sn)",
+    firefly_lamp: "Ateşböceği lambası (kalıcı ışık)",
   },
   tools: {
     hand: 'El (etkileşim)',
@@ -59,6 +61,7 @@ const tr: TranslationDict = {
     balloon: 'Balon yap',
     fountain: 'Çeşme şekillendir',
     woodcutter: "Odun topla ve fidan dik",
+    firefly_lamp: "Ateşböceği yakala ve lamba yap",
   },
   categories: {
     blocks: 'Yapı blokları',

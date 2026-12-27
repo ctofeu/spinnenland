@@ -30,6 +30,8 @@ const fi: TranslationDict = {
     sapling: 'Puuntaimi (istuta ruoholle tai mullalle!)',
     cloud: 'Pilvi (käveltävä — lennä ylös pallolla!)',
     flower_vase: "Kukkamaljakko (4 kukkaa)",
+    glow_mushroom: "Hohtosieni (25 s)",
+    firefly_lamp: "Tulikärpäslamppu (ikivalo)",
   },
   tools: {
     hand: 'Käsi (toiminto)',
@@ -59,6 +61,7 @@ const fi: TranslationDict = {
     balloon: 'Rakenna ilmapallo',
     fountain: 'Muotoile suihkulähde',
     woodcutter: "Kerää puuta ja istuta",
+    firefly_lamp: "Pyydä tulikärpäsiä ja tee lamppu",
   },
   categories: {
     blocks: 'Palikat',

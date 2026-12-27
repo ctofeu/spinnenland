@@ -30,6 +30,8 @@ const vi: TranslationDict = {
     sapling: 'Cây non (trồng lên cỏ hoặc đất!)',
     cloud: 'Mây (đi được — bay lên bằng bóng!)',
     flower_vase: "Lọ hoa (tách thành 4 hoa)",
+    glow_mushroom: "Nấm phát sáng (25 giây)",
+    firefly_lamp: "Đèn đom đóm (sáng mãi mãi)",
   },
   tools: {
     hand: 'Tay (tương tác)',
@@ -59,6 +61,7 @@ const vi: TranslationDict = {
     balloon: 'Làm bóng bay',
     fountain: 'Tạo đài phun nước',
     woodcutter: "Thu gom gỗ và trồng cây",
+    firefly_lamp: "Bắt đom đóm và làm đèn",
   },
   categories: {
     blocks: 'Khối xây dựng',

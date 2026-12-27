@@ -30,6 +30,8 @@ const ko: TranslationDict = {
     sapling: '나무 묘목 (풀이나 흙에 심어보세요!)',
     cloud: '구름 (걸을 수 있어요 — 풍선 타고 올라가요!)',
     flower_vase: "꽃병 (꽃 4송이로 나뉘어요)",
+    glow_mushroom: "빛나는 버섯 (25초)",
+    firefly_lamp: "반딧불이 램프 (영구 조명)",
   },
   tools: {
     hand: '손 (상호작용)',
@@ -59,6 +61,7 @@ const ko: TranslationDict = {
     balloon: '풍선 만들기',
     fountain: '분수 만들기',
     woodcutter: "나무를 모으고 묘목 심기",
+    firefly_lamp: "반딧불이 잡아서 램프 만들기",
   },
   categories: {
     blocks: '블록',

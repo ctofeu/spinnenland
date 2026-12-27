@@ -22,7 +22,9 @@ export type BlockType =
   | 'wood_stairs'
   | 'sapling'
   | 'cloud'
-  | 'flower_vase';
+  | 'flower_vase'
+  | 'glow_mushroom'
+  | 'firefly_lamp';
 
 export type ItemType =
   | 'dirt'
@@ -52,16 +54,20 @@ export type ItemType =
   | 'boomerang'
   | 'sapling'
   | 'cloud'
-  | 'flower_vase';
+  | 'flower_vase'
+  | 'glow_mushroom'
+  | 'firefly_lamp';
 
 export interface WorldGenOptions {
   sizeChunks?: number;
   walkableClouds?: boolean;
+  nightMode?: boolean;
 }
 
 export type BlockRotation = 0 | 1 | 2 | 3;
 
-export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
+export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple' | 'glow';
+export type DaySpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
 export type SpiderWorkState =
   | 'idle'
@@ -78,8 +84,29 @@ export type SpiderRole =
   | 'sleeping_bag'
   | 'balloon'
   | 'fountain'
-  | 'woodcutter';
-export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet' | 'hardhat';
+  | 'woodcutter'
+  | 'firefly_lamp';
+export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet' | 'hardhat' | 'glow_halo';
+
+export interface NightBalloonState {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  phase: 'knitting' | 'floating' | 'departing' | 'popped';
+  progress: number;
+  spiderIds: string[];
+  color: string;
+}
+
+export interface GlowCocoonState {
+  spiderId: string;
+  x: number;
+  y: number;
+  z: number;
+  onGround: boolean;
+  active: boolean;
+}
 
 export interface PlayerLureState {
   spiderId: string;
@@ -150,6 +177,8 @@ export interface PlayerState {
   airTrick?: AirTrick | null;
   airTrickSeq?: number;
   lure?: PlayerLureState | null;
+  glowMushroomExpiresAt?: number[];
+  hasGlowLight?: boolean;
   connected: boolean;
   frozen: boolean;
   look: PlayerLook;
@@ -206,6 +235,8 @@ export interface WorldSpider extends SpiderBase {
   dropTimerMs: number;
   wanderTarget?: { x: number; z: number } | null;
   wanderPauseMs?: number;
+  grumpyUntilDay?: number;
+  nocturnal?: boolean;
 }
 
 export interface SilkBall {
@@ -290,6 +321,11 @@ export interface SpinnenlandSaveFile {
   blockColors?: Record<string, string>;
   blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
+  nightMode?: boolean;
+  dayTime?: number;
+  dayCount?: number;
+  nightBalloon?: NightBalloonState | null;
+  glowCocoon?: GlowCocoonState | null;
   savedAt: string;
 }
 
@@ -371,6 +407,7 @@ export type SimEvent =
   | { type: 'spiderPetted'; playerId: string; spiderId: string }
   | { type: 'spiderReleased'; playerId: string; spiderId: string }
   | { type: 'spiderWantedFlower'; playerId: string; spiderId: string; color: SpiderColor }
+  | { type: 'spiderGrumpy'; playerId: string; spiderId: string }
   | { type: 'spiderOrdered'; playerId: string; spiderId: string; item: ItemType }
   | { type: 'spiderWorkDone'; playerId: string; spiderId: string; item: ItemType; count: number }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }
@@ -405,6 +442,11 @@ export interface WorldSnapshot {
   blockColors?: Record<string, string>;
   blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
+  nightMode?: boolean;
+  dayTime?: number;
+  dayCount?: number;
+  nightBalloon?: NightBalloonState | null;
+  glowCocoon?: GlowCocoonState | null;
   events: SimEvent[];
 }
 

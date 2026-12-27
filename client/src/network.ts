@@ -35,6 +35,7 @@ export interface SessionInfo {
   seed?: number;
   sizeChunks?: number;
   walkableClouds?: boolean;
+  nightMode?: boolean;
 }
 
 export type DirtyChunkSignal = string[] | 'all' | null;
@@ -94,7 +95,12 @@ export interface GameAdapter {
   importSave(save: SpinnenlandSaveFile): Promise<void>;
   refreshSession(): Promise<SessionInfo>;
   cleanupDisconnected(): Promise<void>;
-  createNewWorld?(opts: { seed: number; sizeChunks: number; walkableClouds: boolean }): Promise<void>;
+  createNewWorld?(opts: {
+    seed: number;
+    sizeChunks: number;
+    walkableClouds: boolean;
+    nightMode?: boolean;
+  }): Promise<void>;
   onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void;
   onSessionChange?(cb: () => void): void;
   start(): Promise<void>;
@@ -393,6 +399,7 @@ export class LocalGameAdapter implements GameAdapter {
         seed: this.sim.seed,
         sizeChunks: this.sim.worldChunksX,
         walkableClouds: this.sim.walkableClouds,
+        nightMode: this.sim.nightMode,
       };
     }
     return {
@@ -406,6 +413,7 @@ export class LocalGameAdapter implements GameAdapter {
       seed: this.sim.seed,
       sizeChunks: this.sim.worldChunksX,
       walkableClouds: this.sim.walkableClouds,
+      nightMode: this.sim.nightMode,
     };
   }
 
@@ -559,12 +567,14 @@ export class LocalGameAdapter implements GameAdapter {
     seed: number;
     sizeChunks: number;
     walkableClouds: boolean;
+    nightMode?: boolean;
   }): Promise<void> {
     const cleanSeed = Number.isFinite(opts.seed) ? Math.floor(opts.seed) : randomWorldSeed();
     const cleanSize = clampWorldChunks(opts.sizeChunks);
     this.sim = new WorldSimulation(cleanSeed, {
       sizeChunks: cleanSize,
       walkableClouds: opts.walkableClouds,
+      nightMode: Boolean(opts.nightMode),
     });
     this.sim.connectPlayer(this.playerId);
     for (const remotePlayerId of this.peerToPlayer.values()) {
@@ -700,6 +710,10 @@ export class LanGameAdapter implements GameAdapter {
         qrSvg: data.qrSvg ?? '',
         frozenCount: data.frozenCount ?? 0,
         connected: this.ws?.readyState === WebSocket.OPEN,
+        seed: data.seed,
+        sizeChunks: data.sizeChunks,
+        walkableClouds: data.walkableClouds,
+        nightMode: data.nightMode,
       };
     }
     return this.session;
@@ -714,6 +728,7 @@ export class LanGameAdapter implements GameAdapter {
     seed: number;
     sizeChunks: number;
     walkableClouds: boolean;
+    nightMode?: boolean;
   }): Promise<void> {
     await fetch('/api/host/new-world', {
       method: 'POST',
@@ -1001,5 +1016,8 @@ export async function createGameAdapter(): Promise<GameAdapter> {
   const walkableClouds =
     rawClouds !== null ? rawClouds !== '0' && rawClouds.toLowerCase() !== 'false' : true;
 
-  return new LocalGameAdapter(seed, { sizeChunks, walkableClouds });
+  const rawNight = params.get('night');
+  const nightMode = rawNight !== null && (rawNight === '1' || rawNight.toLowerCase() === 'true');
+
+  return new LocalGameAdapter(seed, { sizeChunks, walkableClouds, nightMode });
 }

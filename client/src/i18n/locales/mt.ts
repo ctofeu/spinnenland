@@ -30,6 +30,8 @@ const mt: TranslationDict = {
     sapling: 'Żerriegħa ta’ siġra (ħawwel fuq ħaxix/ħamrija!)',
     cloud: 'Sħaba (timxi fuqha — itla’ bil-bużżieqa!)',
     flower_vase: "Vażun bil-fjuri (4 fjuri)",
+    glow_mushroom: "Faqqiegħ li jiddi (25 s)",
+    firefly_lamp: "Fanal tan-nemus tad-dawl (dawl permanenti)",
   },
   tools: {
     hand: 'Id (interaġixxi)',
@@ -59,6 +61,7 @@ const mt: TranslationDict = {
     balloon: 'Ibni bużżieqa',
     fountain: 'Ifforma funtana',
     woodcutter: "Iġbor injam u ħawwel",
+    firefly_lamp: "Aqbad nemus tad-dawl u agħmel fanal",
   },
   categories: {
     blocks: 'Blokki',
