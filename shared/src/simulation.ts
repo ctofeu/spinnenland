@@ -436,11 +436,37 @@ export class WorldSimulation {
     return list;
   }
 
+  private isSpiderClimbableWall(block: BlockType): boolean {
+    return isSolidBlock(block) && block !== 'cloud';
+  }
+
+  findFloorBelow(x: number, z: number, maxBlockY: number, includeLeaves = false): number {
+    const ix = Math.max(0, Math.min(this.worldWidthX - 1, Math.floor(x)));
+    const iz = Math.max(0, Math.min(this.worldWidthZ - 1, Math.floor(z)));
+    const startY = Math.max(0, Math.min(WORLD_HEIGHT - 1, Math.floor(maxBlockY)));
+    for (let y = startY; y >= 0; y--) {
+      const b = this.getBlock(ix, y, iz);
+      if (isSolidBlock(b) || (includeLeaves && b === 'leaves')) {
+        return y + 1;
+      }
+    }
+    return 1;
+  }
+
+  private getSpiderSupportY(x: number, y: number, z: number): number {
+    const curY = Math.max(1, Math.floor(y + 0.01));
+    if (this.getBlock(Math.floor(x), curY, Math.floor(z)) === 'leaves') {
+      return curY;
+    }
+    return this.findFloorBelow(x, z, y - 0.05, true);
+  }
+
   findSurfaceY(x: number, z: number): number {
     const ix = Math.max(0, Math.min(this.worldWidthX - 1, Math.floor(x)));
     const iz = Math.max(0, Math.min(this.worldWidthZ - 1, Math.floor(z)));
     for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
-      if (isSolidBlock(this.getBlock(ix, y, iz))) {
+      const b = this.getBlock(ix, y, iz);
+      if (isSolidBlock(b) && b !== 'cloud') {
         return y + 1;
       }
     }
@@ -1087,7 +1113,7 @@ export class WorldSimulation {
             if (dist > 16) {
               sp.x = player.x + 1.4;
               sp.z = player.z + 0.6;
-              sp.y = this.findSurfaceY(sp.x, sp.z);
+              sp.y = this.findFloorBelow(sp.x, sp.z, player.y + 0.5, true);
               sp.locomotion = 'walk';
               sp.rappelAnchor = null;
             }
@@ -1122,7 +1148,7 @@ export class WorldSimulation {
         this.personalSpiders.delete(ps.id);
         const spiderColor = ps.spiderColor ?? 'purple';
         const role = ps.role ?? 'trampoline';
-        const groundY = this.findSurfaceY(ps.x, ps.z);
+        const groundY = this.getSpiderSupportY(ps.x, ps.y, ps.z);
         // Face each other warmly during the farewell pause
         player.yaw = Math.atan2(ps.x - player.x, ps.z - player.z);
         const wsYaw = Math.atan2(player.x - ps.x, player.z - ps.z);
@@ -1985,7 +2011,12 @@ export class WorldSimulation {
           }
         }
 
-        const groundBelow = this.findSurfaceY(balloon.x, balloon.z);
+        const groundBelow = this.findFloorBelow(
+          balloon.x,
+          balloon.z,
+          Math.floor(balloon.y - PLAYER_HEIGHT),
+          false
+        );
         const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.2);
         const minBalloonY = groundBelow + PLAYER_HEIGHT + 0.4;
 
@@ -2483,7 +2514,7 @@ export class WorldSimulation {
 
     // Active vertical silk-thread rappel DOWN
     if (spider.locomotion === 'rappel_down' && spider.rappelAnchor) {
-      const targetY = this.findSurfaceY(spider.x, spider.z);
+      const targetY = this.findFloorBelow(spider.x, spider.z, spider.y - 0.05, true);
       spider.y = Math.max(targetY, spider.y - SPIDER_RAPPEL_SPEED * dtSec);
       if (spider.y <= targetY + 0.01) {
         spider.y = targetY;
@@ -2504,21 +2535,61 @@ export class WorldSimulation {
     const step = Math.min(dist, speed * dtSec);
     const nx = Math.max(1.2, Math.min(this.worldWidthX - 1.2, spider.x + (dx / dist) * step));
     const nz = Math.max(1.2, Math.min(this.worldWidthZ - 1.2, spider.z + (dz / dist) * step));
-    const nextFloor = this.findSurfaceY(nx, nz);
+    const ix = Math.floor(nx);
+    const iz = Math.floor(nz);
+    const sx = Math.floor(spider.x);
+    const sz = Math.floor(spider.z);
+    const curY = Math.max(1, Math.floor(spider.y + 0.01));
 
-    if (
-      isWaterBlock(this.getBlock(Math.floor(nx), nextFloor, Math.floor(nz))) ||
-      isWaterBlock(this.getBlock(Math.floor(nx), nextFloor - 1, Math.floor(nz)))
-    ) {
-      return { arrived: false, blocked: true };
-    }
+    const atCur = this.getBlock(ix, curY, iz);
+    const atSpider = this.getBlock(sx, curY, sz);
+    const belowSpider = curY > 0 ? this.getBlock(sx, curY - 1, sz) : 'stone';
+    const onCloud = belowSpider === 'cloud' || atSpider === 'cloud';
+    const inCanopyOrOnTrunk =
+      belowSpider === 'leaves' || atSpider === 'leaves' || belowSpider === 'wood';
 
     spider.yaw = Math.atan2(dx, dz);
 
-    if (nextFloor > spider.y + 0.15) {
+    // Case A: Cloud ahead — spiders may walk freely ON clouds once up there, NEVER climb up onto clouds!
+    if (atCur === 'cloud') {
+      if (!onCloud) {
+        return { arrived: false, blocked: true };
+      }
+      if (curY + 1 < WORLD_HEIGHT && !isSolidBlock(this.getBlock(ix, curY + 1, iz))) {
+        spider.locomotion = 'walk';
+        spider.rappelAnchor = null;
+        spider.x = nx;
+        spider.z = nz;
+        spider.y = curY + 1;
+        return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
+      }
+      return { arrived: false, blocked: true };
+    }
+
+    // Case B: Solid climbable non-cloud wall ahead (stone, dirt, grass, wood trunk, etc.)
+    if (this.isSpiderClimbableWall(atCur)) {
+      let topY = curY;
+      while (topY < WORLD_HEIGHT && this.isSpiderClimbableWall(this.getBlock(ix, topY, iz))) {
+        topY++;
+      }
+      if (topY >= WORLD_HEIGHT || isSolidBlock(this.getBlock(ix, topY, iz))) {
+        return { arrived: false, blocked: true };
+      }
+      if (
+        isWaterBlock(this.getBlock(ix, topY, iz)) ||
+        isWaterBlock(this.getBlock(ix, topY - 1, iz))
+      ) {
+        return { arrived: false, blocked: true };
+      }
+      // Require an unobstructed vertical climb shaft along the spider's side of the wall
+      for (let y = curY; y < topY; y++) {
+        if (isSolidBlock(this.getBlock(sx, y, sz))) {
+          return { arrived: false, blocked: true };
+        }
+      }
       // Snap yaw perpendicularly INTO the wall face so head points straight UP and belly lies flat against the wall
-      const cxDelta = Math.floor(nx) - Math.floor(spider.x);
-      const czDelta = Math.floor(nz) - Math.floor(spider.z);
+      const cxDelta = ix - sx;
+      const czDelta = iz - sz;
       if (cxDelta !== 0 && czDelta === 0) {
         spider.yaw = cxDelta > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else if (czDelta !== 0 && cxDelta === 0) {
@@ -2528,11 +2599,30 @@ export class WorldSimulation {
       } else {
         spider.yaw = dz >= 0 ? 0 : Math.PI;
       }
-      // Climb vertically straight up the wall!
       spider.locomotion = 'climb_up';
-      spider.climbTargetY = nextFloor;
+      spider.climbTargetY = topY;
       spider.climbTargetXZ = { x: nx, z: nz };
       return { arrived: false, blocked: false };
+    }
+
+    // Case C: Non-solid ahead (air, leaves, flowers, etc.) — free movement inside non-wood tree canopy!
+    if (atCur === 'leaves' && inCanopyOrOnTrunk) {
+      spider.locomotion = 'walk';
+      spider.rappelAnchor = null;
+      spider.x = nx;
+      spider.z = nz;
+      spider.y = curY;
+      return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
+    }
+
+    // Strictly scan downward from current level (never teleport upward onto clouds/overhangs/canopies!)
+    const nextFloor = this.findFloorBelow(nx, nz, curY - 1, inCanopyOrOnTrunk);
+
+    if (
+      isWaterBlock(this.getBlock(ix, nextFloor, iz)) ||
+      isWaterBlock(this.getBlock(ix, nextFloor - 1, iz))
+    ) {
+      return { arrived: false, blocked: true };
     }
 
     if (nextFloor < spider.y - 0.15) {
@@ -2595,7 +2685,7 @@ export class WorldSimulation {
       spider.locomotion = 'walk';
       const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
       spider.workProgress = nextProgress;
-      spider.y = this.findSurfaceY(spider.x, spider.z);
+      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
       spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
       if (nextProgress >= 1) {
         spider.workState = 'delivering';
@@ -2638,11 +2728,11 @@ export class WorldSimulation {
     if (mode === 'stay') {
       spider.tethered = false;
       spider.locomotion = 'walk';
-      spider.y = this.findSurfaceY(spider.x, spider.z);
+      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
       return;
     }
 
-    const groundY = this.findSurfaceY(spider.x, spider.z);
+    const groundY = this.findFloorBelow(spider.x, spider.z, owner.y - 0.05, true);
     if (owner.ridingBalloonId) {
       // Throw a silk thread up to the flying rider and dangle gently underneath!
       spider.tethered = true;
@@ -2677,7 +2767,7 @@ export class WorldSimulation {
     // Free-roaming gentle wandering around home area
     if ((spider.wanderPauseMs ?? 0) > 0) {
       spider.wanderPauseMs = Math.max(0, (spider.wanderPauseMs ?? 0) - dtMs);
-      spider.y = this.findSurfaceY(spider.x, spider.z);
+      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
       return;
     }
 
@@ -2686,7 +2776,7 @@ export class WorldSimulation {
       const dist = 2.2 + ((Math.floor(this.simTimeMs / 137) + Math.floor(spider.homeX * 3)) % 5);
       const tx = Math.max(2, Math.min(this.worldWidthX - 2, spider.homeX + Math.cos(seedAngle) * dist));
       const tz = Math.max(2, Math.min(this.worldWidthZ - 2, spider.homeZ + Math.sin(seedAngle) * dist));
-      const ty = this.findSurfaceY(tx, tz);
+      const ty = this.findFloorBelow(tx, tz, spider.y + 2, false);
       if (!isWaterBlock(this.getBlock(Math.floor(tx), ty, Math.floor(tz)))) {
         spider.wanderTarget = { x: tx, z: tz };
       } else {

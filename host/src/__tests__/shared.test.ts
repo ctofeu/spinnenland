@@ -1354,6 +1354,119 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(diff).toBe(true);
   });
 
+  it('prevents spiders from climbing clouds or floating leaves, allows climbing trunks into canopies and moving freely on clouds', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 5, walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    const wild = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[wild.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = wild.x;
+    p.y = wild.y;
+    p.z = wild.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wild.id, flower: needed });
+    sim.tick(TICK_INTERVAL_MS);
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    pet.mode = 'follow';
+    pet.locomotion = 'walk';
+    pet.rappelAnchor = null;
+
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+
+    // 1. Spider on ground walking directly beneath a floating cloud stays on the ground (y=6)
+    sim.setBlock(sx + 1, 15, sz, 'cloud');
+    sim.setBlock(sx + 2, 15, sz, 'cloud');
+    pet.x = sx + 0.5;
+    pet.y = 6;
+    pet.z = sz + 0.5;
+    p.x = sx + 2.5;
+    p.y = 6;
+    p.z = sz + 0.5;
+    for (let i = 0; i < 20; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+
+    // 2. Spider on ground cannot climb onto an adjacent ground-level cloud block
+    sim.setBlock(sx + 1, 6, sz + 4, 'cloud');
+    pet.x = sx + 0.5;
+    pet.y = 6;
+    pet.z = sz + 4.5;
+    pet.locomotion = 'walk';
+    p.x = sx + 2.5;
+    p.y = 6;
+    p.z = sz + 4.5;
+    for (let i = 0; i < 15; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+    expect(pet.x).toBeLessThan(sx + 1.0);
+
+    // 3. Once ON a cloud, spider walks freely across flat and +1 puffy cloud blocks, and rappels off the edge
+    const cx = sx - 6;
+    const cz = sz + 6;
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(cx, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 1, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 2, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 3, 15, cz + dz, 'cloud');
+    }
+    sim.setBlock(cx + 2, 16, cz, 'cloud');
+    sim.setBlock(cx + 3, 16, cz, 'cloud');
+    pet.x = cx + 0.5;
+    pet.y = 16;
+    pet.z = cz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = cx + 3.5;
+    p.y = 17;
+    p.z = cz + 0.5;
+    p.yaw = Math.PI / 2;
+    for (let i = 0; i < 20; i++) sim.tick(100);
+    expect(pet.x).toBeGreaterThan(cx + 2.0);
+    expect(pet.y).toBe(17);
+
+    // Stepping off cloud edge rappels straight down on a silk thread
+    p.x = cx + 6.5;
+    p.y = 6;
+    p.z = cz + 0.5;
+    let sawCloudRappel = false;
+    for (let i = 0; i < 40; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'rappel_down') sawCloudRappel = true;
+    }
+    expect(sawCloudRappel).toBe(true);
+
+    // 4. Spider on ground CANNOT climb directly into floating leaves, CAN climb a wood trunk into leaves, and moves freely in canopy
+    const lx = sx - 10;
+    const lz = sz - 6;
+    for (let dx = 0; dx <= 3; dx++) {
+      for (let y = 6; y <= 10; y++) sim.setBlock(lx + dx, y, lz, 'air');
+    }
+    sim.setBlock(lx + 1, 8, lz, 'leaves');
+    pet.x = lx + 0.5;
+    pet.y = 6;
+    pet.z = lz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = lx + 1.5;
+    p.y = 9;
+    p.z = lz + 0.5;
+    for (let i = 0; i < 15; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+
+    // Add real wood trunk at lx+1 (y=6..8) leading into leaves crown at lx+2 (y=9) and lx+3 (y=9)
+    sim.setBlock(lx + 1, 6, lz, 'wood');
+    sim.setBlock(lx + 1, 7, lz, 'wood');
+    sim.setBlock(lx + 1, 8, lz, 'wood');
+    sim.setBlock(lx + 2, 9, lz, 'leaves');
+    sim.setBlock(lx + 3, 9, lz, 'leaves');
+    pet.x = lx + 0.5;
+    pet.y = 6;
+    pet.z = lz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = lx + 3.5;
+    p.y = 9;
+    p.z = lz + 0.5;
+    for (let i = 0; i < 50; i++) sim.tick(100);
+    expect(pet.y).toBe(9);
+    expect(pet.x).toBeGreaterThan(lx + 1.8);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());
