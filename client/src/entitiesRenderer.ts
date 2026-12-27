@@ -159,9 +159,9 @@ export class EntitiesRenderer {
     this.ghostDoorShape.add(makeBoxGhost(0.78, 0.4, 0.24, 0, 1.3, 0));
     this.ghostDoorShape.visible = false;
 
-    // Window pane preview
+    // Window pane preview (matches 3D window frame thickness)
     this.ghostWindowShape = new THREE.Group();
-    this.ghostWindowShape.add(makeBoxGhost(1.0, 1.0, 0.1, 0, 0, 0));
+    this.ghostWindowShape.add(makeBoxGhost(1.0, 1.0, 0.32, 0, 0, 0));
     this.ghostWindowShape.visible = false;
 
     // Ladder preview flush on -Z for rotation 0

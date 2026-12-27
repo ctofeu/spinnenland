@@ -303,28 +303,43 @@ export class ChunkMesher {
         }
       }
     }
-    const firstRoofY = new Int8Array(CHUNK_SIZE * CHUNK_SIZE);
-    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-      for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+    const isOpaqueCeiling = (rb: BlockType): boolean =>
+      isSolidBlock(rb) &&
+      rb !== 'wood_wall' &&
+      rb !== 'wood_window' &&
+      rb !== 'wood_door' &&
+      rb !== 'wood_stairs' &&
+      rb !== 'leaves' &&
+      rb !== 'cloud' &&
+      rb !== 'sapling' &&
+      rb !== 'web_trampoline' &&
+      rb !== 'sleeping_bag' &&
+      rb !== 'flower_vase' &&
+      rb !== 'glow_mushroom' &&
+      rb !== 'firefly_lamp';
+
+    const padW = CHUNK_SIZE + 2;
+    const firstRoofY = new Int8Array(padW * padW);
+    for (let pz = -1; pz <= CHUNK_SIZE; pz++) {
+      for (let px = -1; px <= CHUNK_SIZE; px++) {
         let roofY = -1;
         for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
-          const rb = this.getBlock(startX + lx, y, startZ + lz);
-          if (
-            isSolidBlock(rb) &&
-            rb !== 'wood_window' &&
-            rb !== 'wood_door' &&
-            rb !== 'wood_stairs' &&
-            rb !== 'cloud'
-          ) {
+          if (isOpaqueCeiling(this.getBlock(startX + px, y, startZ + pz))) {
             roofY = y;
             break;
           }
         }
-        firstRoofY[lz * CHUNK_SIZE + lx] = roofY;
+        firstRoofY[(pz + 1) * padW + (px + 1)] = roofY;
       }
     }
-    const computeLight = (wx: number, wy: number, wz: number, lx: number, lz: number): { lf: number; warm: number } => {
-      const roof = firstRoofY[lz * CHUNK_SIZE + lx];
+
+    const computeCellLight = (wx: number, wy: number, wz: number): { lf: number; warm: number } => {
+      const px = wx - startX + 1;
+      const pz = wz - startZ + 1;
+      let roof = -1;
+      if (px >= 0 && px < padW && pz >= 0 && pz < padW) {
+        roof = firstRoofY[pz * padW + px];
+      }
       // Strictly under a solid opaque roof/ceiling (tunnel or enclosed house) = dim shade!
       let lf = roof > wy ? 0.28 : 1.0;
       let warm = 0;
@@ -338,6 +353,68 @@ export class ChunkMesher {
         }
       }
       return { lf, warm };
+    };
+
+    const computeFaceLight = (
+      wx: number,
+      wy: number,
+      wz: number,
+      nx: number,
+      ny: number,
+      nz: number
+    ): { lf: number; warm: number } => {
+      const ax = wx + nx;
+      const ay = wy + ny;
+      const az = wz + nz;
+      if (ay >= WORLD_HEIGHT) return { lf: 1.0, warm: 0 };
+      if (!isOpaqueCeiling(this.getBlock(ax, ay, az))) {
+        return computeCellLight(ax, ay, az);
+      }
+      // Fallback: sample the brightest open neighbor of the block itself (fixes stacked blocks/walls!)
+      let best = computeCellLight(wx, wy, wz);
+      const dirs: [number, number, number][] = [
+        [1, 0, 0],
+        [-1, 0, 0],
+        [0, 0, 1],
+        [0, 0, -1],
+        [0, 1, 0],
+      ];
+      for (const [dx, dy, dz] of dirs) {
+        const sx = wx + dx;
+        const sy = wy + dy;
+        const sz = wz + dz;
+        if (!isOpaqueCeiling(this.getBlock(sx, sy, sz))) {
+          const c = computeCellLight(sx, sy, sz);
+          if (c.lf > best.lf) best = c;
+          else if (c.warm > best.warm) best = { lf: best.lf, warm: c.warm };
+        }
+      }
+      return best;
+    };
+
+    const getDoubleDoorSide = (
+      wx: number,
+      wy: number,
+      wz: number,
+      rot: BlockRotation
+    ): 'single' | 'left' | 'right' => {
+      const isUpper = this.getBlock(wx, wy - 1, wz) === 'wood_door';
+      const dx = rot % 2 === 1 ? 0 : 1;
+      const dz = rot % 2 === 1 ? 1 : 0;
+      const matchesDoor = (cx: number, cz: number): boolean => {
+        if (this.getBlock(cx, wy, cz) !== 'wood_door') return false;
+        const r = this.getBlockRotation(cx, wy, cz);
+        if (r % 2 !== rot % 2) return false;
+        const up = this.getBlock(cx, wy - 1, cz) === 'wood_door';
+        return up === isUpper;
+      };
+      let back = 0;
+      while (back < 32 && matchesDoor(wx - dx * (back + 1), wz - dz * (back + 1))) {
+        back++;
+      }
+      if (back % 2 === 1) return 'right';
+      if (matchesDoor(wx + dx, wz + dz)) return 'left';
+      return 'single';
     };
     const isSlimTrunk = (wx: number, wy: number, wz: number): boolean => {
       if (this.getBlock(wx, wy, wz) !== 'wood') return false;
@@ -355,7 +432,6 @@ export class ChunkMesher {
           const block = this.getBlock(x, y, z);
           if (block === 'air') continue;
           const tint = this.getBlockColor(x, y, z);
-          const { lf, warm } = computeLight(x, y, z, lx, lz);
 
           if (
             block === 'flower_red' ||
@@ -474,14 +550,19 @@ export class ChunkMesher {
           ) => {
             const bkt = getBucket(mk);
             const t = overrideTint === undefined ? tint : overrideTint;
-            const useLf = mk === 'glowMushroom' || mk === 'fireflyLampGlass' ? 1 : lf;
-            const useWarm = mk === 'glowMushroom' || mk === 'fireflyLampGlass' ? 0 : warm;
-            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, t, useLf, useWarm);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, t, useLf, useWarm);
-            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, t, useLf, useWarm);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, t, useLf, useWarm);
-            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, t, useLf, useWarm);
-            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t, useLf, useWarm);
+            const isEmissive = mk === 'glowMushroom' || mk === 'fireflyLampGlass';
+            const lpx = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, 1, 0, 0);
+            const lnx = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, -1, 0, 0);
+            const lpy = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, 0, 1, 0);
+            const lny = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, 0, -1, 0);
+            const lpz = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, 0, 0, 1);
+            const lnz = isEmissive ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, 0, 0, -1);
+            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, t, lpx.lf, lpx.warm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, t, lnx.lf, lnx.warm);
+            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, t, lpy.lf, lpy.warm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, t, lny.lf, lny.warm);
+            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, t, lpz.lf, lpz.warm);
+            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t, lnz.lf, lnz.warm);
           };
 
           if (block === 'glow_mushroom') {
@@ -700,30 +781,70 @@ export class ChunkMesher {
           }
 
           if (block === 'wood_window') {
-            const bkt = getBucket(tint ? 'woodWindowPainted' : 'woodWindow');
+            // Merged 3D rectangular window: outer frame bars match wood_wall thickness (0.34..0.66),
+            // seamless inner glass connects horizontally & vertically with coplanar adjacent windows!
             const rot = this.getBlockRotation(x, y, z);
-            if (rot % 2 === 1) {
-              // Spans along Z (faces X)
-              pushQuad(bkt, x, y, z, [[0.54, 0, 0], [0.54, 0, 1], [0.54, 1, 1], [0.54, 1, 0]], [1, 0, 0], 1, tint);
-              pushQuad(bkt, x, y, z, [[0.46, 0, 1], [0.46, 0, 0], [0.46, 1, 0], [0.46, 1, 1]], [-1, 0, 0], 1, tint);
+            const spanZ = rot % 2 === 1;
+            const dx = spanZ ? 0 : 1;
+            const dz = spanZ ? 1 : 0;
+            const isSameWindow = (wx: number, wy: number, wz: number): boolean =>
+              this.getBlock(wx, wy, wz) === 'wood_window' &&
+              this.getBlockRotation(wx, wy, wz) % 2 === rot % 2;
+
+            const hasLeft = isSameWindow(x - dx, y, z - dz);
+            const hasRight = isSameWindow(x + dx, y, z + dz);
+            const hasUp = isSameWindow(x, y + 1, z);
+            const hasDown = isSameWindow(x, y - 1, z);
+
+            const frameMat: keyof VoxelMaterialSet = tint ? 'woodWallPainted' : 'woodWall';
+            const pushWinBox = (u0: number, y0: number, v0: number, u1: number, y1: number, v1: number) => {
+              if (spanZ) pushBox(frameMat, v0, y0, u0, v1, y1, u1);
+              else pushBox(frameMat, u0, y0, v0, u1, y1, v1);
+            };
+
+            const f = 0.12;
+            const v0 = 0.34;
+            const v1 = 0.66;
+            if (!hasUp) pushWinBox(0, 1 - f, v0, 1, 1, v1); // Solid top lintel for easy placing above!
+            if (!hasDown) pushWinBox(0, 0, v0, 1, f, v1);
+            if (!hasLeft) pushWinBox(0, 0, v0, f, 1, v1);
+            if (!hasRight) pushWinBox(1 - f, 0, v0, 1, 1, v1);
+
+            const u0 = hasLeft ? 0 : f;
+            const u1 = hasRight ? 1 : 1 - f;
+            const gy0 = hasDown ? 0 : f;
+            const gy1 = hasUp ? 1 : 1 - f;
+            const gBkt = getBucket('windowGlass');
+            const gTint = tint ? tint : null;
+            if (spanZ) {
+              const fl1 = computeFaceLight(x, y, z, 1, 0, 0);
+              const fl2 = computeFaceLight(x, y, z, -1, 0, 0);
+              pushQuad(gBkt, x, y, z, [[0.53, gy0, u0], [0.53, gy0, u1], [0.53, gy1, u1], [0.53, gy1, u0]], [1, 0, 0], 1, gTint, fl1.lf, fl1.warm);
+              pushQuad(gBkt, x, y, z, [[0.47, gy0, u1], [0.47, gy0, u0], [0.47, gy1, u0], [0.47, gy1, u1]], [-1, 0, 0], 1, gTint, fl2.lf, fl2.warm);
             } else {
-              // Spans along X (faces Z)
-              pushQuad(bkt, x, y, z, [[0, 0, 0.54], [1, 0, 0.54], [1, 1, 0.54], [0, 1, 0.54]], [0, 0, 1], 1, tint);
-              pushQuad(bkt, x, y, z, [[1, 0, 0.46], [0, 0, 0.46], [0, 1, 0.46], [1, 1, 0.46]], [0, 0, -1], 1, tint);
+              const fl1 = computeFaceLight(x, y, z, 0, 0, 1);
+              const fl2 = computeFaceLight(x, y, z, 0, 0, -1);
+              pushQuad(gBkt, x, y, z, [[u0, gy0, 0.53], [u1, gy0, 0.53], [u1, gy1, 0.53], [u0, gy1, 0.53]], [0, 0, 1], 1, gTint, fl1.lf, fl1.warm);
+              pushQuad(gBkt, x, y, z, [[u1, gy0, 0.47], [u0, gy0, 0.47], [u0, gy1, 0.47], [u1, gy1, 0.47]], [0, 0, -1], 1, gTint, fl2.lf, fl2.warm);
             }
             continue;
           }
 
           if (block === 'wood_door') {
-            // 2-block-tall cohesive archway door: single 1.6-block leaf + 0.4-block rounded arch frame!
+            // 2-block-tall cohesive archway door — auto-pairs adjacent doors into wide double doors (Flügeltüren)!
             const rot = this.getBlockRotation(x, y, z);
             const open = this.isDoorOpen(x, y, z);
             const isUpper = this.getBlock(x, y - 1, z) === 'wood_door';
+            const side = getDoubleDoorSide(x, y, z, rot);
             const frameMat: keyof VoxelMaterialSet = tint ? 'woodFramePainted' : 'woodFrame';
             const leafMat: keyof VoxelMaterialSet = isUpper
               ? tint
                 ? 'woodDoorUpperPainted'
                 : 'woodDoorUpper'
+              : side === 'right'
+              ? tint
+                ? 'woodDoorLowerRightPainted'
+                : 'woodDoorLowerRight'
               : tint
               ? 'woodDoorLowerPainted'
               : 'woodDoorLower';
@@ -739,38 +860,62 @@ export class ChunkMesher {
               v1: number
             ) => {
               if (rot % 2 === 1) {
-                // Local u maps to Z, thickness v maps to X
                 pushBox(mk, v0, y0, u0, v1, y1, u1);
               } else {
-                // Local u maps to X, thickness v maps to Z
                 pushBox(mk, u0, y0, v0, u1, y1, v1);
               }
             };
 
-            // Side wooden jambs (stay fixed whether open or closed)
-            pushDoorBox(frameMat, 0.0, 0.0, 0.36, 0.11, 1.0, 0.64);
-            pushDoorBox(frameMat, 0.89, 0.0, 0.36, 1.0, 1.0, 0.64);
-
-            // Upper half: 0.4-block rounded archway lintel (Torbogen) above y = 0.60
-            if (isUpper) {
-              // Stepped rounded arch segments forming a gentle semicircular opening
-              pushDoorBox(frameMat, 0.11, 0.86, 0.36, 0.89, 1.0, 0.64);
-              pushDoorBox(frameMat, 0.11, 0.76, 0.36, 0.28, 0.86, 0.64);
-              pushDoorBox(frameMat, 0.72, 0.76, 0.36, 0.89, 0.86, 0.64);
-              pushDoorBox(frameMat, 0.11, 0.67, 0.36, 0.20, 0.76, 0.64);
-              pushDoorBox(frameMat, 0.80, 0.67, 0.36, 0.89, 0.76, 0.64);
-              pushDoorBox(frameMat, 0.11, 0.59, 0.36, 0.15, 0.67, 0.64);
-              pushDoorBox(frameMat, 0.85, 0.59, 0.36, 0.89, 0.67, 0.64);
-              // Subtle inner keystone arch band above the 1.6 leaf
-              pushDoorBox(frameMat, 0.28, 0.81, 0.38, 0.36, 0.86, 0.62);
-              pushDoorBox(frameMat, 0.64, 0.81, 0.38, 0.72, 0.86, 0.62);
-            }
-
-            // Unified 1.6-tall single door leaf (lower 1.0 + upper 0.6)
-            if (open) {
-              pushDoorBox(leafMat, 0.03, 0.0, 0.02, 0.17, leafTop, 0.94);
+            if (side === 'left') {
+              // Outer left jamb only (no divider in the middle!)
+              pushDoorBox(frameMat, 0.0, 0.0, 0.36, 0.11, 1.0, 0.64);
+              if (isUpper) {
+                pushDoorBox(frameMat, 0.11, 0.89, 0.36, 1.0, 1.0, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.78, 0.36, 0.34, 0.89, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.68, 0.36, 0.22, 0.78, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.59, 0.36, 0.16, 0.68, 0.64);
+                pushDoorBox(frameMat, 0.34, 0.84, 0.38, 0.56, 0.89, 0.62);
+              }
+              if (open) {
+                pushDoorBox(leafMat, 0.03, 0.0, 0.02, 0.17, leafTop, 0.94);
+              } else {
+                pushDoorBox(leafMat, 0.11, 0.0, 0.44, 0.99, leafTop, 0.56);
+              }
+            } else if (side === 'right') {
+              // Outer right jamb only (mirrored right half of wide arch!)
+              pushDoorBox(frameMat, 0.89, 0.0, 0.36, 1.0, 1.0, 0.64);
+              if (isUpper) {
+                pushDoorBox(frameMat, 0.0, 0.89, 0.36, 0.89, 1.0, 0.64);
+                pushDoorBox(frameMat, 0.66, 0.78, 0.36, 0.89, 0.89, 0.64);
+                pushDoorBox(frameMat, 0.78, 0.68, 0.36, 0.89, 0.78, 0.64);
+                pushDoorBox(frameMat, 0.84, 0.59, 0.36, 0.89, 0.68, 0.64);
+                pushDoorBox(frameMat, 0.44, 0.84, 0.38, 0.66, 0.89, 0.62);
+              }
+              if (open) {
+                pushDoorBox(leafMat, 0.83, 0.0, 0.02, 0.97, leafTop, 0.94);
+              } else {
+                pushDoorBox(leafMat, 0.01, 0.0, 0.44, 0.89, leafTop, 0.56);
+              }
             } else {
-              pushDoorBox(leafMat, 0.11, 0.0, 0.44, 0.89, leafTop, 0.56);
+              // Single door: both side jambs + compact rounded archway
+              pushDoorBox(frameMat, 0.0, 0.0, 0.36, 0.11, 1.0, 0.64);
+              pushDoorBox(frameMat, 0.89, 0.0, 0.36, 1.0, 1.0, 0.64);
+              if (isUpper) {
+                pushDoorBox(frameMat, 0.11, 0.86, 0.36, 0.89, 1.0, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.76, 0.36, 0.28, 0.86, 0.64);
+                pushDoorBox(frameMat, 0.72, 0.76, 0.36, 0.89, 0.86, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.67, 0.36, 0.20, 0.76, 0.64);
+                pushDoorBox(frameMat, 0.80, 0.67, 0.36, 0.89, 0.76, 0.64);
+                pushDoorBox(frameMat, 0.11, 0.59, 0.36, 0.15, 0.67, 0.64);
+                pushDoorBox(frameMat, 0.85, 0.59, 0.36, 0.89, 0.67, 0.64);
+                pushDoorBox(frameMat, 0.28, 0.81, 0.38, 0.36, 0.86, 0.62);
+                pushDoorBox(frameMat, 0.64, 0.81, 0.38, 0.72, 0.86, 0.62);
+              }
+              if (open) {
+                pushDoorBox(leafMat, 0.03, 0.0, 0.02, 0.17, leafTop, 0.94);
+              } else {
+                pushDoorBox(leafMat, 0.11, 0.0, 0.44, 0.89, leafTop, 0.56);
+              }
             }
             continue;
           }
@@ -894,7 +1039,8 @@ export class ChunkMesher {
               : block === 'wood' && tint
               ? 'woodPainted'
               : materialKeyForFace(block, name);
-            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint, isCutaway ? 1 : lf, isCutaway ? 0 : warm);
+            const fl = isCutaway ? { lf: 1, warm: 0 } : computeFaceLight(x, y, z, spec.dir[0], spec.dir[1], spec.dir[2]);
+            pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint, fl.lf, fl.warm);
           }
         }
       }
@@ -916,7 +1062,7 @@ export class ChunkMesher {
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
       const isTransparentPass =
-        isWater || mk === 'cutaway' || mk === 'web' || mk === 'woodWindow';
+        isWater || mk === 'cutaway' || mk === 'web' || mk === 'woodWindow' || mk === 'windowGlass';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
@@ -929,7 +1075,7 @@ export class ChunkMesher {
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'woodWindow';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'woodWindow' || mk === 'windowGlass';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

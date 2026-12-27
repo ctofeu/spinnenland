@@ -579,6 +579,17 @@ export class WorldSimulation {
     }
     this.dirtyChunks.add(key);
     if (
+      block === 'wood_door' ||
+      block === 'wood_window' ||
+      prevId === BLOCK_TO_ID.wood_door ||
+      prevId === BLOCK_TO_ID.wood_window
+    ) {
+      if (lx === 0 && cx > 0) this.dirtyChunks.add(chunkIndex(cx - 1, cz));
+      if (lx === CHUNK_SIZE - 1 && cx + 1 < this.worldChunksX) this.dirtyChunks.add(chunkIndex(cx + 1, cz));
+      if (lz === 0 && cz > 0) this.dirtyChunks.add(chunkIndex(cx, cz - 1));
+      if (lz === CHUNK_SIZE - 1 && cz + 1 < this.worldChunksZ) this.dirtyChunks.add(chunkIndex(cx, cz + 1));
+    }
+    if (
       block === 'firefly_lamp' ||
       block === 'glow_mushroom' ||
       prevId === BLOCK_TO_ID.firefly_lamp ||
@@ -614,6 +625,31 @@ export class WorldSimulation {
   private getDoorPairY(ix: number, iy: number, iz: number): number | null {
     if (iy > 0 && this.getBlock(ix, iy - 1, iz) === 'wood_door') return iy - 1;
     if (iy + 1 < WORLD_HEIGHT && this.getBlock(ix, iy + 1, iz) === 'wood_door') return iy + 1;
+    return null;
+  }
+
+  private getDoubleDoorPartner(ix: number, iy: number, iz: number): { x: number; z: number } | null {
+    const rot = this.blockRotations.get(`${ix},${iy},${iz}`) ?? 0;
+    const isUpper = iy > 0 && this.getBlock(ix, iy - 1, iz) === 'wood_door';
+    const dx = rot % 2 === 1 ? 0 : 1;
+    const dz = rot % 2 === 1 ? 1 : 0;
+    const matchesDoor = (cx: number, cz: number): boolean => {
+      if (this.getBlock(cx, iy, cz) !== 'wood_door') return false;
+      const r = this.blockRotations.get(`${cx},${iy},${cz}`) ?? 0;
+      if (r % 2 !== rot % 2) return false;
+      const up = iy > 0 && this.getBlock(cx, iy - 1, cz) === 'wood_door';
+      return up === isUpper;
+    };
+    let back = 0;
+    while (back < 32 && matchesDoor(ix - dx * (back + 1), iz - dz * (back + 1))) {
+      back++;
+    }
+    if (back % 2 === 1) {
+      return { x: ix - dx, z: iz - dz };
+    }
+    if (matchesDoor(ix + dx, iz + dz)) {
+      return { x: ix + dx, z: iz + dz };
+    }
     return null;
   }
 
@@ -1106,6 +1142,18 @@ export class WorldSimulation {
         if (block === 'wood_door') {
           this.setBlock(ix, iy + 1, iz, 'wood_door');
           this.blockRotations.set(`${ix},${iy + 1},${iz}`, rot ?? 0);
+          const partner = this.getDoubleDoorPartner(ix, iy, iz);
+          if (partner) {
+            const pKey = `${partner.x},${iy},${partner.z}`;
+            const partnerOpen = this.openDoors.has(pKey);
+            if (partnerOpen) {
+              this.openDoors.add(`${ix},${iy},${iz}`);
+              this.openDoors.add(`${ix},${iy + 1},${iz}`);
+            }
+            this.dirtyChunks.add(
+              chunkIndex(Math.floor(partner.x / CHUNK_SIZE), Math.floor(partner.z / CHUNK_SIZE))
+            );
+          }
         }
         // Trampolines are 2×2 from a single web_trampoline item!
         // Store corner code in blockRotations: 0=(0,0), 1=(1,0), 2=(1,1), 3=(0,1)
@@ -1861,15 +1909,21 @@ export class WorldSimulation {
       const iz = Math.floor(command.z);
       const dKey = `${ix},${iy},${iz}`;
       const pairY = this.getDoorPairY(ix, iy, iz);
+      const partner = this.getDoubleDoorPartner(ix, iy, iz);
+      const partnerPairY = partner ? this.getDoorPairY(partner.x, iy, partner.z) : null;
       const nowOpen = !this.openDoors.has(dKey);
-      if (nowOpen) {
-        this.openDoors.add(dKey);
-        if (pairY !== null) this.openDoors.add(`${ix},${pairY},${iz}`);
-      } else {
-        this.openDoors.delete(dKey);
-        if (pairY !== null) this.openDoors.delete(`${ix},${pairY},${iz}`);
+      const applyDoorOpen = (tx: number, ty: number, tz: number) => {
+        const k = `${tx},${ty},${tz}`;
+        if (nowOpen) this.openDoors.add(k);
+        else this.openDoors.delete(k);
+        this.dirtyChunks.add(chunkIndex(Math.floor(tx / CHUNK_SIZE), Math.floor(tz / CHUNK_SIZE)));
+      };
+      applyDoorOpen(ix, iy, iz);
+      if (pairY !== null) applyDoorOpen(ix, pairY, iz);
+      if (partner) {
+        applyDoorOpen(partner.x, iy, partner.z);
+        if (partnerPairY !== null) applyDoorOpen(partner.x, partnerPairY, partner.z);
       }
-      this.dirtyChunks.add(chunkIndex(Math.floor(ix / CHUNK_SIZE), Math.floor(iz / CHUNK_SIZE)));
       this.pendingEvents.push({ type: 'doorToggled', playerId: player.id, x: ix, y: iy, z: iz, open: nowOpen });
       return;
     }

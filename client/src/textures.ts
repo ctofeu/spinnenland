@@ -52,9 +52,12 @@ export interface VoxelMaterialSet {
   woodWindowPainted: THREE.MeshLambertMaterial;
   woodDoor: THREE.MeshLambertMaterial;
   woodDoorLower: THREE.MeshLambertMaterial;
+  woodDoorLowerRight: THREE.MeshLambertMaterial;
   woodDoorUpper: THREE.MeshLambertMaterial;
   woodDoorLowerPainted: THREE.MeshLambertMaterial;
+  woodDoorLowerRightPainted: THREE.MeshLambertMaterial;
   woodDoorUpperPainted: THREE.MeshLambertMaterial;
+  windowGlass: THREE.MeshLambertMaterial;
   woodStairs: THREE.MeshLambertMaterial;
   woodStairsPainted: THREE.MeshLambertMaterial;
   woodFrame: THREE.MeshLambertMaterial;
@@ -241,8 +244,27 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   const [winpc, winpctx] = makeCanvas();
   drawWindow(winpctx, '#f2f2f2', 'rgba(215,240,255,0.62)');
 
+  // Seamless clear window glass pane (for merged 3D rectangular multi-block windows!)
+  const [glc, glctx] = makeCanvas();
+  glctx.clearRect(0, 0, 32, 32);
+  glctx.fillStyle = 'rgba(179,229,252,0.52)';
+  glctx.fillRect(0, 0, 32, 32);
+  glctx.fillStyle = 'rgba(255,255,255,0.34)';
+  for (let i = 0; i < 10; i++) {
+    glctx.fillRect(4 + i, 14 - i, 3, 2);
+  }
+  for (let i = 0; i < 7; i++) {
+    glctx.fillRect(16 + i, 24 - i, 2, 2);
+  }
+
   // Unified single-leaf 1.6-block door split seamlessly into Lower (1.0) & Upper (0.6) textures!
-  const drawDoorLower = (ctx: CanvasRenderingContext2D, base: string, trim: string, knob: string) => {
+  const drawDoorLower = (
+    ctx: CanvasRenderingContext2D,
+    base: string,
+    trim: string,
+    knob: string,
+    handleLeft = false
+  ) => {
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, 32, 32);
     addNoise(ctx, 32, 14, 121);
@@ -257,11 +279,12 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     ctx.strokeStyle = trim;
     ctx.lineWidth = 2;
     ctx.strokeRect(5, 10, 22, 16);
-    // Single golden door handle near waist height (top edge of lower half)
+    // Single golden door handle near waist height (left or right side for double doors!)
+    const kx = handleLeft ? 5 : 22;
     ctx.fillStyle = knob;
-    ctx.fillRect(22, 4, 5, 4);
+    ctx.fillRect(kx, 4, 5, 4);
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(23, 7, 4, 1);
+    ctx.fillRect(handleLeft ? kx : kx + 1, 7, 4, 1);
   };
   const drawDoorUpper = (ctx: CanvasRenderingContext2D, base: string, trim: string) => {
     ctx.fillStyle = base;
@@ -279,11 +302,15 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     ctx.strokeRect(5, 6, 22, 20);
   };
   const [drlc, drlctx] = makeCanvas();
-  drawDoorLower(drlctx, '#c99764', '#976c41', '#ffd54f');
+  drawDoorLower(drlctx, '#c99764', '#976c41', '#ffd54f', false);
+  const [drlrc, drlrctx] = makeCanvas();
+  drawDoorLower(drlrctx, '#c99764', '#976c41', '#ffd54f', true);
   const [druc, dructx] = makeCanvas();
   drawDoorUpper(dructx, '#c99764', '#976c41');
   const [drlpc, drlpctx] = makeCanvas();
-  drawDoorLower(drlpctx, '#f4f4f4', '#cfcfcf', '#ffd54f');
+  drawDoorLower(drlpctx, '#f4f4f4', '#cfcfcf', '#ffd54f', false);
+  const [drlrpc, drlrpctx] = makeCanvas();
+  drawDoorLower(drlrpctx, '#f4f4f4', '#cfcfcf', '#ffd54f', true);
   const [drupc, drupctx] = makeCanvas();
   drawDoorUpper(drupctx, '#f4f4f4', '#cfcfcf');
 
@@ -474,6 +501,11 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       side: THREE.DoubleSide,
       vertexColors: true,
     }),
+    woodDoorLowerRight: new THREE.MeshLambertMaterial({
+      map: toTexture(drlrc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
     woodDoorUpper: new THREE.MeshLambertMaterial({
       map: toTexture(druc),
       side: THREE.DoubleSide,
@@ -484,8 +516,21 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       side: THREE.DoubleSide,
       vertexColors: true,
     }),
+    woodDoorLowerRightPainted: new THREE.MeshLambertMaterial({
+      map: toTexture(drlrpc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
     woodDoorUpperPainted: new THREE.MeshLambertMaterial({
       map: toTexture(drupc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    windowGlass: new THREE.MeshLambertMaterial({
+      map: toTexture(glc),
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
       side: THREE.DoubleSide,
       vertexColors: true,
     }),

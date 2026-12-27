@@ -2081,6 +2081,46 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p2.sleeping).toBe(false);
   });
 
+  it('pairs two adjacent wood_door blocks into a synchronized double door while a 3rd toggles independently', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3 });
+    const p = sim.connectPlayer('p1');
+    const baseX = Math.floor(p.x);
+    const baseY = Math.floor(p.y);
+    const baseZ = Math.floor(p.z) + 1;
+
+    // Clear 3 adjacent spots along X
+    for (let dx = 0; dx < 3; dx++) {
+      sim.setBlock(baseX + dx, baseY, baseZ, 'air');
+      sim.setBlock(baseX + dx, baseY + 1, baseZ, 'air');
+      sim.setBlock(baseX + dx, baseY, baseZ, 'wood_door');
+      sim.setBlock(baseX + dx, baseY + 1, baseZ, 'wood_door');
+      sim.blockRotations.set(`${baseX + dx},${baseY},${baseZ}`, 0);
+      sim.blockRotations.set(`${baseX + dx},${baseY + 1},${baseZ}`, 0);
+    }
+
+    // Click door 0 -> opens BOTH door 0 and door 1 (both lower & upper halves), leaves door 2 closed!
+    sim.enqueueCommand(p.id, { type: 'interact', x: baseX + 0.5, y: baseY, z: baseZ + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.openDoors.has(`${baseX},${baseY},${baseZ}`)).toBe(true);
+    expect(sim.openDoors.has(`${baseX},${baseY + 1},${baseZ}`)).toBe(true);
+    expect(sim.openDoors.has(`${baseX + 1},${baseY},${baseZ}`)).toBe(true);
+    expect(sim.openDoors.has(`${baseX + 1},${baseY + 1},${baseZ}`)).toBe(true);
+    expect(sim.openDoors.has(`${baseX + 2},${baseY},${baseZ}`)).toBe(false);
+
+    // Click door 1 -> closes BOTH door 0 and door 1 together
+    sim.enqueueCommand(p.id, { type: 'interact', x: baseX + 1.5, y: baseY, z: baseZ + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.openDoors.has(`${baseX},${baseY},${baseZ}`)).toBe(false);
+    expect(sim.openDoors.has(`${baseX + 1},${baseY},${baseZ}`)).toBe(false);
+
+    // Click door 2 -> opens ONLY door 2 independently
+    sim.enqueueCommand(p.id, { type: 'interact', x: baseX + 2.5, y: baseY, z: baseZ + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.openDoors.has(`${baseX + 2},${baseY},${baseZ}`)).toBe(true);
+    expect(sim.openDoors.has(`${baseX},${baseY},${baseZ}`)).toBe(false);
+    expect(sim.openDoors.has(`${baseX + 1},${baseY},${baseZ}`)).toBe(false);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());
