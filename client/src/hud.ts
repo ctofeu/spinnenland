@@ -262,6 +262,7 @@ export interface HudRenderState {
   sessionMode: 'local' | 'lan' | 'p2p-host' | 'p2p-client';
   sessionConnected: boolean;
   peerCount: number;
+  isHostAdmin?: boolean;
   roomCode: string;
   joinUrl: string;
   qrSvg: string;
@@ -1655,9 +1656,11 @@ export class HudUI {
       this.qrLink.href = state.joinUrl;
     }
 
-    // Host cleanup button (shown when frozen players exist on LAN or Browser-P2P host)
+    // Host cleanup button (shown when frozen players exist and viewer is the host admin)
     const showCleanup =
-      (state.sessionMode === 'lan' || state.sessionMode === 'p2p-host') && state.frozenCount > 0;
+      state.isHostAdmin !== false &&
+      (state.sessionMode === 'lan' || state.sessionMode === 'p2p-host') &&
+      state.frozenCount > 0;
     this.cleanupBtn.classList.toggle('hidden', !showCleanup);
     if (showCleanup) {
       this.cleanupBadge.textContent = `${state.frozenCount}`;
@@ -1783,9 +1786,10 @@ export class HudUI {
 
     // Info modal world generator & host-only bedtime controls
     const canGenerateWorld =
-      state.sessionMode === 'local' ||
-      state.sessionMode === 'p2p-host' ||
-      state.sessionMode === 'lan';
+      state.isHostAdmin !== false &&
+      (state.sessionMode === 'local' ||
+        state.sessionMode === 'p2p-host' ||
+        state.sessionMode === 'lan');
     this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
     this.bedtimeSection.classList.toggle('hidden', !canGenerateWorld);
 

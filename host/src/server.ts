@@ -7,7 +7,8 @@ import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
 import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS, clampWorldChunks, randomWorldSeed } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
-import type { ClientCommand, ServerMessage } from '@shared/types';
+import { isValidClientCommand } from '@shared/validation';
+import type { ServerMessage } from '@shared/types';
 import { SaveManager, type RecoveryStatus } from './saveManager';
 
 export interface HostOptions {
@@ -121,6 +122,11 @@ function generateRoomCode(): string {
   return code;
 }
 
+export function isLoopbackAddress(addr?: string): boolean {
+  if (!addr) return false;
+  return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+}
+
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -189,6 +195,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
         pendingRecovery: recovery.available ? recovery : null,
         playerCount: sim.players.size,
         frozenCount,
+        isHostAdmin: isLoopbackAddress(req.socket.remoteAddress),
         seed: sim.seed,
         sizeChunks: sim.worldChunksX,
         walkableClouds: sim.walkableClouds,
@@ -210,12 +217,20 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
     }
 
     if (req.method === 'POST' && pathname === '/api/host/cleanup-disconnected') {
+      if (!isLoopbackAddress(req.socket.remoteAddress)) {
+        sendJson(res, 403, { ok: false, message: 'Host-only endpoint' });
+        return;
+      }
       const removed = sim.cleanupDisconnectedPlayers();
       sendJson(res, 200, { ok: true, removed });
       return;
     }
 
     if (req.method === 'POST' && pathname === '/api/host/recover') {
+      if (!isLoopbackAddress(req.socket.remoteAddress)) {
+        sendJson(res, 403, { ok: false, message: 'Host-only endpoint' });
+        return;
+      }
       const autosave = saveManager.readAutosave();
       if (!autosave) {
         sendJson(res, 404, { ok: false, message: 'No valid autosave found' });
@@ -230,6 +245,10 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
     }
 
     if (req.method === 'POST' && pathname === '/api/host/discard-autosave') {
+      if (!isLoopbackAddress(req.socket.remoteAddress)) {
+        sendJson(res, 403, { ok: false, message: 'Host-only endpoint' });
+        return;
+      }
       saveManager.discardAutosave();
       recovery = { ...recovery, available: false };
       sendJson(res, 200, { ok: true, discarded: true });
@@ -237,6 +256,10 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
     }
 
     if (req.method === 'POST' && pathname === '/api/host/new-world') {
+      if (!isLoopbackAddress(req.socket.remoteAddress)) {
+        sendJson(res, 403, { ok: false, message: 'Host-only endpoint' });
+        return;
+      }
       let body = '';
       req.on('data', (chunk) => {
         body += String(chunk);
@@ -398,15 +421,14 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
       snapshot: sim.getSnapshot(true, []),
     });
 
+    const isHostAdmin = isLoopbackAddress(req.socket.remoteAddress);
+
     ws.on('message', (data) => {
       try {
         const parsed: unknown = JSON.parse(String(data));
-        if (
-          parsed &&
-          typeof parsed === 'object' &&
-          typeof (parsed as { type?: unknown }).type === 'string'
-        ) {
-          sim.enqueueCommand(playerId, parsed as ClientCommand);
+        if (isValidClientCommand(parsed)) {
+          if (parsed.type === 'setBedtimeMode' && !isHostAdmin) return;
+          sim.enqueueCommand(playerId, parsed);
         }
       } catch {
         // Ignore malformed client message safely

@@ -1,5 +1,6 @@
 import type { MessageAction, Room } from 'trystero';
 import {
+  AUTOSAVE_INTERVAL_MS,
   BLOCK_PALETTE,
   CHUNK_SIZE,
   TICK_INTERVAL_MS,
@@ -10,6 +11,7 @@ import {
 import { decodeChunkRLE } from '@shared/rle';
 import { serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
+import { isValidClientCommand } from '@shared/validation';
 import type {
   BlockRotation,
   BlockType,
@@ -20,6 +22,7 @@ import type {
   WorldGenOptions,
   WorldSnapshot,
 } from '@shared/types';
+import { loadLocalWorldSave, saveLocalWorldSave } from './localSaveStore';
 
 export type SessionMode = 'local' | 'lan' | 'p2p-host' | 'p2p-client';
 
@@ -31,6 +34,7 @@ export interface SessionInfo {
   frozenCount: number;
   connected?: boolean;
   peerCount?: number;
+  isHostAdmin?: boolean;
   seed?: number;
   sizeChunks?: number;
   walkableClouds?: boolean;
@@ -335,6 +339,8 @@ class RemoteWorldStore {
     }
     return serializeSave({
       seed: snap.seed,
+      worldChunksX: snap.worldChunksX,
+      worldChunksZ: snap.worldChunksZ,
       chunks,
       players: snap.players,
       personalSpiders: snap.personalSpiders,
@@ -346,6 +352,11 @@ class RemoteWorldStore {
       blockColors: this.blockColors,
       blockRotations: this.blockRotations,
       openDoors: Array.from(this.openDoors),
+      nightMode: snap.nightMode,
+      dayTime: snap.dayTime,
+      dayCount: snap.dayCount,
+      nightBalloon: snap.nightBalloon ?? null,
+      glowCocoon: snap.glowCocoon ?? null,
     });
   }
 }
@@ -357,6 +368,15 @@ export class LocalGameAdapter implements GameAdapter {
   private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
   private statusListener: (() => void) | null = null;
   private timer: number | null = null;
+  private autosaveTimer: number | null = null;
+  private handlePageHide = () => {
+    this.persistAutosave();
+  };
+  private handleVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      this.persistAutosave();
+    }
+  };
 
   // Optional on-demand WebRTC P2P Browser-Host state
   private p2pRoom: Room | null = null;
@@ -368,10 +388,29 @@ export class LocalGameAdapter implements GameAdapter {
   private p2pJoinUrl = '';
   private p2pQrSvg = '';
 
-  constructor(seed = randomWorldSeed(), options: WorldGenOptions = {}) {
+  constructor(
+    seed = randomWorldSeed(),
+    options: WorldGenOptions = {},
+    initialSave: SpinnenlandSaveFile | null = null
+  ) {
     this.playerId = getOrCreatePlayerId();
     this.sim = new WorldSimulation(seed, options);
+    if (initialSave) {
+      try {
+        this.sim.loadSave(initialSave);
+      } catch {
+        // Fallback cleanly to freshly generated world if autosave fails to load
+      }
+    }
     this.sim.connectPlayer(this.playerId);
+  }
+
+  private persistAutosave(): void {
+    try {
+      void saveLocalWorldSave(this.sim.exportSave());
+    } catch {
+      // Ignore silent browser storage errors
+    }
   }
 
   get mode(): SessionMode {
@@ -396,6 +435,7 @@ export class LocalGameAdapter implements GameAdapter {
         frozenCount: this.getFrozenCount(),
         connected: true,
         peerCount: this.peerToPlayer.size,
+        isHostAdmin: true,
         seed: this.sim.seed,
         sizeChunks: this.sim.worldChunksX,
         walkableClouds: this.sim.walkableClouds,
@@ -410,6 +450,7 @@ export class LocalGameAdapter implements GameAdapter {
       frozenCount: this.getFrozenCount(),
       connected: true,
       peerCount: 0,
+      isHostAdmin: true,
       seed: this.sim.seed,
       sizeChunks: this.sim.worldChunksX,
       walkableClouds: this.sim.walkableClouds,
@@ -468,10 +509,10 @@ export class LocalGameAdapter implements GameAdapter {
         const clientPlayerId = this.peerToPlayer.get(peerId);
         if (!clientPlayerId) return;
         try {
-          const cmd = JSON.parse(raw) as ClientCommand;
-          if (cmd && typeof cmd === 'object' && typeof cmd.type === 'string') {
-            if (cmd.type === 'setBedtimeMode') return; // Host-only control
-            this.sim.enqueueCommand(clientPlayerId, cmd);
+          const parsed: unknown = JSON.parse(raw);
+          if (isValidClientCommand(parsed)) {
+            if (parsed.type === 'setBedtimeMode') return; // Host-only control
+            this.sim.enqueueCommand(clientPlayerId, parsed);
           }
         } catch {
           // Ignore malformed peer command
@@ -546,6 +587,7 @@ export class LocalGameAdapter implements GameAdapter {
   async importSave(save: SpinnenlandSaveFile): Promise<void> {
     this.sim.loadSave(save);
     this.sim.connectPlayer(this.playerId);
+    this.persistAutosave();
     const fullSnap = this.sim.getSnapshot(true, []);
     this.listener?.(fullSnap, 'all');
     if (this.peerToPlayer.size > 0) {
@@ -583,6 +625,7 @@ export class LocalGameAdapter implements GameAdapter {
       this.sim.connectPlayer(remotePlayerId);
     }
     const fullSnap = this.sim.getSnapshot(true, []);
+    this.persistAutosave();
     this.listener?.(fullSnap, 'all');
     if (this.peerToPlayer.size > 0) {
       this.broadcastToPeers({ type: 'snapshot', snapshot: fullSnap });
@@ -600,8 +643,14 @@ export class LocalGameAdapter implements GameAdapter {
 
   async start(): Promise<void> {
     this.listener?.(this.sim.getSnapshot(true, []), 'all');
+    this.autosaveTimer = window.setInterval(() => this.persistAutosave(), AUTOSAVE_INTERVAL_MS);
+    window.addEventListener('pagehide', this.handlePageHide);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.timer = window.setInterval(() => {
       const events = this.sim.tick(TICK_INTERVAL_MS);
+      if (events.some((e) => e.type === 'bedtimeReached')) {
+        this.persistAutosave();
+      }
       const dirty = this.sim.consumeDirtyChunks();
       const updates = this.sim.consumeChunkUpdates();
       const waterChanged = this.sim.consumeWaterChanged();
@@ -623,10 +672,17 @@ export class LocalGameAdapter implements GameAdapter {
   }
 
   dispose(): void {
+    this.persistAutosave();
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.autosaveTimer !== null) {
+      clearInterval(this.autosaveTimer);
+      this.autosaveTimer = null;
+    }
+    window.removeEventListener('pagehide', this.handlePageHide);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.p2pRoom) {
       const r = this.p2pRoom;
       this.p2pRoom = null;
@@ -712,6 +768,7 @@ export class LanGameAdapter implements GameAdapter {
         qrSvg: data.qrSvg ?? '',
         frozenCount: data.frozenCount ?? 0,
         connected: this.ws?.readyState === WebSocket.OPEN,
+        isHostAdmin: Boolean(data.isHostAdmin),
         seed: data.seed,
         sizeChunks: data.sizeChunks,
         walkableClouds: data.walkableClouds,
@@ -822,6 +879,7 @@ export class P2pClientAdapter implements GameAdapter {
       frozenCount: 0,
       connected: this.connected,
       peerCount: this.connected ? 1 : 0,
+      isHostAdmin: false,
     };
   }
 
@@ -999,29 +1057,32 @@ export async function createGameAdapter(): Promise<GameAdapter> {
           joinUrl: data.joinUrl ?? window.location.href,
           qrSvg: data.qrSvg ?? '',
           frozenCount: data.frozenCount ?? 0,
+          isHostAdmin: Boolean(data.isHostAdmin),
         });
       }
     }
   } catch {
     // No LAN host detected (e.g. GitHub Pages) -> start local singleplayer (hostable via QR button)
   }
-  // No LAN host detected (e.g. GitHub Pages) -> parse ?seed=, ?size=, ?clouds= (default: random 7x7 with clouds)
+  // No LAN host detected (e.g. GitHub Pages) -> parse ?seed=, ?size=, ?clouds=, ?night=
   const params = new URLSearchParams(window.location.search);
   const rawSeed = params.get('seed');
+  const rawSize = params.get('size');
+  const rawClouds = params.get('clouds');
+  const rawNight = params.get('night');
+  const hasExplicitWorldParams =
+    rawSeed !== null || rawSize !== null || rawClouds !== null || rawNight !== null;
+
   const parsedSeed = rawSeed !== null ? Number.parseInt(rawSeed, 10) : NaN;
   const seed = Number.isFinite(parsedSeed) ? parsedSeed : randomWorldSeed();
-
-  const rawSize = params.get('size');
   const parsedSize = rawSize !== null ? Number.parseInt(rawSize, 10) : NaN;
   const sizeChunks = Number.isFinite(parsedSize) ? clampWorldChunks(parsedSize) : undefined;
-
-  const rawClouds = params.get('clouds');
   const walkableClouds =
     rawClouds !== null ? rawClouds !== '0' && rawClouds.toLowerCase() !== 'false' : true;
-
-  const rawNight = params.get('night');
   const nightMode =
     rawNight !== null ? rawNight !== '0' && rawNight.toLowerCase() !== 'false' : true;
 
-  return new LocalGameAdapter(seed, { sizeChunks, walkableClouds, nightMode });
+  // Restore last silently autosaved browser world when no explicit URL world params are given
+  const saved = hasExplicitWorldParams ? null : await loadLocalWorldSave();
+  return new LocalGameAdapter(seed, { sizeChunks, walkableClouds, nightMode }, saved);
 }

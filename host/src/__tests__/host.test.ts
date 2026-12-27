@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { validateSaveFile } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
+import { isValidClientCommand } from '@shared/validation';
 import type { ServerMessage } from '@shared/types';
 import { SaveManager } from '../saveManager';
-import { createSpinnenlandHost, renderTerminalQr, type SpinnenlandHost } from '../server';
+import { createSpinnenlandHost, isLoopbackAddress, renderTerminalQr, type SpinnenlandHost } from '../server';
 
 const tempDirs: string[] = [];
 
@@ -225,5 +226,27 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
     // Top and bottom quiet-zone rows are pure spaces (no trailing half-block stripe)
     expect(stripAnsi(lines[0]).trim()).toBe('');
     expect(stripAnsi(lines[lines.length - 1]).trim()).toBe('');
+  });
+
+  it('validates client commands at runtime and detects loopback host admins strictly', () => {
+    expect(isValidClientCommand({ type: 'moveTo', x: 1, y: 2, z: 3 })).toBe(true);
+    expect(isValidClientCommand({ type: 'setBedtimeMode', dusks: 1 })).toBe(true);
+    expect(isValidClientCommand({ type: 'placeBlock', x: 1, y: 2, z: 3, item: 'wood', rotation: 2 })).toBe(true);
+    expect(isValidClientCommand({ type: 'stopMove' })).toBe(true);
+
+    // Reject malformed payloads
+    expect(isValidClientCommand(null)).toBe(false);
+    expect(isValidClientCommand({ type: 'unknownCmd' })).toBe(false);
+    expect(isValidClientCommand({ type: 'moveTo', x: Number.NaN, y: 2, z: 3 })).toBe(false);
+    expect(isValidClientCommand({ type: 'setBedtimeMode', dusks: 9 })).toBe(false);
+    expect(isValidClientCommand({ type: 'placeBlock', x: 1, y: 2, z: 3, item: '' })).toBe(false);
+    expect(isValidClientCommand({ type: 'paint', targetType: 'block', x: 1, y: 2, z: 3, color: 'neon' })).toBe(false);
+
+    // Loopback detection
+    expect(isLoopbackAddress('127.0.0.1')).toBe(true);
+    expect(isLoopbackAddress('::1')).toBe(true);
+    expect(isLoopbackAddress('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopbackAddress('192.168.10.42')).toBe(false);
+    expect(isLoopbackAddress(undefined)).toBe(false);
   });
 });

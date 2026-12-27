@@ -655,6 +655,7 @@ async function bootstrap(): Promise<void> {
       sessionMode: session.mode,
       sessionConnected: session.connected ?? true,
       peerCount: session.peerCount ?? 0,
+      isHostAdmin: session.isHostAdmin,
       roomCode: session.roomCode,
       joinUrl: session.joinUrl,
       qrSvg: session.qrSvg,
@@ -857,6 +858,19 @@ async function bootstrap(): Promise<void> {
 
   adapter.onSessionChange?.(() => syncHud());
   await adapter.start();
+
+  // Register offline PWA service worker for static/GitHub-Pages deployments (not LAN host)
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && adapter.mode !== 'lan') {
+    window.addEventListener(
+      'load',
+      () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {
+          // Non-fatal if browser blocks service workers
+        });
+      },
+      { once: true }
+    );
+  }
 
   // Intercept right-click cleanly (no browser context menu)
   window.addEventListener('contextmenu', (e) => {
