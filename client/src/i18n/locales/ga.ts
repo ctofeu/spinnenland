@@ -33,12 +33,6 @@ const ga: TranslationDict = {
     glow_mushroom: "Beacán lonrach (25 s)",
     firefly_lamp: "Lampa cuileog tintrí (solas buan)",
   },
-  tools: {
-    hand: 'Lámh (gníomh)',
-    pickaxe: 'Piocóid (cloch)',
-    shovel: 'Sluasaid (cré/féar/gaineamh)',
-    axe: 'Tua (adhmad)',
-  },
   hats: {
     cap: 'Hata: caipín',
     crown: 'Hata: coróin',
@@ -103,8 +97,6 @@ const ga: TranslationDict = {
     flyNeedsFan: 'Teastaíonn gaothrán síoda — iarr ar an damhán alla!',
     buildDownOn: 'Tóg síos: AR SIÚL (staighre & dréimire)',
     buildDownOff: 'Tóg síos: AS',
-    brushTooltip: 'Scuab (péinteáil bloic & balúin)',
-    autoToolTooltip: 'Uirlis uathoibríoch: {tool}',
     pointerTooltip: 'Siúil, idirghníomhaigh & tochail (gan bloc)',
     invOpenTooltip: 'Oscail mála & ceardaíocht (I)',
     invTitleTooltip: 'Mála & ceardaíocht',

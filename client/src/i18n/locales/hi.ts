@@ -33,12 +33,6 @@ const hi: TranslationDict = {
     glow_mushroom: "चमकता मशरूम (25 सेकंड)",
     firefly_lamp: "जुगनू लैंप (स्थायी रोशनी)",
   },
-  tools: {
-    hand: 'हाथ (इस्तेमाल)',
-    pickaxe: 'कुदाल (पत्थर)',
-    shovel: 'फावड़ा (मिट्टी/घास/रेत)',
-    axe: 'कुल्हाड़ी (लकड़ी)',
-  },
   hats: {
     cap: 'टोपी: कैप',
     crown: 'टोपी: मुकुट',
@@ -103,8 +97,6 @@ const hi: TranslationDict = {
     flyNeedsFan: 'रेशमी पंखा चाहिए — मकड़ी से बुनवाएँ!',
     buildDownOn: 'नीचे निर्माण: चालू (सीढ़ियाँ)',
     buildDownOff: 'नीचे निर्माण: बंद',
-    brushTooltip: 'ब्रश (ब्लॉक और गुब्बारे रंगें)',
-    autoToolTooltip: 'ऑटो औज़ार: {tool}',
     pointerTooltip: 'चलना, उपयोग और खोदना (कोई ब्लॉक नहीं)',
     invOpenTooltip: 'बैग और निर्माण खोलें (I)',
     invTitleTooltip: 'बैग और निर्माण',

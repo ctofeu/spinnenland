@@ -29,7 +29,7 @@ import {
 } from '@shared/constants';
 import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
 import { deserializeSave, validateSaveFile } from '@shared/saveFormat';
-import { WorldSimulation, getAutoTool } from '@shared/simulation';
+import { WorldSimulation } from '@shared/simulation';
 import { AutoFallbackDetector } from '../../../client/src/input';
 
 function tickLureComplete(sim: WorldSimulation) {
@@ -406,12 +406,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(pet.workState).toBe('idle');
   });
 
-  it('selects auto-tool correctly and crafts only when ingredients are available', () => {
-    expect(getAutoTool('stone', 'mine')).toBe('pickaxe');
-    expect(getAutoTool('dirt', 'mine')).toBe('shovel');
-    expect(getAutoTool('wood', 'mine')).toBe('axe');
-    expect(getAutoTool('stone', 'interact')).toBe('hand');
-
+  it('crafts only when ingredients are available', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory = { wood: 1 };

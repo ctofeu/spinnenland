@@ -33,12 +33,6 @@ const pl: TranslationDict = {
     glow_mushroom: "Świecący grzyb (25 s)",
     firefly_lamp: "Lampa ze świetlików (stałe światło)",
   },
-  tools: {
-    hand: 'Ręka (interakcja)',
-    pickaxe: 'Kilof (kamień)',
-    shovel: 'Łopata (ziemia/trawa/piasek)',
-    axe: 'Siekiera (drewno)',
-  },
   hats: {
     cap: 'Czapka z daszkiem',
     crown: 'Korona',
@@ -103,8 +97,6 @@ const pl: TranslationDict = {
     flyNeedsFan: 'Potrzebny jedwabny wachlarz — poproś pająka!',
     buildDownOn: 'Budowanie w dół: WŁ (schody i drabiny)',
     buildDownOff: 'Budowanie w dół: WYŁ',
-    brushTooltip: 'Pędzel (maluj klocki i balony)',
-    autoToolTooltip: 'Auto-narzędzie: {tool}',
     pointerTooltip: 'Chodzenie, interakcja i kopanie (bez klocka)',
     invOpenTooltip: 'Otwórz plecak i tworzenie (I)',
     invTitleTooltip: 'Plecak i tworzenie',

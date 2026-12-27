@@ -57,7 +57,6 @@ function extractPlaceholders(value: string): string[] {
 
 const SECTIONS: (keyof TranslationDict)[] = [
   'items',
-  'tools',
   'hats',
   'faces',
   'spiderRoles',

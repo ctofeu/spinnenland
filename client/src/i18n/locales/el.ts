@@ -33,12 +33,6 @@ const el: TranslationDict = {
     glow_mushroom: "Φωτεινό μανιτάρι (25 δευτ.)",
     firefly_lamp: "Φανάρι πυγολαμπίδων (μόνιμο φως)",
   },
-  tools: {
-    hand: 'Χέρι (αλληλεπίδραση)',
-    pickaxe: 'Αξίνα (πέτρα)',
-    shovel: 'Φτυάρι (χώμα/γρασίδι/άμμος)',
-    axe: 'Τσεκούρι (ξύλο)',
-  },
   hats: {
     cap: 'Καπέλο: jockey',
     crown: 'Καπέλο: κορώνα',
@@ -103,8 +97,6 @@ const el: TranslationDict = {
     flyNeedsFan: 'Χρειάζεται μεταξωτή βεντάλια — ζήτα από την αράχνη!',
     buildDownOn: 'Χτίσιμο προς τα κάτω: ΝΑΙ (σκάλες)',
     buildDownOff: 'Χτίσιμο προς τα κάτω: ΟΧΙ',
-    brushTooltip: 'Πινέλο (βάψε τουβλάκια & μπαλόνια)',
-    autoToolTooltip: 'Αυτόματο εργαλείο: {tool}',
     pointerTooltip: 'Περπάτημα, δράση & σκάψιμο (χωρίς μπλοκ)',
     invOpenTooltip: 'Άνοιγμα σακιδίου & κατασκευών (I)',
     invTitleTooltip: 'Σακίδιο & κατασκευές',

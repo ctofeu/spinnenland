@@ -33,12 +33,6 @@ const vi: TranslationDict = {
     glow_mushroom: "Nấm phát sáng (25 giây)",
     firefly_lamp: "Đèn đom đóm (sáng mãi mãi)",
   },
-  tools: {
-    hand: 'Tay (tương tác)',
-    pickaxe: 'Cuốc chim (đá)',
-    shovel: 'Xẻng (đất/cỏ/cát)',
-    axe: 'Rìu (gỗ)',
-  },
   hats: {
     cap: 'Mũ: lưỡi trai',
     crown: 'Mũ: vương miện',
@@ -103,8 +97,6 @@ const vi: TranslationDict = {
     flyNeedsFan: 'Cần quạt lụa — nhờ nhện dệt nhé!',
     buildDownOn: 'Xây xuống dưới: BẬT (thang & cầu thang)',
     buildDownOff: 'Xây xuống dưới: TẮT',
-    brushTooltip: 'Cọ vẽ (tô màu khối & bóng)',
-    autoToolTooltip: 'Công cụ tự động: {tool}',
     pointerTooltip: 'Đi, tương tác & đào (không chọn khối)',
     invOpenTooltip: 'Mở túi & chế tạo (I)',
     invTitleTooltip: 'Túi & chế tạo',

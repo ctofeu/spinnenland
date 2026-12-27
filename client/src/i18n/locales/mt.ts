@@ -33,12 +33,6 @@ const mt: TranslationDict = {
     glow_mushroom: "Faqqiegħ li jiddi (25 s)",
     firefly_lamp: "Fanal tan-nemus tad-dawl (dawl permanenti)",
   },
-  tools: {
-    hand: 'Id (interaġixxi)',
-    pickaxe: 'Baqqun (ġebel)',
-    shovel: 'Pala (ħamrija/ħaxix/ramel)',
-    axe: 'Manna (injam)',
-  },
   hats: {
     cap: 'Kappell: beritta',
     crown: 'Kappell: kuruna',
@@ -103,8 +97,6 @@ const mt: TranslationDict = {
     flyNeedsFan: 'Jeħtieġ mrewħa tal-ħarir — itlob lill-brimba!',
     buildDownOn: 'Ibni ’l isfel: IXGĦEL (taraġ u slielem)',
     buildDownOff: 'Ibni ’l isfel: ITFI',
-    brushTooltip: 'Pinzell (żebgħa blokki u bżieżaq)',
-    autoToolTooltip: 'Għodda awtomatika: {tool}',
     pointerTooltip: 'Imxi, interaġixxi u ħaffer (mingħajr blokka)',
     invOpenTooltip: 'Iftaħ il-borża u s-sengħa (I)',
     invTitleTooltip: 'Borża u sengħa',

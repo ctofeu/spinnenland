@@ -33,12 +33,6 @@ const hu: TranslationDict = {
     glow_mushroom: "Világító gomba (25 mp)",
     firefly_lamp: "Szentjánosbogár-lámpa (örök fény)",
   },
-  tools: {
-    hand: 'Kéz (használat)',
-    pickaxe: 'Csákány (kő)',
-    shovel: 'Ásó (föld/fű/homok)',
-    axe: 'Fejsze (fa)',
-  },
   hats: {
     cap: 'Sapka: baseballsapka',
     crown: 'Kalap: korona',
@@ -103,8 +97,6 @@ const hu: TranslationDict = {
     flyNeedsFan: 'Selyemlegyező kell — szőtesd a pókkal!',
     buildDownOn: 'Lefelé építés: BE (lépcsők és létrák)',
     buildDownOff: 'Lefelé építés: KI',
-    brushTooltip: 'Ecset (kockák és lufik festése)',
-    autoToolTooltip: 'Automatikus eszköz: {tool}',
     pointerTooltip: 'Séta, használat és bányászás (nincs kocka)',
     invOpenTooltip: 'Hátizsák és barkácsolás megnyitása (I)',
     invTitleTooltip: 'Hátizsák és barkácsolás',

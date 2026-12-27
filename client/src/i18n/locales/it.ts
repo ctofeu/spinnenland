@@ -33,12 +33,6 @@ const it: TranslationDict = {
     glow_mushroom: "Fungo luminoso (25 s)",
     firefly_lamp: "Lampada di lucciole (luce permanente)",
   },
-  tools: {
-    hand: 'Mano (interagisci)',
-    pickaxe: 'Piccone (pietra)',
-    shovel: 'Pala (terra/erba/sabbia)',
-    axe: 'Ascia (legno)',
-  },
   hats: {
     cap: 'Cappello: berretto',
     crown: 'Cappello: corona',
@@ -103,8 +97,6 @@ const it: TranslationDict = {
     flyNeedsFan: 'Serve il ventaglio di seta — fallo tessere al ragno!',
     buildDownOn: 'Costruisci in basso: SÌ (scale)',
     buildDownOff: 'Costruisci in basso: NO',
-    brushTooltip: 'Pennello (colora blocchi e palloni)',
-    autoToolTooltip: 'Strumento automatico: {tool}',
     pointerTooltip: 'Cammina, interagisci e scava (nessun blocco)',
     invOpenTooltip: 'Apri inventario e creazione (I)',
     invTitleTooltip: 'Inventario e creazione',

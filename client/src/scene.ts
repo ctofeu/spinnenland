@@ -38,11 +38,17 @@ export class GameScene {
   private tmpColorDuskSky = new THREE.Color(0xffb784);
   private tmpColorNightSky = new THREE.Color(0x1f355c);
   private tmpColorWork = new THREE.Color();
+  private contextLost = false;
+  private onContextRestoredCb: (() => void) | null = null;
+  private boundCanvas: HTMLCanvasElement;
 
   private raycaster = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
 
   constructor(canvas: HTMLCanvasElement) {
+    this.boundCanvas = canvas;
+    canvas.addEventListener('webglcontextlost', this.handleContextLost, false);
+    canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bdaf7);
     this.scene.fog = new THREE.FogExp2(0xc4ecfb, 0.0085);
@@ -475,11 +481,29 @@ export class GameScene {
     }
   }
 
+  onContextRestored(cb: () => void): void {
+    this.onContextRestoredCb = cb;
+  }
+
+  private handleContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+  };
+
+  private handleContextRestored = (): void => {
+    this.contextLost = false;
+    this.handleResize();
+    this.onContextRestoredCb?.();
+  };
+
   render(): void {
+    if (this.contextLost) return;
     this.renderer.render(this.scene, this.camera);
   }
 
   dispose(): void {
+    this.boundCanvas.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.boundCanvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.dispose();
   }

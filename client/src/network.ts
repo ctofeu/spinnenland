@@ -1,5 +1,4 @@
-import QRCode from 'qrcode';
-import { joinRoom, type MessageAction, type Room } from 'trystero';
+import type { MessageAction, Room } from 'trystero';
 import {
   BLOCK_PALETTE,
   CHUNK_SIZE,
@@ -61,6 +60,7 @@ function buildP2pJoinUrl(code: string): string {
 
 async function makeQrSvg(url: string): Promise<string> {
   try {
+    const { default: QRCode } = await import('qrcode');
     return await QRCode.toString(url, { type: 'svg', margin: 1 });
   } catch {
     return '';
@@ -426,6 +426,7 @@ export class LocalGameAdapter implements GameAdapter {
       const joinUrl = buildP2pJoinUrl(code);
       const qrSvg = await makeQrSvg(joinUrl);
 
+      const { joinRoom } = await import('trystero');
       const room = joinRoom({ appId: P2P_APP_ID }, code);
       const helloAction = room.makeAction<string>('hello');
       const cmdAction = room.makeAction<string>('cmd');
@@ -897,6 +898,7 @@ export class P2pClientAdapter implements GameAdapter {
 
   async start(): Promise<void> {
     this.qrSvg = await makeQrSvg(this.joinUrl);
+    const { joinRoom } = await import('trystero');
     const room = joinRoom({ appId: P2P_APP_ID }, this.roomCode);
     const helloAction = room.makeAction<string>('hello');
     const cmdAction = room.makeAction<string>('cmd');

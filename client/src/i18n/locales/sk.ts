@@ -33,12 +33,6 @@ const sk: TranslationDict = {
     glow_mushroom: "Svietiaca huba (25 s)",
     firefly_lamp: "Svätojánska lampa (stále svetlo)",
   },
-  tools: {
-    hand: 'Ruka (interakcia)',
-    pickaxe: 'Krompáč (kameň)',
-    shovel: 'Lopata (hlina/tráva/piesok)',
-    axe: 'Sekera (drevo)',
-  },
   hats: {
     cap: 'Čiapka: šiltovka',
     crown: 'Čiapka: koruna',
@@ -103,8 +97,6 @@ const sk: TranslationDict = {
     flyNeedsFan: 'Potrebuje hodvábny vejár — nech ho pavúk utká!',
     buildDownOn: 'Stavať nadol: ZAP (schody a rebríky)',
     buildDownOff: 'Stavať nadol: VYP',
-    brushTooltip: 'Štetec (maľuj kocky a balóniky)',
-    autoToolTooltip: 'Auto nástroj: {tool}',
     pointerTooltip: 'Chôdza, interakcia a kopanie (bez kocky)',
     invOpenTooltip: 'Otvoriť inventár a tvorenie (I)',
     invTitleTooltip: 'Inventár a tvorenie',

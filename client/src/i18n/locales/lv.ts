@@ -33,12 +33,6 @@ const lv: TranslationDict = {
     glow_mushroom: "Spīdošā sēne (25 s)",
     firefly_lamp: "Jāņtārpiņu lampa (pastāvīga gaisma)",
   },
-  tools: {
-    hand: 'Roka (darbība)',
-    pickaxe: 'Cirtnis (akmens)',
-    shovel: 'Lāpsta (zeme/zāle/smiltis)',
-    axe: 'Cirvis (koks)',
-  },
   hats: {
     cap: 'Cepure: ar nagu',
     crown: 'Cepure: kronis',
@@ -103,8 +97,6 @@ const lv: TranslationDict = {
     flyNeedsFan: 'Vajag zīda vēdekli — palūdz zirneklim!',
     buildDownOn: 'Būvēt uz leju: IESL (trepes un kāpnes)',
     buildDownOff: 'Būvēt uz leju: IZSL',
-    brushTooltip: 'Ota (krāsot klučus un balonus)',
-    autoToolTooltip: 'Automātiskais rīks: {tool}',
     pointerTooltip: 'Staigāt, darboties un rakt (bez kluča)',
     invOpenTooltip: 'Atvērt somu un meistarotavu (I)',
     invTitleTooltip: 'Soma un meistarotava',

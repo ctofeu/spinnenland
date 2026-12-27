@@ -33,12 +33,6 @@ const da: TranslationDict = {
     glow_mushroom: "Lyssvamp (25 s)",
     firefly_lamp: "Ildfluelampe (lyser altid)",
   },
-  tools: {
-    hand: 'Hånd (interager)',
-    pickaxe: 'Hakke (sten)',
-    shovel: 'Skovl (jord/græs/sand)',
-    axe: 'Økse (træ)',
-  },
   hats: {
     cap: 'Hat: kasket',
     crown: 'Hat: krone',
@@ -103,8 +97,6 @@ const da: TranslationDict = {
     flyNeedsFan: 'Kræver silkevifte — bed vifte-edderkoppen!',
     buildDownOn: 'Byg nedad: TIL (trapper & stiger)',
     buildDownOff: 'Byg nedad: FRA',
-    brushTooltip: 'Pensel (mal blokke & balloner)',
-    autoToolTooltip: 'Auto-værktøj: {tool}',
     pointerTooltip: 'Gå, interager & grav (ingen blok)',
     invOpenTooltip: 'Åbn taske & håndværk (I)',
     invTitleTooltip: 'Taske & håndværk',

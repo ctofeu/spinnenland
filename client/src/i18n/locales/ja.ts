@@ -33,12 +33,6 @@ const ja: TranslationDict = {
     glow_mushroom: "光るキノコ (25秒)",
     firefly_lamp: "ホタルのランプ (ずっと光る)",
   },
-  tools: {
-    hand: '手（さわる）',
-    pickaxe: 'つるはし（石）',
-    shovel: 'シャベル（土・草・砂）',
-    axe: 'おの（木）',
-  },
   hats: {
     cap: 'ぼうし：キャップ',
     crown: 'ぼうし：おうかん',
@@ -103,8 +97,6 @@ const ja: TranslationDict = {
     flyNeedsFan: 'シルクのせんすがひつよう — クモにお願いしよう！',
     buildDownOn: '下につくる：オン（かいだん・はしご）',
     buildDownOff: '下につくる：オフ',
-    brushTooltip: 'ふで（ブロックや気球をぬる）',
-    autoToolTooltip: 'じどうツール：{tool}',
     pointerTooltip: 'あるく・さわる・ほる（ブロックなし）',
     invOpenTooltip: 'もちもの・クラフトをひらく (I)',
     invTitleTooltip: 'もちもの・クラフト',

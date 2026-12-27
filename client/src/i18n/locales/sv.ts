@@ -33,12 +33,6 @@ const sv: TranslationDict = {
     glow_mushroom: "Lysande svamp (25 s)",
     firefly_lamp: "Eldflugelampa (permanent ljus)",
   },
-  tools: {
-    hand: 'Hand (interagera)',
-    pickaxe: 'Hacka (sten)',
-    shovel: 'Spade (jord/gräs/sand)',
-    axe: 'Yxa (trä)',
-  },
   hats: {
     cap: 'Hatt: keps',
     crown: 'Hatt: krona',
@@ -103,8 +97,6 @@ const sv: TranslationDict = {
     flyNeedsFan: 'Behöver sidenfläkt — be fläktspindeln väva en!',
     buildDownOn: 'Bygg nedåt: PÅ (trappor & stegar)',
     buildDownOff: 'Bygg nedåt: AV',
-    brushTooltip: 'Pensel (måla block & ballonger)',
-    autoToolTooltip: 'Auto-verktyg: {tool}',
     pointerTooltip: 'Gå, interagera & gräv (inget block)',
     invOpenTooltip: 'Öppna ryggsäck & hantverk (I)',
     invTitleTooltip: 'Ryggsäck & hantverk',

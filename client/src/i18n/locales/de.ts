@@ -33,12 +33,6 @@ const de: TranslationDict = {
     glow_mushroom: "Leuchtpilz (25 s Taschenlampe)",
     firefly_lamp: "Glühwürmchenlampe (leuchtet dauerhaft)",
   },
-  tools: {
-    hand: 'Hand (Interagieren)',
-    pickaxe: 'Spitzhacke (Stein)',
-    shovel: 'Schaufel (Erde/Gras/Sand)',
-    axe: 'Axt (Holz)',
-  },
   hats: {
     cap: 'Hut: Schirmkappe',
     crown: 'Hut: Krone',
@@ -103,8 +97,6 @@ const de: TranslationDict = {
     flyNeedsFan: 'Braucht Seiden-Fächer — von der Fächer-Spinne weben lassen!',
     buildDownOn: 'Abwärts bauen: AN (Treppen & Leitern)',
     buildDownOff: 'Abwärts bauen: AUS',
-    brushTooltip: 'Pinsel (Blöcke & Ballons anmalen)',
-    autoToolTooltip: 'Automatisches Werkzeug: {tool}',
     pointerTooltip: 'Laufen, Interagieren & Abbauen (kein Block gewählt)',
     invOpenTooltip: 'Inventar & Basteln öffnen (I)',
     invTitleTooltip: 'Inventar & Basteln',

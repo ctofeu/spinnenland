@@ -33,12 +33,6 @@ const pt: TranslationDict = {
     glow_mushroom: "Cogumelo brilhante (25 s)",
     firefly_lamp: "Lâmpada de vaga-lumes (luz permanente)",
   },
-  tools: {
-    hand: 'Mão (interagir)',
-    pickaxe: 'Picareta (pedra)',
-    shovel: 'Pá (terra/relva/areia)',
-    axe: 'Machado (madeira)',
-  },
   hats: {
     cap: 'Chapéu: boné',
     crown: 'Chapéu: coroa',
@@ -103,8 +97,6 @@ const pt: TranslationDict = {
     flyNeedsFan: 'Precisa de leque de seda — pede à aranha leque!',
     buildDownOn: 'Construir para baixo: SIM (escadas)',
     buildDownOff: 'Construir para baixo: NÃO',
-    brushTooltip: 'Pincel (pintar blocos e balões)',
-    autoToolTooltip: 'Ferramenta automática: {tool}',
     pointerTooltip: 'Andar, interagir e partir (sem bloco)',
     invOpenTooltip: 'Abrir inventário e criação (I)',
     invTitleTooltip: 'Inventário e criação',

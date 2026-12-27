@@ -1,4 +1,4 @@
-import type { FaceStyle, HatStyle, ItemType, SpiderRole, ToolType } from '@shared/types';
+import type { FaceStyle, HatStyle, ItemType, SpiderRole } from '@shared/types';
 
 export type LocaleCode =
   // 24 official EU languages
@@ -122,8 +122,6 @@ export interface TranslationUi {
   flyNeedsFan: string;
   buildDownOn: string;
   buildDownOff: string;
-  brushTooltip: string;
-  autoToolTooltip: string;
   pointerTooltip: string;
   invOpenTooltip: string;
   invTitleTooltip: string;
@@ -189,7 +187,6 @@ export interface TranslationUi {
 
 export interface TranslationDict {
   items: Record<ItemType, string>;
-  tools: Record<ToolType, string>;
   hats: Record<HatStyle, string>;
   faces: Record<FaceStyle, string>;
   spiderRoles: Record<SpiderRole, string>;

@@ -33,12 +33,6 @@ const sl: TranslationDict = {
     glow_mushroom: "Svetleča goba (25 s)",
     firefly_lamp: "Svetilka s kresničkami (stalna svetloba)",
   },
-  tools: {
-    hand: 'Roka (interakcija)',
-    pickaxe: 'Kramp (kamen)',
-    shovel: 'Lopata (zemlja/trava/pesek)',
-    axe: 'Sekira (les)',
-  },
   hats: {
     cap: 'Kapa: s šiltom',
     crown: 'Kapa: krona',
@@ -103,8 +97,6 @@ const sl: TranslationDict = {
     flyNeedsFan: 'Potrebuje svileno pahljačo — prosi pajka!',
     buildDownOn: 'Gradnja navzdol: VKLP (stopnice in lestve)',
     buildDownOff: 'Gradnja navzdol: IZKLP',
-    brushTooltip: 'Čopič (pobarvaj kocke in balone)',
-    autoToolTooltip: 'Samodejno orodje: {tool}',
     pointerTooltip: 'Hoja, interakcija in kopanje (brez kocke)',
     invOpenTooltip: 'Odpri nahrbtnik in izdelavo (I)',
     invTitleTooltip: 'Nahrbtnik in izdelava',

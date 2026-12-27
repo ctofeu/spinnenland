@@ -33,12 +33,6 @@ const ro: TranslationDict = {
     glow_mushroom: "Ciupercă luminoasă (25 s)",
     firefly_lamp: "Lampă cu licurici (lumină permanentă)",
   },
-  tools: {
-    hand: 'Mână (interacțiune)',
-    pickaxe: 'Târnăcop (piatră)',
-    shovel: 'Lopată (pământ/iarbă/nisip)',
-    axe: 'Topor (lemn)',
-  },
   hats: {
     cap: 'Pălărie: șapcă',
     crown: 'Pălărie: coroană',
@@ -103,8 +97,6 @@ const ro: TranslationDict = {
     flyNeedsFan: 'Are nevoie de evantai de mătase — cere păianjenului!',
     buildDownOn: 'Construiește în jos: PORNIT (scări)',
     buildDownOff: 'Construiește în jos: OPRIT',
-    brushTooltip: 'Pensulă (vopsește blocuri și baloane)',
-    autoToolTooltip: 'Unealtă automată: {tool}',
     pointerTooltip: 'Mers, interacțiune și săpat (fără bloc)',
     invOpenTooltip: 'Deschide rucsacul și atelierul (I)',
     invTitleTooltip: 'Rucsac și atelier',

@@ -66,6 +66,11 @@ async function bootstrap(): Promise<void> {
     (x, y, z) => adapter.isDoorOpen(x, y, z),
     (x, y, z) => adapter.getBlockRotation(x, y, z)
   );
+  gameScene.onContextRestored(() => {
+    if (latestSnapshot) {
+      mesher.rebuildAll(latestSnapshot.worldChunksX, latestSnapshot.worldChunksZ);
+    }
+  });
 
   let latestSnapshot: WorldSnapshot | null = null;
   let selectedItem: ItemType | null = null;
@@ -1716,4 +1721,30 @@ async function bootstrap(): Promise<void> {
   requestAnimationFrame(loop);
 }
 
-void bootstrap();
+function showFatalFallback(err: unknown): void {
+  const root = document.getElementById('hud-root') ?? document.body;
+  root.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'goodnight-overlay';
+  const card = document.createElement('div');
+  card.className = 'goodnight-card';
+  const title = document.createElement('h2');
+  title.className = 'goodnight-title';
+  title.textContent = 'Spinnenland';
+  const msg = document.createElement('p');
+  msg.className = 'goodnight-subtitle';
+  msg.textContent =
+    err instanceof Error && /webgl/i.test(err.message)
+      ? 'WebGL is not available in this browser. Please try a newer browser or turn on graphics acceleration.'
+      : 'Could not start the game. Please reload the page.';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'goodnight-save-btn';
+  btn.textContent = '↻';
+  btn.addEventListener('click', () => window.location.reload());
+  card.append(title, msg, btn);
+  wrap.appendChild(card);
+  root.appendChild(wrap);
+}
+
+void bootstrap().catch(showFatalFallback);

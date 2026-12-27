@@ -55,7 +55,6 @@ import {
 } from './constants';
 import { deserializeSave, serializeChunks, serializeSave } from './saveFormat';
 import type {
-  ActionMode,
   AirTrick,
   Balloon,
   BlockRotation,
@@ -76,7 +75,6 @@ import type {
   SimEvent,
   SpiderBase,
   SpinnenlandSaveFile,
-  ToolType,
   WorldGenOptions,
   WorldSnapshot,
   WorldSpider,
@@ -86,27 +84,6 @@ import { chunkIndex, generateStarterWorld, voxelIndex, type WorldLandmarks } fro
 interface QueuedCommand {
   playerId: string;
   command: ClientCommand;
-}
-
-export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): ToolType {
-  if (actionMode === 'interact') return 'hand';
-  switch (targetBlock) {
-    case 'stone':
-      return 'pickaxe';
-    case 'grass':
-    case 'dirt':
-    case 'sand':
-      return 'shovel';
-    case 'tree_trunk':
-    case 'wood':
-    case 'wood_wall':
-    case 'wood_window':
-    case 'wood_door':
-    case 'wood_stairs':
-      return 'axe';
-    default:
-      return 'hand';
-  }
 }
 
 export function isDualActionTarget(block: BlockType): boolean {

@@ -33,12 +33,6 @@ const et: TranslationDict = {
     glow_mushroom: "Helendav seen (25 s)",
     firefly_lamp: "Jaanimardikalamp (püsiv valgus)",
   },
-  tools: {
-    hand: 'Käsi (kasuta)',
-    pickaxe: 'Kirka (kivi)',
-    shovel: 'Labidas (muld/muru/liiv)',
-    axe: 'Kirves (puit)',
-  },
   hats: {
     cap: 'Müts: nokamüts',
     crown: 'Müts: kroon',
@@ -103,8 +97,6 @@ const et: TranslationDict = {
     flyNeedsFan: 'Vaja siidlehvikut — palu ämblikul kududa!',
     buildDownOn: 'Ehita alla: SEES (trepid ja redelid)',
     buildDownOff: 'Ehita alla: VÄLJAS',
-    brushTooltip: 'Pintsel (värvi klotse ja õhupalle)',
-    autoToolTooltip: 'Auto-tööriist: {tool}',
     pointerTooltip: 'Kõnni, kasuta ja kaeva (ilma klotsita)',
     invOpenTooltip: 'Ava seljakott ja meisterdamine (I)',
     invTitleTooltip: 'Seljakott ja meisterdamine',

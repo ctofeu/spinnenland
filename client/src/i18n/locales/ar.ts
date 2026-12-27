@@ -33,12 +33,6 @@ const ar: TranslationDict = {
     glow_mushroom: "فطر مضيء (25 ثانية)",
     firefly_lamp: "مصباح اليراعات (يضيء دائماً)",
   },
-  tools: {
-    hand: 'يد (تفاعل)',
-    pickaxe: 'معول (حجر)',
-    shovel: 'مجرفة (تراب/عشب/رمل)',
-    axe: 'فأس (خشب)',
-  },
   hats: {
     cap: 'قبعة: كاب',
     crown: 'قبعة: تاج',
@@ -103,8 +97,6 @@ const ar: TranslationDict = {
     flyNeedsFan: 'يحتاج مروحة حرير — اطلب من العنكبوت نسجها!',
     buildDownOn: 'البناء للأسفل: تشغيل (درج وسلالم)',
     buildDownOff: 'البناء للأسفل: إيقاف',
-    brushTooltip: 'فرشاة (تلوين المكعبات والبالونات)',
-    autoToolTooltip: 'أداة تلقائية: {tool}',
     pointerTooltip: 'مشي، تفاعل وحفر (بدون مكعب)',
     invOpenTooltip: 'فتح الحقيبة والصناعة (I)',
     invTitleTooltip: 'الحقيبة والصناعة',

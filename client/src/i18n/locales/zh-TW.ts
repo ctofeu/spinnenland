@@ -33,12 +33,6 @@ const zhTW: TranslationDict = {
     glow_mushroom: "發光蘑菇 (25秒照明)",
     firefly_lamp: "螢火蟲燈 (永久發光)",
   },
-  tools: {
-    hand: '手（互動）',
-    pickaxe: '鎬子（石頭）',
-    shovel: '鏟子（泥土/草/沙）',
-    axe: '斧頭（木頭）',
-  },
   hats: {
     cap: '帽子：鴨舌帽',
     crown: '帽子：皇冠',
@@ -103,8 +97,6 @@ const zhTW: TranslationDict = {
     flyNeedsFan: '需要絲扇 — 請扇子蜘蛛幫你織一把！',
     buildDownOn: '向下建造：開（樓梯與梯子）',
     buildDownOff: '向下建造：關',
-    brushTooltip: '畫筆（幫積木與氣球上色）',
-    autoToolTooltip: '自動工具：{tool}',
     pointerTooltip: '行走、互動與挖掘（未選擇方塊）',
     invOpenTooltip: '開啟背包與製作（I）',
     invTitleTooltip: '背包與製作',

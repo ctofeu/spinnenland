@@ -49,9 +49,6 @@ export interface VoxelMaterialSet {
   woodPainted: THREE.MeshLambertMaterial;
   woodWall: THREE.MeshLambertMaterial;
   woodWallPainted: THREE.MeshLambertMaterial;
-  woodWindow: THREE.MeshLambertMaterial;
-  woodWindowPainted: THREE.MeshLambertMaterial;
-  woodDoor: THREE.MeshLambertMaterial;
   woodDoorLower: THREE.MeshLambertMaterial;
   woodDoorLowerRight: THREE.MeshLambertMaterial;
   woodDoorUpper: THREE.MeshLambertMaterial;
@@ -243,23 +240,6 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   wfpctx.fillStyle = '#efefef';
   wfpctx.fillRect(0, 0, 32, 32);
   addNoise(wfpctx, 32, 14, 112);
-
-  // Wood window (lighter wooden frame + translucent sky-blue glass pane + muntin cross)
-  const drawWindow = (ctx: CanvasRenderingContext2D, frameHex: string, glassHex: string) => {
-    ctx.fillStyle = glassHex;
-    ctx.fillRect(0, 0, 32, 32);
-    ctx.fillStyle = frameHex;
-    ctx.fillRect(0, 0, 32, 5);
-    ctx.fillRect(0, 27, 32, 5);
-    ctx.fillRect(0, 0, 5, 32);
-    ctx.fillRect(27, 0, 5, 32);
-    ctx.fillRect(14, 5, 4, 22);
-    ctx.fillRect(5, 14, 22, 4);
-  };
-  const [winc, winctx] = makeCanvas();
-  drawWindow(winctx, '#cf9f6e', 'rgba(179,229,252,0.58)');
-  const [winpc, winpctx] = makeCanvas();
-  drawWindow(winpctx, '#f2f2f2', 'rgba(215,240,255,0.62)');
 
   // Seamless clear window glass pane (for merged 3D rectangular multi-block windows!)
   const [glc, glctx] = makeCanvas();
@@ -495,25 +475,6 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     woodPainted: new THREE.MeshLambertMaterial({ map: toTexture(wpc), vertexColors: true }),
     woodWall: new THREE.MeshLambertMaterial({ map: toTexture(wwc), vertexColors: true }),
     woodWallPainted: new THREE.MeshLambertMaterial({ map: toTexture(wwpc), vertexColors: true }),
-    woodWindow: new THREE.MeshLambertMaterial({
-      map: toTexture(winc),
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      vertexColors: true,
-    }),
-    woodWindowPainted: new THREE.MeshLambertMaterial({
-      map: toTexture(winpc),
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-      vertexColors: true,
-    }),
-    woodDoor: new THREE.MeshLambertMaterial({
-      map: toTexture(drlc),
-      side: THREE.DoubleSide,
-      vertexColors: true,
-    }),
     woodDoorLower: new THREE.MeshLambertMaterial({
       map: toTexture(drlc),
       side: THREE.DoubleSide,

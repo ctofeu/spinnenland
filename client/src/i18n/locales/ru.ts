@@ -33,12 +33,6 @@ const ru: TranslationDict = {
     glow_mushroom: "Светящийся гриб (25 с)",
     firefly_lamp: "Лампа со светлячками (постоянный свет)",
   },
-  tools: {
-    hand: 'Рука (действие)',
-    pickaxe: 'Кирка (камень)',
-    shovel: 'Лопата (земля/трава/песок)',
-    axe: 'Топор (дерево)',
-  },
   hats: {
     cap: 'Шапка: кепка',
     crown: 'Шапка: корона',
@@ -103,8 +97,6 @@ const ru: TranslationDict = {
     flyNeedsFan: 'Нужен шёлковый веер — попроси паука!',
     buildDownOn: 'Строить вниз: ВКЛ (лестницы)',
     buildDownOff: 'Строить вниз: ВЫКЛ',
-    brushTooltip: 'Кисть (крась блоки и шары)',
-    autoToolTooltip: 'Авто-инструмент: {tool}',
     pointerTooltip: 'Ходить, действовать и копать (без блока)',
     invOpenTooltip: 'Открыть рюкзак и крафт (I)',
     invTitleTooltip: 'Рюкзак и крафт',

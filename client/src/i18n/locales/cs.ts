@@ -33,12 +33,6 @@ const cs: TranslationDict = {
     glow_mushroom: "Svítící houba (25 s)",
     firefly_lamp: "Světlušková lampa (svítí stále)",
   },
-  tools: {
-    hand: 'Ruka (interakce)',
-    pickaxe: 'Krumpáč (kámen)',
-    shovel: 'Lopata (hlína/tráva/písek)',
-    axe: 'Sekera (dřevo)',
-  },
   hats: {
     cap: 'Čepice: kšiltovka',
     crown: 'Čepice: koruna',
@@ -103,8 +97,6 @@ const cs: TranslationDict = {
     flyNeedsFan: 'Potřebuje hedvábný vějíř — nech pavouka utkat ho!',
     buildDownOn: 'Stavět dolů: ZAP (schody a žebříky)',
     buildDownOff: 'Stavět dolů: VYP',
-    brushTooltip: 'Štětec (maluj kostky a balónky)',
-    autoToolTooltip: 'Auto nástroj: {tool}',
     pointerTooltip: 'Chůze, interakce a kopání (bez kostky)',
     invOpenTooltip: 'Otevřít inventář a tvoření (I)',
     invTitleTooltip: 'Inventář a tvoření',

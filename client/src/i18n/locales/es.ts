@@ -33,12 +33,6 @@ const es: TranslationDict = {
     glow_mushroom: "Seta luminosa (25 s)",
     firefly_lamp: "Lámpara de luciérnagas (luz permanente)",
   },
-  tools: {
-    hand: 'Mano (interactuar)',
-    pickaxe: 'Pico (piedra)',
-    shovel: 'Pala (tierra/hierba/arena)',
-    axe: 'Hacha (madera)',
-  },
   hats: {
     cap: 'Sombrero: gorra',
     crown: 'Sombrero: corona',
@@ -103,8 +97,6 @@ const es: TranslationDict = {
     flyNeedsFan: 'Necesita abanico de seda — ¡pídeselo a la araña abanico!',
     buildDownOn: 'Construir hacia abajo: SÍ (escaleras)',
     buildDownOff: 'Construir hacia abajo: NO',
-    brushTooltip: 'Pincel (pintar bloques y globos)',
-    autoToolTooltip: 'Herramienta automática: {tool}',
     pointerTooltip: 'Caminar, interactuar y picar (sin bloque)',
     invOpenTooltip: 'Abrir inventario y fabricación (I)',
     invTitleTooltip: 'Inventario y fabricación',

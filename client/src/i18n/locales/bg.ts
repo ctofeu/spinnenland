@@ -33,12 +33,6 @@ const bg: TranslationDict = {
     glow_mushroom: "Светеща гъба (25 сек.)",
     firefly_lamp: "Лампа със светулки (постоянна светлина)",
   },
-  tools: {
-    hand: 'Ръка (действие)',
-    pickaxe: 'Кирка (камък)',
-    shovel: 'Лопата (пръст/трева/пясък)',
-    axe: 'Брадва (дърво)',
-  },
   hats: {
     cap: 'Шапка: с козирка',
     crown: 'Шапка: корона',
@@ -103,8 +97,6 @@ const bg: TranslationDict = {
     flyNeedsFan: 'Трябва копринено ветрило — помоли паяка!',
     buildDownOn: 'Строеж надолу: ВКЛ (стълби)',
     buildDownOff: 'Строеж надолу: ИЗКЛ',
-    brushTooltip: 'Четка (боядисвай блокчета и балони)',
-    autoToolTooltip: 'Авто инструмент: {tool}',
     pointerTooltip: 'Ходене, действие и копаене (без блок)',
     invOpenTooltip: 'Отвори раница и изработка (I)',
     invTitleTooltip: 'Раница и изработка',

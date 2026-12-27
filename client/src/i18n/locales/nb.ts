@@ -33,12 +33,6 @@ const nb: TranslationDict = {
     glow_mushroom: "Glødesopp (25 s)",
     firefly_lamp: "Ildfluelampe (lyser alltid)",
   },
-  tools: {
-    hand: 'Hånd (samhandle)',
-    pickaxe: 'Hakke (stein)',
-    shovel: 'Spade (jord/gress/sand)',
-    axe: 'Øks (tre)',
-  },
   hats: {
     cap: 'Hatt: caps',
     crown: 'Hatt: krone',
@@ -103,8 +97,6 @@ const nb: TranslationDict = {
     flyNeedsFan: 'Trenger silkevifte — be edderkoppen veve en!',
     buildDownOn: 'Bygg nedover: PÅ (trapper og stiger)',
     buildDownOff: 'Bygg nedover: AV',
-    brushTooltip: 'Pensel (mal blokker og ballonger)',
-    autoToolTooltip: 'Auto-verktøy: {tool}',
     pointerTooltip: 'Gå, samhandle og grav (ingen blokk)',
     invOpenTooltip: 'Åpne sekk og håndverk (I)',
     invTitleTooltip: 'Sekk og håndverk',

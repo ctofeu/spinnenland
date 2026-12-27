@@ -33,12 +33,6 @@ const nl: TranslationDict = {
     glow_mushroom: "Gloeipaddenstoel (25 s)",
     firefly_lamp: "Vuurvlieglamp (blijvend licht)",
   },
-  tools: {
-    hand: 'Hand (gebruiken)',
-    pickaxe: 'Houweel (steen)',
-    shovel: 'Schep (aarde/gras/zand)',
-    axe: 'Bijl (hout)',
-  },
   hats: {
     cap: 'Hoed: pet',
     crown: 'Hoed: kroon',
@@ -103,8 +97,6 @@ const nl: TranslationDict = {
     flyNeedsFan: 'Heeft zijden waaier nodig — laat de spin er een weven!',
     buildDownOn: 'Naar beneden bouwen: AAN (trappen & ladders)',
     buildDownOff: 'Naar beneden bouwen: UIT',
-    brushTooltip: 'Kwast (blokken & ballonnen verven)',
-    autoToolTooltip: 'Automatisch gereedschap: {tool}',
     pointerTooltip: 'Lopen, gebruiken & graven (geen blok)',
     invOpenTooltip: 'Inventaris & maken openen (I)',
     invTitleTooltip: 'Inventaris & maken',

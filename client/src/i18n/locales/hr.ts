@@ -33,12 +33,6 @@ const hr: TranslationDict = {
     glow_mushroom: "Svjetleća gljiva (25 s)",
     firefly_lamp: "Svjetiljka s krijesnicama (stalno svjetlo)",
   },
-  tools: {
-    hand: 'Ruka (interakcija)',
-    pickaxe: 'Kramp (kamen)',
-    shovel: 'Lopata (zemlja/trava/pijesak)',
-    axe: 'Sjekira (drvo)',
-  },
   hats: {
     cap: 'Kapa: šilterica',
     crown: 'Kapa: kruna',
@@ -103,8 +97,6 @@ const hr: TranslationDict = {
     flyNeedsFan: 'Treba svilenu lepezu — zamoli pauka!',
     buildDownOn: 'Gradnja prema dolje: UKLJ (stube i ljestve)',
     buildDownOff: 'Gradnja prema dolje: ISKLJ',
-    brushTooltip: 'Kist (oboji kocke i balone)',
-    autoToolTooltip: 'Automatski alat: {tool}',
     pointerTooltip: 'Hodanje, interakcija i kopanje (bez bloka)',
     invOpenTooltip: 'Otvori ruksak i izradu (I)',
     invTitleTooltip: 'Ruksak i izrada',

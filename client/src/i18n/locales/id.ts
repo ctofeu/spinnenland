@@ -33,12 +33,6 @@ const id: TranslationDict = {
     glow_mushroom: "Jamur Menyala (25 dtk)",
     firefly_lamp: "Lampu Kunang-Kunang (cahaya permanen)",
   },
-  tools: {
-    hand: 'Tangan (interaksi)',
-    pickaxe: 'Beliung (batu)',
-    shovel: 'Sekop (tanah/rumput/pasir)',
-    axe: 'Kapak (kayu)',
-  },
   hats: {
     cap: 'Topi: topi pet',
     crown: 'Topi: mahkota',
@@ -103,8 +97,6 @@ const id: TranslationDict = {
     flyNeedsFan: 'Butuh kipas sutra — minta laba-laba menenunnya!',
     buildDownOn: 'Bangun ke bawah: ON (tangga)',
     buildDownOff: 'Bangun ke bawah: OFF',
-    brushTooltip: 'Kuas (warnai balok & balon)',
-    autoToolTooltip: 'Alat otomatis: {tool}',
     pointerTooltip: 'Jalan, interaksi & gali (tanpa balok)',
     invOpenTooltip: 'Buka tas & kerajinan (I)',
     invTitleTooltip: 'Tas & kerajinan',

@@ -33,12 +33,6 @@ const en: TranslationDict = {
     glow_mushroom: "Glow Mushroom (25 s light)",
     firefly_lamp: "Firefly Lamp (permanent glow)",
   },
-  tools: {
-    hand: 'Hand (Interact)',
-    pickaxe: 'Pickaxe (Stone)',
-    shovel: 'Shovel (Dirt/Grass/Sand)',
-    axe: 'Axe (Wood)',
-  },
   hats: {
     cap: 'Hat: Cap',
     crown: 'Hat: Crown',
@@ -103,8 +97,6 @@ const en: TranslationDict = {
     flyNeedsFan: 'Needs Silk Fan — ask the fan spider to weave one!',
     buildDownOn: 'Build downward: ON (stairs & ladders)',
     buildDownOff: 'Build downward: OFF',
-    brushTooltip: 'Brush (paint blocks & balloons)',
-    autoToolTooltip: 'Auto tool: {tool}',
     pointerTooltip: 'Walk, interact & mine (no block selected)',
     invOpenTooltip: 'Open inventory & crafting (I)',
     invTitleTooltip: 'Inventory & crafting',

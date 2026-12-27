@@ -131,8 +131,6 @@ export interface PlayerLureState {
   totalMs: number;
 }
 
-export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
-
 export type ControlMode = 'one-button' | 'multi-button';
 export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';

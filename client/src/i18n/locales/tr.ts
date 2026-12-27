@@ -33,12 +33,6 @@ const tr: TranslationDict = {
     glow_mushroom: "Parlayan mantar (25 sn)",
     firefly_lamp: "Ateşböceği lambası (kalıcı ışık)",
   },
-  tools: {
-    hand: 'El (etkileşim)',
-    pickaxe: 'Kazma (taş)',
-    shovel: 'Kürek (toprak/çimen/kum)',
-    axe: 'Balta (odun)',
-  },
   hats: {
     cap: 'Şapka: kep',
     crown: 'Şapka: taç',
@@ -103,8 +97,6 @@ const tr: TranslationDict = {
     flyNeedsFan: 'İpek yelpaze gerekli — örümceğe ördür!',
     buildDownOn: 'Aşağı inşa: AÇIK (merdivenler)',
     buildDownOff: 'Aşağı inşa: KAPALI',
-    brushTooltip: 'Fırça (blok ve balonları boya)',
-    autoToolTooltip: 'Otomatik araç: {tool}',
     pointerTooltip: 'Yürü, etkileş ve kaz (blok seçili değil)',
     invOpenTooltip: 'Çantayı ve üretimi aç (I)',
     invTitleTooltip: 'Çanta ve üretim',

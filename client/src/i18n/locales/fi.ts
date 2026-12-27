@@ -33,12 +33,6 @@ const fi: TranslationDict = {
     glow_mushroom: "Hohtosieni (25 s)",
     firefly_lamp: "Tulikärpäslamppu (ikivalo)",
   },
-  tools: {
-    hand: 'Käsi (toiminto)',
-    pickaxe: 'Hakku (kivi)',
-    shovel: 'Lapio (multa/ruoho/hiekka)',
-    axe: 'Kirves (puu)',
-  },
   hats: {
     cap: 'Hattu: lippis',
     crown: 'Hattu: kruunu',
@@ -103,8 +97,6 @@ const fi: TranslationDict = {
     flyNeedsFan: 'Tarvitsee silkkiviuhkan — pyydä hämähäkkiä!',
     buildDownOn: 'Rakenna alaspäin: PÄÄLLÄ (portaat & tikkaat)',
     buildDownOff: 'Rakenna alaspäin: POIS',
-    brushTooltip: 'Sivellin (maalaa palikoita ja palloja)',
-    autoToolTooltip: 'Automaattityökalu: {tool}',
     pointerTooltip: 'Kävele, käytä ja kaiva (ei palikkaa)',
     invOpenTooltip: 'Avaa reppu ja rakentelu (I)',
     invTitleTooltip: 'Reppu ja rakentelu',

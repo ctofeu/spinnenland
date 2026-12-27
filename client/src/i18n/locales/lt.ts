@@ -33,12 +33,6 @@ const lt: TranslationDict = {
     glow_mushroom: "Šviečiantis grybas (25 s)",
     firefly_lamp: "Jonvabalių žibintas (nuolatinė šviesa)",
   },
-  tools: {
-    hand: 'Ranka (veiksmas)',
-    pickaxe: 'Kirtiklis (akmuo)',
-    shovel: 'Kastuvas (žemė/žolė/smėlis)',
-    axe: 'Kirvis (medis)',
-  },
   hats: {
     cap: 'Kepurė: su snapeliu',
     crown: 'Kepurė: karūna',
@@ -103,8 +97,6 @@ const lt: TranslationDict = {
     flyNeedsFan: 'Reikia šilko vėduoklės — paprašyk voro!',
     buildDownOn: 'Statyti žemyn: ĮJ (laiptai ir kopėčios)',
     buildDownOff: 'Statyti žemyn: IŠJ',
-    brushTooltip: 'Teptukas (dažyti blokus ir balionus)',
-    autoToolTooltip: 'Auto įrankis: {tool}',
     pointerTooltip: 'Eiti, veikti ir kasti (be bloko)',
     invOpenTooltip: 'Atidaryti kuprinę ir dirbtuves (I)',
     invTitleTooltip: 'Kuprinė ir dirbtuvės',

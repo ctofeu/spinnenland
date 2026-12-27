@@ -428,37 +428,6 @@ export const INVENTORY_CATEGORIES: {
   },
 ];
 
-export const HOTBAR_BUILD_ITEMS: ItemType[] = [
-  'dirt',
-  'sand',
-  'stone',
-  'cloud',
-  'wood',
-  'sapling',
-  'wood_wall',
-  'wood_window',
-  'wood_door',
-  'wood_stairs',
-  'ladder',
-  'rope',
-  'water',
-  'web_trampoline',
-  'sleeping_bag',
-  'silk_balloon',
-];
-
-export const HOTBAR_EXTRA_ITEMS: ItemType[] = [
-  'flower_red',
-  'flower_yellow',
-  'flower_blue',
-  'flower_purple',
-  'paint_base',
-  'silk_fan',
-  'boomerang',
-];
-
-export const HOTBAR_ITEMS: ItemType[] = [...HOTBAR_BUILD_ITEMS, ...HOTBAR_EXTRA_ITEMS];
-
 export const PLAYER_PALETTE: PlayerLook[] = [
   { colorIndex: 0, bodyColor: '#ff7043', accentColor: '#ffe082', skinColor: '#ffdcb8', hatStyle: 'cap', faceStyle: 'smile' },
   { colorIndex: 1, bodyColor: '#29b6f6', accentColor: '#b3e5fc', skinColor: '#ffdcb8', hatStyle: 'beanie', faceStyle: 'smile' },

@@ -33,12 +33,6 @@ const ko: TranslationDict = {
     glow_mushroom: "빛나는 버섯 (25초)",
     firefly_lamp: "반딧불이 램프 (영구 조명)",
   },
-  tools: {
-    hand: '손 (상호작용)',
-    pickaxe: '곡괭이 (돌)',
-    shovel: '삽 (흙/풀/모래)',
-    axe: '도끼 (나무)',
-  },
   hats: {
     cap: '모자: 캡모자',
     crown: '모자: 왕관',
@@ -103,8 +97,6 @@ const ko: TranslationDict = {
     flyNeedsFan: '비단 부채가 필요해요 — 거미에게 부탁하세요!',
     buildDownOn: '아래로 짓기: 켜짐 (계단 & 사다리)',
     buildDownOff: '아래로 짓기: 꺼짐',
-    brushTooltip: '붓 (블록 & 풍선 칠하기)',
-    autoToolTooltip: '자동 도구: {tool}',
     pointerTooltip: '걷기, 상호작용 & 캐기 (블록 없음)',
     invOpenTooltip: '가방 & 만들기 열기 (I)',
     invTitleTooltip: '가방 & 만들기',

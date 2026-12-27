@@ -33,12 +33,6 @@ const fr: TranslationDict = {
     glow_mushroom: "Champignon lumineux (25 s)",
     firefly_lamp: "Lampe à lucioles (lumière permanente)",
   },
-  tools: {
-    hand: 'Main (interagir)',
-    pickaxe: 'Pioche (pierre)',
-    shovel: 'Pelle (terre/herbe/sable)',
-    axe: 'Hache (bois)',
-  },
   hats: {
     cap: 'Chapeau : casquette',
     crown: 'Chapeau : couronne',
@@ -103,8 +97,6 @@ const fr: TranslationDict = {
     flyNeedsFan: 'Nécessite un éventail en soie — demande à l’araignée éventail !',
     buildDownOn: 'Construire vers le bas : OUI (escaliers & échelles)',
     buildDownOff: 'Construire vers le bas : NON',
-    brushTooltip: 'Pinceau (peindre blocs & ballons)',
-    autoToolTooltip: 'Outil automatique : {tool}',
     pointerTooltip: 'Marcher, interagir & casser (aucun bloc choisi)',
     invOpenTooltip: 'Ouvrir l’inventaire & l’artisanat (I)',
     invTitleTooltip: 'Inventaire & artisanat',

@@ -110,9 +110,9 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
     case 'wood_wall':
       return 'woodWall';
     case 'wood_window':
-      return 'woodWindow';
+      return 'windowGlass';
     case 'wood_door':
-      return 'woodDoor';
+      return 'woodDoorLower';
     case 'wood_stairs':
       return 'woodStairs';
     case 'leaves':
@@ -1066,7 +1066,7 @@ export class ChunkMesher {
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
       const isTransparentPass =
-        isWater || mk === 'cutaway' || mk === 'web' || mk === 'woodWindow' || mk === 'windowGlass';
+        isWater || mk === 'cutaway' || mk === 'web' || mk === 'windowGlass';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
@@ -1079,7 +1079,7 @@ export class ChunkMesher {
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'woodWindow' || mk === 'windowGlass';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'windowGlass';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

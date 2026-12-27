@@ -33,12 +33,6 @@ const uk: TranslationDict = {
     glow_mushroom: "Світний гриб (25 с)",
     firefly_lamp: "Лампа зі світлячками (постійне світло)",
   },
-  tools: {
-    hand: 'Рука (взаємодія)',
-    pickaxe: 'Кайло (камінь)',
-    shovel: 'Лопата (земля/трава/пісок)',
-    axe: 'Сокира (дерево)',
-  },
   hats: {
     cap: 'Капелюх: кепка',
     crown: 'Капелюх: корона',
@@ -103,8 +97,6 @@ const uk: TranslationDict = {
     flyNeedsFan: 'Потрібне шовкове віяло — попроси павука!',
     buildDownOn: 'Будувати вниз: УВІМК (сходи та драбини)',
     buildDownOff: 'Будувати вниз: ВИМК',
-    brushTooltip: 'Пензель (фарбуй блоки та кулі)',
-    autoToolTooltip: 'Авто-інструмент: {tool}',
     pointerTooltip: 'Ходити, діяти та копати (без блока)',
     invOpenTooltip: 'Відкрити рюкзак і крафт (I)',
     invTitleTooltip: 'Рюкзак і крафт',
