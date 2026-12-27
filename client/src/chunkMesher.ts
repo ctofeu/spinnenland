@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, WORLD_HEIGHT } from '@shared/constants';
-import type { BlockType } from '@shared/types';
+import type { BlockRotation, BlockType } from '@shared/types';
 import type { VoxelMaterialSet } from './textures';
 
 type MatKey = keyof VoxelMaterialSet;
@@ -186,6 +186,7 @@ export class ChunkMesher {
   private getBlock: (x: number, y: number, z: number) => BlockType;
   private getBlockColor: (x: number, y: number, z: number) => string | null;
   private isDoorOpen: (x: number, y: number, z: number) => boolean;
+  private getBlockRotation: (x: number, y: number, z: number) => BlockRotation;
   private occludingVoxels = new Set<string>();
 
   constructor(
@@ -193,13 +194,15 @@ export class ChunkMesher {
     materials: VoxelMaterialSet,
     getBlock: (x: number, y: number, z: number) => BlockType,
     getBlockColor: (x: number, y: number, z: number) => string | null = () => null,
-    isDoorOpen: (x: number, y: number, z: number) => boolean = () => false
+    isDoorOpen: (x: number, y: number, z: number) => boolean = () => false,
+    getBlockRotation: (x: number, y: number, z: number) => BlockRotation = () => 0
   ) {
     this.scene = scene;
     this.materials = materials;
     this.getBlock = getBlock;
     this.getBlockColor = getBlockColor;
     this.isDoorOpen = isDoorOpen;
+    this.getBlockRotation = getBlockRotation;
   }
 
   setOccludingVoxels(next: Set<string>): void {
@@ -433,24 +436,74 @@ export class ChunkMesher {
           }
 
           if (block === 'ladder') {
-            // Render ladder panel cleanly offset inside the voxel (double-sided)
+            // Render ladder flush against the chosen wall face (fixed at placement!)
             const bucket = getBucket('ladder');
-            const zOff = 0.08;
-            pushQuad(
-              bucket,
-              x,
-              y,
-              z,
-              [
-                [0.05, 0, zOff],
-                [0.95, 0, zOff],
-                [0.95, 1, zOff],
-                [0.05, 1, zOff],
-              ],
-              [0, 0, 1],
-              1,
-              tint
-            );
+            const rot = this.getBlockRotation(x, y, z);
+            if (rot === 1) {
+              pushQuad(
+                bucket,
+                x,
+                y,
+                z,
+                [
+                  [0.92, 0, 0.05],
+                  [0.92, 0, 0.95],
+                  [0.92, 1, 0.95],
+                  [0.92, 1, 0.05],
+                ],
+                [-1, 0, 0],
+                1,
+                tint
+              );
+            } else if (rot === 2) {
+              pushQuad(
+                bucket,
+                x,
+                y,
+                z,
+                [
+                  [0.05, 0, 0.92],
+                  [0.95, 0, 0.92],
+                  [0.95, 1, 0.92],
+                  [0.05, 1, 0.92],
+                ],
+                [0, 0, -1],
+                1,
+                tint
+              );
+            } else if (rot === 3) {
+              pushQuad(
+                bucket,
+                x,
+                y,
+                z,
+                [
+                  [0.08, 0, 0.05],
+                  [0.08, 0, 0.95],
+                  [0.08, 1, 0.95],
+                  [0.08, 1, 0.05],
+                ],
+                [1, 0, 0],
+                1,
+                tint
+              );
+            } else {
+              pushQuad(
+                bucket,
+                x,
+                y,
+                z,
+                [
+                  [0.05, 0, 0.08],
+                  [0.95, 0, 0.08],
+                  [0.95, 1, 0.08],
+                  [0.05, 1, 0.08],
+                ],
+                [0, 0, 1],
+                1,
+                tint
+              );
+            }
             continue;
           }
 
@@ -548,25 +601,53 @@ export class ChunkMesher {
 
           if (block === 'wood_window') {
             const bkt = getBucket('woodWindow');
-            pushQuad(bkt, x, y, z, [[0, 0, 0.5], [1, 0, 0.5], [1, 1, 0.5], [0, 1, 0.5]], [0, 0, 1], 1, tint);
-            pushQuad(bkt, x, y, z, [[0, 0, 0.42], [1, 0, 0.42], [1, 1, 0.42], [0, 1, 0.42]], [0, 0, -1], 1, tint);
+            const rot = this.getBlockRotation(x, y, z);
+            if (rot % 2 === 1) {
+              // Spans along Z (faces X)
+              pushQuad(bkt, x, y, z, [[0.54, 0, 0], [0.54, 0, 1], [0.54, 1, 1], [0.54, 1, 0]], [1, 0, 0], 1, tint);
+              pushQuad(bkt, x, y, z, [[0.46, 0, 1], [0.46, 0, 0], [0.46, 1, 0], [0.46, 1, 1]], [-1, 0, 0], 1, tint);
+            } else {
+              // Spans along X (faces Z)
+              pushQuad(bkt, x, y, z, [[0, 0, 0.54], [1, 0, 0.54], [1, 1, 0.54], [0, 1, 0.54]], [0, 0, 1], 1, tint);
+              pushQuad(bkt, x, y, z, [[1, 0, 0.46], [0, 0, 0.46], [0, 1, 0.46], [1, 1, 0.46]], [0, 0, -1], 1, tint);
+            }
             continue;
           }
 
           if (block === 'wood_door') {
-            if (this.isDoorOpen(x, y, z)) {
-              // Swung open 90 deg against the side hinge
-              pushBox('woodDoor', 0.02, 0, 0.02, 0.18, 1, 0.98);
+            const rot = this.getBlockRotation(x, y, z);
+            const open = this.isDoorOpen(x, y, z);
+            if (rot % 2 === 1) {
+              // Door spans along Z when closed; swings along X when open
+              if (open) {
+                pushBox('woodDoor', 0.02, 0, 0.02, 0.98, 1, 0.18);
+              } else {
+                pushBox('woodDoor', 0.42, 0, 0.02, 0.58, 1, 0.98);
+              }
             } else {
-              pushBox('woodDoor', 0.02, 0, 0.42, 0.98, 1, 0.58);
+              // Door spans along X when closed; swings along Z when open
+              if (open) {
+                pushBox('woodDoor', 0.02, 0, 0.02, 0.18, 1, 0.98);
+              } else {
+                pushBox('woodDoor', 0.02, 0, 0.42, 0.98, 1, 0.58);
+              }
             }
             continue;
           }
 
           if (block === 'wood_stairs') {
-            // 2-step 3D wooden staircase
+            // 2-step 3D wooden staircase: 0 = ascends +Z, 1 = +X, 2 = -Z, 3 = -X
+            const rot = this.getBlockRotation(x, y, z);
             pushBox('woodStairs', 0, 0, 0, 1, 0.5, 1);
-            pushBox('woodStairs', 0, 0.5, 0, 1, 1, 0.5);
+            if (rot === 0) {
+              pushBox('woodStairs', 0, 0.5, 0.5, 1, 1, 1);
+            } else if (rot === 1) {
+              pushBox('woodStairs', 0.5, 0.5, 0, 1, 1, 1);
+            } else if (rot === 2) {
+              pushBox('woodStairs', 0, 0.5, 0, 1, 1, 0.5);
+            } else {
+              pushBox('woodStairs', 0, 0.5, 0, 0.5, 1, 1);
+            }
             continue;
           }
 

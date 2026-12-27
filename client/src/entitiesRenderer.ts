@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
 import type {
   Balloon,
+  BlockRotation,
   BoomerangProjectile,
   FaceStyle,
   HatStyle,
@@ -91,6 +92,11 @@ export class EntitiesRenderer {
   private ghostMesh: THREE.Group;
   private ghostFillMat: THREE.MeshBasicMaterial;
   private ghostEdgeMat: THREE.LineBasicMaterial;
+  private ghostCubeShape: THREE.Group;
+  private ghostStairsShape: THREE.Group;
+  private ghostDoorShape: THREE.Group;
+  private ghostWindowShape: THREE.Group;
+  private ghostLadderShape: THREE.Group;
   private moveMarker: THREE.Mesh;
 
   private raycaster = new THREE.Raycaster();
@@ -101,19 +107,57 @@ export class EntitiesRenderer {
   constructor(scene: THREE.Scene, _materials: VoxelMaterialSet) {
     this.scene = scene;
 
-    // Placement Ghost (green = valid, red = rejected/occupied)
+    // Placement Ghost (green = valid, red = rejected/occupied) with directional 3D previews!
     this.ghostMesh = new THREE.Group();
-    const fillGeo = new THREE.BoxGeometry(1.01, 1.01, 1.01);
     this.ghostFillMat = new THREE.MeshBasicMaterial({
       color: 0x4caf50,
       transparent: true,
       opacity: 0.35,
       depthWrite: false,
     });
-    const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.03, 1.03, 1.03));
     this.ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x2e7d32 });
-    this.ghostMesh.add(new THREE.Mesh(fillGeo, this.ghostFillMat));
-    this.ghostMesh.add(new THREE.LineSegments(edgeGeo, this.ghostEdgeMat));
+
+    const makeBoxGhost = (w: number, h: number, d: number, px: number, py: number, pz: number) => {
+      const grp = new THREE.Group();
+      const g = new THREE.BoxGeometry(w, h, d);
+      const fill = new THREE.Mesh(g, this.ghostFillMat);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(g), this.ghostEdgeMat);
+      grp.add(fill, edge);
+      grp.position.set(px, py, pz);
+      return grp;
+    };
+
+    this.ghostCubeShape = new THREE.Group();
+    this.ghostCubeShape.add(makeBoxGhost(1.01, 1.01, 1.01, 0, 0, 0));
+
+    // Stairs preview: high step sits on +Z for rotation 0
+    this.ghostStairsShape = new THREE.Group();
+    this.ghostStairsShape.add(makeBoxGhost(1.0, 0.5, 1.0, 0, -0.25, 0));
+    this.ghostStairsShape.add(makeBoxGhost(1.0, 0.5, 0.5, 0, 0.25, 0.25));
+    this.ghostStairsShape.visible = false;
+
+    // 2-block-tall door preview
+    this.ghostDoorShape = new THREE.Group();
+    this.ghostDoorShape.add(makeBoxGhost(0.96, 2.0, 0.16, 0, 0.5, 0));
+    this.ghostDoorShape.visible = false;
+
+    // Window pane preview
+    this.ghostWindowShape = new THREE.Group();
+    this.ghostWindowShape.add(makeBoxGhost(1.0, 1.0, 0.1, 0, 0, 0));
+    this.ghostWindowShape.visible = false;
+
+    // Ladder preview flush on -Z for rotation 0
+    this.ghostLadderShape = new THREE.Group();
+    this.ghostLadderShape.add(makeBoxGhost(0.9, 1.0, 0.08, 0, 0, -0.42));
+    this.ghostLadderShape.visible = false;
+
+    this.ghostMesh.add(
+      this.ghostCubeShape,
+      this.ghostStairsShape,
+      this.ghostDoorShape,
+      this.ghostWindowShape,
+      this.ghostLadderShape
+    );
     this.ghostMesh.visible = false;
     this.scene.add(this.ghostMesh);
 
@@ -193,13 +237,30 @@ export class EntitiesRenderer {
     return out;
   }
 
-  setGhost(pos: { x: number; y: number; z: number } | null, valid: boolean, timeSec: number): void {
+  setGhost(
+    pos: { x: number; y: number; z: number } | null,
+    valid: boolean,
+    timeSec: number,
+    shape: 'cube' | 'stairs' | 'door' | 'window' | 'ladder' = 'cube',
+    rotation: BlockRotation = 0
+  ): void {
     if (!pos) {
       this.ghostMesh.visible = false;
       return;
     }
     this.ghostMesh.visible = true;
     this.ghostMesh.position.set(Math.floor(pos.x) + 0.5, Math.floor(pos.y) + 0.5, Math.floor(pos.z) + 0.5);
+    this.ghostMesh.rotation.y =
+      shape === 'stairs'
+        ? rotation * (Math.PI / 2)
+        : shape === 'ladder'
+        ? -rotation * (Math.PI / 2)
+        : (rotation % 2) * (Math.PI / 2);
+    this.ghostCubeShape.visible = shape === 'cube';
+    this.ghostStairsShape.visible = shape === 'stairs';
+    this.ghostDoorShape.visible = shape === 'door';
+    this.ghostWindowShape.visible = shape === 'window';
+    this.ghostLadderShape.visible = shape === 'ladder';
     const pulse = 0.28 + Math.sin(timeSec * (valid ? 4 : 10)) * 0.12;
     this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
     this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;

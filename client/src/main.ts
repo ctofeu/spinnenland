@@ -14,8 +14,15 @@ import {
   WORLD_HEIGHT,
   isFlowerBlock,
 } from '@shared/constants';
-import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
+import {
+  computeAutoBlockRotation,
+  evaluatePlacement,
+  getAutoTool,
+  isDualActionTarget,
+  isRotatableBlock,
+} from '@shared/simulation';
 import type {
+  BlockRotation,
   BlockType,
   CameraMode,
   ControlMode,
@@ -52,11 +59,13 @@ async function bootstrap(): Promise<void> {
     materials,
     (x, y, z) => adapter.getBlock(x, y, z),
     (x, y, z) => adapter.getBlockColor(x, y, z),
-    (x, y, z) => adapter.isDoorOpen(x, y, z)
+    (x, y, z) => adapter.isDoorOpen(x, y, z),
+    (x, y, z) => adapter.getBlockRotation(x, y, z)
   );
 
   let latestSnapshot: WorldSnapshot | null = null;
   let selectedItem: ItemType | null = null;
+  let ghostRotationOffset: BlockRotation = 0;
   let activeBrushColor: SpiderColor | null = null;
   let controlMode: ControlMode = 'one-button';
   let buildDownMode = false;
@@ -238,11 +247,40 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  const resolvePlacementRotation = (
+    target: { x: number; y: number; z: number },
+    p: PlayerState,
+    item: ItemType
+  ): BlockRotation => {
+    const auto = computeAutoBlockRotation(
+      item,
+      target.x,
+      target.y,
+      target.z,
+      p.yaw,
+      buildDownMode,
+      (bx, by, bz) => adapter.getBlock(bx, by, bz),
+      (bx, by, bz) => adapter.getBlockRotation(bx, by, bz)
+    );
+    return ((auto + ghostRotationOffset) % 4) as BlockRotation;
+  };
+
+  const ghostShapeForItem = (
+    item: ItemType
+  ): 'cube' | 'stairs' | 'door' | 'window' | 'ladder' => {
+    if (item === 'wood_stairs') return 'stairs';
+    if (item === 'wood_door') return 'door';
+    if (item === 'wood_window') return 'window';
+    if (item === 'ladder') return 'ladder';
+    return 'cube';
+  };
+
   const hud = new HudUI(hudRoot, {
     onSelectItem(item) {
       sound.unlock();
       activeBrushColor = null;
       selectedItem = selectedItem === item ? null : item;
+      ghostRotationOffset = 0;
       syncHud();
     },
     onSelectBrush(color) {
@@ -847,13 +885,19 @@ async function bootstrap(): Promise<void> {
             kind: 'silk',
           });
         } else {
+          const rotation = isRotatableBlock(selectedItem as BlockType)
+            ? resolvePlacementRotation(target, p, selectedItem)
+            : undefined;
           adapter.sendCommand({
             type: 'placeBlock',
             x: target.x,
             y: target.y,
             z: target.z,
             item: selectedItem,
+            rotation,
+            buildDown: buildDownMode,
           });
+          ghostRotationOffset = 0;
         }
         return;
       }
@@ -1058,6 +1102,11 @@ async function bootstrap(): Promise<void> {
       syncHud();
       return;
     }
+    // Rotate placement ghost preview by 90 deg on desktop with R
+    if (e.code === 'KeyR' && selectedItem && isRotatableBlock(selectedItem as BlockType)) {
+      ghostRotationOffset = ((ghostRotationOffset + 1) % 4) as BlockRotation;
+      return;
+    }
     // Toggle fullscreen Luanti-style inventory & crafting overlay
     if (e.code === 'KeyI') {
       hud.toggleInventory();
@@ -1216,7 +1265,10 @@ async function bootstrap(): Promise<void> {
               ghostTarget.z,
               selectedItem
             );
-            entities.setGhost(ghostTarget, valid, timeSec);
+            const ghostShape = ghostShapeForItem(selectedItem);
+            const ghostRot =
+              ghostShape === 'cube' ? 0 : resolvePlacementRotation(ghostTarget, me, selectedItem);
+            entities.setGhost(ghostTarget, valid, timeSec, ghostShape, ghostRot);
           } else {
             entities.setGhost(null, true, timeSec);
           }

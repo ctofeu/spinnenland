@@ -1185,31 +1185,96 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const dx = Math.floor(p.x) + 1;
     const dy = Math.floor(p.y);
     const dz = Math.floor(p.z);
-    sim.setBlock(dx, dy, dz, 'wood_door');
-    sim.setBlock(dx, dy + 1, dz, 'wood_door');
+    sim.setBlock(dx, dy, dz, 'air');
+    sim.setBlock(dx, dy + 1, dz, 'air');
     sim.setBlock(dx, dy + 2, dz, 'wood');
     sim.setBlock(dx + 1, dy, dz, 'air');
     sim.setBlock(dx + 1, dy + 1, dz, 'air');
+    // Placing 1x wood_door creates a 2-block-tall doorway!
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: dx, y: dy, z: dz, item: 'wood_door' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.wood_door).toBe(0);
+    expect(sim.getBlock(dx, dy, dz)).toBe('wood_door');
+    expect(sim.getBlock(dx, dy + 1, dz)).toBe('wood_door');
 
     sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
     for (let i = 0; i < 12; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.x).toBeLessThan(dx);
 
-    // Open both door halves
+    // One click on either half opens BOTH halves together!
     sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy, z: dz + 0.5, targetType: 'block' });
-    sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy + 1, z: dz + 0.5, targetType: 'block' });
     const openEv = sim.tick(TICK_INTERVAL_MS);
     expect(openEv.some((e) => e.type === 'doorToggled' && e.open)).toBe(true);
+    expect(sim.openDoors.has(`${dx},${dy},${dz}`)).toBe(true);
+    expect(sim.openDoors.has(`${dx},${dy + 1},${dz}`)).toBe(true);
 
-    // Open state persists across save/load
+    // Open state & rotation persist across save/load
     const sim2 = new WorldSimulation(1);
     sim2.loadSave(sim.exportSave());
     expect(sim2.openDoors.has(`${dx},${dy},${dz}`)).toBe(true);
+    expect(sim2.openDoors.has(`${dx},${dy + 1},${dz}`)).toBe(true);
 
     // Player walks freely through the open door
     sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
     for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.x).toBeGreaterThan(dx + 0.5);
+
+    // Mining one half removes BOTH halves and drops 1x wood_door
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: dx, y: dy + 1, z: dz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(dx, dy, dz)).toBe('air');
+    expect(sim.getBlock(dx, dy + 1, dz)).toBe('air');
+    expect(p.inventory.wood_door).toBe(1);
+  });
+
+  it('aligns doors, windows, ladders, and smart stairs at placement time and keeps rotation frozen', () => {
+    const sim = new WorldSimulation(42, { walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sy = Math.floor(sim.spawnPoint.y);
+    const sz = Math.floor(sim.spawnPoint.z);
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.inventory.wood_window = 2;
+    p.inventory.ladder = 2;
+    p.inventory.wood_stairs = 3;
+
+    // 1. Window placed between two walls along Z gets rotation 1 (spans Z) and stays frozen when walls are removed!
+    sim.setBlock(sx + 2, sy, sz - 1, 'wood_wall');
+    sim.setBlock(sx + 2, sy, sz + 1, 'wood_wall');
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 2, y: sy, z: sz, item: 'wood_window' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.blockRotations.get(`${sx + 2},${sy},${sz}`)).toBe(1);
+    sim.setBlock(sx + 2, sy, sz - 1, 'air');
+    sim.setBlock(sx + 2, sy, sz + 1, 'air');
+    expect(sim.blockRotations.get(`${sx + 2},${sy},${sz}`)).toBe(1);
+
+    // 2. Ladder attaches to solid wall at +X (rot 1) and stays frozen if wall is mined later
+    sim.setBlock(sx, sy, sz - 1, 'air');
+    sim.setBlock(sx - 1, sy, sz - 1, 'air');
+    sim.setBlock(sx + 1, sy, sz - 1, 'stone');
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: sy, z: sz - 1, item: 'ladder' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.blockRotations.get(`${sx},${sy},${sz - 1}`)).toBe(1);
+    sim.setBlock(sx + 1, sy, sz - 1, 'air');
+    expect(sim.blockRotations.get(`${sx},${sy},${sz - 1}`)).toBe(1);
+
+    // 3. Stairs lean high step against a unique solid ledge, and adjacent stairs copy that rotation!
+    sim.setBlock(sx + 1, sy, sz + 2, 'stone');
+    sim.setBlock(sx + 2, sy, sz + 2, 'air');
+    sim.setBlock(sx + 2, sy, sz + 1, 'air');
+    sim.setBlock(sx + 2, sy, sz + 3, 'air');
+    sim.setBlock(sx + 3, sy, sz + 2, 'air');
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 2, y: sy, z: sz + 2, item: 'wood_stairs' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.blockRotations.get(`${sx + 2},${sy},${sz + 2}`)).toBe(3); // high side toward -X stone
+
+    // Next stair beside it (at sz + 3) inherits rotation 3
+    p.z = sz + 2.5;
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 2, y: sy, z: sz + 3, item: 'wood_stairs' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.blockRotations.get(`${sx + 2},${sy},${sz + 3}`)).toBe(3);
   });
 
   it('crafts a boomerang that flies in a returning arc, pops balloons safely, and is never consumed', () => {

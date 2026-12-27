@@ -10,6 +10,7 @@ import {
 import { decodeChunkRLE, encodeChunkRLE } from './rle';
 import type {
   Balloon,
+  BlockRotation,
   BlockType,
   ChunkData,
   PersonalSpider,
@@ -34,6 +35,7 @@ export interface SaveableWorldState {
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
+  blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
 }
 
@@ -53,6 +55,7 @@ export interface DeserializedWorldState {
   waterLevels: Record<string, number>;
   fountainStrengths: Record<string, 1 | 2 | 3>;
   blockColors: Record<string, string>;
+  blockRotations: Record<string, BlockRotation>;
   openDoors: string[];
 }
 
@@ -101,6 +104,7 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     waterLevels: state.waterLevels ? { ...state.waterLevels } : undefined,
     fountainStrengths: state.fountainStrengths ? { ...state.fountainStrengths } : undefined,
     blockColors: state.blockColors ? { ...state.blockColors } : undefined,
+    blockRotations: state.blockRotations ? { ...state.blockRotations } : undefined,
     openDoors: state.openDoors ? [...state.openDoors] : undefined,
     savedAt: new Date().toISOString(),
   };
@@ -208,6 +212,7 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
     fountainStrengths: parsed.fountainStrengths ? { ...parsed.fountainStrengths } : {},
     blockColors: parsed.blockColors ? { ...parsed.blockColors } : {},
+    blockRotations: parsed.blockRotations ? { ...parsed.blockRotations } : {},
     openDoors: Array.isArray(parsed.openDoors) ? [...parsed.openDoors] : [],
   };
 }

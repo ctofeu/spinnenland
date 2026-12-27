@@ -57,6 +57,8 @@ export interface WorldGenOptions {
   walkableClouds?: boolean;
 }
 
+export type BlockRotation = 0 | 1 | 2 | 3;
+
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
 export type SpiderWorkState = 'idle' | 'briefing' | 'going_to_work' | 'working' | 'delivering';
@@ -261,6 +263,7 @@ export interface SpinnenlandSaveFile {
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
+  blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
   savedAt: string;
 }
@@ -289,7 +292,15 @@ export type ClientCommand =
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }
   | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
-  | { type: 'placeBlock'; x: number; y: number; z: number; item: ItemType }
+  | {
+      type: 'placeBlock';
+      x: number;
+      y: number;
+      z: number;
+      item: ItemType;
+      rotation?: BlockRotation;
+      buildDown?: boolean;
+    }
   | { type: 'placeBalloon'; x: number; y: number; z: number; kind: BalloonKind }
   | { type: 'mineBlock'; x: number; y: number; z: number }
   | {
@@ -365,6 +376,7 @@ export interface WorldSnapshot {
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
+  blockRotations?: Record<string, BlockRotation>;
   openDoors?: string[];
   events: SimEvent[];
 }

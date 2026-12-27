@@ -47,6 +47,7 @@ import type {
   ActionMode,
   AirTrick,
   Balloon,
+  BlockRotation,
   BlockType,
   BoomerangProjectile,
   ChunkData,
@@ -110,6 +111,111 @@ export function isDualActionTarget(block: BlockType): boolean {
  * (`ix === Math.floor(player.x) && iz === Math.floor(player.z) && iy === feetY`).
  * Adjacent voxels never redirect under the player or trigger pillar-lift.
  */
+export function isRotatableBlock(block: BlockType): boolean {
+  return (
+    block === 'wood_door' ||
+    block === 'wood_window' ||
+    block === 'ladder' ||
+    block === 'wood_stairs'
+  );
+}
+
+/**
+ * Pure placement-time alignment helper (shared by server simulation & client 3D ghost preview).
+ * Orientation is computed ONLY once at placement and frozen in `blockRotations`.
+ */
+export function computeAutoBlockRotation(
+  item: ItemType,
+  ix: number,
+  iy: number,
+  iz: number,
+  playerYaw: number,
+  buildDown: boolean,
+  getBlock: (x: number, y: number, z: number) => BlockType,
+  getRotation: (x: number, y: number, z: number) => BlockRotation
+): BlockRotation {
+  const sx = Math.sin(playerYaw);
+  const cz = Math.cos(playerYaw);
+  const facingCardinal: BlockRotation =
+    Math.abs(sx) >= Math.abs(cz) ? (sx >= 0 ? 1 : 3) : cz >= 0 ? 0 : 2;
+
+  const isWallNeighbor = (b: BlockType): boolean =>
+    b === 'wood_wall' ||
+    b === 'wood_window' ||
+    b === 'wood_door' ||
+    (isSolidBlock(b) && b !== 'wood_stairs' && b !== 'cloud');
+
+  if (item === 'wood_door' || item === 'wood_window') {
+    const hasX = isWallNeighbor(getBlock(ix + 1, iy, iz)) || isWallNeighbor(getBlock(ix - 1, iy, iz));
+    const hasZ = isWallNeighbor(getBlock(ix, iy, iz + 1)) || isWallNeighbor(getBlock(ix, iy, iz - 1));
+    if (hasX && !hasZ) return 0; // spans along X (faces Z)
+    if (hasZ && !hasX) return 1; // spans along Z (faces X)
+    // Fallback: span perpendicular to player facing direction
+    return Math.abs(sx) > Math.abs(cz) ? 1 : 0;
+  }
+
+  if (item === 'ladder') {
+    // Inherit vertical ladder orientation if stacking above/below an existing ladder
+    if (getBlock(ix, iy - 1, iz) === 'ladder') return getRotation(ix, iy - 1, iz);
+    if (getBlock(ix, iy + 1, iz) === 'ladder') return getRotation(ix, iy + 1, iz);
+    // Attach flush against solid wall: 0 -> back on -Z, 1 -> +X, 2 -> +Z, 3 -> -X
+    const walls: BlockRotation[] = [];
+    if (isSolidBlock(getBlock(ix, iy, iz - 1))) walls.push(0);
+    if (isSolidBlock(getBlock(ix + 1, iy, iz))) walls.push(1);
+    if (isSolidBlock(getBlock(ix, iy, iz + 1))) walls.push(2);
+    if (isSolidBlock(getBlock(ix - 1, iy, iz))) walls.push(3);
+    if (walls.length === 1) return walls[0];
+    if (walls.length > 1) {
+      const backByFacing: BlockRotation =
+        Math.abs(sx) >= Math.abs(cz) ? (sx >= 0 ? 1 : 3) : cz >= 0 ? 2 : 0;
+      if (walls.includes(backByFacing)) return backByFacing;
+      return walls[0];
+    }
+    return Math.abs(sx) >= Math.abs(cz) ? (sx >= 0 ? 1 : 3) : cz >= 0 ? 2 : 0;
+  }
+
+  if (item === 'wood_stairs') {
+    // 0 = ascends +Z, 1 = ascends +X, 2 = ascends -Z, 3 = ascends -X
+    const horizDirs: [number, number][] = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ];
+    // 1. Copy adjacent same-level stairs (wide staircases)
+    for (const [dx, dz] of horizDirs) {
+      if (getBlock(ix + dx, iy, iz + dz) === 'wood_stairs') {
+        return getRotation(ix + dx, iy, iz + dz);
+      }
+    }
+    // 2. Copy diagonal step-up/down stairs (continuing a staircase up/down)
+    for (const [dx, dz] of horizDirs) {
+      if (getBlock(ix + dx, iy - 1, iz + dz) === 'wood_stairs') {
+        return getRotation(ix + dx, iy - 1, iz + dz);
+      }
+      if (getBlock(ix + dx, iy + 1, iz + dz) === 'wood_stairs') {
+        return getRotation(ix + dx, iy + 1, iz + dz);
+      }
+    }
+    // 3. Lean high side against a unique neighboring solid ledge
+    const solidSides: BlockRotation[] = [];
+    for (let dir = 0; dir < 4; dir++) {
+      const [dx, dz] = horizDirs[dir];
+      const nb = getBlock(ix + dx, iy, iz + dz);
+      if (isSolidBlock(nb) && nb !== 'wood_stairs') {
+        solidSides.push(dir as BlockRotation);
+      }
+    }
+    if (solidSides.length === 1) {
+      return solidSides[0];
+    }
+    // 4. Fallback: ascend in player facing direction (reversed in build-down mode)
+    return (buildDown ? ((facingCardinal + 2) % 4) : facingCardinal) as BlockRotation;
+  }
+
+  return 0;
+}
+
 export function evaluatePlacement(
   player: PlayerState,
   x: number,
@@ -147,6 +253,13 @@ export function evaluatePlacement(
   if (incoming === 'sapling') {
     const below = iy > 0 ? getBlock(ix, iy - 1, iz) : 'air';
     if (below !== 'grass' && below !== 'dirt') {
+      return { ok: false, reason: 'occupied' };
+    }
+  }
+
+  // Doors are 2 blocks tall: ensure the upper voxel (iy + 1) is also free!
+  if (incoming === 'wood_door') {
+    if (!inBounds(ix, iy + 1, iz) || !isBlockReplaceable(getBlock(ix, iy + 1, iz), 'wood_door')) {
       return { ok: false, reason: 'occupied' };
     }
   }
@@ -201,6 +314,7 @@ export class WorldSimulation {
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
+  blockRotations = new Map<string, BlockRotation>();
   openDoors = new Set<string>();
   private exposedDirt = new Map<string, number>();
   private decayingLeaves = new Map<string, number>();
@@ -380,6 +494,9 @@ export class WorldSimulation {
     if (block !== 'wood_door') {
       this.openDoors.delete(`${ix},${iy},${iz}`);
     }
+    if (!isRotatableBlock(block)) {
+      this.blockRotations.delete(`${ix},${iy},${iz}`);
+    }
     if (block !== 'leaves') {
       this.decayingLeaves.delete(`${ix},${iy},${iz}`);
     }
@@ -434,6 +551,12 @@ export class WorldSimulation {
     const list = this.pendingChunkUpdates;
     this.pendingChunkUpdates = [];
     return list;
+  }
+
+  private getDoorPairY(ix: number, iy: number, iz: number): number | null {
+    if (iy > 0 && this.getBlock(ix, iy - 1, iz) === 'wood_door') return iy - 1;
+    if (iy + 1 < WORLD_HEIGHT && this.getBlock(ix, iy + 1, iz) === 'wood_door') return iy + 1;
+    return null;
   }
 
   private isSpiderClimbableWall(block: BlockType): boolean {
@@ -868,7 +991,29 @@ export class WorldSimulation {
         const iy = targetY;
         const iz = targetZ;
         const block = command.item as BlockType;
+        const rot: BlockRotation | null = isRotatableBlock(block)
+          ? command.rotation !== undefined
+            ? ((command.rotation % 4) as BlockRotation)
+            : computeAutoBlockRotation(
+                command.item,
+                ix,
+                iy,
+                iz,
+                player.yaw,
+                Boolean(command.buildDown),
+                (bx, by, bz) => this.getBlock(bx, by, bz),
+                (bx, by, bz) => this.blockRotations.get(`${bx},${by},${bz}`) ?? 0
+              )
+          : null;
         this.setBlock(ix, iy, iz, block);
+        if (rot !== null) {
+          this.blockRotations.set(`${ix},${iy},${iz}`, rot);
+        }
+        // Doors are 2 blocks tall from a single wood_door item!
+        if (block === 'wood_door') {
+          this.setBlock(ix, iy + 1, iz, 'wood_door');
+          this.blockRotations.set(`${ix},${iy + 1},${iz}`, rot ?? 0);
+        }
         this.addInventory(player, command.item, -1);
 
         if (check.pillarLift) {
@@ -1006,6 +1151,12 @@ export class WorldSimulation {
           return;
         }
         this.setBlock(ix, iy, iz, 'air');
+        if (block === 'wood_door') {
+          const pairY = this.getDoorPairY(ix, iy, iz);
+          if (pairY !== null) {
+            this.setBlock(ix, pairY, iz, 'air');
+          }
+        }
         if (isFlowerBlock(block)) {
           this.regrowFlowerElsewhere(block, ix, iz);
         }
@@ -1268,6 +1419,12 @@ export class WorldSimulation {
         const b = this.getBlock(ix, iy, iz);
         if (b === 'air' || b === 'water_flow') return;
         this.blockColors.set(`${ix},${iy},${iz}`, hex);
+        if (b === 'wood_door') {
+          const pairY = this.getDoorPairY(ix, iy, iz);
+          if (pairY !== null) {
+            this.blockColors.set(`${ix},${pairY},${iz}`, hex);
+          }
+        }
         const cx = Math.floor(ix / CHUNK_SIZE);
         const cz = Math.floor(iz / CHUNK_SIZE);
         this.dirtyChunks.add(chunkIndex(cx, cz));
@@ -1471,9 +1628,15 @@ export class WorldSimulation {
       const iy = Math.floor(command.y);
       const iz = Math.floor(command.z);
       const dKey = `${ix},${iy},${iz}`;
+      const pairY = this.getDoorPairY(ix, iy, iz);
       const nowOpen = !this.openDoors.has(dKey);
-      if (nowOpen) this.openDoors.add(dKey);
-      else this.openDoors.delete(dKey);
+      if (nowOpen) {
+        this.openDoors.add(dKey);
+        if (pairY !== null) this.openDoors.add(`${ix},${pairY},${iz}`);
+      } else {
+        this.openDoors.delete(dKey);
+        if (pairY !== null) this.openDoors.delete(`${ix},${pairY},${iz}`);
+      }
       this.dirtyChunks.add(chunkIndex(Math.floor(ix / CHUNK_SIZE), Math.floor(iz / CHUNK_SIZE)));
       this.pendingEvents.push({ type: 'doorToggled', playerId: player.id, x: ix, y: iy, z: iz, open: nowOpen });
       return;
@@ -2886,6 +3049,7 @@ export class WorldSimulation {
         includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
       blockColors: Object.fromEntries(this.blockColors.entries()),
+      blockRotations: Object.fromEntries(this.blockRotations.entries()),
       openDoors: Array.from(this.openDoors),
       events,
     };
@@ -2911,6 +3075,7 @@ export class WorldSimulation {
       waterLevels: this.serializeWaterLevels(),
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
       blockColors: Object.fromEntries(this.blockColors.entries()),
+      blockRotations: Object.fromEntries(this.blockRotations.entries()),
       openDoors: Array.from(this.openDoors),
     });
   }
@@ -2951,6 +3116,14 @@ export class WorldSimulation {
       for (const [k, v] of Object.entries(loaded.blockColors)) {
         if (typeof v === 'string' && v.startsWith('#')) {
           this.blockColors.set(k, v);
+        }
+      }
+    }
+    this.blockRotations.clear();
+    if (loaded.blockRotations) {
+      for (const [k, v] of Object.entries(loaded.blockRotations)) {
+        if (v === 0 || v === 1 || v === 2 || v === 3) {
+          this.blockRotations.set(k, v);
         }
       }
     }

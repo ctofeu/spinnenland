@@ -12,6 +12,7 @@ import { decodeChunkRLE } from '@shared/rle';
 import { serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import type {
+  BlockRotation,
   BlockType,
   ChunkData,
   ClientCommand,
@@ -83,6 +84,7 @@ export interface GameAdapter {
   getSession(): SessionInfo;
   getBlock(x: number, y: number, z: number): BlockType;
   getBlockColor(x: number, y: number, z: number): string | null;
+  getBlockRotation(x: number, y: number, z: number): BlockRotation;
   isDoorOpen(x: number, y: number, z: number): boolean;
   getWaterLevel(x: number, y: number, z: number): number;
   getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3;
@@ -120,6 +122,7 @@ class RemoteWorldStore {
   private waterLevels: Record<string, number> = {};
   private fountainStrengths: Record<string, 1 | 2 | 3> = {};
   private blockColors: Record<string, string> = {};
+  private blockRotations: Record<string, BlockRotation> = {};
   private openDoors = new Set<string>();
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private pendingDirtyChunks = new Set<string>();
@@ -165,6 +168,10 @@ class RemoteWorldStore {
     return this.blockColors[`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`] ?? null;
   }
 
+  getBlockRotation(x: number, y: number, z: number): BlockRotation {
+    return this.blockRotations[`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`] ?? 0;
+  }
+
   isDoorOpen(x: number, y: number, z: number): boolean {
     return this.openDoors.has(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`);
   }
@@ -202,6 +209,7 @@ class RemoteWorldStore {
       if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
       if (msg.snapshot.fountainStrengths) this.fountainStrengths = msg.snapshot.fountainStrengths;
       if (msg.snapshot.blockColors) this.blockColors = msg.snapshot.blockColors;
+      if (msg.snapshot.blockRotations) this.blockRotations = msg.snapshot.blockRotations;
       if (msg.snapshot.openDoors) this.openDoors = new Set(msg.snapshot.openDoors);
       this.applySnapshotChunks(msg.snapshot);
       this.pendingDirtyChunks.clear();
@@ -240,6 +248,22 @@ class RemoteWorldStore {
           }
         }
         this.blockColors = nextColors;
+      }
+      if (msg.snapshot.blockRotations) {
+        const nextRots = msg.snapshot.blockRotations;
+        for (const [k, v] of Object.entries(nextRots)) {
+          if (this.blockRotations[k] !== v) {
+            const [xs, , zs] = k.split(',');
+            expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+          }
+        }
+        for (const k of Object.keys(this.blockRotations)) {
+          if (!(k in nextRots)) {
+            const [xs, , zs] = k.split(',');
+            expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+          }
+        }
+        this.blockRotations = nextRots;
       }
       if (msg.snapshot.openDoors) {
         const nextDoors = new Set(msg.snapshot.openDoors);
@@ -314,6 +338,7 @@ class RemoteWorldStore {
       waterLevels: this.waterLevels,
       fountainStrengths: this.fountainStrengths,
       blockColors: this.blockColors,
+      blockRotations: this.blockRotations,
       openDoors: Array.from(this.openDoors),
     });
   }
@@ -480,6 +505,10 @@ export class LocalGameAdapter implements GameAdapter {
     return this.sim.blockColors.get(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`) ?? null;
   }
 
+  getBlockRotation(x: number, y: number, z: number): BlockRotation {
+    return this.sim.blockRotations.get(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`) ?? 0;
+  }
+
   isDoorOpen(x: number, y: number, z: number): boolean {
     return this.sim.openDoors.has(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`);
   }
@@ -622,6 +651,10 @@ export class LanGameAdapter implements GameAdapter {
 
   getBlockColor(x: number, y: number, z: number): string | null {
     return this.store.getBlockColor(x, y, z);
+  }
+
+  getBlockRotation(x: number, y: number, z: number): BlockRotation {
+    return this.store.getBlockRotation(x, y, z);
   }
 
   isDoorOpen(x: number, y: number, z: number): boolean {
@@ -768,6 +801,10 @@ export class P2pClientAdapter implements GameAdapter {
 
   getBlockColor(x: number, y: number, z: number): string | null {
     return this.store.getBlockColor(x, y, z);
+  }
+
+  getBlockRotation(x: number, y: number, z: number): BlockRotation {
+    return this.store.getBlockRotation(x, y, z);
   }
 
   isDoorOpen(x: number, y: number, z: number): boolean {
