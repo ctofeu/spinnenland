@@ -469,6 +469,7 @@ export class LocalGameAdapter implements GameAdapter {
         try {
           const cmd = JSON.parse(raw) as ClientCommand;
           if (cmd && typeof cmd === 'object' && typeof cmd.type === 'string') {
+            if (cmd.type === 'setBedtimeMode') return; // Host-only control
             this.sim.enqueueCommand(clientPlayerId, cmd);
           }
         } catch {

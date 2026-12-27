@@ -439,6 +439,9 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
 
   const tickTimer = setInterval(() => {
     const events = sim.tick(tickIntervalMs);
+    if (events.some((e) => e.type === 'bedtimeReached')) {
+      saveManager.writeFinalAndCleanup(sim.exportSave());
+    }
     if (socketsByPlayer.size > 0) {
       broadcastSnapshot(false, events);
     }

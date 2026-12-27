@@ -237,6 +237,7 @@ export interface HudCallbacks {
     walkableClouds: boolean;
     nightMode?: boolean;
   }): void;
+  onSetBedtimeMode(dusks: 0 | 1 | 2): void;
   onJump(): void;
   onMoveDir(dx: number, dz: number): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
@@ -278,6 +279,7 @@ export interface HudRenderState {
   worldSizeChunks: number;
   walkableClouds: boolean;
   nightMode?: boolean;
+  bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
 }
@@ -367,6 +369,11 @@ export class HudUI {
   private qrLink!: HTMLAnchorElement;
   private infoModal!: HTMLDivElement;
   private worldGenSection!: HTMLDivElement;
+  private bedtimeSection!: HTMLDivElement;
+  private bedtimeBtns = new Map<0 | 1 | 2, HTMLButtonElement>();
+  private bedtimeBadgeBtn!: HTMLButtonElement;
+  private bedtimeBadgeCount!: HTMLSpanElement;
+  private goodnightOverlay!: HTMLDivElement;
   private worldMetaEl!: HTMLDivElement;
   private seedInput!: HTMLInputElement;
   private sizeBtns = new Map<number, HTMLButtonElement>();
@@ -570,7 +577,23 @@ export class HudUI {
     );
     this.bindTooltip(infoBtn, () => t('infoTooltip'));
 
-    topRight.append(this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
+    this.bedtimeBadgeBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+      () => {
+        this.customizerPopover.classList.add('hidden');
+        this.spiderPopover.classList.add('hidden');
+        this.brushPopover.classList.add('hidden');
+        this.inventoryModal.classList.add('hidden');
+        this.qrModal.classList.add('hidden');
+        this.infoModal.classList.remove('hidden');
+      },
+      'hidden'
+    );
+    this.bedtimeBadgeCount = document.createElement('span');
+    this.bedtimeBadgeCount.className = 'count-badge';
+    this.bedtimeBadgeBtn.appendChild(this.bedtimeBadgeCount);
+
+    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
     topRow.append(topLeft, topRight);
 
     // Chasm edge jump indicator (double-click icon)
@@ -1137,6 +1160,40 @@ export class HudUI {
 
     this.worldGenSection.append(seedRow, sizeRow, cloudsRow, nightRow, newWorldBtn);
 
+    // Host-only Bedtime Mode (Safe-Exit) selector inside ⓘ-Modal
+    this.bedtimeSection = document.createElement('div');
+    this.bedtimeSection.className = 'world-gen-section bedtime-section';
+    const bedtimeLabelRow = document.createElement('div');
+    bedtimeLabelRow.className = 'world-gen-row';
+    const bedtimeIcon = document.createElement('span');
+    bedtimeIcon.className = 'world-inline-icon';
+    bedtimeIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/></svg>`;
+    const bedtimeLabel = document.createElement('span');
+    bedtimeLabel.className = 'world-gen-label';
+    bedtimeLabel.textContent = 'Bedtime Mode';
+    bedtimeLabelRow.append(bedtimeIcon, bedtimeLabel);
+
+    const bedtimeBtnRow = document.createElement('div');
+    bedtimeBtnRow.className = 'world-gen-row';
+    const bedtimeChoices: { value: 0 | 1 | 2; label: string }[] = [
+      { value: 0, label: 'Off' },
+      { value: 1, label: '1× Dusk' },
+      { value: 2, label: '2× Dusk' },
+    ];
+    for (const choice of bedtimeChoices) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'world-size-btn';
+      b.textContent = choice.label;
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.cb.onSetBedtimeMode(choice.value);
+      });
+      bedtimeBtnRow.appendChild(b);
+      this.bedtimeBtns.set(choice.value, b);
+    }
+    this.bedtimeSection.append(bedtimeLabelRow, bedtimeBtnRow);
+
     const infoLinks = document.createElement('div');
     infoLinks.className = 'info-links';
     const makeInfoLink = (getLabel: () => string, href: string, rel: string): HTMLAnchorElement => {
@@ -1155,9 +1212,35 @@ export class HudUI {
 
     const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '');
     this.bindTooltip(infoCloseBtn, () => t('close'));
-    infoCard.append(infoTitleRow, infoCredit, langRow, this.worldMetaEl, this.worldGenSection, infoLinks, infoCloseBtn);
+    infoCard.append(infoTitleRow, infoCredit, langRow, this.worldMetaEl, this.worldGenSection, this.bedtimeSection, infoLinks, infoCloseBtn);
     this.infoModal.appendChild(infoCard);
     this.root.appendChild(this.infoModal);
+
+    // Soothing Goodnight Safe-Exit Overlay shown to all players when bedtime dusk is reached
+    this.goodnightOverlay = document.createElement('div');
+    this.goodnightOverlay.className = 'goodnight-overlay hidden';
+    const gnCard = document.createElement('div');
+    gnCard.className = 'goodnight-card';
+    const gnArt = document.createElement('div');
+    gnArt.className = 'goodnight-art';
+    gnArt.innerHTML = `<svg viewBox="0 0 180 120"><circle cx="32" cy="24" r="2.2" fill="#fff59d"/><circle cx="148" cy="28" r="2.6" fill="#fff59d"/><circle cx="122" cy="18" r="1.8" fill="#ffe082"/><circle cx="58" cy="40" r="1.6" fill="#ffe082"/><path d="M98 18a30 30 0 1 0 18 52 24 24 0 1 1-18-52z" fill="#ffe082"/><ellipse cx="90" cy="96" rx="22" ry="13" fill="#7e57c2"/><circle cx="82" cy="94" r="2.5" fill="#fff"/><circle cx="98" cy="94" r="2.5" fill="#fff"/><path d="M79 94h6M95 94h6" stroke="#2a2018" stroke-width="2" stroke-linecap="round"/><path d="M68 92l-14-8M68 98l-16 2M70 103l-12 9M112 92l14-8M112 98l16 2M110 103l12 9" stroke="#3b2f42" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+    const gnTitle = document.createElement('h2');
+    gnTitle.className = 'goodnight-title';
+    gnTitle.textContent = 'Good night!';
+    const gnSubtitle = document.createElement('p');
+    gnSubtitle.className = 'goodnight-subtitle';
+    gnSubtitle.textContent = 'Your world is saved safely. Sleep well and see you tomorrow!';
+    const gnSaveBtn = document.createElement('button');
+    gnSaveBtn.type = 'button';
+    gnSaveBtn.className = 'goodnight-save-btn';
+    gnSaveBtn.textContent = 'Save world (.spinnenland.json)';
+    gnSaveBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.cb.onExportSave();
+    });
+    gnCard.append(gnArt, gnTitle, gnSubtitle, gnSaveBtn);
+    this.goodnightOverlay.appendChild(gnCard);
+    this.root.appendChild(this.goodnightOverlay);
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
     this.crosshairEl = document.createElement('div');
@@ -1679,12 +1762,25 @@ export class HudUI {
       this.setTooltip(btn, recipeTooltip(recipeId, ready));
     }
 
-    // Info modal world generator summary & controls (editable on local, browser-P2P host, and LAN host)
+    // Info modal world generator & host-only bedtime controls
     const canGenerateWorld =
       state.sessionMode === 'local' ||
       state.sessionMode === 'p2p-host' ||
       state.sessionMode === 'lan';
     this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
+    this.bedtimeSection.classList.toggle('hidden', !canGenerateWorld);
+
+    const activeBedtime = state.bedtime && !state.bedtime.triggered ? state.bedtime.dusksRemaining : 0;
+    for (const [val, btn] of this.bedtimeBtns.entries()) {
+      btn.classList.toggle('active', val === activeBedtime);
+    }
+    const showBedtimeBadge = Boolean(state.bedtime && !state.bedtime.triggered);
+    this.bedtimeBadgeBtn.classList.toggle('hidden', !showBedtimeBadge);
+    if (showBedtimeBadge && state.bedtime) {
+      this.bedtimeBadgeCount.textContent = `${state.bedtime.dusksRemaining}×`;
+      this.setTooltip(this.bedtimeBadgeBtn, `Bedtime in ${state.bedtime.dusksRemaining} dusk(s)`);
+    }
+    this.goodnightOverlay.classList.toggle('hidden', !state.bedtime?.triggered);
     this.worldMetaEl.textContent = t('worldMeta', {
       chunks: state.worldSizeChunks,
       blocks: state.worldSizeChunks * 16,

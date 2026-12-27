@@ -335,6 +335,7 @@ export class WorldSimulation {
   dayCount = 1;
   nightBalloon: NightBalloonState | null = null;
   glowCocoon: GlowCocoonState | null = null;
+  bedtime: { dusksRemaining: number; triggered: boolean } | null = null;
   landmarks: WorldLandmarks;
   tickCount = 0;
   chunks: Map<string, ChunkData>;
@@ -869,6 +870,26 @@ export class WorldSimulation {
   private executeCommand(playerId: string, command: ClientCommand): void {
     const player = this.players.get(playerId);
     if (!player || player.frozen) return;
+
+    if (command.type === 'setBedtimeMode') {
+      if (command.dusks === 0) {
+        this.bedtime = null;
+        for (const p of this.players.values()) {
+          if (p.sleeping) p.sleeping = false;
+        }
+      } else {
+        this.bedtime = { dusksRemaining: command.dusks, triggered: false };
+        if (!this.nightMode) {
+          this.nightMode = true;
+          this.ensureGlowSpiderAndCocoon();
+        }
+      }
+      return;
+    }
+
+    if (this.bedtime?.triggered) {
+      return;
+    }
 
     player.lastActionTick = this.tickCount;
 
@@ -3119,6 +3140,26 @@ export class WorldSimulation {
   }
 
   protected onDuskEntered(): void {
+    // Check host-armed Bedtime Mode (Safe-Exit)
+    if (this.bedtime && !this.bedtime.triggered) {
+      this.bedtime.dusksRemaining -= 1;
+      if (this.bedtime.dusksRemaining <= 0) {
+        this.bedtime.dusksRemaining = 0;
+        this.bedtime.triggered = true;
+        this.moveDirByPlayer.clear();
+        this.move3dByPlayer.clear();
+        this.jumpDirByPlayer.clear();
+        for (const p of this.players.values()) {
+          if (p.ridingBalloonId) this.dismountBalloon(p);
+          p.sleeping = true;
+          p.moving = false;
+          p.moveTarget = null;
+          p.lure = null;
+        }
+        this.pendingEvents.push({ type: 'bedtimeReached' });
+      }
+    }
+
     // 1-day pet rule in night mode: daytime pet spiders say goodbye at dusk!
     for (const p of this.players.values()) {
       if (p.personalSpiderId) {
@@ -3211,6 +3252,9 @@ export class WorldSimulation {
   }
 
   private stepDayNightCycle(dtMs: number): void {
+    if (this.bedtime?.triggered) {
+      return;
+    }
     // Check if daytime Glow Cocoon's supporting tree leaf was chopped -> drop cocoon gently to ground!
     if (this.glowCocoon && this.glowCocoon.active && !this.glowCocoon.onGround) {
       const cx = Math.floor(this.glowCocoon.x);
@@ -3992,6 +4036,7 @@ export class WorldSimulation {
       dayCount: this.dayCount,
       nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
       glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
+      bedtime: this.bedtime ? { ...this.bedtime } : null,
       events,
     };
   }

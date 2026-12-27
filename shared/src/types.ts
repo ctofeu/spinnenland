@@ -392,7 +392,8 @@ export type ClientCommand =
   | { type: 'releaseSpider' }
   | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }
   | { type: 'throwBoomerang'; dirX: number; dirY: number; dirZ: number }
-  | { type: 'collectBalloon'; balloonId: string };
+  | { type: 'collectBalloon'; balloonId: string }
+  | { type: 'setBedtimeMode'; dusks: 0 | 1 | 2 };
 
 export type SimEvent =
   | { type: 'placed'; playerId: string; x: number; y: number; z: number; block: BlockType; pillarLift: boolean }
@@ -420,7 +421,8 @@ export type SimEvent =
   | { type: 'balloonPopped'; playerId: string; balloonId: string; x: number; y: number; z: number; color: string }
   | { type: 'saplingDropped'; playerId: string; x: number; y: number; z: number }
   | { type: 'playerFrozen'; playerId: string }
-  | { type: 'playerReconnected'; playerId: string };
+  | { type: 'playerReconnected'; playerId: string }
+  | { type: 'bedtimeReached' };
 
 export interface WorldSnapshot {
   tick: number;
@@ -447,6 +449,7 @@ export interface WorldSnapshot {
   dayCount?: number;
   nightBalloon?: NightBalloonState | null;
   glowCocoon?: GlowCocoonState | null;
+  bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   events: SimEvent[];
 }
 

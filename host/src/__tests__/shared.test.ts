@@ -2036,6 +2036,51 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.sleeping).toBe(false);
   });
 
+  it('supports host-controlled bedtime mode across 2 dusks with safe-exit freeze and reset', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p1 = sim.connectPlayer('p1');
+    const p2 = sim.connectPlayer('p2');
+
+    // Arming bedtime mode (2 dusks) auto-enables Night Mode
+    sim.enqueueCommand(p1.id, { type: 'setBedtimeMode', dusks: 2 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.nightMode).toBe(true);
+    expect(sim.bedtime).toEqual({ dusksRemaining: 2, triggered: false });
+
+    // First dusk decrements remaining dusks to 1 (not yet triggered)
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    const ev1 = sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(ev1.some((e) => e.type === 'bedtimeReached')).toBe(false);
+    expect(sim.bedtime).toEqual({ dusksRemaining: 1, triggered: false });
+
+    // Second dusk triggers bedtime safe-exit for ALL players
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    const ev2 = sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(ev2.some((e) => e.type === 'bedtimeReached')).toBe(true);
+    expect(sim.bedtime).toEqual({ dusksRemaining: 0, triggered: true });
+    expect(p1.sleeping).toBe(true);
+    expect(p2.sleeping).toBe(true);
+
+    // Subsequent gameplay commands are ignored while bedtime safe-exit is active
+    const prevX = p1.x;
+    sim.enqueueCommand(p1.id, { type: 'moveTo', x: prevX + 4, y: p1.y, z: p1.z });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p1.moveTarget).toBeNull();
+    expect(p1.sleeping).toBe(true);
+
+    // Clock stays paused peacefully at dusk
+    const pausedTime = sim.dayTime;
+    sim.tick(5000);
+    expect(sim.dayTime).toBeCloseTo(pausedTime, 6);
+
+    // Resetting with dusks: 0 clears bedtime and wakes players peacefully
+    sim.enqueueCommand(p1.id, { type: 'setBedtimeMode', dusks: 0 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.bedtime).toBeNull();
+    expect(p1.sleeping).toBe(false);
+    expect(p2.sleeping).toBe(false);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

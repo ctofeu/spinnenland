@@ -435,6 +435,10 @@ async function bootstrap(): Promise<void> {
         syncHud();
       }
     },
+    onSetBedtimeMode(dusks) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'setBedtimeMode', dusks });
+    },
     onJump() {
       sound.unlock();
       const fwd = gameScene.getCameraForwardFlat();
@@ -556,6 +560,7 @@ async function bootstrap(): Promise<void> {
       worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? false,
+      bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
     });
@@ -563,6 +568,11 @@ async function bootstrap(): Promise<void> {
 
   const handleEvents = (events: SimEvent[]): void => {
     for (const ev of events) {
+      if (ev.type === 'bedtimeReached') {
+        hud.closeModals();
+        sound.playSpider();
+        continue;
+      }
       if (ev.playerId !== adapter.playerId) continue;
       switch (ev.type) {
         case 'placed':
