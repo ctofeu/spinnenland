@@ -45,7 +45,8 @@ export type ItemType =
   | 'wood_wall'
   | 'wood_window'
   | 'wood_door'
-  | 'wood_stairs';
+  | 'wood_stairs'
+  | 'boomerang';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
@@ -72,6 +73,7 @@ export type RecipeId =
   | 'wood_window'
   | 'wood_door'
   | 'wood_stairs'
+  | 'boomerang'
   | 'paint_red'
   | 'paint_yellow'
   | 'paint_blue'
@@ -180,6 +182,22 @@ export interface SilkBall {
   seq: number;
 }
 
+export interface BoomerangProjectile {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  z: number;
+  startX: number;
+  startY: number;
+  startZ: number;
+  dirX: number;
+  dirY: number;
+  dirZ: number;
+  progress: number;
+  spin: number;
+}
+
 export interface Balloon {
   id: string;
   kind: BalloonKind;
@@ -230,6 +248,7 @@ export interface SpinnenlandSaveFile {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  boomerangs?: BoomerangProjectile[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
@@ -289,6 +308,7 @@ export type ClientCommand =
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'releaseSpider' }
   | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }
+  | { type: 'throwBoomerang'; dirX: number; dirY: number; dirZ: number }
   | { type: 'collectBalloon'; balloonId: string };
 
 export type SimEvent =
@@ -312,6 +332,8 @@ export type SimEvent =
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
   | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
+  | { type: 'boomerangThrown'; playerId: string }
+  | { type: 'balloonPopped'; playerId: string; balloonId: string; x: number; y: number; z: number; color: string }
   | { type: 'playerFrozen'; playerId: string }
   | { type: 'playerReconnected'; playerId: string };
 
@@ -329,6 +351,7 @@ export interface WorldSnapshot {
   worldSpiders: WorldSpider[];
   silkBalls: SilkBall[];
   balloons: Balloon[];
+  boomerangs?: BoomerangProjectile[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;

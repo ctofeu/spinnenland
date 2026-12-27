@@ -277,6 +277,11 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
     inputs: { wood: 2 },
     output: { item: 'wood_stairs', count: 2 },
   },
+  boomerang: {
+    id: 'boomerang',
+    inputs: { wood: 2 },
+    output: { item: 'boomerang', count: 1 },
+  },
   paint_red: {
     id: 'paint_red',
     inputs: { paint_base: 1, flower_red: 1 },
@@ -305,6 +310,7 @@ export const RECIPE_ORDER: RecipeId[] = [
   'wood_window',
   'wood_door',
   'wood_stairs',
+  'boomerang',
   'paint_red',
   'paint_yellow',
   'paint_blue',
@@ -335,6 +341,7 @@ export const HOTBAR_EXTRA_ITEMS: ItemType[] = [
   'flower_purple',
   'paint_base',
   'silk_fan',
+  'boomerang',
 ];
 
 export const HOTBAR_ITEMS: ItemType[] = [...HOTBAR_BUILD_ITEMS, ...HOTBAR_EXTRA_ITEMS];

@@ -1,4 +1,5 @@
 import './styles.css';
+import { Vector3 } from 'three';
 import {
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
@@ -505,6 +506,15 @@ async function bootstrap(): Promise<void> {
           refreshFountains();
           fallback.recordSuccess();
           break;
+        case 'boomerangThrown':
+          sound.playWhoosh();
+          fallback.recordSuccess();
+          break;
+        case 'balloonPopped':
+          sound.playPop();
+          entities.triggerBalloonPop(ev.x, ev.y, ev.z, ev.color);
+          fallback.recordSuccess();
+          break;
         case 'rejected':
           sound.playReject();
           if (ev.reason === 'no_fan') {
@@ -735,6 +745,28 @@ async function bootstrap(): Promise<void> {
         spiderId: hit.targetId,
         flower: selectedItem,
       });
+      return;
+    }
+
+    // Boomerang: throw in 3D direction toward target (returns automatically, never consumed!)
+    if (selectedItem === 'boomerang') {
+      let dirX = Math.sin(p.yaw);
+      let dirY = 0.08;
+      let dirZ = Math.cos(p.yaw);
+      if (hit.kind !== 'none') {
+        dirX = hit.point.x - p.x;
+        dirY = hit.point.y - (p.y + 0.85);
+        dirZ = hit.point.z - p.z;
+      } else {
+        const camDir = new Vector3();
+        gameScene.camera.getWorldDirection(camDir);
+        if (camDir.lengthSq() > 0.001) {
+          dirX = camDir.x;
+          dirY = camDir.y;
+          dirZ = camDir.z;
+        }
+      }
+      adapter.sendCommand({ type: 'throwBoomerang', dirX, dirY, dirZ });
       return;
     }
 
@@ -1108,7 +1140,7 @@ async function bootstrap(): Promise<void> {
         } else {
           hud.setFigureArrows(false, 0, 0, false);
         }
-        if (selectedItem) {
+        if (selectedItem && selectedItem !== 'boomerang') {
           const ghostTarget = resolvePlacementTarget(hoverClientX, hoverClientY, hoverHit, me, selectedItem);
           if (ghostTarget) {
             const valid = checkPlacementPreview(
@@ -1135,7 +1167,8 @@ async function bootstrap(): Promise<void> {
         gameScene.camera,
         mesher.getVoxelMeshes(),
         timeSec,
-        dtSec
+        dtSec,
+        latestSnapshot.boomerangs ?? []
       );
     }
 

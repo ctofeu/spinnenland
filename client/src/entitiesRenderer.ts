@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
 import type {
   Balloon,
+  BoomerangProjectile,
   FaceStyle,
   HatStyle,
   PersonalSpider,
@@ -66,6 +67,7 @@ export class EntitiesRenderer {
   private players = new Map<string, PlayerRig>();
   private spiders = new Map<string, SpiderRig>();
   private balloons = new Map<string, THREE.Group>();
+  private boomerangs = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; untilSec: number }>();
   private activeCues: InteractionCue[] = [];
@@ -566,6 +568,53 @@ export class EntitiesRenderer {
     }
   }
 
+  triggerBalloonPop(x: number, y: number, z: number, color: string): void {
+    const center = new THREE.Vector3(x, y, z);
+    const confettiColors = [color, '#ffeb3b', '#ff80ab', '#80deea', '#ffffff'];
+    for (let i = 0; i < 10; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: confettiColors[i % confettiColors.length],
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.cueHeartGeo, mat);
+      mesh.position.copy(center);
+      this.scene.add(mesh);
+      const a = (i / 10) * Math.PI * 2;
+      const up = 0.25 + (i % 3) * 0.45;
+      const spread = 1.05 + (i % 2) * 0.55;
+      this.activeCues.push({
+        mesh,
+        kind: 'float_up',
+        startPos: center.clone(),
+        endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * spread, up, Math.sin(a) * spread)),
+        startSec: this.lastTimeSec,
+        durationSec: 0.72,
+        angle: a,
+      });
+    }
+  }
+
+  private createBoomerangMesh(): THREE.Group {
+    const group = new THREE.Group();
+    const woodMat = new THREE.MeshLambertMaterial({ color: 0xc68e53 });
+    const tipMat = new THREE.MeshLambertMaterial({ color: 0xff7043 });
+    const armA = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.14), woodMat);
+    armA.position.set(0.24, 0, 0.09);
+    armA.rotation.y = -0.45;
+    const armB = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.14), woodMat);
+    armB.position.set(-0.24, 0, 0.09);
+    armB.rotation.y = 0.45;
+    const tipA = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.15), tipMat);
+    tipA.position.set(0.49, 0, 0.2);
+    tipA.rotation.y = -0.45;
+    const tipB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.15), tipMat);
+    tipB.position.set(-0.49, 0, 0.2);
+    tipB.rotation.y = 0.45;
+    group.add(armA, armB, tipA, tipB);
+    return group;
+  }
+
   private createSpiderMesh(color: string, hat: SpiderHat = 'none'): SpiderRig {
     const group = new THREE.Group();
     const bodyMat = new THREE.MeshLambertMaterial({ color });
@@ -656,7 +705,8 @@ export class EntitiesRenderer {
     camera: THREE.Camera,
     terrainMeshes: THREE.Object3D[],
     timeSec: number,
-    dtSec: number
+    dtSec: number,
+    boomerangs: BoomerangProjectile[] = []
   ): void {
     this.lastTimeSec = timeSec;
     // 1. Sync players + LOS semi-transparent fade when blocked
@@ -1056,6 +1106,32 @@ export class EntitiesRenderer {
       if (!seenBalloons.has(id)) {
         this.scene.remove(grp);
         this.balloons.delete(id);
+      }
+    }
+
+    // 3b. Sync flying spinning boomerangs
+    const seenBoomerangs = new Set<string>();
+    for (const bm of boomerangs) {
+      seenBoomerangs.add(bm.id);
+      let grp = this.boomerangs.get(bm.id);
+      if (!grp) {
+        grp = this.createBoomerangMesh();
+        grp.position.set(bm.x, bm.y, bm.z);
+        this.scene.add(grp);
+        this.boomerangs.set(bm.id, grp);
+      } else {
+        const alpha = Math.min(1, dtSec * 24);
+        grp.position.x += (bm.x - grp.position.x) * alpha;
+        grp.position.y += (bm.y - grp.position.y) * alpha;
+        grp.position.z += (bm.z - grp.position.z) * alpha;
+      }
+      grp.rotation.y = bm.spin;
+      grp.rotation.x = Math.sin(bm.spin * 0.3) * 0.14;
+    }
+    for (const [id, grp] of this.boomerangs.entries()) {
+      if (!seenBoomerangs.has(id)) {
+        this.scene.remove(grp);
+        this.boomerangs.delete(id);
       }
     }
 

@@ -404,6 +404,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       'wood_window',
       'wood_door',
       'wood_stairs',
+      'boomerang',
     ]);
     sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
     const ev2 = sim.tick(TICK_INTERVAL_MS);
@@ -1186,6 +1187,55 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
     for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.x).toBeGreaterThan(dx + 0.5);
+  });
+
+  it('crafts a boomerang that flies in a returning arc, pops balloons safely, and is never consumed', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.wood = 2;
+
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'boomerang' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.boomerang).toBe(1);
+
+    // Place a balloon directly ahead and have a second player ride it
+    const p2 = sim.connectPlayer('p2');
+    p2.inventory.silk_balloon = 1;
+    const bx = p.x;
+    const by = p.y;
+    const bz = p.z + 5;
+    sim.enqueueCommand(p2.id, { type: 'placeBalloon', x: bx, y: by, z: bz, kind: 'silk' });
+    const placedEv = sim.tick(TICK_INTERVAL_MS);
+    const placed = placedEv.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (!placed || placed.type !== 'balloonPlaced') return;
+    const balloon = sim.balloons.get(placed.balloonId)!;
+    balloon.x = bx;
+    balloon.y = p.y + 0.85;
+    balloon.z = bz;
+    balloon.riderId = p2.id;
+    p2.ridingBalloonId = placed.balloonId;
+
+    // Throw boomerang toward the balloon
+    sim.enqueueCommand(p.id, { type: 'throwBoomerang', dirX: 0, dirY: 0, dirZ: 1 });
+    let threw = false;
+    let popped = false;
+    let maxZ = p.z;
+    for (let i = 0; i < 40; i++) {
+      const evs = sim.tick(TICK_INTERVAL_MS);
+      if (evs.some((e) => e.type === 'boomerangThrown')) threw = true;
+      if (evs.some((e) => e.type === 'balloonPopped' && e.balloonId === placed.balloonId)) popped = true;
+      for (const bm of sim.boomerangs.values()) {
+        if (bm.z > maxZ) maxZ = bm.z;
+      }
+    }
+    expect(threw).toBe(true);
+    expect(maxZ).toBeGreaterThan(p.z + 4);
+    expect(popped).toBe(true);
+    expect(sim.balloons.has(placed.balloonId)).toBe(false);
+    expect(p2.ridingBalloonId).toBeNull();
+    expect(sim.boomerangs.size).toBe(0);
+    expect(p.inventory.boomerang).toBe(1);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

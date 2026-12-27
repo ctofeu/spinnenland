@@ -51,6 +51,7 @@ import type {
   AirTrick,
   Balloon,
   BlockType,
+  BoomerangProjectile,
   ChunkData,
   ClientCommand,
   ItemType,
@@ -184,6 +185,7 @@ export class WorldSimulation {
   worldSpiders = new Map<string, WorldSpider>();
   silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
+  boomerangs = new Map<string, BoomerangProjectile>();
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
@@ -585,6 +587,11 @@ export class WorldSimulation {
     // 5. Step balloons (smooth lift/bobbing according to BalloonKind specs)
     for (const balloon of this.balloons.values()) {
       this.updateBalloon(balloon, dtSec);
+    }
+
+    // 5b. Step flying boomerangs (returning arc + balloon popping!)
+    for (const b of Array.from(this.boomerangs.values())) {
+      this.updateBoomerang(b, dtSec);
     }
 
     // 6. Step flowing water physics (sources limited; flow falls down & spreads gently)
@@ -1185,6 +1192,45 @@ export class WorldSimulation {
         this.dirtyChunks.add(chunkIndex(cx, cz));
         this.addInventory(player, paintItem, -1);
         this.pendingEvents.push({ type: 'painted', playerId, color: command.color });
+        return;
+      }
+
+      case 'throwBoomerang': {
+        if ((player.inventory.boomerang ?? 0) < 1) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'throwBoomerang',
+            reason: 'no_item',
+          });
+          return;
+        }
+        // Only 1 flying boomerang per player at a time (it returns automatically!)
+        for (const existing of this.boomerangs.values()) {
+          if (existing.ownerId === playerId) return;
+        }
+        const len = Math.hypot(command.dirX, command.dirY, command.dirZ) || 1;
+        const dx = command.dirX / len;
+        const dy = command.dirY / len;
+        const dz = command.dirZ / len;
+        player.yaw = Math.atan2(dx, dz);
+        const id = this.nextId('boomerang');
+        this.boomerangs.set(id, {
+          id,
+          ownerId: playerId,
+          x: player.x,
+          y: player.y + 0.85,
+          z: player.z,
+          startX: player.x,
+          startY: player.y + 0.85,
+          startZ: player.z,
+          dirX: dx,
+          dirY: dy,
+          dirZ: dz,
+          progress: 0,
+          spin: 0,
+        });
+        this.pendingEvents.push({ type: 'boomerangThrown', playerId });
         return;
       }
 
@@ -2424,6 +2470,58 @@ export class WorldSimulation {
     }
   }
 
+  private updateBoomerang(b: BoomerangProjectile, dtSec: number): void {
+    b.progress += dtSec / 1.5;
+    b.spin += dtSec * 22;
+    const owner = this.players.get(b.ownerId);
+    const endX = owner ? owner.x : b.startX;
+    const endY = owner ? owner.y + 0.85 : b.startY;
+    const endZ = owner ? owner.z : b.startZ;
+
+    const p = Math.min(1, b.progress);
+    // Smooth returning curve with gentle sideways arc
+    const baseX = b.startX + (endX - b.startX) * p;
+    const baseY = b.startY + (endY - b.startY) * p;
+    const baseZ = b.startZ + (endZ - b.startZ) * p;
+    const reach = Math.sin(p * Math.PI) * 9.5;
+    const side = Math.sin(p * Math.PI * 2) * 0.85;
+    const horizLen = Math.hypot(b.dirX, b.dirZ) || 1;
+    const perpX = -b.dirZ / horizLen;
+    const perpZ = b.dirX / horizLen;
+
+    b.x = baseX + b.dirX * reach + perpX * side;
+    b.y = Math.max(1.0, baseY + b.dirY * reach);
+    b.z = baseZ + b.dirZ * reach + perpZ * side;
+
+    // Pop any balloon hit along the flight path (safely dismounts any rider!)
+    for (const [bid, balloon] of Array.from(this.balloons.entries())) {
+      const dist = Math.hypot(balloon.x - b.x, balloon.y - b.y, balloon.z - b.z);
+      if (dist < 1.35) {
+        if (balloon.riderId) {
+          const rider = this.players.get(balloon.riderId);
+          if (rider) {
+            rider.ridingBalloonId = null;
+            rider.vy = 0;
+          }
+        }
+        this.balloons.delete(bid);
+        this.pendingEvents.push({
+          type: 'balloonPopped',
+          playerId: b.ownerId,
+          balloonId: bid,
+          x: balloon.x,
+          y: balloon.y,
+          z: balloon.z,
+          color: balloon.color,
+        });
+      }
+    }
+
+    if (b.progress >= 1) {
+      this.boomerangs.delete(b.id);
+    }
+  }
+
   private updateBalloon(balloon: Balloon, dtSec: number): void {
     const spec = BALLOON_SPECS[balloon.kind];
     if (balloon.riderId && !balloon.active) {
@@ -2461,6 +2559,7 @@ export class WorldSimulation {
       worldSpiders: Array.from(this.worldSpiders.values()).map((s) => ({ ...s })),
       silkBalls: Array.from(this.silkBalls.values()).map((b) => ({ ...b })),
       balloons: Array.from(this.balloons.values()).map((b) => ({ ...b })),
+      boomerangs: Array.from(this.boomerangs.values()).map((bm) => ({ ...bm })),
       waterLevels:
         includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),

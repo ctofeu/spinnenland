@@ -39,6 +39,7 @@ const ITEM_LABELS: Record<ItemType, string> = {
   wood_window: 'Holz-Fenster',
   wood_door: 'Holz-Tür (Klick = Auf/Zu)',
   wood_stairs: 'Holz-Treppe',
+  boomerang: 'Boomerang (werfen — lässt Ballons zerplatzen!)',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -189,6 +190,8 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="24" rx="2" fill="#9c6639" stroke="#6f4522" stroke-width="2"/><rect x="11" y="7" width="10" height="7" fill="none" stroke="#6f4522" stroke-width="1.6"/><circle cx="20" cy="17" r="1.8" fill="#ffd54f"/></svg>`;
     case 'wood_stairs':
       return `<svg viewBox="0 0 32 32"><path d="M4 27V18h10v-9h14v18z" fill="#ba8550" stroke="#7c512d" stroke-width="2" stroke-linejoin="round"/></svg>`;
+    case 'boomerang':
+      return `<svg viewBox="0 0 32 32"><path d="M7 22q2-14 18-16l1 5q-11 2-13 12z" fill="#c68e53" stroke="#7c512d" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 6.4l3-.4 1 5-3 .5z" fill="#ff7043"/><path d="M7 22l6 1-.5 2.4-6-1z" fill="#ff7043"/></svg>`;
   }
 }
 
@@ -1144,7 +1147,8 @@ export class HudUI {
       state.selectedItem !== null &&
       state.selectedItem !== 'silk_balloon' &&
       state.selectedItem !== 'silk_fan' &&
-      state.selectedItem !== 'paint_base';
+      state.selectedItem !== 'paint_base' &&
+      state.selectedItem !== 'boomerang';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
     this.setTooltip(
