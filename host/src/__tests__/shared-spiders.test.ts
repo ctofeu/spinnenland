@@ -707,4 +707,34 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(p.inventory.flower_blue).toBe(1);
     expect(p.inventory.flower_purple).toBe(1);
   });
+
+  it('guarantees balanced daytime spider colors across seeds and restores missing purple on save load', () => {
+    for (const seed of [1, 7, 42, 123, 999]) {
+      const sim = new WorldSimulation(seed, { sizeChunks: 3, nightMode: false });
+      const counts: Record<string, number> = { red: 0, yellow: 0, blue: 0, purple: 0 };
+      for (const sp of sim.worldSpiders.values()) {
+        counts[sp.spiderColor ?? ''] = (counts[sp.spiderColor ?? ''] ?? 0) + 1;
+      }
+      expect(counts).toEqual({ red: 2, yellow: 2, blue: 2, purple: 2 });
+    }
+
+    // Legacy save with zero purple spiders gets repaired cleanly on loadSave()
+    const legacySim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const save = legacySim.exportSave();
+    for (const sp of save.worldSpiders) {
+      if (sp.spiderColor === 'purple') {
+        sp.spiderColor = 'blue';
+        sp.color = '#42a5f5';
+      }
+    }
+    const beforeCount = save.worldSpiders.length;
+    const restored = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    restored.loadSave(save);
+    expect(restored.worldSpiders.size).toBe(beforeCount);
+    const colors = Array.from(restored.worldSpiders.values()).map((s) => s.spiderColor);
+    expect(colors).toContain('purple');
+    expect(colors).toContain('red');
+    expect(colors).toContain('yellow');
+    expect(colors).toContain('blue');
+  });
 });

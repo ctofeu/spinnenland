@@ -456,6 +456,18 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     [6, 7],
     [-9, -3],
   ];
+  // Balanced shuffled color deck: exact 2 of each daytime color (red, yellow, blue, purple) across 8 roles
+  const colorDeck = [
+    ...SPIDER_COLORS,
+    ...SPIDER_COLORS,
+  ];
+  for (let i = colorDeck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = colorDeck[i];
+    colorDeck[i] = colorDeck[j];
+    colorDeck[j] = tmp;
+  }
+
   const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((role, idx) => {
     const [slx, slz] = spiderSpots[idx % spiderSpots.length];
     const [sx, sz] = toWorld(isCompact ? Math.round(slx * 0.6) : slx, isCompact ? Math.round(slz * 0.6) : slz);
@@ -463,7 +475,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     const clampedZ = Math.max(2, Math.min(worldWidthZ - 3, sz));
     const groundY = findSurfaceY(clampedX, clampedZ);
     const wy = groundY + 1;
-    const spiderColor = SPIDER_COLORS[Math.floor(rng() * SPIDER_COLORS.length)];
+    const spiderColor = colorDeck[idx % colorDeck.length];
     return {
       id: `world-spider-${idx + 1}`,
       x: clampedX + 0.5,

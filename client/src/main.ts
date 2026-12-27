@@ -1712,6 +1712,7 @@ async function bootstrap(): Promise<void> {
         dtSec
       );
       const nbFloating = latestSnapshot.nightBalloon?.phase === 'floating' ? latestSnapshot.nightBalloon : null;
+      const nbSerenade = latestSnapshot.nightBalloon?.phase === 'serenade' ? latestSnapshot.nightBalloon : null;
       const ambientSpiders = [
         ...latestSnapshot.worldSpiders.map((sp) => ({
           id: sp.id,
@@ -1719,7 +1720,9 @@ async function bootstrap(): Promise<void> {
           y: sp.y,
           z: sp.z,
           color: sp.spiderColor ?? 'purple',
+          role: sp.role,
           sleeping: Boolean(nbFloating && nbFloating.spiderIds.includes(sp.id)),
+          serenading: Boolean(nbSerenade && nbSerenade.spiderIds.includes(sp.id)),
         })),
         ...latestSnapshot.personalSpiders.map((sp) => ({
           id: sp.id,
@@ -1727,7 +1730,9 @@ async function bootstrap(): Promise<void> {
           y: sp.y,
           z: sp.z,
           color: sp.spiderColor ?? 'purple',
+          role: sp.role,
           sleeping: false,
+          serenading: false,
         })),
       ];
       sound.updateAmbientSpiders(

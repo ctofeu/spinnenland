@@ -95,7 +95,7 @@ export interface NightBalloonState {
   y: number;
   z: number;
   anchorY?: number;
-  phase: 'knitting' | 'floating' | 'departing' | 'popped';
+  phase: 'knitting' | 'serenade' | 'floating' | 'departing' | 'popped';
   progress: number;
   spiderIds: string[];
   color: string;

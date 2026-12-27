@@ -3847,10 +3847,12 @@ export class WorldSimulation {
   }
 
   private updateWorldSpider(spider: WorldSpider, dtMs: number, dtSec: number): void {
-    // During Night Mode, participating daytime spiders gather to knit and hang in cocoons on the big night balloon!
+    // During Night Mode, participating daytime spiders gather to knit, walk a serenade lap, and hang in cocoons!
     if (
       this.nightBalloon &&
-      (this.nightBalloon.phase === 'knitting' || this.nightBalloon.phase === 'floating')
+      (this.nightBalloon.phase === 'knitting' ||
+        this.nightBalloon.phase === 'serenade' ||
+        this.nightBalloon.phase === 'floating')
     ) {
       const nb = this.nightBalloon;
       const idx = nb.spiderIds.indexOf(spider.id);
@@ -3871,6 +3873,17 @@ export class WorldSimulation {
             spider.locomotion = 'walk';
             spider.rappelAnchor = null;
           }
+        } else if (nb.phase === 'serenade') {
+          // One joyful full circle lap around the balloon playing together before sleep!
+          const lapAngle = angle + nb.progress * Math.PI * 2;
+          const rx = nb.x + Math.cos(lapAngle) * 1.85;
+          const rz = nb.z + Math.sin(lapAngle) * 1.85;
+          spider.x += (rx - spider.x) * Math.min(1, dtSec * 7);
+          spider.z += (rz - spider.z) * Math.min(1, dtSec * 7);
+          spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
+          spider.yaw = Math.atan2(-Math.sin(lapAngle), Math.cos(lapAngle));
+          spider.locomotion = 'walk';
+          spider.rappelAnchor = null;
         } else {
           // Floating in cozy real silk cocoons suspended cleanly BELOW the big knitted balloon!
           const cx = nb.x + Math.cos(angle) * 1.1;
@@ -3947,7 +3960,9 @@ export class WorldSimulation {
     // Pop the big knitted night balloon if hit by a boomerang -> wakes spiders grumpy for next day!
     if (
       this.nightBalloon &&
-      (this.nightBalloon.phase === 'knitting' || this.nightBalloon.phase === 'floating')
+      (this.nightBalloon.phase === 'knitting' ||
+        this.nightBalloon.phase === 'serenade' ||
+        this.nightBalloon.phase === 'floating')
     ) {
       const nb = this.nightBalloon;
       if (Math.hypot(nb.x - b.x, nb.y - b.y, nb.z - b.z) < 2.2) {
@@ -4186,8 +4201,52 @@ export class WorldSimulation {
     this.pendingEvents = [];
     this.pendingChunkUpdates = [];
     this.scanSaplingsAndDirt();
+    this.ensureAllDaySpiderColorsPresent();
     for (const key of this.chunks.keys()) {
       this.dirtyChunks.add(key);
+    }
+  }
+
+  /**
+   * Repairs legacy saves where independent RNG left one or more daytime spider colors missing
+   * (e.g. zero purple spiders) by reassigning wild duplicates while keeping every spider & role intact.
+   */
+  private ensureAllDaySpiderColorsPresent(): void {
+    const dayColors: ('red' | 'yellow' | 'blue' | 'purple')[] = ['red', 'yellow', 'blue', 'purple'];
+    const counts: Record<'red' | 'yellow' | 'blue' | 'purple', number> = {
+      red: 0,
+      yellow: 0,
+      blue: 0,
+      purple: 0,
+    };
+    const countColor = (c?: string) => {
+      if (c === 'red' || c === 'yellow' || c === 'blue' || c === 'purple') counts[c]++;
+    };
+    for (const sp of this.worldSpiders.values()) {
+      if (!sp.nocturnal) countColor(sp.spiderColor);
+    }
+    for (const sp of this.personalSpiders.values()) {
+      if (sp.spiderColor !== 'glow') countColor(sp.spiderColor);
+    }
+    const wildList = Array.from(this.worldSpiders.values()).filter((sp) => !sp.nocturnal);
+    for (const missing of dayColors) {
+      if (counts[missing] > 0) continue;
+      // Pick a wild spider from the most over-represented color (>= 2)
+      let donorColor: 'red' | 'yellow' | 'blue' | 'purple' | null = null;
+      let maxCount = 1;
+      for (const c of dayColors) {
+        if (counts[c] > maxCount) {
+          maxCount = counts[c];
+          donorColor = c;
+        }
+      }
+      if (!donorColor) break;
+      const donor = wildList.find((sp) => sp.spiderColor === donorColor);
+      if (!donor) continue;
+      donor.spiderColor = missing;
+      donor.color = SPIDER_COLOR_HEX[missing];
+      counts[donorColor]--;
+      counts[missing]++;
     }
   }
 }

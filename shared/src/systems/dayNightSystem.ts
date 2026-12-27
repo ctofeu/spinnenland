@@ -252,6 +252,15 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
     if (nb.phase === 'knitting') {
       nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 14000);
       if (nb.progress >= 1) {
+        nb.phase = 'serenade';
+        nb.progress = 0;
+      }
+    } else if (nb.phase === 'serenade') {
+      const groundY = ctx.findSurfaceY(nb.x, nb.z);
+      const targetY = Math.min(WORLD_HEIGHT - 2.2, groundY + 2.6);
+      nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 1800);
+      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 11000);
+      if (nb.progress >= 1) {
         nb.phase = 'floating';
         nb.progress = 0;
       }

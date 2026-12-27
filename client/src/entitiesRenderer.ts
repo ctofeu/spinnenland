@@ -1576,6 +1576,14 @@ export class EntitiesRenderer {
         nightBalloon.phase === 'floating' &&
         nightBalloon.spiderIds.includes(sp.id)
       );
+      const isSerenading = Boolean(
+        !isPersonal &&
+        nightBalloon &&
+        nightBalloon.phase === 'serenade' &&
+        nightBalloon.spiderIds.includes(sp.id)
+      );
+      const serenadeIdx =
+        isSerenading && nightBalloon ? Math.max(0, nightBalloon.spiderIds.indexOf(sp.id)) : 0;
       const plantingPhase = ps?.plantingPhase ?? null;
       rig.group.rotation.y = sp.yaw ?? 0;
       if (isClimbingUp) {
@@ -1584,6 +1592,10 @@ export class EntitiesRenderer {
       } else if (isTethered || isRappelling || isNightCocoon) {
         rig.group.rotation.x = -swayZ * 1.1;
         rig.group.rotation.z = swayX * 1.4;
+      } else if (isSerenading) {
+        rig.group.position.y += Math.abs(Math.sin(timeSec * 5.6 + serenadeIdx)) * 0.08;
+        rig.group.rotation.x = 0;
+        rig.group.rotation.z = Math.sin(timeSec * 5.6 + serenadeIdx) * 0.12;
       } else if (plantingPhase === 'plant') {
         rig.group.rotation.x = 0.22 + Math.sin(timeSec * 12) * 0.14;
         rig.group.rotation.z = 0;
@@ -1986,7 +1998,10 @@ export class EntitiesRenderer {
       grp.position.set(nightBalloon.x, nightBalloon.y, nightBalloon.z);
       grp.rotation.y = nightBalloon.phase === 'knitting' ? timeSec * 0.45 : 0;
 
-      const tied = nightBalloon.phase === 'knitting' || nightBalloon.phase === 'floating';
+      const tied =
+        nightBalloon.phase === 'knitting' ||
+        nightBalloon.phase === 'serenade' ||
+        nightBalloon.phase === 'floating';
       const anchorY = nightBalloon.anchorY ?? nightBalloon.y - 5.6;
       const knotY = nightBalloon.y - 1.78 * scale;
       if (this.nightBalloonTether) {

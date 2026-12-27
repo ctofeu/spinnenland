@@ -599,4 +599,30 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(clusters).toBeGreaterThanOrEqual(1);
     expect(maxSpanX).toBeLessThanOrEqual(12);
   });
+
+  it('transitions night balloon through knitting -> serenade lap -> floating cocoons', () => {
+    const sim = new WorldSimulation(321, { sizeChunks: 3, nightMode: true });
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(sim.nightBalloon!.phase).toBe('knitting');
+
+    let sawSerenade = false;
+    let sawFloating = false;
+    for (let i = 0; i < 320; i++) {
+      sim.tick(100);
+      if (sim.nightBalloon?.phase === 'serenade') {
+        sawSerenade = true;
+        const sid = sim.nightBalloon.spiderIds[0];
+        const sp = sim.worldSpiders.get(sid)!;
+        // Participating spiders circle close to the balloon during the serenade lap
+        expect(Math.hypot(sp.x - sim.nightBalloon.x, sp.z - sim.nightBalloon.z)).toBeLessThan(8);
+      }
+      if (sim.nightBalloon?.phase === 'floating') {
+        sawFloating = true;
+        break;
+      }
+    }
+    expect(sawSerenade).toBe(true);
+    expect(sawFloating).toBe(true);
+  });
 });
