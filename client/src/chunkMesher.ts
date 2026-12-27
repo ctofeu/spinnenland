@@ -276,6 +276,13 @@ export class ChunkMesher {
 
     const startX = cx * CHUNK_SIZE;
     const startZ = cz * CHUNK_SIZE;
+    const isSlimTrunk = (wx: number, wy: number, wz: number): boolean => {
+      if (this.getBlock(wx, wy, wz) !== 'wood') return false;
+      for (let dy = 1; dy <= 5; dy++) {
+        if (this.getBlock(wx, wy + dy, wz) === 'leaves') return true;
+      }
+      return false;
+    };
 
     for (let y = 0; y < WORLD_HEIGHT; y++) {
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
@@ -424,6 +431,7 @@ export class ChunkMesher {
               const occluded =
                 name !== 'py' &&
                 !neighborCutaway &&
+                !isSlimTrunk(nbx, nby, nbz) &&
                 nb !== 'air' &&
                 nb !== 'water' &&
                 nb !== 'water_flow' &&
@@ -504,29 +512,54 @@ export class ChunkMesher {
             continue;
           }
 
-          if (block === 'wood') {
-            // Render natural living tree trunks sleekly (0.62 wide) when leaves sit above in same column
-            let hasLeavesAbove = false;
-            for (let dy = 1; dy <= 5; dy++) {
-              if (this.getBlock(x, y + dy, z) === 'leaves') {
-                hasLeavesAbove = true;
-                break;
-              }
+          if (block === 'wood' && isSlimTrunk(x, y, z)) {
+            // Render natural living tree trunks sleekly (0.62 wide) with end caps so no hollow tube appears
+            const p0 = 0.19;
+            const p1 = 0.81;
+            const trunkFaces: { name: 'px' | 'nx' | 'pz' | 'nz'; corners: [number, number, number][]; dir: [number, number, number] }[] = [
+              { name: 'px', dir: [1, 0, 0], corners: [[p1, 0, p1], [p1, 0, p0], [p1, 1, p0], [p1, 1, p1]] },
+              { name: 'nx', dir: [-1, 0, 0], corners: [[p0, 0, p0], [p0, 0, p1], [p0, 1, p1], [p0, 1, p0]] },
+              { name: 'pz', dir: [0, 0, 1], corners: [[p0, 0, p1], [p1, 0, p1], [p1, 1, p1], [p0, 1, p1]] },
+              { name: 'nz', dir: [0, 0, -1], corners: [[p1, 0, p0], [p0, 0, p0], [p0, 1, p0], [p1, 1, p0]] },
+            ];
+            for (const tf of trunkFaces) {
+              pushQuad(getBucket('woodSide'), x, y, z, tf.corners, tf.dir, 1, tint);
             }
-            if (hasLeavesAbove) {
-              const p0 = 0.19;
-              const p1 = 0.81;
-              const trunkFaces: { name: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz'; corners: [number, number, number][]; dir: [number, number, number] }[] = [
-                { name: 'px', dir: [1, 0, 0], corners: [[p1, 0, p1], [p1, 0, p0], [p1, 1, p0], [p1, 1, p1]] },
-                { name: 'nx', dir: [-1, 0, 0], corners: [[p0, 0, p0], [p0, 0, p1], [p0, 1, p1], [p0, 1, p0]] },
-                { name: 'pz', dir: [0, 0, 1], corners: [[p0, 0, p1], [p1, 0, p1], [p1, 1, p1], [p0, 1, p1]] },
-                { name: 'nz', dir: [0, 0, -1], corners: [[p1, 0, p0], [p0, 0, p0], [p0, 1, p0], [p1, 1, p0]] },
-              ];
-              for (const tf of trunkFaces) {
-                pushQuad(getBucket('woodSide'), x, y, z, tf.corners, tf.dir, 1, tint);
-              }
-              continue;
+            if (!isSlimTrunk(x, y + 1, z)) {
+              pushQuad(
+                getBucket('woodTop'),
+                x,
+                y,
+                z,
+                [
+                  [p0, 1, p1],
+                  [p1, 1, p1],
+                  [p1, 1, p0],
+                  [p0, 1, p0],
+                ],
+                [0, 1, 0],
+                1,
+                tint
+              );
             }
+            if (!isSlimTrunk(x, y - 1, z)) {
+              pushQuad(
+                getBucket('woodTop'),
+                x,
+                y,
+                z,
+                [
+                  [p0, 0, p0],
+                  [p1, 0, p0],
+                  [p1, 0, p1],
+                  [p0, 0, p1],
+                ],
+                [0, -1, 0],
+                1,
+                tint
+              );
+            }
+            continue;
           }
 
           if (block === 'leaves') {
@@ -551,6 +584,7 @@ export class ChunkMesher {
             const neighborCutaway = this.occludingVoxels.has(`${nx},${ny},${nz}`);
             const occluded =
               !neighborCutaway &&
+              !isSlimTrunk(nx, ny, nz) &&
               neighbor !== 'air' &&
               neighbor !== 'water' &&
               neighbor !== 'water_flow' &&
@@ -592,7 +626,7 @@ export class ChunkMesher {
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
       const isTransparentPass =
-        isWater || mk === 'cutaway' || mk === 'web' || mk === 'leaves' || mk === 'woodWindow';
+        isWater || mk === 'cutaway' || mk === 'web' || mk === 'woodWindow';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
@@ -603,7 +637,7 @@ export class ChunkMesher {
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'leaves' || mk === 'woodWindow';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'woodWindow';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

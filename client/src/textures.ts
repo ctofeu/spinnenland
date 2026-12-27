@@ -213,7 +213,7 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     for (let x = 0; x < 32; x += 4) {
       ls = (Math.imul(ls, 1664525) + 1013904223) >>> 0;
       const r = ls / 4294967296;
-      if (r > 0.24) {
+      if (r > 0.3) {
         lvctx.fillStyle = leafPalette[Math.floor((r * 13) % leafPalette.length)];
         lvctx.fillRect(x, y, 4, 4);
       }
@@ -347,9 +347,8 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     woodStairs: new THREE.MeshLambertMaterial({ map: toTexture(stwc), vertexColors: true }),
     leaves: new THREE.MeshLambertMaterial({
       map: toTexture(lvc),
-      transparent: true,
-      opacity: 0.78,
-      alphaTest: 0.15,
+      transparent: false,
+      alphaTest: 0.4,
       side: THREE.DoubleSide,
       vertexColors: true,
     }),
