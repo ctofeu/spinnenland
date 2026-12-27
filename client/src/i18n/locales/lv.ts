@@ -103,7 +103,6 @@ const lv: TranslationDict = {
     invOpenTooltip: 'Atvērt somu un meistarotavu (I)',
     invTitleTooltip: 'Soma un meistarotava',
     invCloseTooltip: 'Aizvērt somu (Esc / I)',
-    craftOpenTooltip: 'Atvērt receptes (I)',
     craftOpenReadyOne: 'Meistarotava: {count} recepte gatava (I)',
     craftOpenReadyMany: 'Meistarotava: {count} receptes gatavas (I)',
     craftSectionTooltip: 'Meistarot',

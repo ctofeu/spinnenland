@@ -103,7 +103,6 @@ const sl: TranslationDict = {
     invOpenTooltip: 'Odpri nahrbtnik in izdelavo (I)',
     invTitleTooltip: 'Nahrbtnik in izdelava',
     invCloseTooltip: 'Zapri nahrbtnik (Esc / I)',
-    craftOpenTooltip: 'Odpri recepte (I)',
     craftOpenReadyOne: 'Izdelava: {count} recept pripravljen (I)',
     craftOpenReadyMany: 'Izdelava: {count} recepti pripravljeni (I)',
     craftSectionTooltip: 'Izdelava',

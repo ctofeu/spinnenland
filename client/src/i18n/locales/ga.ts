@@ -103,7 +103,6 @@ const ga: TranslationDict = {
     invOpenTooltip: 'Oscail mála & ceardaíocht (I)',
     invTitleTooltip: 'Mála & ceardaíocht',
     invCloseTooltip: 'Dún mála (Esc / I)',
-    craftOpenTooltip: 'Oscail oidis (I)',
     craftOpenReadyOne: 'Ceardaíocht: {count} oideas réidh (I)',
     craftOpenReadyMany: 'Ceardaíocht: {count} oideas réidh (I)',
     craftSectionTooltip: 'Ceardaíocht',

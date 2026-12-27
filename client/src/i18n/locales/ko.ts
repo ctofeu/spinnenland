@@ -103,7 +103,6 @@ const ko: TranslationDict = {
     invOpenTooltip: '가방 & 만들기 열기 (I)',
     invTitleTooltip: '가방 & 만들기',
     invCloseTooltip: '가방 닫기 (Esc / I)',
-    craftOpenTooltip: '레시피 열기 (I)',
     craftOpenReadyOne: '만들기: {count}개 가능 (I)',
     craftOpenReadyMany: '만들기: {count}개 가능 (I)',
     craftSectionTooltip: '만들기',

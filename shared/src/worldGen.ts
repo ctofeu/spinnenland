@@ -485,7 +485,6 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
       homeX: clampedX + 0.5,
       homeY: wy,
       homeZ: clampedZ + 0.5,
-      dropTimerMs: 0,
       spiderColor,
       role,
       hat: SPIDER_ROLE_HATS[role],

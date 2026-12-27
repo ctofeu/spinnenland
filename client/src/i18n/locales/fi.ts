@@ -103,7 +103,6 @@ const fi: TranslationDict = {
     invOpenTooltip: 'Avaa reppu ja rakentelu (I)',
     invTitleTooltip: 'Reppu ja rakentelu',
     invCloseTooltip: 'Sulje reppu (Esc / I)',
-    craftOpenTooltip: 'Avaa reseptit (I)',
     craftOpenReadyOne: 'Rakentelu: {count} resepti valmis (I)',
     craftOpenReadyMany: 'Rakentelu: {count} reseptiä valmiina (I)',
     craftSectionTooltip: 'Rakentelu',

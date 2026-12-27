@@ -103,7 +103,6 @@ const ru: TranslationDict = {
     invOpenTooltip: 'Открыть рюкзак и крафт (I)',
     invTitleTooltip: 'Рюкзак и крафт',
     invCloseTooltip: 'Закрыть рюкзак (Esc / I)',
-    craftOpenTooltip: 'Открыть рецепты (I)',
     craftOpenReadyOne: 'Крафт: {count} рецепт готов (I)',
     craftOpenReadyMany: 'Крафт: {count} рецепта готовы (I)',
     craftSectionTooltip: 'Крафт',

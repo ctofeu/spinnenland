@@ -78,7 +78,6 @@ import type {
   PlayerLook,
   PlayerState,
   RecipeId,
-  SilkBall,
   SimEvent,
   SpiderBase,
   SpinnenlandSaveFile,
@@ -328,7 +327,6 @@ export class WorldSimulation {
   players = new Map<string, PlayerState>();
   personalSpiders = new Map<string, PersonalSpider>();
   worldSpiders = new Map<string, WorldSpider>();
-  silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
   boomerangs = new Map<string, BoomerangProjectile>();
   fireflies = new Map<string, Firefly>();
@@ -1536,7 +1534,6 @@ export class WorldSimulation {
           homeX: ps.x,
           homeY: groundY,
           homeZ: ps.z,
-          dropTimerMs: 0,
           spiderColor,
           role,
           hat: ps.hat ?? SPIDER_ROLE_HATS[role],
@@ -3108,7 +3105,6 @@ export class WorldSimulation {
         homeX: this.glowCocoon.x,
         homeY: groundY,
         homeZ: this.glowCocoon.z,
-        dropTimerMs: 0,
         spiderColor: 'glow',
         role: 'firefly_lamp',
         hat: 'glow_halo',
@@ -3138,7 +3134,6 @@ export class WorldSimulation {
       homeX: ps.x,
       homeY: groundY,
       homeZ: ps.z,
-      dropTimerMs: 0,
       spiderColor,
       role,
       hat: ps.hat ?? SPIDER_ROLE_HATS[role],
@@ -3215,7 +3210,6 @@ export class WorldSimulation {
           homeX: this.glowCocoon.x,
           homeY: groundY,
           homeZ: this.glowCocoon.z,
-          dropTimerMs: 0,
           spiderColor: 'glow',
           role: 'firefly_lamp',
           hat: 'glow_halo',
@@ -4057,7 +4051,6 @@ export class WorldSimulation {
       })),
       personalSpiders: Array.from(this.personalSpiders.values()).map((s) => ({ ...s })),
       worldSpiders: Array.from(this.worldSpiders.values()).map((s) => ({ ...s })),
-      silkBalls: Array.from(this.silkBalls.values()).map((b) => ({ ...b })),
       balloons: Array.from(this.balloons.values()).map((b) => ({ ...b })),
       boomerangs: Array.from(this.boomerangs.values()).map((bm) => ({ ...bm })),
       waterLevels:
@@ -4092,7 +4085,6 @@ export class WorldSimulation {
       players: Array.from(this.players.values()),
       personalSpiders: Array.from(this.personalSpiders.values()),
       worldSpiders: Array.from(this.worldSpiders.values()),
-      silkBalls: Array.from(this.silkBalls.values()),
       balloons: Array.from(this.balloons.values()),
       waterLevels: this.serializeWaterLevels(),
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
@@ -4173,11 +4165,6 @@ export class WorldSimulation {
     for (const s of loaded.personalSpiders) this.personalSpiders.set(s.id, s);
     this.worldSpiders.clear();
     for (const s of loaded.worldSpiders) this.worldSpiders.set(s.id, s);
-    this.silkBalls.clear();
-    for (const b of loaded.silkBalls) {
-      this.silkBalls.set(b.id, b);
-      if (b.seq >= this.nextEntitySeq) this.nextEntitySeq = b.seq + 1;
-    }
     this.balloons.clear();
     for (const b of loaded.balloons) this.balloons.set(b.id, b);
     this.waterLevels.clear();

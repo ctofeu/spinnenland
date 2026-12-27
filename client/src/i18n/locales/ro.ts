@@ -103,7 +103,6 @@ const ro: TranslationDict = {
     invOpenTooltip: 'Deschide rucsacul și atelierul (I)',
     invTitleTooltip: 'Rucsac și atelier',
     invCloseTooltip: 'Închide rucsacul (Esc / I)',
-    craftOpenTooltip: 'Deschide rețetele (I)',
     craftOpenReadyOne: 'Atelier: {count} rețetă gata (I)',
     craftOpenReadyMany: 'Atelier: {count} rețete gata (I)',
     craftSectionTooltip: 'Atelier',

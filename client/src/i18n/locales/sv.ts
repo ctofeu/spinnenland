@@ -103,7 +103,6 @@ const sv: TranslationDict = {
     invOpenTooltip: 'Öppna ryggsäck & hantverk (I)',
     invTitleTooltip: 'Ryggsäck & hantverk',
     invCloseTooltip: 'Stäng ryggsäck (Esc / I)',
-    craftOpenTooltip: 'Öppna recept (I)',
     craftOpenReadyOne: 'Hantverk: {count} recept redo (I)',
     craftOpenReadyMany: 'Hantverk: {count} recept redo (I)',
     craftSectionTooltip: 'Hantverk',

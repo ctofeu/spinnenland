@@ -103,7 +103,6 @@ const pl: TranslationDict = {
     invOpenTooltip: 'Otwórz plecak i tworzenie (I)',
     invTitleTooltip: 'Plecak i tworzenie',
     invCloseTooltip: 'Zamknij plecak (Esc / I)',
-    craftOpenTooltip: 'Otwórz przepisy (I)',
     craftOpenReadyOne: 'Tworzenie: {count} przepis gotowy (I)',
     craftOpenReadyMany: 'Tworzenie: {count} przepisy gotowe (I)',
     craftSectionTooltip: 'Tworzenie',

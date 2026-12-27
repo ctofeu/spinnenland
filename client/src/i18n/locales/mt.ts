@@ -103,7 +103,6 @@ const mt: TranslationDict = {
     invOpenTooltip: 'Iftaħ il-borża u s-sengħa (I)',
     invTitleTooltip: 'Borża u sengħa',
     invCloseTooltip: 'Agħlaq il-borża (Esc / I)',
-    craftOpenTooltip: 'Iftaħ ir-riċetti (I)',
     craftOpenReadyOne: 'Sengħa: {count} riċetta lesta (I)',
     craftOpenReadyMany: 'Sengħa: {count} riċetti lesti (I)',
     craftSectionTooltip: 'Sengħa',

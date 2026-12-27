@@ -112,18 +112,6 @@ body {
   box-shadow: 0 0 0 3px rgba(255, 202, 40, 0.45);
 }
 
-.icon-btn.mode-interact {
-  background: #e8f5e9;
-  border-color: #43a047;
-  color: #2e7d32;
-}
-
-.icon-btn.mode-mine {
-  background: #fff3e0;
-  border-color: #ef6c00;
-  color: #e65100;
-}
-
 .icon-btn.craft-ready {
   background: #ede7f6;
   border-color: #7e57c2;

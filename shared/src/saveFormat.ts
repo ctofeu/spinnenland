@@ -18,7 +18,6 @@ import type {
   PersonalSpider,
   PlayerState,
   SerializedChunk,
-  SilkBall,
   SpinnenlandSaveFile,
   WorldSpider,
 } from './types';
@@ -32,7 +31,6 @@ export interface SaveableWorldState {
   players: PlayerState[];
   personalSpiders: PersonalSpider[];
   worldSpiders: WorldSpider[];
-  silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
@@ -57,7 +55,6 @@ export interface DeserializedWorldState {
   players: PlayerState[];
   personalSpiders: PersonalSpider[];
   worldSpiders: WorldSpider[];
-  silkBalls: SilkBall[];
   balloons: Balloon[];
   waterLevels: Record<string, number>;
   fountainStrengths: Record<string, 1 | 2 | 3>;
@@ -111,7 +108,6 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     })),
     personalSpiders: state.personalSpiders.map((s) => ({ ...s })),
     worldSpiders: state.worldSpiders.map((s) => ({ ...s })),
-    silkBalls: state.silkBalls.map((b) => ({ ...b })),
     balloons: state.balloons.map((b) => ({ ...b })),
     waterLevels: state.waterLevels ? { ...state.waterLevels } : undefined,
     fountainStrengths: state.fountainStrengths ? { ...state.fountainStrengths } : undefined,
@@ -159,7 +155,7 @@ export function validateSaveFile(input: unknown): asserts input is SpinnenlandSa
   if (!Array.isArray(obj.chunks) || obj.chunks.length === 0) {
     throw new Error('Save file missing chunks');
   }
-  for (const key of ['players', 'personalSpiders', 'worldSpiders', 'silkBalls', 'balloons'] as const) {
+  for (const key of ['players', 'personalSpiders', 'worldSpiders', 'balloons'] as const) {
     if (!Array.isArray(obj[key])) {
       throw new Error(`Save file missing array "${key}"`);
     }
@@ -224,7 +220,6 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
       mode: (s.mode as string) === 'stay' ? 'stay' : 'follow',
     })),
     worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
-    silkBalls: parsed.silkBalls.map((b) => ({ ...b })),
     balloons: parsed.balloons.map((b) => ({ ...b })),
     waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
     fountainStrengths: parsed.fountainStrengths ? { ...parsed.fountainStrengths } : {},

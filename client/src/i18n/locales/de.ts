@@ -103,7 +103,6 @@ const de: TranslationDict = {
     invOpenTooltip: 'Inventar & Basteln öffnen (I)',
     invTitleTooltip: 'Inventar & Basteln',
     invCloseTooltip: 'Inventar schließen (Esc / I)',
-    craftOpenTooltip: 'Bastel-Rezepte öffnen (I)',
     craftOpenReadyOne: 'Basteln öffnen: {count} Rezept bereit (I)',
     craftOpenReadyMany: 'Basteln öffnen: {count} Rezepte bereit (I)',
     craftSectionTooltip: 'Basteln',

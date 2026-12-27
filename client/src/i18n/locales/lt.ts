@@ -103,7 +103,6 @@ const lt: TranslationDict = {
     invOpenTooltip: 'Atidaryti kuprinę ir dirbtuves (I)',
     invTitleTooltip: 'Kuprinė ir dirbtuvės',
     invCloseTooltip: 'Uždaryti kuprinę (Esc / I)',
-    craftOpenTooltip: 'Atidaryti receptus (I)',
     craftOpenReadyOne: 'Dirbtuvės: {count} receptas paruoštas (I)',
     craftOpenReadyMany: 'Dirbtuvės: {count} receptai paruošti (I)',
     craftSectionTooltip: 'Dirbtuvės',

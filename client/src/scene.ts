@@ -9,7 +9,7 @@ export interface RayHitResult {
   placeVoxel?: { x: number; y: number; z: number };
   waterPoint?: THREE.Vector3;
   waterVoxel?: { x: number; y: number; z: number };
-  targetType?: 'world_spider' | 'personal_spider' | 'balloon' | 'silk_ball';
+  targetType?: 'world_spider' | 'personal_spider' | 'balloon';
   targetId?: string;
 }
 

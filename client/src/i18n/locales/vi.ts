@@ -103,7 +103,6 @@ const vi: TranslationDict = {
     invOpenTooltip: 'Mở túi & chế tạo (I)',
     invTitleTooltip: 'Túi & chế tạo',
     invCloseTooltip: 'Đóng túi (Esc / I)',
-    craftOpenTooltip: 'Mở công thức (I)',
     craftOpenReadyOne: 'Chế tạo: {count} công thức sẵn sàng (I)',
     craftOpenReadyMany: 'Chế tạo: {count} công thức sẵn sàng (I)',
     craftSectionTooltip: 'Chế tạo',

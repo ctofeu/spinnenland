@@ -103,7 +103,6 @@ const es: TranslationDict = {
     invOpenTooltip: 'Abrir inventario y fabricación (I)',
     invTitleTooltip: 'Inventario y fabricación',
     invCloseTooltip: 'Cerrar inventario (Esc / I)',
-    craftOpenTooltip: 'Abrir recetas (I)',
     craftOpenReadyOne: 'Fabricar: {count} receta lista (I)',
     craftOpenReadyMany: 'Fabricar: {count} recetas listas (I)',
     craftSectionTooltip: 'Fabricar',

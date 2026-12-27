@@ -103,7 +103,6 @@ const el: TranslationDict = {
     invOpenTooltip: 'Άνοιγμα σακιδίου & κατασκευών (I)',
     invTitleTooltip: 'Σακίδιο & κατασκευές',
     invCloseTooltip: 'Κλείσιμο σακιδίου (Esc / I)',
-    craftOpenTooltip: 'Άνοιγμα συνταγών (I)',
     craftOpenReadyOne: 'Κατασκευές: {count} έτοιμη συνταγή (I)',
     craftOpenReadyMany: 'Κατασκευές: {count} έτοιμες συνταγές (I)',
     craftSectionTooltip: 'Κατασκευές',

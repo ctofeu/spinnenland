@@ -103,7 +103,6 @@ const zhCN: TranslationDict = {
     invOpenTooltip: '打开背包与制作（I）',
     invTitleTooltip: '背包与制作',
     invCloseTooltip: '关闭背包（Esc / I）',
-    craftOpenTooltip: '打开制作配方（I）',
     craftOpenReadyOne: '制作：{count} 个配方可用（I）',
     craftOpenReadyMany: '制作：{count} 个配方可用（I）',
     craftSectionTooltip: '制作',

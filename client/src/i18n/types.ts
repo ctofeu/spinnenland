@@ -128,7 +128,6 @@ export interface TranslationUi {
   invOpenTooltip: string;
   invTitleTooltip: string;
   invCloseTooltip: string;
-  craftOpenTooltip: string;
   craftOpenReadyOne: string;
   craftOpenReadyMany: string;
   craftSectionTooltip: string;

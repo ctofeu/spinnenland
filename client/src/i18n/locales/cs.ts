@@ -103,7 +103,6 @@ const cs: TranslationDict = {
     invOpenTooltip: 'Otevřít inventář a tvoření (I)',
     invTitleTooltip: 'Inventář a tvoření',
     invCloseTooltip: 'Zavřít inventář (Esc / I)',
-    craftOpenTooltip: 'Otevřít recepty (I)',
     craftOpenReadyOne: 'Tvoření: {count} recept připraven (I)',
     craftOpenReadyMany: 'Tvoření: {count} recepty připraveny (I)',
     craftSectionTooltip: 'Tvoření',

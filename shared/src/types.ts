@@ -133,7 +133,6 @@ export interface PlayerLureState {
 }
 
 export type ControlMode = 'one-button' | 'multi-button';
-export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'silk';
 export type RecipeId =
@@ -250,21 +249,10 @@ export interface WorldSpider extends SpiderBase {
   homeX: number;
   homeY: number;
   homeZ: number;
-  dropTimerMs: number;
   wanderTarget?: { x: number; z: number } | null;
   wanderPauseMs?: number;
   grumpyUntilDay?: number;
   nocturnal?: boolean;
-}
-
-export interface SilkBall {
-  id: string;
-  spiderId: string;
-  x: number;
-  y: number;
-  z: number;
-  createdAtMs: number;
-  seq: number;
 }
 
 export interface BoomerangProjectile {
@@ -331,7 +319,6 @@ export interface SpinnenlandSaveFile {
   players: PlayerState[];
   personalSpiders: PersonalSpider[];
   worldSpiders: WorldSpider[];
-  silkBalls: SilkBall[];
   balloons: Balloon[];
   boomerangs?: BoomerangProjectile[];
   waterLevels?: Record<string, number>;
@@ -388,7 +375,7 @@ export type ClientCommand =
       x: number;
       y: number;
       z: number;
-      targetType?: 'block' | 'world_spider' | 'personal_spider' | 'balloon' | 'silk_ball';
+      targetType?: 'block' | 'world_spider' | 'personal_spider' | 'balloon';
       targetId?: string;
     }
   | { type: 'craft'; recipeId: RecipeId }
@@ -455,7 +442,6 @@ export interface WorldSnapshot {
   players: PlayerState[];
   personalSpiders: PersonalSpider[];
   worldSpiders: WorldSpider[];
-  silkBalls: SilkBall[];
   balloons: Balloon[];
   boomerangs?: BoomerangProjectile[];
   waterLevels?: Record<string, number>;

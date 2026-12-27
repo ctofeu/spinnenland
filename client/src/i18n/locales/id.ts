@@ -103,7 +103,6 @@ const id: TranslationDict = {
     invOpenTooltip: 'Buka tas & kerajinan (I)',
     invTitleTooltip: 'Tas & kerajinan',
     invCloseTooltip: 'Tutup tas (Esc / I)',
-    craftOpenTooltip: 'Buka resep (I)',
     craftOpenReadyOne: 'Kerajinan: {count} resep siap (I)',
     craftOpenReadyMany: 'Kerajinan: {count} resep siap (I)',
     craftSectionTooltip: 'Kerajinan',

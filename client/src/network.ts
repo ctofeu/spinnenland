@@ -345,7 +345,6 @@ class RemoteWorldStore {
       players: snap.players,
       personalSpiders: snap.personalSpiders,
       worldSpiders: snap.worldSpiders,
-      silkBalls: snap.silkBalls,
       balloons: snap.balloons,
       waterLevels: this.waterLevels,
       fountainStrengths: this.fountainStrengths,

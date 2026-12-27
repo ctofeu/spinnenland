@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   LOCALE_LIST,
@@ -115,5 +117,26 @@ describe('i18n locales (24 EU + 12 major global languages)', () => {
     expect(isRtlLocale('ar')).toBe(true);
     expect(isRtlLocale('de')).toBe(false);
     expect(isRtlLocale('en')).toBe(false);
+  });
+
+  it('has no orphaned UI translation keys unused by client source code', async () => {
+    const en = await loadLocaleDict('en');
+    const clientSrcDir = path.resolve(process.cwd(), '../client/src');
+    const sourceChunks: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (full.includes(`${path.sep}i18n${path.sep}locales`)) continue;
+          walk(full);
+        } else if (entry.name.endsWith('.ts') && entry.name !== 'types.ts') {
+          sourceChunks.push(fs.readFileSync(full, 'utf8'));
+        }
+      }
+    };
+    walk(clientSrcDir);
+    const haystack = sourceChunks.join('\n');
+    const unused = Object.keys(en.ui).filter((key) => !new RegExp(`\\b${key}\\b`).test(haystack));
+    expect(unused, `unused ui keys: ${unused.join(', ')}`).toEqual([]);
   });
 });

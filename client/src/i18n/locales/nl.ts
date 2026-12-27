@@ -103,7 +103,6 @@ const nl: TranslationDict = {
     invOpenTooltip: 'Inventaris & maken openen (I)',
     invTitleTooltip: 'Inventaris & maken',
     invCloseTooltip: 'Inventaris sluiten (Esc / I)',
-    craftOpenTooltip: 'Recepten openen (I)',
     craftOpenReadyOne: 'Maken: {count} recept klaar (I)',
     craftOpenReadyMany: 'Maken: {count} recepten klaar (I)',
     craftSectionTooltip: 'Maken',

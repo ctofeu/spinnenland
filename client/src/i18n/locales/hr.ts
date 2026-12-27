@@ -103,7 +103,6 @@ const hr: TranslationDict = {
     invOpenTooltip: 'Otvori ruksak i izradu (I)',
     invTitleTooltip: 'Ruksak i izrada',
     invCloseTooltip: 'Zatvori ruksak (Esc / I)',
-    craftOpenTooltip: 'Otvori recepte (I)',
     craftOpenReadyOne: 'Izrada: {count} recept spreman (I)',
     craftOpenReadyMany: 'Izrada: {count} recepta spremna (I)',
     craftSectionTooltip: 'Izrada',

@@ -135,7 +135,6 @@ export const ICONS = {
   cleanup: `<svg viewBox="0 0 32 32"><path d="M12 6h8M6 10h20M9 10l2 16h10l2-16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   close: `<svg viewBox="0 0 32 32"><path d="M8 8l16 16M24 8L8 24" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>`,
   interact: `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="7" fill="currentColor"/><path d="M11 13V8M15 11V6M19 11V7M22 14v-4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`,
-  mine: `<svg viewBox="0 0 32 32"><path d="M7 25L21 11" stroke="#8d6e63" stroke-width="3.5" stroke-linecap="round"/><path d="M11 7c6-2 11 0 14 6l-4 2c-2-3-5-4-10-3z" fill="currentColor"/></svg>`,
   jump: `<svg viewBox="0 0 32 32"><path d="M16 25V9M8 16l8-8 8 8" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   buildDown: `<svg viewBox="0 0 32 32"><path d="M7 7l17 17M24 12v12H12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   arrowUp: `<svg viewBox="0 0 32 32"><path d="M16 24V8M9 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,

@@ -28,7 +28,6 @@ const VALID_TARGET_TYPES = new Set([
   'world_spider',
   'personal_spider',
   'balloon',
-  'silk_ball',
 ]);
 
 /**

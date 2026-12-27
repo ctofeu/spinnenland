@@ -103,7 +103,6 @@ const hu: TranslationDict = {
     invOpenTooltip: 'Hátizsák és barkácsolás megnyitása (I)',
     invTitleTooltip: 'Hátizsák és barkácsolás',
     invCloseTooltip: 'Hátizsák bezárása (Esc / I)',
-    craftOpenTooltip: 'Receptek megnyitása (I)',
     craftOpenReadyOne: 'Barkács: {count} recept kész (I)',
     craftOpenReadyMany: 'Barkács: {count} recept kész (I)',
     craftSectionTooltip: 'Barkácsolás',

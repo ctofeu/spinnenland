@@ -103,7 +103,6 @@ const bg: TranslationDict = {
     invOpenTooltip: 'Отвори раница и изработка (I)',
     invTitleTooltip: 'Раница и изработка',
     invCloseTooltip: 'Затвори раницата (Esc / I)',
-    craftOpenTooltip: 'Отвори рецепти (I)',
     craftOpenReadyOne: 'Изработка: {count} готова рецепта (I)',
     craftOpenReadyMany: 'Изработка: {count} готови рецепти (I)',
     craftSectionTooltip: 'Изработка',

@@ -88,7 +88,6 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     const startZ = sp.z;
     for (let i = 0; i < 60; i++) sim.tick(100);
     expect(Math.hypot(sp.x - startX, sp.z - startZ)).toBeGreaterThan(0.2);
-    expect(sim.silkBalls.size).toBe(0);
   });
 
   it('runs visible spider work lifecycle at material locations with role-specific durations', () => {

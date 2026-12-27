@@ -103,7 +103,6 @@ const et: TranslationDict = {
     invOpenTooltip: 'Ava seljakott ja meisterdamine (I)',
     invTitleTooltip: 'Seljakott ja meisterdamine',
     invCloseTooltip: 'Sulge seljakott (Esc / I)',
-    craftOpenTooltip: 'Ava retseptid (I)',
     craftOpenReadyOne: 'Meisterdamine: {count} retsept valmis (I)',
     craftOpenReadyMany: 'Meisterdamine: {count} retsepti valmis (I)',
     craftSectionTooltip: 'Meisterdamine',

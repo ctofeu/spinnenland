@@ -103,7 +103,6 @@ const tr: TranslationDict = {
     invOpenTooltip: 'Çantayı ve üretimi aç (I)',
     invTitleTooltip: 'Çanta ve üretim',
     invCloseTooltip: 'Çantayı kapat (Esc / I)',
-    craftOpenTooltip: 'Tarifleri aç (I)',
     craftOpenReadyOne: 'Üretim: {count} tarif hazır (I)',
     craftOpenReadyMany: 'Üretim: {count} tarif hazır (I)',
     craftSectionTooltip: 'Üretim',

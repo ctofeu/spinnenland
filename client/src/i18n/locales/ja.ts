@@ -103,7 +103,6 @@ const ja: TranslationDict = {
     invOpenTooltip: 'もちもの・クラフトをひらく (I)',
     invTitleTooltip: 'もちもの・クラフト',
     invCloseTooltip: 'もちものをとじる (Esc / I)',
-    craftOpenTooltip: 'レシピをひらく (I)',
     craftOpenReadyOne: 'クラフト：{count}こ作れるよ (I)',
     craftOpenReadyMany: 'クラフト：{count}こ作れるよ (I)',
     craftSectionTooltip: 'クラフト',

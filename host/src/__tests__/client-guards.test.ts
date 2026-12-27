@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { INVENTORY_CATEGORIES } from '@shared/constants';
+import { DEFAULT_HOTBAR_SLOTS, INVENTORY_CATEGORIES } from '@shared/constants';
 import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
-import { itemSvg } from '../../../client/src/hudIcons';
+import { ICONS, itemSvg } from '../../../client/src/hudIcons';
 import {
   clearLocalWorldSave,
   loadLocalWorldSave,
@@ -17,14 +17,28 @@ describe('Client resilience & HUD asset guards', () => {
     await expect(clearLocalWorldSave()).resolves.toBeUndefined();
   });
 
-  it('provides a valid SVG icon for every inventory item', () => {
-    for (const category of INVENTORY_CATEGORIES) {
-      for (const item of category.items) {
-        const svg = itemSvg(item);
-        expect(svg, `icon for ${item}`).toContain('<svg');
-        expect(svg, `closing tag for ${item}`).toContain('</svg>');
-      }
+  it('provides a valid SVG icon for every inventory and default hotbar item', () => {
+    const items = new Set([
+      ...DEFAULT_HOTBAR_SLOTS,
+      ...INVENTORY_CATEGORIES.flatMap((c) => c.items),
+    ]);
+    for (const item of items) {
+      const svg = itemSvg(item);
+      expect(svg, `icon for ${item}`).toContain('<svg');
+      expect(svg, `closing tag for ${item}`).toContain('</svg>');
     }
+  });
+
+  it('provides valid sound & music icons and accepts legacy saves with silkBalls', () => {
+    expect(ICONS.soundOn).toContain('<svg');
+    expect(ICONS.soundOff).toContain('<svg');
+    expect(ICONS.musicOn).toContain('<svg');
+    expect(ICONS.musicOff).toContain('<svg');
+
+    const sim = new WorldSimulation(404, { sizeChunks: 3 });
+    const legacyJson = JSON.stringify({ ...sim.exportSave(), silkBalls: [] });
+    const restored = deserializeSave(legacyJson);
+    expect(restored.seed).toBe(404);
   });
 
   it('round-trips nightMode, dayTime, dayCount, glowCocoon, and nightBalloon losslessly', () => {
@@ -58,7 +72,6 @@ describe('Client resilience & HUD asset guards', () => {
       players: Array.from(sim.players.values()),
       personalSpiders: Array.from(sim.personalSpiders.values()),
       worldSpiders: Array.from(sim.worldSpiders.values()),
-      silkBalls: Array.from(sim.silkBalls.values()),
       balloons: Array.from(sim.balloons.values()),
       nightMode: sim.nightMode,
       dayTime: sim.dayTime,

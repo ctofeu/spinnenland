@@ -103,7 +103,6 @@ const nb: TranslationDict = {
     invOpenTooltip: 'Åpne sekk og håndverk (I)',
     invTitleTooltip: 'Sekk og håndverk',
     invCloseTooltip: 'Lukk sekk (Esc / I)',
-    craftOpenTooltip: 'Åpne oppskrifter (I)',
     craftOpenReadyOne: 'Håndverk: {count} oppskrift klar (I)',
     craftOpenReadyMany: 'Håndverk: {count} oppskrifter klare (I)',
     craftSectionTooltip: 'Håndverk',

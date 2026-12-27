@@ -103,7 +103,6 @@ const hi: TranslationDict = {
     invOpenTooltip: 'बैग और निर्माण खोलें (I)',
     invTitleTooltip: 'बैग और निर्माण',
     invCloseTooltip: 'बैग बंद करें (Esc / I)',
-    craftOpenTooltip: 'रेसिपी खोलें (I)',
     craftOpenReadyOne: 'निर्माण: {count} रेसिपी तैयार (I)',
     craftOpenReadyMany: 'निर्माण: {count} रेसिपी तैयार (I)',
     craftSectionTooltip: 'निर्माण',

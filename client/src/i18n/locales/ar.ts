@@ -103,7 +103,6 @@ const ar: TranslationDict = {
     invOpenTooltip: 'فتح الحقيبة والصناعة (I)',
     invTitleTooltip: 'الحقيبة والصناعة',
     invCloseTooltip: 'إغلاق الحقيبة (Esc / I)',
-    craftOpenTooltip: 'فتح الوصفات (I)',
     craftOpenReadyOne: 'الصناعة: {count} وصفة جاهزة (I)',
     craftOpenReadyMany: 'الصناعة: {count} وصفات جاهزة (I)',
     craftSectionTooltip: 'الصناعة',

@@ -103,7 +103,6 @@ const da: TranslationDict = {
     invOpenTooltip: 'Åbn taske & håndværk (I)',
     invTitleTooltip: 'Taske & håndværk',
     invCloseTooltip: 'Luk taske (Esc / I)',
-    craftOpenTooltip: 'Åbn opskrifter (I)',
     craftOpenReadyOne: 'Lav: {count} opskrift klar (I)',
     craftOpenReadyMany: 'Lav: {count} opskrifter klar (I)',
     craftSectionTooltip: 'Lav',
