@@ -9,6 +9,7 @@ export interface AmbientSpiderInfo {
   role?: SpiderRole;
   sleeping?: boolean;
   serenading?: boolean;
+  grumpy?: boolean;
 }
 
 type MusicalStyle = 'drone' | 'rhythmic' | 'melodic';
@@ -34,12 +35,26 @@ interface SpiderVoiceState {
   lastFreq?: number;
 }
 
-// Shared F-major pentatonic registers so nearby spiders always harmonize gently
-const SPIDER_SCALES: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
+// Shared F-major pentatonic registers so happy nearby spiders always harmonize gently
+export const SPIDER_SCALES: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
   yellow: [523.25, 587.33, 698.46, 783.99, 880.0], // C5–A5 delicate kalimba/glockenspiel soprano
   red: [349.23, 392.0, 440.0, 523.25, 587.33],     // F4–D5 warm wooden marimba/plucked alto
   blue: [174.61, 196.0, 220.0, 261.63, 293.66],    // F3–D4 velvet bowed cello/vocal humming bass
 };
+
+// Shared F-minor pentatonic (F, Ab, Bb, C, Eb) for disgruntled/grumpy spiders
+export const SPIDER_SCALES_MINOR: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
+  yellow: [466.16, 523.25, 622.25, 698.46, 830.61],
+  red: [349.23, 415.3, 466.16, 523.25, 622.25],
+  blue: [174.61, 207.65, 233.08, 261.63, 311.13],
+};
+
+export function getSpiderScale(
+  color: 'yellow' | 'red' | 'blue',
+  grumpy?: boolean
+): readonly number[] {
+  return grumpy ? SPIDER_SCALES_MINOR[color] : SPIDER_SCALES[color];
+}
 
 const GROOVE_STEP_SEC = 0.357; // ~84 BPM shared 8th-note grid
 
@@ -411,7 +426,7 @@ export class SoundFX {
     lfo.stop(now + durSec + 0.07);
   }
 
-  private beatboxHit(kind: 'kick' | 'hat' | 'pop' | 'bup', gainVal: number): void {
+  private beatboxHit(kind: 'kick' | 'hat' | 'pop' | 'bup', gainVal: number, grumpy = false): void {
     if (this.muted || !this.ctx || gainVal <= 0.0008) return;
     if (kind === 'kick') {
       // Cozy deep mouth-kick ("bm")
@@ -435,9 +450,16 @@ export class SoundFX {
       // Crisp airy mouth brush ("ts")
       this.noiseBurst(0.042, 5200, 1.4, 'highpass', gainVal * 0.55);
     } else if (kind === 'bup') {
-      // Warm vocal bass-pop ("bup" in F-major tonic/fifth)
-      const freq = Math.random() < 0.65 ? 174.61 : 261.63;
-      this.tone(freq * 1.2, freq * 0.96, 0.115, 'sine', gainVal * 0.85);
+      // Warm vocal bass-pop (F-major tonic/fifth, or minor Ab3/F3 drooping gently when grumpy)
+      const freq = grumpy
+        ? Math.random() < 0.6
+          ? 207.65
+          : 174.61
+        : Math.random() < 0.65
+        ? 174.61
+        : 261.63;
+      const endFreq = grumpy ? freq * 0.88 : freq * 0.96;
+      this.tone(freq * (grumpy ? 1.08 : 1.2), endFreq, grumpy ? 0.15 : 0.115, 'sine', gainVal * 0.85);
     } else {
       // Woody tongue-click ("tk/pk")
       this.noiseBurst(0.028, 1450, 4.0, 'bandpass', gainVal * 0.9);
@@ -634,7 +656,7 @@ export class SoundFX {
         if (hit && !isDownbeat && Math.random() < (ensemble ? 0.12 : 0.22)) hit = null;
         else if (!hit && Math.random() < (ensemble ? 0.18 : 0.1)) hit = 'hat';
         if (hit) {
-          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol));
+          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol), Boolean(sp.grumpy));
         }
         st.phraseLeft--;
         if (st.phraseLeft <= 0) {
@@ -643,16 +665,24 @@ export class SoundFX {
         continue;
       }
 
-      const scale = SPIDER_SCALES[color];
+      const isGrumpy = Boolean(sp.grumpy);
+      const scale = getSpiderScale(color, isGrumpy);
       const baseGain = color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032;
+      const durMult = isGrumpy ? 1.15 : 1.0;
 
       if (style === 'drone') {
         // Single calm sustained tone (4–7 steps) anchored on tonic/fifth/third
-        const dronePool = [0, 2, 0, 3, 2, 1];
-        st.noteIdx = isDownbeat ? (Math.random() < 0.65 ? 0 : 2) : dronePool[Math.floor(Math.random() * dronePool.length)];
+        const dronePool = isGrumpy ? [0, 1, 0, 2, 1, 0] : [0, 2, 0, 3, 2, 1];
+        st.noteIdx = isDownbeat
+          ? Math.random() < 0.65
+            ? 0
+            : isGrumpy
+            ? 1
+            : 2
+          : dronePool[Math.floor(Math.random() * dronePool.length)];
         const durSteps = 4 + Math.floor(Math.random() * 4);
         const f = scale[st.noteIdx];
-        this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.96, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+        this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.96 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
         st.lastFreq = f;
         st.phraseLeft = 0;
         st.restSteps = durSteps - 1 + (ensemble ? 2 : 5 + Math.floor(Math.random() * 6));
@@ -666,10 +696,10 @@ export class SoundFX {
         }
         const hitMask = [true, false, true, true, true, false, true, false];
         if (hitMask[barStep]) {
-          if (barStep === 0) st.noteIdx = color === 'blue' ? 0 : Math.random() < 0.6 ? 0 : 2;
+          if (barStep === 0) st.noteIdx = color === 'blue' ? 0 : Math.random() < 0.6 ? 0 : isGrumpy ? 1 : 2;
           else st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (barStep % 2 === 0 ? 1 : -1)));
           const f = scale[st.noteIdx];
-          this.humNote(f, GROOVE_STEP_SEC * 0.62, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+          this.humNote(f, GROOVE_STEP_SEC * 0.62 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
           st.lastFreq = f;
         }
         st.phraseLeft--;
@@ -679,13 +709,13 @@ export class SoundFX {
         continue;
       }
 
-      // Melodic style: lyrical flowing stepwise phrases resolving to tonic or fifth
+      // Melodic style: lyrical flowing stepwise phrases resolving to tonic or fifth (minor third if grumpy)
       if (st.phraseLeft <= 0) {
         st.phraseLeft = ensemble ? 5 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 4);
       }
       const r = Math.random();
       if (st.phraseLeft === 1) {
-        st.noteIdx = Math.random() < 0.65 ? 0 : 2;
+        st.noteIdx = Math.random() < 0.65 ? 0 : isGrumpy ? 1 : 2;
       } else if (r < 0.65) {
         const pull = st.noteIdx > 2 ? -1 : st.noteIdx < 2 ? 1 : Math.random() < 0.5 ? 1 : -1;
         st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (Math.random() < 0.62 ? pull : -pull)));
@@ -696,7 +726,7 @@ export class SoundFX {
       const isBass = color === 'blue';
       const durSteps = isBass ? 2 + Math.floor(Math.random() * 2) : st.phraseLeft === 1 ? 2 : 1;
       const f = scale[st.noteIdx];
-      this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.94, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+      this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.94 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
       st.lastFreq = f;
       st.phraseLeft--;
       if (st.phraseLeft <= 0) {

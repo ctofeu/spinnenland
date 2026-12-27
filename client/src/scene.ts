@@ -21,7 +21,7 @@ export class GameScene {
   cameraMode: CameraMode = 'follow';
   private mouseLookActive = false;
   private yaw = Math.PI;
-  private pitch = 0.58;
+  private pitch = 0.44;
   private distance = 10.5;
   private renderDistance = 10.5;
   private manualOrbitCooldownSec = 0;
@@ -30,14 +30,40 @@ export class GameScene {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private decorativeClouds: THREE.Group;
-  private moonMesh: THREE.Mesh;
+  private skyDome: THREE.Mesh;
+  private skyUniforms: {
+    uZenithColor: { value: THREE.Color };
+    uHorizonColor: { value: THREE.Color };
+    uGroundColor: { value: THREE.Color };
+    uSunDir: { value: THREE.Vector3 };
+    uSunGlowColor: { value: THREE.Color };
+    uSunGlowStrength: { value: number };
+  };
+  private sunMesh: THREE.Group;
+  private sunDiskMat: THREE.MeshBasicMaterial;
+  private sunGlowSprite: THREE.Sprite;
+  private moonMesh: THREE.Group;
+  private moonGlowSprite: THREE.Sprite;
   private starPoints: THREE.Points;
+  private activeLightDir = new THREE.Vector3(0.45, 0.8, 0.35).normalize();
   private playerLight: THREE.PointLight;
   private lampLights: THREE.PointLight[] = [];
-  private tmpColorDaySky = new THREE.Color(0x9bdaf7);
-  private tmpColorDuskSky = new THREE.Color(0xffb784);
-  private tmpColorNightSky = new THREE.Color(0x1f355c);
-  private tmpColorWork = new THREE.Color();
+  private tmpDayZenith = new THREE.Color(0x4ea8e8);
+  private tmpDayHorizon = new THREE.Color(0xbce8ff);
+  private tmpSunriseZenith = new THREE.Color(0x6e85c9);
+  private tmpSunriseHorizon = new THREE.Color(0xffbd80);
+  private tmpSunsetZenith = new THREE.Color(0x4f4c8f);
+  private tmpSunsetHorizon = new THREE.Color(0xff9066);
+  private tmpNightZenith = new THREE.Color(0x0c1936);
+  private tmpNightHorizon = new THREE.Color(0x233b66);
+  private tmpDayGround = new THREE.Color(0x8ec47e);
+  private tmpNightGround = new THREE.Color(0x162642);
+  private tmpZenithWork = new THREE.Color();
+  private tmpHorizonWork = new THREE.Color();
+  private tmpGroundWork = new THREE.Color();
+  private tmpGlowWork = new THREE.Color();
+  private tmpSunDir = new THREE.Vector3(0.4, 0.45, -0.7).normalize();
+  private tmpMoonDir = new THREE.Vector3(-0.4, 0.45, -0.7).normalize();
   private contextLost = false;
   private onContextRestoredCb: (() => void) | null = null;
   private boundCanvas: HTMLCanvasElement;
@@ -53,7 +79,7 @@ export class GameScene {
     this.scene.background = new THREE.Color(0x9bdaf7);
     this.scene.fog = new THREE.Fog(0x9bdaf7, 60, 145);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 240);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 320);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -99,19 +125,95 @@ export class GameScene {
     }
     this.scene.add(this.decorativeClouds);
 
-    // Night sky props: Moon, Starfield, gentle floating Fireflies
-    this.moonMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(4.2, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff8d6 })
+    // Gradient Sky Dome (sunrise/sunset horizon colors, deep night sky, fog-free)
+    this.skyUniforms = {
+      uZenithColor: { value: this.tmpDayZenith.clone() },
+      uHorizonColor: { value: this.tmpDayHorizon.clone() },
+      uGroundColor: { value: this.tmpDayGround.clone() },
+      uSunDir: { value: this.tmpSunDir.clone() },
+      uSunGlowColor: { value: new THREE.Color(0xffd27a) },
+      uSunGlowStrength: { value: 0.45 },
+    };
+    this.skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(190, 24, 16),
+      new THREE.ShaderMaterial({
+        uniforms: this.skyUniforms,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        vertexShader: `
+          varying vec3 vWorldDir;
+          void main() {
+            vWorldDir = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uZenithColor;
+          uniform vec3 uHorizonColor;
+          uniform vec3 uGroundColor;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunGlowColor;
+          uniform float uSunGlowStrength;
+          varying vec3 vWorldDir;
+          void main() {
+            vec3 dir = normalize(vWorldDir);
+            vec3 col;
+            if (dir.y >= 0.0) {
+              float t = pow(clamp(dir.y, 0.0, 1.0), 0.55);
+              col = mix(uHorizonColor, uZenithColor, t);
+            } else {
+              float t = clamp(-dir.y * 4.5, 0.0, 1.0);
+              col = mix(uHorizonColor, uGroundColor, t);
+            }
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            float horizonBand = 1.0 - smoothstep(0.0, 0.5, max(dir.y, 0.0));
+            float glow = pow(sunDot, 6.0) * horizonBand * uSunGlowStrength;
+            col = mix(col, uSunGlowColor, clamp(glow, 0.0, 0.92));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
     );
+    this.skyDome.renderOrder = -10;
+    this.scene.add(this.skyDome);
+
+    // Visible 3D Sun disk + warm additive glow halo (fog-free)
+    this.sunMesh = new THREE.Group();
+    this.sunDiskMat = new THREE.MeshBasicMaterial({
+      color: 0xfff59d,
+      fog: false,
+      depthWrite: false,
+    });
+    const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(5.6, 20, 16), this.sunDiskMat);
+    sunDisk.renderOrder = -4;
+    this.sunGlowSprite = this.createGlowSprite('#fff3b0', 'rgba(255, 190, 90, 0)');
+    this.sunGlowSprite.scale.set(28, 28, 1);
+    this.sunGlowSprite.renderOrder = -5;
+    this.sunMesh.add(this.sunGlowSprite, sunDisk);
+    this.scene.add(this.sunMesh);
+
+    // Visible 3D Moon + soft pale-blue glow halo (fog-free)
+    this.moonMesh = new THREE.Group();
+    const moonDisk = new THREE.Mesh(
+      new THREE.SphereGeometry(4.6, 18, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff8dc, fog: false, depthWrite: false })
+    );
+    moonDisk.renderOrder = -4;
+    this.moonGlowSprite = this.createGlowSprite('#e8f2ff', 'rgba(130, 177, 255, 0)');
+    this.moonGlowSprite.scale.set(20, 20, 1);
+    this.moonGlowSprite.renderOrder = -5;
+    this.moonMesh.add(this.moonGlowSprite, moonDisk);
     this.moonMesh.visible = false;
     this.scene.add(this.moonMesh);
 
-    const starPos = new Float32Array(260 * 3);
-    for (let i = 0; i < 260; i++) {
+    // Crisp fog-free starfield wrapping around the camera
+    const starCount = 340;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const elev = 0.25 + Math.random() * 1.15;
-      const r = 115;
+      const elev = 0.06 + Math.random() * 1.29;
+      const r = 165;
       starPos[i * 3] = Math.cos(elev) * Math.cos(a) * r;
       starPos[i * 3 + 1] = Math.sin(elev) * r;
       starPos[i * 3 + 2] = Math.cos(elev) * Math.sin(a) * r;
@@ -120,8 +222,16 @@ export class GameScene {
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
     this.starPoints = new THREE.Points(
       starGeo,
-      new THREE.PointsMaterial({ color: 0xfffde7, size: 1.15, transparent: true, opacity: 0 })
+      new THREE.PointsMaterial({
+        color: 0xfffde7,
+        size: 2.3,
+        transparent: true,
+        opacity: 0,
+        fog: false,
+        depthWrite: false,
+      })
     );
+    this.starPoints.renderOrder = -6;
     this.starPoints.visible = false;
     this.scene.add(this.starPoints);
 
@@ -145,9 +255,32 @@ export class GameScene {
     this.renderer.setSize(w, h);
   };
 
+  private createGlowSprite(innerHex: string, outerRgba: string): THREE.Sprite {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, innerHex);
+    grad.addColorStop(0.35, innerHex);
+    grad.addColorStop(1, outerRgba);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    return new THREE.Sprite(mat);
+  }
+
   resetCamera(playerYaw?: number): void {
     this.yaw = (playerYaw ?? 0) + Math.PI;
-    this.pitch = 0.58;
+    this.pitch = 0.44;
     this.distance = 10.5;
     this.manualOrbitCooldownSec = 0;
     this.freeOffset.set(0, 0, 0);
@@ -164,13 +297,20 @@ export class GameScene {
 
   applyMouseLook(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.0038;
-    this.pitch = Math.max(0.18, Math.min(1.28, this.pitch + deltaY * 0.0035));
+    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + deltaY * 0.0035));
   }
 
   orbit(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.008;
-    this.pitch = Math.max(0.25, Math.min(1.32, this.pitch + deltaY * 0.007));
+    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + deltaY * 0.007));
     this.manualOrbitCooldownSec = 2.5;
+  }
+
+  setDemoCamera(pitch: number, distance: number, yawDelta: number): void {
+    this.pitch = Math.max(-0.28, Math.min(1.3, pitch));
+    this.distance = Math.max(6, Math.min(28, distance));
+    this.yaw += yawDelta;
+    this.manualOrbitCooldownSec = 1.0;
   }
 
   setDecorativeCloudsVisible(visible: boolean): void {
@@ -224,15 +364,23 @@ export class GameScene {
 
     const horiz = Math.cos(this.pitch) * this.renderDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
-    const camY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
+    const rawCamY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
+    const camY = Math.max(rawCamY, Math.max(1.35, this.target.y - 0.35));
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(this.target);
 
-    // Keep directional sun shadow frustum centered around the player for crisp shadows on large worlds
+    // Keep sky dome centered on camera so horizon never shifts as the player walks
+    this.skyDome.position.copy(this.camera.position);
+
+    // Keep directional sun/moon shadow frustum following the celestial light angle around the player
     this.sun.target.position.set(this.target.x, 5, this.target.z);
-    this.sun.position.set(this.target.x + 26, 54, this.target.z + 20);
+    this.sun.position.set(
+      this.target.x + this.activeLightDir.x * 62,
+      Math.max(10, 5 + this.activeLightDir.y * 62),
+      this.target.z + this.activeLightDir.z * 62
+    );
   }
 
   /**
@@ -424,9 +572,10 @@ export class GameScene {
     lampPositions: { x: number; y: number; z: number }[],
     timeSec: number
   ): void {
-    // 0 = bright day, 0..1 dusk/dawn transition, 1 = moonlit cozy deep blue night
+    // 0 = bright day, 1 = moonlit cozy deep blue night; separate sunrise vs sunset factors
     let nightFactor = 0;
     let duskFactor = 0;
+    let dawnFactor = 0;
     if (nightMode) {
       if (dayTime >= 0.625 && dayTime < 0.6875) {
         const t = (dayTime - 0.625) / 0.0625;
@@ -437,33 +586,135 @@ export class GameScene {
       } else if (dayTime >= 0.9375) {
         const t = (dayTime - 0.9375) / 0.0625;
         nightFactor = 1 - t;
-        duskFactor = Math.sin(t * Math.PI);
+        dawnFactor = Math.sin(t * Math.PI);
       }
     }
+    const twilightFactor = Math.max(duskFactor, dawnFactor);
 
-    this.tmpColorWork.copy(this.tmpColorDaySky).lerp(this.tmpColorNightSky, nightFactor);
-    if (duskFactor > 0.01) {
-      this.tmpColorWork.lerp(this.tmpColorDuskSky, duskFactor * 0.55);
+    // Celestial Sun arc (visible over horizon at sunrise/sunset, peaking ~30° above horizon at noon)
+    if (nightMode) {
+      const wrapped = dayTime >= 0.95 ? dayTime - 1 : dayTime; // -0.05..0.95
+      const sunPhase = Math.max(-0.2, Math.min(1.2, (wrapped + 0.05) / 0.725));
+      const az = Math.PI * 0.15 + sunPhase * Math.PI * 0.75; // East -> South -> West
+      const elev = Math.sin(Math.max(0, Math.min(1, sunPhase)) * Math.PI) * 0.58 - 0.05;
+      this.tmpSunDir.set(
+        Math.cos(elev) * Math.cos(az),
+        Math.sin(elev),
+        -Math.cos(elev) * Math.sin(az)
+      ).normalize();
+    } else {
+      // Pleasant mid-morning sun clearly visible above horizon
+      const elev = 0.38;
+      const az = 0.65;
+      this.tmpSunDir.set(
+        Math.cos(elev) * Math.cos(az),
+        Math.sin(elev),
+        -Math.cos(elev) * Math.sin(az)
+      ).normalize();
     }
-    (this.scene.background as THREE.Color).copy(this.tmpColorWork);
+
+    // Moon arc (opposing night path)
+    const moonSpanStart = 0.64;
+    const moonSpanLen = 0.33;
+    const moonPhase = Math.max(0, Math.min(1, (dayTime - moonSpanStart) / moonSpanLen));
+    const moonAz = Math.PI * 0.18 + moonPhase * Math.PI * 0.7;
+    const moonElev = Math.sin(moonPhase * Math.PI) * 0.52 + 0.08;
+    this.tmpMoonDir.set(
+      Math.cos(moonElev) * Math.cos(moonAz),
+      Math.sin(moonElev),
+      -Math.cos(moonElev) * Math.sin(moonAz)
+    ).normalize();
+
+    // Rich Sky Dome palette blending Day -> Sunset/Sunrise -> Cozy Starlit Night
+    this.tmpZenithWork.copy(this.tmpDayZenith).lerp(this.tmpNightZenith, nightFactor);
+    this.tmpHorizonWork.copy(this.tmpDayHorizon).lerp(this.tmpNightHorizon, nightFactor);
+    this.tmpGroundWork.copy(this.tmpDayGround).lerp(this.tmpNightGround, nightFactor);
+
+    if (dawnFactor > 0.01) {
+      this.tmpZenithWork.lerp(this.tmpSunriseZenith, dawnFactor * 0.72);
+      this.tmpHorizonWork.lerp(this.tmpSunriseHorizon, dawnFactor * 0.85);
+      this.tmpGlowWork.setHex(0xffd27a);
+    } else if (duskFactor > 0.01) {
+      this.tmpZenithWork.lerp(this.tmpSunsetZenith, duskFactor * 0.78);
+      this.tmpHorizonWork.lerp(this.tmpSunsetHorizon, duskFactor * 0.9);
+      this.tmpGlowWork.setHex(0xff8e53);
+    } else {
+      this.tmpGlowWork.setHex(0xffe082);
+    }
+
+    this.skyUniforms.uZenithColor.value.copy(this.tmpZenithWork);
+    this.skyUniforms.uHorizonColor.value.copy(this.tmpHorizonWork);
+    this.skyUniforms.uGroundColor.value.copy(this.tmpGroundWork);
+    this.skyUniforms.uSunDir.value.copy(this.tmpSunDir);
+    this.skyUniforms.uSunGlowColor.value.copy(this.tmpGlowWork);
+    this.skyUniforms.uSunGlowStrength.value =
+      nightFactor >= 0.95 ? 0 : 0.35 + twilightFactor * 0.65;
+
+    // Sync scene background & fog to horizon so distant terrain melts into golden/blue skies
+    (this.scene.background as THREE.Color).copy(this.tmpHorizonWork);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.color.copy(this.tmpColorWork);
+      this.scene.fog.color.copy(this.tmpHorizonWork);
       this.scene.fog.near = 60 - nightFactor * 14;
       this.scene.fog.far = 145 - nightFactor * 22;
     }
 
+    // Update visible Sun & Moon positions anchored to camera sky sphere
+    const camPos = this.camera.position;
+    this.skyDome.position.copy(camPos);
+
+    const showSun = this.tmpSunDir.y > -0.12;
+    this.sunMesh.visible = showSun;
+    if (showSun) {
+      this.sunMesh.position.set(
+        camPos.x + this.tmpSunDir.x * 155,
+        camPos.y + this.tmpSunDir.y * 155,
+        camPos.z + this.tmpSunDir.z * 155
+      );
+      const sunWarm = Math.max(twilightFactor, Math.max(0, 1 - this.tmpSunDir.y * 3.0));
+      this.sunDiskMat.color.setHex(0xfff59d).lerp(
+        this.tmpGlowWork.setHex(duskFactor >= dawnFactor ? 0xff8a50 : 0xffb74d),
+        sunWarm * 0.72
+      );
+      (this.sunGlowSprite.material as THREE.SpriteMaterial).opacity = Math.max(
+        0.15,
+        0.85 * (1 - nightFactor * 0.75)
+      );
+    }
+
+    // Active directional light tracks Sun by day/twilight and Moon softly at night (long shadows!)
+    if (nightFactor > 0.65) {
+      this.activeLightDir.copy(this.tmpMoonDir);
+    } else {
+      this.activeLightDir.copy(this.tmpSunDir);
+    }
+    this.activeLightDir.y = Math.max(0.24, this.activeLightDir.y);
+    this.activeLightDir.normalize();
+
     // Moonlit cozy blue outdoors (never pitch black/scary!)
     this.hemi.intensity = 0.56 - nightFactor * 0.28;
     this.sun.intensity = 1.38 - nightFactor * 1.04;
-    this.sun.color.setHex(nightFactor > 0.5 ? 0xb3d4ff : duskFactor > 0.2 ? 0xffcc99 : 0xfff6dc);
+    this.sun.color.setHex(
+      nightFactor > 0.5
+        ? 0xb3d4ff
+        : duskFactor > 0.2
+        ? 0xffa870
+        : dawnFactor > 0.2
+        ? 0xffcf99
+        : 0xfff6dc
+    );
 
-    const showNight = nightMode && nightFactor > 0.15;
+    const showNight = nightMode && nightFactor > 0.12;
     this.moonMesh.visible = showNight;
     this.starPoints.visible = showNight;
-    if (showNight && playerPos) {
-      this.moonMesh.position.set(playerPos.x - 45, 58, playerPos.z - 55);
-      this.starPoints.position.set(playerPos.x, 0, playerPos.z);
-      (this.starPoints.material as THREE.PointsMaterial).opacity = Math.min(0.95, nightFactor);
+    if (showNight) {
+      this.moonMesh.position.set(
+        camPos.x + this.tmpMoonDir.x * 150,
+        camPos.y + this.tmpMoonDir.y * 150,
+        camPos.z + this.tmpMoonDir.z * 150
+      );
+      (this.moonGlowSprite.material as THREE.SpriteMaterial).opacity = Math.min(0.85, nightFactor * 0.9);
+      this.starPoints.position.copy(camPos);
+      (this.starPoints.material as THREE.PointsMaterial).opacity = Math.min(0.96, nightFactor);
     }
 
     if (playerPos && playerHasGlowLight) {

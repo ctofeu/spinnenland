@@ -1587,6 +1587,7 @@ async function bootstrap(): Promise<void> {
           role: sp.role,
           sleeping: Boolean(nbFloating && nbFloating.spiderIds.includes(sp.id)),
           serenading: Boolean(nbSerenade && nbSerenade.spiderIds.includes(sp.id)),
+          grumpy: (sp.grumpyUntilDay ?? 0) > (latestSnapshot!.dayCount ?? 1),
         })),
         ...latestSnapshot.personalSpiders.map((sp) => ({
           id: sp.id,
