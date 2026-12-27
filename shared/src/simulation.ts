@@ -1258,6 +1258,14 @@ export class WorldSimulation {
         const dist = Math.hypot(ws.x - player.x, ws.z - player.z);
         if (dist > INTERACT_RADIUS + 1.5) {
           this.setMoveTarget(player, ws.x, Math.max(1, ws.y), ws.z);
+          const wantedColor = ws.spiderColor ?? 'purple';
+          const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+          if (
+            this.getPersonalSpiderCount(player.id) < MAX_PERSONAL_SPIDERS_PER_PLAYER &&
+            (command.flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0)
+          ) {
+            this.showWorldSpiderWantedFlower(player, ws);
+          }
           return;
         }
         this.adoptWorldSpider(player, ws, command.flower);
@@ -1502,6 +1510,18 @@ export class WorldSimulation {
     this.move3dByPlayer.delete(player.id);
   }
 
+  private showWorldSpiderWantedFlower(player: PlayerState, ws: WorldSpider): void {
+    ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
+    ws.wanderTarget = null;
+    ws.wanderPauseMs = Math.max(ws.wanderPauseMs ?? 0, 2200);
+    this.pendingEvents.push({
+      type: 'spiderWantedFlower',
+      playerId: player.id,
+      spiderId: ws.id,
+      color: ws.spiderColor ?? 'purple',
+    });
+  }
+
   private handleInteract(
     player: PlayerState,
     command: Extract<ClientCommand, { type: 'interact' }>
@@ -1509,6 +1529,19 @@ export class WorldSimulation {
     const dist = Math.hypot(command.x - player.x, command.z - player.z);
     if (dist > INTERACT_RADIUS + 1) {
       this.setMoveTarget(player, command.x, Math.max(1, command.y), command.z);
+      if (command.targetType === 'world_spider' && command.targetId) {
+        const ws = this.worldSpiders.get(command.targetId);
+        if (ws) {
+          const wantedColor = ws.spiderColor ?? 'purple';
+          const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+          if (
+            this.getPersonalSpiderCount(player.id) < MAX_PERSONAL_SPIDERS_PER_PLAYER &&
+            (player.inventory[neededFlower] ?? 0) < 1
+          ) {
+            this.showWorldSpiderWantedFlower(player, ws);
+          }
+        }
+      }
       return;
     }
 
@@ -1558,12 +1591,7 @@ export class WorldSimulation {
             reason: 'already_has_spider',
           });
         } else {
-          this.pendingEvents.push({
-            type: 'spiderWantedFlower',
-            playerId: player.id,
-            spiderId: ws.id,
-            color: wantedColor,
-          });
+          this.showWorldSpiderWantedFlower(player, ws);
         }
       }
       return;
@@ -2574,12 +2602,7 @@ export class WorldSimulation {
     const wantedColor = ws.spiderColor ?? 'purple';
     const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
     if (flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
-      this.pendingEvents.push({
-        type: 'spiderWantedFlower',
-        playerId: player.id,
-        spiderId: ws.id,
-        color: wantedColor,
-      });
+      this.showWorldSpiderWantedFlower(player, ws);
       return;
     }
     this.addInventory(player, neededFlower, -1);

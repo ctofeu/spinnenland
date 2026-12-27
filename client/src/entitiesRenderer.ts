@@ -50,7 +50,8 @@ interface SpiderRig {
   legs: THREE.Mesh[];
   bodyMat: THREE.MeshLambertMaterial;
   hatStyle: SpiderHat;
-  wantedBubble?: THREE.Group;
+  wantedBubble?: THREE.Sprite;
+  wantedBubbleColor?: SpiderColor;
   workOrb?: THREE.Group;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
@@ -70,7 +71,8 @@ export class EntitiesRenderer {
   private balloons = new Map<string, THREE.Group>();
   private boomerangs = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
-  private wantedFlowerTimers = new Map<string, { color: SpiderColor; untilSec: number }>();
+  private wantedBubbleTextures = new Map<SpiderColor, THREE.CanvasTexture>();
+  private wantedFlowerTimers = new Map<string, { color: SpiderColor; startSec: number; untilSec: number }>();
   private activeCues: InteractionCue[] = [];
   private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
   private cueOrbGeo = new THREE.SphereGeometry(0.14, 10, 8);
@@ -501,29 +503,168 @@ export class EntitiesRenderer {
     return g;
   }
 
-  private createWantedFlowerBubble(color: SpiderColor): THREE.Group {
-    const g = new THREE.Group();
-    const bg = new THREE.Mesh(
-      new THREE.SphereGeometry(0.28, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 })
-    );
-    const petal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.15, 0),
-      new THREE.MeshBasicMaterial({ color: SPIDER_COLOR_HEX[color] })
-    );
-    petal.position.z = 0.18;
-    const center = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 8, 8),
-      new THREE.MeshBasicMaterial({ color: color === 'yellow' ? 0xff8f00 : 0xffeb3b })
-    );
-    center.position.z = 0.27;
-    g.add(bg, petal, center);
-    g.position.set(0, 1.08, 0);
-    return g;
+  private getWantedFlowerTexture(color: SpiderColor): THREE.CanvasTexture {
+    const cached = this.wantedBubbleTextures.get(color);
+    if (cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    const cloudPuffs: [number, number, number][] = [
+      [128, 94, 58],
+      [74, 102, 36],
+      [90, 62, 36],
+      [130, 50, 38],
+      [168, 62, 36],
+      [182, 102, 36],
+      [162, 134, 34],
+      [98, 134, 34],
+    ];
+    const dots: [number, number, number][] = [
+      [116, 178, 14],
+      [106, 206, 9.5],
+      [100, 227, 6],
+    ];
+
+    const tracePuffs = (ox = 0, oy = 0, grow = 0): void => {
+      for (const [cx, cy, r] of cloudPuffs) {
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, r + grow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    // Subtle soft drop shadow
+    ctx.fillStyle = 'rgba(35, 50, 70, 0.22)';
+    tracePuffs(3, 5, 4);
+    for (const [dx, dy, dr] of dots) {
+      ctx.beginPath();
+      ctx.arc(dx + 2, dy + 4, dr + 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer crisp border pass (no interior seam lines)
+    ctx.fillStyle = '#546e7a';
+    tracePuffs(0, 0, 5.5);
+
+    // Clean bright white thought-cloud fill
+    ctx.fillStyle = '#ffffff';
+    tracePuffs(0, 0, 0);
+
+    // 3 descending trailing thought dots pointing toward spider head
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#546e7a';
+    ctx.lineWidth = 4.5;
+    for (const [dx, dy, dr] of dots) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Curved green stem
+    ctx.strokeStyle = '#43a047';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(128, 92);
+    ctx.quadraticCurveTo(132, 116, 125, 138);
+    ctx.stroke();
+
+    // Two cute flanking green leaves
+    ctx.fillStyle = '#66bb6a';
+    ctx.strokeStyle = '#2e7d32';
+    ctx.lineWidth = 3;
+    ctx.save();
+    ctx.translate(110, 124);
+    ctx.rotate(-0.55);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(143, 120);
+    ctx.rotate(0.5);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 5 plump rounded flower petals in the spider's wanted color
+    const strokeByColor: Record<SpiderColor, string> = {
+      red: '#b71c1c',
+      yellow: '#d89000',
+      blue: '#1565c0',
+      purple: '#6a1b9a',
+    };
+    ctx.fillStyle = SPIDER_COLOR_HEX[color];
+    ctx.strokeStyle = strokeByColor[color];
+    ctx.lineWidth = 3.5;
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const px = 128 + Math.cos(a) * 20;
+      const py = 86 + Math.sin(a) * 20;
+      ctx.beginPath();
+      ctx.arc(px, py, 16.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Inner petal fill pass to keep petal center crisp without crossing strokes
+    ctx.fillStyle = SPIDER_COLOR_HEX[color];
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const px = 128 + Math.cos(a) * 20;
+      const py = 86 + Math.sin(a) * 20;
+      ctx.beginPath();
+      ctx.arc(px, py, 14.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sunny flower center with warm outline & tiny white shine dot
+    ctx.fillStyle = color === 'yellow' ? '#ff8f00' : '#ffeb3b';
+    ctx.strokeStyle = color === 'yellow' ? '#e65100' : '#f9a825';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(128, 86, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.arc(124, 82, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.wantedBubbleTextures.set(color, tex);
+    return tex;
+  }
+
+  private createWantedFlowerBubble(color: SpiderColor): THREE.Sprite {
+    const mat = new THREE.SpriteMaterial({
+      map: this.getWantedFlowerTexture(color),
+      transparent: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 25;
+    sprite.center.set(0.5, 0.05);
+    return sprite;
   }
 
   showSpiderWantedFlower(spiderId: string, color: SpiderColor): void {
-    this.wantedFlowerTimers.set(spiderId, { color, untilSec: this.lastTimeSec + 2.4 });
+    this.wantedFlowerTimers.set(spiderId, {
+      color,
+      startSec: this.lastTimeSec,
+      untilSec: this.lastTimeSec + 3.8,
+    });
   }
 
   /** Plays a sweet, loving 3D interaction animation between player and spider (feed / order / deliver / release). */
@@ -967,6 +1108,10 @@ export class EntitiesRenderer {
         if (rig) {
           this.scene.remove(rig.group);
           if (rig.threadMesh) this.scene.remove(rig.threadMesh);
+          if (rig.wantedBubble) {
+            this.scene.remove(rig.wantedBubble);
+            rig.wantedBubble.material.dispose();
+          }
         }
         rig = this.createSpiderMesh(hex, desiredHat);
         rig.group.position.set(sp.x, sp.y, sp.z);
@@ -1109,18 +1254,40 @@ export class EntitiesRenderer {
         rig.workOrb.visible = false;
       }
 
-      // Floating wanted-flower bubble when clicked without matching flower
+      // Floating comic thought bubble showing the spider's wanted flower upright in world space
       const wanted = !isPersonal ? this.wantedFlowerTimers.get(sp.id) : undefined;
       if (wanted && wanted.untilSec > timeSec) {
-        if (!rig.wantedBubble) {
+        if (!rig.wantedBubble || rig.wantedBubbleColor !== wanted.color) {
+          if (rig.wantedBubble) {
+            this.scene.remove(rig.wantedBubble);
+            rig.wantedBubble.material.dispose();
+          }
           rig.wantedBubble = this.createWantedFlowerBubble(wanted.color);
-          rig.group.add(rig.wantedBubble);
+          rig.wantedBubbleColor = wanted.color;
+          this.scene.add(rig.wantedBubble);
         }
-        rig.wantedBubble.position.y = 1.08 + Math.sin(timeSec * 5) * 0.08;
-        rig.wantedBubble.lookAt(camera.position);
+        const age = Math.max(0, timeSec - wanted.startSec);
+        const remaining = Math.max(0, wanted.untilSec - timeSec);
+        let scale = 1.28;
+        if (age < 0.14) {
+          const t = age / 0.14;
+          scale = t * 1.12;
+        } else if (age < 0.25) {
+          const t = (age - 0.14) / 0.11;
+          scale = 1.12 + (1.28 - 1.12) * t;
+        }
+        rig.wantedBubble.scale.set(scale, scale, 1);
+        rig.wantedBubble.material.opacity = remaining < 0.45 ? remaining / 0.45 : 1;
+        rig.wantedBubble.position.set(
+          rig.group.position.x,
+          rig.group.position.y + 0.85 + Math.sin(timeSec * 4.5) * 0.07,
+          rig.group.position.z
+        );
       } else if (rig.wantedBubble) {
-        rig.group.remove(rig.wantedBubble);
+        this.scene.remove(rig.wantedBubble);
+        rig.wantedBubble.material.dispose();
         rig.wantedBubble = undefined;
+        rig.wantedBubbleColor = undefined;
         this.wantedFlowerTimers.delete(sp.id);
       }
     }
@@ -1129,6 +1296,10 @@ export class EntitiesRenderer {
       if (!seenSpiders.has(id)) {
         this.scene.remove(rig.group);
         if (rig.threadMesh) this.scene.remove(rig.threadMesh);
+        if (rig.wantedBubble) {
+          this.scene.remove(rig.wantedBubble);
+          rig.wantedBubble.material.dispose();
+        }
         this.spiders.delete(id);
       }
     }

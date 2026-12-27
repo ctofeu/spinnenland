@@ -87,7 +87,7 @@
 ## 5. Spinnen & Begrenzungen
 - **7 frei herumlaufende Spinnen-Charaktere (Farbe = Lieblingsblume, Hut/Frisur = Talent):**
   - Alle Spinnen wandern frei über die Wiesen (keine statischen Netze, kein Seidenball-Spam).
-  - **4 Farben** (`Rot, Gelb, Blau, Lila`) zeigen sofort, mit welcher **Blume** die Spinne angefüttert werden muss; ist die passende Blume im Inventar, reicht ein **direkter Klick auf die Spinne** (ohne vorherige Blumen-Auswahl). Bei fehlender Blume zeigt eine Sprechblase die gewünschte Blumenfarbe.
+  - **4 Farben** (`Rot, Gelb, Blau, Lila`) zeigen sofort, mit welcher **Blume** die Spinne angefüttert werden muss; ist die passende Blume im Inventar, reicht ein **direkter Klick auf die Spinne** (ohne vorherige Blumen-Auswahl). Bei fehlender Blume erscheint über der Spinne eine **Wunschdenkblase mit der gewünschten Blume** (die Spinne wendet sich dabei kurz dem Kind zu).
   - **Natürliche Bewegung (kein Hüpfen):** Spinnen brauchen zum **senkrechten Hochklettern** eine echte feste Wand (kein `cloud`, keine schwebenden Blätter/Baumkronen — etwa Stein oder einen Holzstamm; Kopf immer gerade nach oben, Unterseite flach an der gekletterten Wand). An Kanten lassen sie sich **an einem sichtbaren Seidenfaden nach unten ab**; sind sie erst einmal auf einer **Wolke** oder in einer **Baumkrone**, können sie sich dort frei bewegen.
   - **Liebevolle Interaktions-Animationen:** Anfüttern (Blumen-Bogen + Herzchen), Auftrag geben (kurzes Gegenüberstehen + Glitzersterne), Abliefern (Gold-Päckchen-Bogen + Herzchen) und Freilassen (Winken + aufsteigende Herzchen).
   - **7 Charaktere mit eigenem 3D-Hut** & sichtbarem **Werkeln am Rohstoff-Ort** (unterschiedliche Dauer, dann fröhliches Zurückbringen):

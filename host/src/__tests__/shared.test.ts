@@ -1607,6 +1607,62 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.moveTarget!.x).toBeCloseTo(sx + 11.5, 2);
   });
 
+  it('shows wanted-flower thought bubble reaction on in-range and out-of-range wild spider interaction without matching flower', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const ws = Array.from(sim.worldSpiders.values())[0];
+    const wantedColor = ws.spiderColor!;
+    const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+    p.inventory[neededFlower] = 0;
+
+    // 1. In-range interact without matching flower turns spider toward player, pauses wandering, and emits spiderWantedFlower
+    ws.wanderTarget = { x: ws.x + 2, z: ws.z + 2 };
+    ws.wanderPauseMs = 0;
+    ws.yaw = 0;
+    p.x = ws.x + 2.0;
+    p.y = ws.y;
+    p.z = ws.z;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: ws.x,
+      y: ws.y,
+      z: ws.z,
+      targetType: 'world_spider',
+      targetId: ws.id,
+    });
+    const nearEv = sim.tick(TICK_INTERVAL_MS);
+    expect(
+      nearEv.some(
+        (e) => e.type === 'spiderWantedFlower' && e.spiderId === ws.id && e.color === wantedColor
+      )
+    ).toBe(true);
+    expect(ws.wanderTarget).toBeNull();
+    expect(ws.wanderPauseMs).toBeGreaterThanOrEqual(2000);
+    expect(ws.yaw).toBeCloseTo(Math.PI / 2, 2);
+
+    // 2. Out-of-range interact without matching flower BOTH moves player toward spider AND emits spiderWantedFlower
+    p.x = ws.x + 12.0;
+    p.y = ws.y;
+    p.z = ws.z;
+    p.moveTarget = null;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: ws.x,
+      y: ws.y,
+      z: ws.z,
+      targetType: 'world_spider',
+      targetId: ws.id,
+    });
+    const farEv = sim.tick(TICK_INTERVAL_MS);
+    expect(p.moveTarget).not.toBeNull();
+    expect(p.moveTarget!.x).toBeCloseTo(ws.x, 2);
+    expect(
+      farEv.some(
+        (e) => e.type === 'spiderWantedFlower' && e.spiderId === ws.id && e.color === wantedColor
+      )
+    ).toBe(true);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());
