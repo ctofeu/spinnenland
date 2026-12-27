@@ -1,0 +1,17 @@
+{
+  "name": "Spinnenland",
+  "short_name": "Spinnenland",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#9bdaf7",
+  "theme_color": "#7e57c2",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='34' r='22' fill='%23ff7043'/><circle cx='24' cy='28' r='4' fill='%23fff'/><circle cx='40' cy='28' r='4' fill='%23fff'/></svg>",
+      "sizes": "64x64 192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -138,9 +138,12 @@ export class EntitiesRenderer {
     this.ghostStairsShape.add(makeBoxGhost(1.0, 0.5, 0.5, 0, 0.25, 0.25));
     this.ghostStairsShape.visible = false;
 
-    // 2-block-tall door preview
+    // 2-block-tall arched door preview (1.6 leaf + 0.4 rounded arch lintel frame)
     this.ghostDoorShape = new THREE.Group();
-    this.ghostDoorShape.add(makeBoxGhost(0.96, 2.0, 0.16, 0, 0.5, 0));
+    this.ghostDoorShape.add(makeBoxGhost(0.78, 1.6, 0.14, 0, 0.3, 0));
+    this.ghostDoorShape.add(makeBoxGhost(0.11, 2.0, 0.24, -0.445, 0.5, 0));
+    this.ghostDoorShape.add(makeBoxGhost(0.11, 2.0, 0.24, 0.445, 0.5, 0));
+    this.ghostDoorShape.add(makeBoxGhost(0.78, 0.4, 0.24, 0, 1.3, 0));
     this.ghostDoorShape.visible = false;
 
     // Window pane preview

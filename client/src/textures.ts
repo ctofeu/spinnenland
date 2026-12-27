@@ -45,10 +45,20 @@ export interface VoxelMaterialSet {
   waterFlow: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
+  woodPainted: THREE.MeshLambertMaterial;
   woodWall: THREE.MeshLambertMaterial;
+  woodWallPainted: THREE.MeshLambertMaterial;
   woodWindow: THREE.MeshLambertMaterial;
+  woodWindowPainted: THREE.MeshLambertMaterial;
   woodDoor: THREE.MeshLambertMaterial;
+  woodDoorLower: THREE.MeshLambertMaterial;
+  woodDoorUpper: THREE.MeshLambertMaterial;
+  woodDoorLowerPainted: THREE.MeshLambertMaterial;
+  woodDoorUpperPainted: THREE.MeshLambertMaterial;
   woodStairs: THREE.MeshLambertMaterial;
+  woodStairsPainted: THREE.MeshLambertMaterial;
+  woodFrame: THREE.MeshLambertMaterial;
+  woodFramePainted: THREE.MeshLambertMaterial;
   leaves: THREE.MeshLambertMaterial;
   sapling: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
@@ -161,61 +171,134 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   wfctx.fillRect(15, 16, 13, 3);
   wfctx.fillRect(3, 25, 11, 2);
 
-  // Regular wood tree
+  // Regular wood tree (lighter warm natural tone)
   const [ws, wsctx] = makeCanvas();
-  wsctx.fillStyle = '#9e6b3f';
+  wsctx.fillStyle = '#c29263';
   wsctx.fillRect(0, 0, 32, 32);
-  wsctx.fillStyle = '#7c512d';
+  wsctx.fillStyle = '#9c6d42';
   for (let x = 0; x < 32; x += 6) wsctx.fillRect(x, 0, 2, 32);
-  addNoise(wsctx, 32, 24, 88);
+  addNoise(wsctx, 32, 20, 88);
 
   const [wt, wtctx] = makeCanvas();
-  wtctx.fillStyle = '#a87447';
+  wtctx.fillStyle = '#cca072';
   wtctx.fillRect(0, 0, 32, 32);
-  wtctx.strokeStyle = '#7c512d';
+  wtctx.strokeStyle = '#9c6d42';
   wtctx.lineWidth = 2;
   wtctx.strokeRect(4, 4, 24, 24);
   wtctx.strokeRect(10, 10, 12, 12);
 
-  // Wood wall (warm horizontal planks)
+  // Neutral bright-grain painted wood base (vivid tinting while keeping subtle wood grain!)
+  const [wpc, wpctx] = makeCanvas();
+  wpctx.fillStyle = '#f4f4f4';
+  wpctx.fillRect(0, 0, 32, 32);
+  wpctx.fillStyle = '#d8d8d8';
+  for (let x = 0; x < 32; x += 6) wpctx.fillRect(x, 0, 2, 32);
+  addNoise(wpctx, 32, 16, 89);
+
+  // Wood wall (lighter warm horizontal planks)
   const [wwc, wwctx] = makeCanvas();
-  wwctx.fillStyle = '#c4925c';
+  wwctx.fillStyle = '#dfba8c';
   wwctx.fillRect(0, 0, 32, 32);
-  addNoise(wwctx, 32, 22, 105);
-  wwctx.fillStyle = '#8d6238';
+  addNoise(wwctx, 32, 18, 105);
+  wwctx.fillStyle = '#b98f5f';
   for (let y = 7; y < 32; y += 8) wwctx.fillRect(0, y, 32, 2);
 
-  // Wood window (wooden frame + translucent sky-blue glass pane + muntin cross)
+  // Painted wood wall (crisp white grain so vertex colors stay rich & unmistakable)
+  const [wwpc, wwpctx] = makeCanvas();
+  wwpctx.fillStyle = '#f5f5f5';
+  wwpctx.fillRect(0, 0, 32, 32);
+  addNoise(wwpctx, 32, 14, 106);
+  wwpctx.fillStyle = '#d4d4d4';
+  for (let y = 7; y < 32; y += 8) wwpctx.fillRect(0, y, 32, 2);
+
+  // Wood frame (for cohesive door jambs & arched lintel)
+  const [wfc2, wfctx2] = makeCanvas();
+  wfctx2.fillStyle = '#c89b6e';
+  wfctx2.fillRect(0, 0, 32, 32);
+  addNoise(wfctx2, 32, 16, 111);
+
+  const [wfpc, wfpctx] = makeCanvas();
+  wfpctx.fillStyle = '#efefef';
+  wfpctx.fillRect(0, 0, 32, 32);
+  addNoise(wfpctx, 32, 14, 112);
+
+  // Wood window (lighter wooden frame + translucent sky-blue glass pane + muntin cross)
+  const drawWindow = (ctx: CanvasRenderingContext2D, frameHex: string, glassHex: string) => {
+    ctx.fillStyle = glassHex;
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillStyle = frameHex;
+    ctx.fillRect(0, 0, 32, 5);
+    ctx.fillRect(0, 27, 32, 5);
+    ctx.fillRect(0, 0, 5, 32);
+    ctx.fillRect(27, 0, 5, 32);
+    ctx.fillRect(14, 5, 4, 22);
+    ctx.fillRect(5, 14, 22, 4);
+  };
   const [winc, winctx] = makeCanvas();
-  winctx.fillStyle = 'rgba(179,229,252,0.58)';
-  winctx.fillRect(0, 0, 32, 32);
-  winctx.fillStyle = '#a47142';
-  winctx.fillRect(0, 0, 32, 5);
-  winctx.fillRect(0, 27, 32, 5);
-  winctx.fillRect(0, 0, 5, 32);
-  winctx.fillRect(27, 0, 5, 32);
-  winctx.fillRect(14, 5, 4, 22);
-  winctx.fillRect(5, 14, 22, 4);
+  drawWindow(winctx, '#cf9f6e', 'rgba(179,229,252,0.58)');
+  const [winpc, winpctx] = makeCanvas();
+  drawWindow(winpctx, '#f2f2f2', 'rgba(215,240,255,0.62)');
 
-  // Wood door (charming paneled wooden door with golden knob)
-  const [drc, drctx] = makeCanvas();
-  drctx.fillStyle = '#9c6639';
-  drctx.fillRect(0, 0, 32, 32);
-  drctx.strokeStyle = '#6f4522';
-  drctx.lineWidth = 2;
-  drctx.strokeRect(2, 2, 28, 28);
-  drctx.strokeRect(6, 5, 20, 9);
-  drctx.strokeRect(6, 17, 20, 10);
-  drctx.fillStyle = '#ffd54f';
-  drctx.fillRect(22, 15, 4, 4);
+  // Unified single-leaf 1.6-block door split seamlessly into Lower (1.0) & Upper (0.6) textures!
+  const drawDoorLower = (ctx: CanvasRenderingContext2D, base: string, trim: string, knob: string) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 32, 32);
+    addNoise(ctx, 32, 14, 121);
+    ctx.fillStyle = trim;
+    ctx.fillRect(0, 0, 3, 32);
+    ctx.fillRect(29, 0, 3, 32);
+    ctx.fillRect(0, 29, 32, 3);
+    // Subtle vertical plank lines
+    ctx.fillRect(10, 0, 1, 29);
+    ctx.fillRect(21, 0, 1, 29);
+    // Recessed lower panel
+    ctx.strokeStyle = trim;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(5, 10, 22, 16);
+    // Single golden door handle near waist height (top edge of lower half)
+    ctx.fillStyle = knob;
+    ctx.fillRect(22, 4, 5, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(23, 7, 4, 1);
+  };
+  const drawDoorUpper = (ctx: CanvasRenderingContext2D, base: string, trim: string) => {
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 32, 32);
+    addNoise(ctx, 32, 14, 122);
+    ctx.fillStyle = trim;
+    ctx.fillRect(0, 0, 32, 3);
+    ctx.fillRect(0, 0, 3, 32);
+    ctx.fillRect(29, 0, 3, 32);
+    ctx.fillRect(10, 3, 1, 29);
+    ctx.fillRect(21, 3, 1, 29);
+    // Upper recessed arched-feel panel (NO second handle!)
+    ctx.strokeStyle = trim;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(5, 6, 22, 20);
+  };
+  const [drlc, drlctx] = makeCanvas();
+  drawDoorLower(drlctx, '#c99764', '#976c41', '#ffd54f');
+  const [druc, dructx] = makeCanvas();
+  drawDoorUpper(dructx, '#c99764', '#976c41');
+  const [drlpc, drlpctx] = makeCanvas();
+  drawDoorLower(drlpctx, '#f4f4f4', '#cfcfcf', '#ffd54f');
+  const [drupc, drupctx] = makeCanvas();
+  drawDoorUpper(drupctx, '#f4f4f4', '#cfcfcf');
 
-  // Wood stairs (warm plank steps)
+  // Wood stairs (lighter warm plank steps + painted neutral-grain variant)
   const [stwc, stwctx] = makeCanvas();
-  stwctx.fillStyle = '#ba8550';
+  stwctx.fillStyle = '#dbb382';
   stwctx.fillRect(0, 0, 32, 32);
-  addNoise(stwctx, 32, 20, 108);
-  stwctx.fillStyle = '#8b5e34';
+  addNoise(stwctx, 32, 16, 108);
+  stwctx.fillStyle = '#b48957';
   stwctx.fillRect(0, 15, 32, 2);
+
+  const [stwpc, stwpctx] = makeCanvas();
+  stwpctx.fillStyle = '#f4f4f4';
+  stwpctx.fillRect(0, 0, 32, 32);
+  addNoise(stwpctx, 32, 14, 109);
+  stwpctx.fillStyle = '#d4d4d4';
+  stwpctx.fillRect(0, 15, 32, 2);
 
   // Airy translucent leaves canopy (dappled green pixel pattern with sky gaps)
   const [lvc, lvctx] = makeCanvas(32);
@@ -362,7 +445,9 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }),
     woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt), vertexColors: true }),
     woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws), vertexColors: true }),
+    woodPainted: new THREE.MeshLambertMaterial({ map: toTexture(wpc), vertexColors: true }),
     woodWall: new THREE.MeshLambertMaterial({ map: toTexture(wwc), vertexColors: true }),
+    woodWallPainted: new THREE.MeshLambertMaterial({ map: toTexture(wwpc), vertexColors: true }),
     woodWindow: new THREE.MeshLambertMaterial({
       map: toTexture(winc),
       transparent: true,
@@ -370,12 +455,42 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       side: THREE.DoubleSide,
       vertexColors: true,
     }),
+    woodWindowPainted: new THREE.MeshLambertMaterial({
+      map: toTexture(winpc),
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
     woodDoor: new THREE.MeshLambertMaterial({
-      map: toTexture(drc),
+      map: toTexture(drlc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodDoorLower: new THREE.MeshLambertMaterial({
+      map: toTexture(drlc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodDoorUpper: new THREE.MeshLambertMaterial({
+      map: toTexture(druc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodDoorLowerPainted: new THREE.MeshLambertMaterial({
+      map: toTexture(drlpc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodDoorUpperPainted: new THREE.MeshLambertMaterial({
+      map: toTexture(drupc),
       side: THREE.DoubleSide,
       vertexColors: true,
     }),
     woodStairs: new THREE.MeshLambertMaterial({ map: toTexture(stwc), vertexColors: true }),
+    woodStairsPainted: new THREE.MeshLambertMaterial({ map: toTexture(stwpc), vertexColors: true }),
+    woodFrame: new THREE.MeshLambertMaterial({ map: toTexture(wfc2), vertexColors: true }),
+    woodFramePainted: new THREE.MeshLambertMaterial({ map: toTexture(wfpc), vertexColors: true }),
     leaves: new THREE.MeshLambertMaterial({
       map: toTexture(lvc),
       transparent: false,

@@ -41,6 +41,7 @@ import {
   isFlowerBlock,
   isSolidBlock,
   isWaterBlock,
+  preservesGrassBelow,
 } from './constants';
 import { deserializeSave, serializeChunks, serializeSave } from './saveFormat';
 import type {
@@ -510,7 +511,7 @@ export class WorldSimulation {
     const voxelKey = `${ix},${iy},${iz}`;
     if (block === 'dirt') {
       const above = this.getBlock(ix, iy + 1, iz);
-      if (!isSolidBlock(above) && !isWaterBlock(above)) {
+      if ((!isSolidBlock(above) || preservesGrassBelow(above)) && !isWaterBlock(above)) {
         this.exposedDirt.set(voxelKey, this.simTimeMs);
       } else {
         this.exposedDirt.delete(voxelKey);
@@ -521,7 +522,8 @@ export class WorldSimulation {
     if (iy > 0) {
       const belowKey = `${ix},${iy - 1},${iz}`;
       const below = this.getBlock(ix, iy - 1, iz);
-      if (isSolidBlock(block) || isWaterBlock(block)) {
+      const smothersGrass = (isSolidBlock(block) && !preservesGrassBelow(block)) || isWaterBlock(block);
+      if (smothersGrass) {
         if (below === 'grass') {
           this.setBlock(ix, iy - 1, iz, 'dirt');
         }
@@ -988,7 +990,18 @@ export class WorldSimulation {
           this.setBlock(ix, iy + 1, iz, 'wood_door');
           this.blockRotations.set(`${ix},${iy + 1},${iz}`, rot ?? 0);
         }
-        this.addInventory(player, command.item, -1);
+        // Auto-drop full available rope downward until hitting solid ground, cloud, water, or y=1!
+        let placedCount = 1;
+        if (block === 'rope') {
+          const available = player.inventory.rope ?? 1;
+          let ry = iy - 1;
+          while (placedCount < available && ry >= 1 && this.getBlock(ix, ry, iz) === 'air') {
+            this.setBlock(ix, ry, iz, 'rope');
+            placedCount++;
+            ry--;
+          }
+        }
+        this.addInventory(player, command.item, -placedCount);
 
         if (check.pillarLift) {
           player.y = iy + 1;
@@ -1925,7 +1938,7 @@ export class WorldSimulation {
         continue;
       }
       const above = this.getBlock(x, y + 1, z);
-      if (!isSolidBlock(above) && !isWaterBlock(above)) {
+      if ((!isSolidBlock(above) || preservesGrassBelow(above)) && !isWaterBlock(above)) {
         this.setBlock(x, y, z, 'grass');
       }
       this.exposedDirt.delete(key);
@@ -2088,7 +2101,7 @@ export class WorldSimulation {
             this.plantedSaplings.set(`${x},${y},${z}`, this.simTimeMs);
           } else if (b === 'dirt') {
             const above = this.getBlock(x, y + 1, z);
-            if (!isSolidBlock(above) && !isWaterBlock(above)) {
+            if ((!isSolidBlock(above) || preservesGrassBelow(above)) && !isWaterBlock(above)) {
               this.exposedDirt.set(`${x},${y},${z}`, this.simTimeMs);
             }
           }

@@ -80,6 +80,11 @@ async function bootstrap(): Promise<void> {
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
     navigator.maxTouchPoints > 0;
   let mouseLookActive = false;
+  let triedAutoFullscreen = false;
+  const activeTouchPointers = new Map<number, { x: number; y: number }>();
+  let lastPinchDist: number | null = null;
+  let lastPinchMidX: number | null = null;
+  let lastPinchMidY: number | null = null;
 
   let hoverClientX = window.innerWidth / 2;
   let hoverClientY = window.innerHeight / 2;
@@ -696,6 +701,30 @@ async function bootstrap(): Promise<void> {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     hud.closeModals();
     sound.unlock();
+
+    // Mobile auto-fullscreen on first touch gesture
+    if (isTouchDevice && !triedAutoFullscreen && !document.fullscreenElement) {
+      triedAutoFullscreen = true;
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+
+    // Track touch pointers for two-finger pinch-zoom & camera orbit
+    if (e.pointerType === 'touch') {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchPointers.size === 2) {
+        const pts = Array.from(activeTouchPointers.values());
+        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        lastPinchMidX = (pts[0].x + pts[1].x) * 0.5;
+        lastPinchMidY = (pts[0].y + pts[1].y) * 0.5;
+        dragged = true;
+        holdTargetVoxel = null;
+        holdBalloonId = null;
+        holdMoveTarget = null;
+        hud.setMineProgress(e.clientX, e.clientY, null);
+        return;
+      }
+    }
+
     pointerDown = true;
     pointerId = e.pointerId;
     const aim = getAimCoords(e);
@@ -757,6 +786,30 @@ async function bootstrap(): Promise<void> {
 
     hoverClientX = e.clientX;
     hoverClientY = e.clientY;
+    if (e.pointerType === 'touch' && activeTouchPointers.has(e.pointerId)) {
+      activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchPointers.size >= 2) {
+        const pts = Array.from(activeTouchPointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        if (lastPinchDist !== null) {
+          gameScene.zoom((lastPinchDist - dist) * 2.2);
+        }
+        if (lastPinchMidX !== null && lastPinchMidY !== null) {
+          gameScene.orbit(midX - lastPinchMidX, midY - lastPinchMidY);
+        }
+        lastPinchDist = dist;
+        lastPinchMidX = midX;
+        lastPinchMidY = midY;
+        dragged = true;
+        holdTargetVoxel = null;
+        holdBalloonId = null;
+        holdMoveTarget = null;
+        hud.setMineProgress(e.clientX, e.clientY, null);
+        return;
+      }
+    }
     if (pointerDown && e.pointerId === pointerId) {
       const dx = e.clientX - downX;
       const dy = e.clientY - downY;
@@ -782,6 +835,14 @@ async function bootstrap(): Promise<void> {
 
   const handlePointerEnd = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      activeTouchPointers.delete(e.pointerId);
+      if (activeTouchPointers.size < 2) {
+        lastPinchDist = null;
+        lastPinchMidX = null;
+        lastPinchMidY = null;
+      }
+    }
     if (!pointerDown || e.pointerId !== pointerId) return;
     pointerDown = false;
     pointerId = null;

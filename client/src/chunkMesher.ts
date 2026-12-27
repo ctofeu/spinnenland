@@ -572,6 +572,7 @@ export class ChunkMesher {
           };
 
           if (block === 'wood_wall') {
+            const wallMat: keyof VoxelMaterialSet = tint ? 'woodWallPainted' : 'woodWall';
             const connectsWall = (nb: BlockType): boolean =>
               nb === 'wood_wall' ||
               nb === 'wood_window' ||
@@ -583,24 +584,24 @@ export class ChunkMesher {
               nb === 'sand' ||
               nb === 'wood_stairs';
             // Standalone wood_wall renders as a sleek column/pillar; wings connect automatically to neighbors!
-            pushBox('woodWall', 0.32, 0, 0.32, 0.68, 1, 0.68);
+            pushBox(wallMat, 0.32, 0, 0.32, 0.68, 1, 0.68);
             if (connectsWall(this.getBlock(x + 1, y, z))) {
-              pushBox('woodWall', 0.68, 0, 0.34, 1, 1, 0.66);
+              pushBox(wallMat, 0.68, 0, 0.34, 1, 1, 0.66);
             }
             if (connectsWall(this.getBlock(x - 1, y, z))) {
-              pushBox('woodWall', 0, 0, 0.34, 0.32, 1, 0.66);
+              pushBox(wallMat, 0, 0, 0.34, 0.32, 1, 0.66);
             }
             if (connectsWall(this.getBlock(x, y, z + 1))) {
-              pushBox('woodWall', 0.34, 0, 0.68, 0.66, 1, 1);
+              pushBox(wallMat, 0.34, 0, 0.68, 0.66, 1, 1);
             }
             if (connectsWall(this.getBlock(x, y, z - 1))) {
-              pushBox('woodWall', 0.34, 0, 0, 0.66, 1, 0.32);
+              pushBox(wallMat, 0.34, 0, 0, 0.66, 1, 0.32);
             }
             continue;
           }
 
           if (block === 'wood_window') {
-            const bkt = getBucket('woodWindow');
+            const bkt = getBucket(tint ? 'woodWindowPainted' : 'woodWindow');
             const rot = this.getBlockRotation(x, y, z);
             if (rot % 2 === 1) {
               // Spans along Z (faces X)
@@ -615,38 +616,79 @@ export class ChunkMesher {
           }
 
           if (block === 'wood_door') {
+            // 2-block-tall cohesive archway door: single 1.6-block leaf + 0.4-block rounded arch frame!
             const rot = this.getBlockRotation(x, y, z);
             const open = this.isDoorOpen(x, y, z);
-            if (rot % 2 === 1) {
-              // Door spans along Z when closed; swings along X when open
-              if (open) {
-                pushBox('woodDoor', 0.02, 0, 0.02, 0.98, 1, 0.18);
+            const isUpper = this.getBlock(x, y - 1, z) === 'wood_door';
+            const frameMat: keyof VoxelMaterialSet = tint ? 'woodFramePainted' : 'woodFrame';
+            const leafMat: keyof VoxelMaterialSet = isUpper
+              ? tint
+                ? 'woodDoorUpperPainted'
+                : 'woodDoorUpper'
+              : tint
+              ? 'woodDoorLowerPainted'
+              : 'woodDoorLower';
+            const leafTop = isUpper ? 0.6 : 1.0;
+
+            const pushDoorBox = (
+              mk: keyof VoxelMaterialSet,
+              u0: number,
+              y0: number,
+              v0: number,
+              u1: number,
+              y1: number,
+              v1: number
+            ) => {
+              if (rot % 2 === 1) {
+                // Local u maps to Z, thickness v maps to X
+                pushBox(mk, v0, y0, u0, v1, y1, u1);
               } else {
-                pushBox('woodDoor', 0.42, 0, 0.02, 0.58, 1, 0.98);
+                // Local u maps to X, thickness v maps to Z
+                pushBox(mk, u0, y0, v0, u1, y1, v1);
               }
+            };
+
+            // Side wooden jambs (stay fixed whether open or closed)
+            pushDoorBox(frameMat, 0.0, 0.0, 0.36, 0.11, 1.0, 0.64);
+            pushDoorBox(frameMat, 0.89, 0.0, 0.36, 1.0, 1.0, 0.64);
+
+            // Upper half: 0.4-block rounded archway lintel (Torbogen) above y = 0.60
+            if (isUpper) {
+              // Stepped rounded arch segments forming a gentle semicircular opening
+              pushDoorBox(frameMat, 0.11, 0.86, 0.36, 0.89, 1.0, 0.64);
+              pushDoorBox(frameMat, 0.11, 0.76, 0.36, 0.28, 0.86, 0.64);
+              pushDoorBox(frameMat, 0.72, 0.76, 0.36, 0.89, 0.86, 0.64);
+              pushDoorBox(frameMat, 0.11, 0.67, 0.36, 0.20, 0.76, 0.64);
+              pushDoorBox(frameMat, 0.80, 0.67, 0.36, 0.89, 0.76, 0.64);
+              pushDoorBox(frameMat, 0.11, 0.59, 0.36, 0.15, 0.67, 0.64);
+              pushDoorBox(frameMat, 0.85, 0.59, 0.36, 0.89, 0.67, 0.64);
+              // Subtle inner keystone arch band above the 1.6 leaf
+              pushDoorBox(frameMat, 0.28, 0.81, 0.38, 0.36, 0.86, 0.62);
+              pushDoorBox(frameMat, 0.64, 0.81, 0.38, 0.72, 0.86, 0.62);
+            }
+
+            // Unified 1.6-tall single door leaf (lower 1.0 + upper 0.6)
+            if (open) {
+              pushDoorBox(leafMat, 0.03, 0.0, 0.02, 0.17, leafTop, 0.94);
             } else {
-              // Door spans along X when closed; swings along Z when open
-              if (open) {
-                pushBox('woodDoor', 0.02, 0, 0.02, 0.18, 1, 0.98);
-              } else {
-                pushBox('woodDoor', 0.02, 0, 0.42, 0.98, 1, 0.58);
-              }
+              pushDoorBox(leafMat, 0.11, 0.0, 0.44, 0.89, leafTop, 0.56);
             }
             continue;
           }
 
           if (block === 'wood_stairs') {
             // 2-step 3D wooden staircase: 0 = ascends +Z, 1 = +X, 2 = -Z, 3 = -X
+            const stairMat: keyof VoxelMaterialSet = tint ? 'woodStairsPainted' : 'woodStairs';
             const rot = this.getBlockRotation(x, y, z);
-            pushBox('woodStairs', 0, 0, 0, 1, 0.5, 1);
+            pushBox(stairMat, 0, 0, 0, 1, 0.5, 1);
             if (rot === 0) {
-              pushBox('woodStairs', 0, 0.5, 0.5, 1, 1, 1);
+              pushBox(stairMat, 0, 0.5, 0.5, 1, 1, 1);
             } else if (rot === 1) {
-              pushBox('woodStairs', 0.5, 0.5, 0, 1, 1, 1);
+              pushBox(stairMat, 0.5, 0.5, 0, 1, 1, 1);
             } else if (rot === 2) {
-              pushBox('woodStairs', 0, 0.5, 0, 1, 1, 0.5);
+              pushBox(stairMat, 0, 0.5, 0, 1, 1, 0.5);
             } else {
-              pushBox('woodStairs', 0, 0.5, 0, 0.5, 1, 1);
+              pushBox(stairMat, 0, 0.5, 0, 0.5, 1, 1);
             }
             continue;
           }
@@ -655,6 +697,8 @@ export class ChunkMesher {
             // Render natural living tree trunks sleekly (0.62 wide) with end caps so no hollow tube appears
             const p0 = 0.19;
             const p1 = 0.81;
+            const trunkSideMat: keyof VoxelMaterialSet = tint ? 'woodPainted' : 'woodSide';
+            const trunkTopMat: keyof VoxelMaterialSet = tint ? 'woodPainted' : 'woodTop';
             const trunkFaces: { name: 'px' | 'nx' | 'pz' | 'nz'; corners: [number, number, number][]; dir: [number, number, number] }[] = [
               { name: 'px', dir: [1, 0, 0], corners: [[p1, 0, p1], [p1, 0, p0], [p1, 1, p0], [p1, 1, p1]] },
               { name: 'nx', dir: [-1, 0, 0], corners: [[p0, 0, p0], [p0, 0, p1], [p0, 1, p1], [p0, 1, p0]] },
@@ -662,11 +706,11 @@ export class ChunkMesher {
               { name: 'nz', dir: [0, 0, -1], corners: [[p1, 0, p0], [p0, 0, p0], [p0, 1, p0], [p1, 1, p0]] },
             ];
             for (const tf of trunkFaces) {
-              pushQuad(getBucket('woodSide'), x, y, z, tf.corners, tf.dir, 1, tint);
+              pushQuad(getBucket(trunkSideMat), x, y, z, tf.corners, tf.dir, 1, tint);
             }
             if (!isSlimTrunk(x, y + 1, z)) {
               pushQuad(
-                getBucket('woodTop'),
+                getBucket(trunkTopMat),
                 x,
                 y,
                 z,
@@ -743,7 +787,11 @@ export class ChunkMesher {
               neighbor !== 'wood_stairs';
             if (occluded) continue;
 
-            const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
+            const mk: MatKey = isCutaway
+              ? 'cutaway'
+              : block === 'wood' && tint
+              ? 'woodPainted'
+              : materialKeyForFace(block, name);
             pushQuad(getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isCutaway ? null : tint);
           }
         }

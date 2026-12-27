@@ -491,6 +491,22 @@ export function isSolidBlock(block: BlockType): boolean {
   );
 }
 
+/** Structural and decorative blocks that allow grass underneath to stay green (and regrow from dirt). */
+export function preservesGrassBelow(block: BlockType): boolean {
+  return (
+    block === 'wood_wall' ||
+    block === 'wood_window' ||
+    block === 'wood_door' ||
+    block === 'wood_stairs' ||
+    block === 'web_trampoline' ||
+    block === 'sleeping_bag' ||
+    block === 'ladder' ||
+    block === 'rope' ||
+    block === 'sapling' ||
+    isFlowerBlock(block)
+  );
+}
+
 export function isBlockReplaceable(block: BlockType, incoming: BlockType): boolean {
   if (block === 'air') return true;
   if (incoming === 'water' && block === 'water_flow') return true;

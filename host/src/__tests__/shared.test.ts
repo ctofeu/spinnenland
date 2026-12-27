@@ -1663,6 +1663,49 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     ).toBe(true);
   });
 
+  it('preserves and regrows grass under structural blocks and auto-drops full available rope downward', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // 1. Placing a wood_wall on grass keeps grass green underneath
+    const wx = sx + 2;
+    const wz = sz;
+    sim.setBlock(wx, sy - 1, wz, 'grass');
+    sim.setBlock(wx, sy, wz, 'air');
+    sim.setBlock(wx, sy + 1, wz, 'air');
+    p.inventory.wood_wall = 2;
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: wx, y: sy, z: wz, item: 'wood_wall' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(wx, sy, wz)).toBe('wood_wall');
+    expect(sim.getBlock(wx, sy - 1, wz)).toBe('grass');
+
+    // 2. Dirt beneath a wood_wall automatically regrows into grass after GRASS_GROW_DELAY_MS
+    const dx = sx + 3;
+    sim.setBlock(dx, sy - 1, wz, 'dirt');
+    sim.setBlock(dx, sy, wz, 'wood_wall');
+    for (let i = 0; i < Math.ceil((GRASS_GROW_DELAY_MS + 1500) / 200); i++) sim.tick(200);
+    expect(sim.getBlock(dx, sy - 1, wz)).toBe('grass');
+
+    // 3. Auto-drop full available rope downward, stopping before solid/cloud blocks
+    const rx = sx + 1;
+    const topY = sy + 5;
+    for (let y = sy; y <= topY + 1; y++) sim.setBlock(rx, y, sz, 'air');
+    sim.setBlock(rx, sy, sz, 'cloud'); // Stops right BEFORE the cloud!
+    sim.setBlock(rx + 1, topY, sz, 'stone'); // Anchor support
+    p.y = topY;
+    p.inventory.rope = 8; // More than the 4 air blocks between topY and cloud (y=sy)
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: rx, y: topY, z: sz, item: 'rope' });
+    sim.tick(TICK_INTERVAL_MS);
+    for (let y = sy + 1; y <= topY; y++) {
+      expect(sim.getBlock(rx, y, sz)).toBe('rope');
+    }
+    expect(sim.getBlock(rx, sy, sz)).toBe('cloud');
+    expect(p.inventory.rope).toBe(8 - (topY - sy));
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());
