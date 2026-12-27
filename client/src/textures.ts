@@ -38,6 +38,7 @@ export interface VoxelMaterialSet {
   dirt: THREE.MeshLambertMaterial;
   sand: THREE.MeshLambertMaterial;
   stone: THREE.MeshLambertMaterial;
+  cloud: THREE.MeshLambertMaterial;
   fountainTop: THREE.MeshLambertMaterial;
   fountainSide: THREE.MeshLambertMaterial;
   water: THREE.MeshLambertMaterial;
@@ -106,6 +107,17 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   stctx.lineWidth = 2;
   stctx.strokeRect(2, 2, 14, 14);
   stctx.strokeRect(16, 16, 14, 14);
+
+  // Puffy walkable sky cloud block (soft white + subtle sky-blue underside shade)
+  const [clc, clctx] = makeCanvas(32);
+  clctx.fillStyle = '#f8fbff';
+  clctx.fillRect(0, 0, 32, 32);
+  addNoise(clctx, 32, 16, 77);
+  clctx.fillStyle = '#e3f2fd';
+  clctx.fillRect(2, 22, 28, 10);
+  clctx.fillStyle = '#ffffff';
+  clctx.fillRect(4, 4, 14, 10);
+  clctx.fillRect(16, 8, 12, 8);
 
   // Sprudelquelle (Fountain spring: stone rim + bright bubbling aqua center)
   const [ftc, ftctx] = makeCanvas();
@@ -332,6 +344,12 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     dirt: new THREE.MeshLambertMaterial({ map: toTexture(dc), vertexColors: true }),
     sand: new THREE.MeshLambertMaterial({ map: toTexture(sc), vertexColors: true }),
     stone: new THREE.MeshLambertMaterial({ map: toTexture(stc), vertexColors: true }),
+    cloud: new THREE.MeshLambertMaterial({
+      map: toTexture(clc),
+      emissive: 0x222630,
+      emissiveIntensity: 0.12,
+      vertexColors: true,
+    }),
     fountainTop,
     fountainSide,
     water: fountainTop,

@@ -97,6 +97,8 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'sand';
     case 'stone':
       return 'stone';
+    case 'cloud':
+      return 'cloud';
     case 'water':
       return face === 'py' || face === 'ny' ? 'fountainTop' : 'fountainSide';
     case 'water_flow':
@@ -669,6 +671,7 @@ export class ChunkMesher {
         mk !== 'ladder' &&
         mk !== 'rope' &&
         mk !== 'sapling' &&
+        mk !== 'cloud' &&
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';

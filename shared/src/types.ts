@@ -20,7 +20,8 @@ export type BlockType =
   | 'wood_window'
   | 'wood_door'
   | 'wood_stairs'
-  | 'sapling';
+  | 'sapling'
+  | 'cloud';
 
 export type ItemType =
   | 'dirt'
@@ -48,7 +49,13 @@ export type ItemType =
   | 'wood_door'
   | 'wood_stairs'
   | 'boomerang'
-  | 'sapling';
+  | 'sapling'
+  | 'cloud';
+
+export interface WorldGenOptions {
+  sizeChunks?: number;
+  walkableClouds?: boolean;
+}
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';

@@ -77,7 +77,7 @@ export const BALLOON_SPECS: Record<
   silk: {
     lift: 1.8,
     maxPayload: 3,
-    maxHeightOffset: 11,
+    maxHeightOffset: 15,
     ascentSpeed: 2.3,
     descentSpeed: 1.7,
     flightSpeed: 4.6,
@@ -207,6 +207,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'wood_door',
   'wood_stairs',
   'sapling',
+  'cloud',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -232,6 +233,7 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   wood_door: 19,
   wood_stairs: 20,
   sapling: 21,
+  cloud: 22,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -253,6 +255,7 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'wood_door',
   'wood_stairs',
   'sapling',
+  'cloud',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -351,7 +354,7 @@ export const INVENTORY_CATEGORIES: {
   id: 'blocks' | 'woodwork' | 'toys' | 'nature';
   items: ItemType[];
 }[] = [
-  { id: 'blocks', items: ['dirt', 'sand', 'stone', 'wood', 'water'] },
+  { id: 'blocks', items: ['dirt', 'sand', 'stone', 'wood', 'water', 'cloud'] },
   { id: 'woodwork', items: ['wood_wall', 'wood_window', 'wood_door', 'wood_stairs', 'ladder'] },
   { id: 'toys', items: ['rope', 'web_trampoline', 'sleeping_bag', 'silk_balloon', 'boomerang', 'silk_fan'] },
   {
@@ -375,6 +378,7 @@ export const HOTBAR_BUILD_ITEMS: ItemType[] = [
   'dirt',
   'sand',
   'stone',
+  'cloud',
   'wood',
   'sapling',
   'wood_wall',
