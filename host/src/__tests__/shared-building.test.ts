@@ -8,6 +8,12 @@ import {
 } from '@shared/constants';
 import { deserializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
+import {
+  HOUSE_CATALOG,
+  computeBlueprintWoodNeed,
+  hasAllBlueprintMaterials,
+  orderBlueprintBottomUp,
+} from '../../../client/src/demoHouseCatalog';
 
 describe('WorldSimulation Building, Trees & Crafting', () => {
   it('supports placing downward stair/ladder steps and climbing down a ladder', () => {
@@ -608,5 +614,75 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(sim.openDoors.has(`${baseX + 2},${baseY},${baseZ}`)).toBe(true);
     expect(sim.openDoors.has(`${baseX},${baseY},${baseZ}`)).toBe(false);
     expect(sim.openDoors.has(`${baseX + 1},${baseY},${baseZ}`)).toBe(false);
+  });
+
+  it('verifies every demo house blueprint gathers exact wood, crafts all parts first, and builds cleanly bottom-to-top', () => {
+    for (const bp of HOUSE_CATALOG) {
+      const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+      const p = sim.connectPlayer('builder');
+      const cx = Math.floor(sim.spawnPoint.x);
+      const cz = Math.floor(sim.spawnPoint.z);
+      const sy = sim.findSurfaceY(cx, cz);
+
+      // Clear a flat grass meadow around center
+      for (let dx = -6; dx <= 6; dx++) {
+        for (let dz = -6; dz <= 6; dz++) {
+          sim.setBlock(cx + dx, sy - 1, cz + dz, 'grass');
+          for (let dy = 0; dy <= 5; dy++) {
+            sim.setBlock(cx + dx, sy + dy, cz + dz, 'air');
+          }
+        }
+      }
+
+      const ordered = orderBlueprintBottomUp(bp.blocks);
+      expect(Math.max(...ordered.map((b) => b.dy))).toBeGreaterThanOrEqual(2);
+      for (let i = 1; i < ordered.length; i++) {
+        expect(ordered[i].dy).toBeGreaterThanOrEqual(ordered[i - 1].dy);
+      }
+
+      // No block collides with an upper half of any 2-block wood_door
+      const doorUpperSet = new Set(
+        ordered.filter((b) => b.item === 'wood_door').map((b) => `${b.dx},${b.dy + 1},${b.dz}`)
+      );
+      for (const spec of ordered) {
+        expect(doorUpperSet.has(`${spec.dx},${spec.dy},${spec.dz}`), `${bp.id} door upper collision`).toBe(false);
+      }
+
+      // Give exact targetWoodInventory wood (with 0 starting items) and craft all parts first!
+      const need = computeBlueprintWoodNeed(bp, {});
+      expect(hasAllBlueprintMaterials(bp, p.inventory)).toBe(false);
+      p.inventory.wood = need.targetWoodInventory;
+      for (const [rid, times] of Object.entries(need.craftCounts)) {
+        for (let i = 0; i < (times ?? 0); i++) {
+          sim.enqueueCommand(p.id, { type: 'craft', recipeId: rid as keyof typeof need.craftCounts & string as any });
+          sim.tick(TICK_INTERVAL_MS);
+        }
+      }
+      expect(hasAllBlueprintMaterials(bp, p.inventory), `${bp.id} materials ready before build`).toBe(true);
+
+      // Every single block in bottom-to-top order places cleanly within reach from the perimeter
+      for (const spec of ordered) {
+        const tx = cx + spec.dx;
+        const ty = sy + spec.dy;
+        const tz = cz + spec.dz;
+        const r = bp.radius;
+        const clampedDx = Math.max(-r, Math.min(r, spec.dx));
+        const clampedDz = Math.max(-r, Math.min(r, spec.dz));
+        p.x = cx + clampedDx + (Math.abs(spec.dx) >= Math.abs(spec.dz) ? (spec.dx >= 0 ? 1.4 : -1.4) : 0);
+        p.z = cz + clampedDz + (Math.abs(spec.dz) > Math.abs(spec.dx) ? (spec.dz >= 0 ? 1.4 : -1.4) : 0);
+        p.y = sy;
+        const res = sim.canPlaceBlock(p.id, tx, ty, tz, spec.item);
+        expect(res.ok, `${bp.id} place ${spec.item} at (${spec.dx},${spec.dy},${spec.dz})`).toBe(true);
+        sim.enqueueCommand(p.id, {
+          type: 'placeBlock',
+          x: tx,
+          y: ty,
+          z: tz,
+          item: spec.item,
+          rotation: spec.rotation,
+        });
+        sim.tick(TICK_INTERVAL_MS);
+      }
+    }
   });
 });

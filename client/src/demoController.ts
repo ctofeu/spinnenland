@@ -22,6 +22,8 @@ import type {
 import {
   HOUSE_CATALOG,
   computeBlueprintWoodNeed,
+  hasAllBlueprintMaterials,
+  orderBlueprintBottomUp,
   type HouseBlockSpec,
   type HouseBlueprint,
 } from './demoHouseCatalog';
@@ -1100,33 +1102,59 @@ export class DemoController {
       const bp = HOUSE_CATALOG[this.houseCatalogIdx % HOUSE_CATALOG.length];
       this.houseCatalogIdx++;
       this.activeBlueprint = bp;
-      this.pendingBuildSpecs = [...bp.blocks];
+      this.pendingBuildSpecs = orderBlueprintBottomUp(bp.blocks);
+      this.midAdmireDone = false;
+      this.treesChoppedThisStory = 0;
+
+      if (hasAllBlueprintMaterials(bp, me.inventory)) {
+        this.craftQueue = [];
+        this.phase = 'choose_site';
+        this.phaseTime = 0;
+        return this.calmCam(0.26, 12.2, dtSec);
+      }
+
       const need = computeBlueprintWoodNeed(bp, me.inventory);
-      this.neededWoodTotal = need.totalWoodNeeded;
+      this.neededWoodTotal = need.targetWoodInventory;
       this.craftQueue = [];
       for (const [recipeId, count] of Object.entries(need.craftCounts) as [RecipeId, number][]) {
         for (let i = 0; i < count; i++) this.craftQueue.push(recipeId);
       }
-      this.midAdmireDone = false;
-      this.treesChoppedThisStory = 0;
       this.setIdea('wood');
-      this.phase = 'gather_wood';
+      this.phase = (me.inventory.wood ?? 0) >= this.neededWoodTotal ? 'craft_parts' : 'gather_wood';
       this.phaseTime = 0;
       return this.calmCam(0.28, 12.2, dtSec);
     }
 
     if (this.phase === 'gather_wood') {
-      if ((me.inventory.wood ?? 0) >= this.neededWoodTotal || this.treesChoppedThisStory >= 3) {
+      const bp = this.activeBlueprint;
+      if (!bp) {
+        this.beginNextStory('explore_walk');
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      const need = computeBlueprintWoodNeed(bp, me.inventory);
+      this.neededWoodTotal = need.targetWoodInventory;
+
+      if ((me.inventory.wood ?? 0) >= this.neededWoodTotal) {
+        this.craftQueue = [];
+        for (const [recipeId, count] of Object.entries(need.craftCounts) as [RecipeId, number][]) {
+          for (let i = 0; i < count; i++) this.craftQueue.push(recipeId);
+        }
         this.phase = 'craft_parts';
         this.phaseTime = 0;
         return this.calmCam(0.26, 11.8, dtSec);
       }
       if (this.pendingMined.length === 0) {
-        const trunk = this.findNearestBlock(me.x, me.z, (b) => b === 'tree_trunk', 28);
+        const { widthX, widthZ } = this.getDims();
+        const trunk = this.findNearestBlock(
+          me.x,
+          me.z,
+          (b) => b === 'tree_trunk',
+          Math.max(widthX, widthZ)
+        );
         if (!trunk) {
-          this.phase = 'craft_parts';
-          this.phaseTime = 0;
-          return this.calmCam(0.26, 11.8, dtSec);
+          // Never start a half-finished house if no wood remains in the world!
+          this.beginNextStory('explore_walk');
+          return this.calmCam(0.28, 12.2, dtSec);
         }
         this.treesChoppedThisStory++;
         for (let dy = 0; dy < 6; dy++) {
@@ -1150,13 +1178,19 @@ export class DemoController {
           this.deps.sendCommand({ type: 'placeBlock', x: sp.x, y: sp.y, z: sp.z, item: 'sapling' });
           this.subCooldown = 2.0;
         }
-      } else if (this.tickWalk(dtSec, 2.2) === 'stuck' || this.phaseTime > 12) {
+      } else if (this.tickWalk(dtSec, 2.2) === 'stuck' || this.phaseTime > 18) {
         this.pendingMined = [];
       }
       return this.calmCam(0.28, 12.2, dtSec);
     }
 
     if (this.phase === 'craft_parts') {
+      const bp = this.activeBlueprint;
+      if (!bp) {
+        this.beginNextStory('explore_walk');
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+
       if (this.craftQueue.length > 0) {
         if (this.subCooldown <= 0) {
           const rid = this.craftQueue.shift()!;
@@ -1166,20 +1200,42 @@ export class DemoController {
         return this.calmCam(0.26, 11.4, dtSec);
       }
 
+      // Strict gate: ONLY begin building once ALL required items are actually in inventory!
+      if (!hasAllBlueprintMaterials(bp, me.inventory)) {
+        const need = computeBlueprintWoodNeed(bp, me.inventory);
+        this.neededWoodTotal = need.targetWoodInventory;
+        if ((me.inventory.wood ?? 0) < this.neededWoodTotal) {
+          this.setIdea('wood');
+          this.phase = 'gather_wood';
+          this.phaseTime = 0;
+          return this.calmCam(0.28, 12.2, dtSec);
+        }
+        for (const [recipeId, count] of Object.entries(need.craftCounts) as [RecipeId, number][]) {
+          for (let i = 0; i < count; i++) this.craftQueue.push(recipeId);
+        }
+        return this.calmCam(0.26, 11.4, dtSec);
+      }
+
+      this.phase = 'choose_site';
+      this.phaseTime = 0;
+      return this.calmCam(0.26, 12.2, dtSec);
+    }
+
+    if (this.phase === 'choose_site') {
       const bp = this.activeBlueprint;
       if (!bp) {
-        this.beginNextStory();
+        this.beginNextStory('explore_walk');
         return this.calmCam(0.28, 12.2, dtSec);
       }
       const site = this.findFlatMeadow(me.x, me.z, bp.radius + 1, 6);
       if (!site) {
-        this.beginNextStory();
+        this.beginNextStory('explore_walk');
         return this.calmCam(0.28, 12.2, dtSec);
       }
       this.activeSite = site;
       this.clearFlowersInArea(site.x, site.y, site.z, -bp.radius, bp.radius, -bp.radius, bp.radius);
       this.setIdea('house');
-      this.startWalk(site.x, site.y, site.z + bp.radius + 1.8);
+      this.startWalk(site.x, site.y, site.z + bp.radius + 1.4);
       this.phase = 'build_walls';
       this.phaseTime = 0;
       return this.calmCam(0.28, 13.0, dtSec);
@@ -1213,32 +1269,40 @@ export class DemoController {
       const tz = this.activeSite.z + spec.dz;
       const d = Math.hypot(tx + 0.5 - me.x, ty + 0.5 - (me.y + 0.6), tz + 0.5 - me.z);
 
+      if ((me.inventory[spec.item] ?? 0) < 1) {
+        const need = computeBlueprintWoodNeed(this.activeBlueprint, me.inventory);
+        this.neededWoodTotal = need.targetWoodInventory;
+        this.phase = (me.inventory.wood ?? 0) >= this.neededWoodTotal ? 'craft_parts' : 'gather_wood';
+        this.phaseTime = 0;
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+
       if (d <= PLACE_RADIUS - 0.35 && this.subCooldown <= 0) {
         this.faceToward(me, tx + 0.5, tz + 0.5);
         this.pendingBuildSpecs.shift();
-        if ((me.inventory[spec.item] ?? 0) >= 1) {
-          this.deps.sendCommand({
-            type: 'placeBlock',
-            x: tx,
-            y: ty,
-            z: tz,
-            item: spec.item,
-            rotation: spec.rotation,
-          });
-          this.recordBuilt(tx, ty, tz);
-          if (spec.item === 'wood_door') this.recordBuilt(tx, ty + 1, tz);
-          this.subCooldown = 1.85; // Calm, watchable building tempo
-          this.phaseTime = 0;
-        }
+        this.deps.sendCommand({
+          type: 'placeBlock',
+          x: tx,
+          y: ty,
+          z: tz,
+          item: spec.item,
+          rotation: spec.rotation,
+        });
+        this.recordBuilt(tx, ty, tz);
+        if (spec.item === 'wood_door') this.recordBuilt(tx, ty + 1, tz);
+        this.subCooldown = 1.85; // Calm, watchable bottom-to-top building tempo
+        this.phaseTime = 0;
       } else if (!this.walkTarget) {
-        // Walk near the perimeter close enough to place even dy = 3 roof blocks within reach!
-        const ang = Math.atan2(spec.dz, spec.dx);
-        const standR = this.activeBlueprint.radius + 1.0;
-        const wx = this.activeSite.x + Math.cos(ang) * standR;
-        const wz = this.activeSite.z + Math.sin(ang) * standR;
+        // Walk to a clear exterior spot pushed outward along the nearest facade normal
+        const r = this.activeBlueprint.radius;
+        const clampedDx = Math.max(-r, Math.min(r, spec.dx));
+        const clampedDz = Math.max(-r, Math.min(r, spec.dz));
+        const pushX = Math.abs(spec.dx) >= Math.abs(spec.dz) ? (spec.dx >= 0 ? 1.4 : -1.4) : 0;
+        const pushZ = Math.abs(spec.dz) > Math.abs(spec.dx) ? (spec.dz >= 0 ? 1.4 : -1.4) : 0;
+        const wx = this.activeSite.x + clampedDx + pushX;
+        const wz = this.activeSite.z + clampedDz + pushZ;
         this.startWalk(wx, this.activeSite.y, wz);
       } else if (this.tickWalk(dtSec, 1.5) === 'stuck' || this.phaseTime > 12) {
-        // Skip unreachable single block gracefully
         this.pendingBuildSpecs.shift();
         this.phaseTime = 0;
       }

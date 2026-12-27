@@ -280,7 +280,8 @@ export interface BlueprintWoodNeed {
   rawWoodKeep: number;
   itemCounts: Partial<Record<ItemType, number>>;
   craftCounts: Partial<Record<RecipeId, number>>;
-  totalWoodNeeded: number;
+  /** Exact total raw `wood` inventory required BEFORE starting craft_parts. */
+  targetWoodInventory: number;
 }
 
 const ITEM_TO_RECIPE: Partial<Record<ItemType, RecipeId>> = {
@@ -290,6 +291,28 @@ const ITEM_TO_RECIPE: Partial<Record<ItemType, RecipeId>> = {
   wood_stairs: 'wood_stairs',
   ladder: 'ladder',
 };
+
+/** Orders blueprint blocks strictly bottom-to-top (dy ascending) and clockwise within each layer. */
+export function orderBlueprintBottomUp(blocks: readonly HouseBlockSpec[]): HouseBlockSpec[] {
+  return [...blocks].sort((a, b) => {
+    if (a.dy !== b.dy) return a.dy - b.dy;
+    return Math.atan2(a.dz, a.dx) - Math.atan2(b.dz, b.dx);
+  });
+}
+
+/** Returns true ONLY when the inventory holds every block item required by the full blueprint. */
+export function hasAllBlueprintMaterials(
+  bp: HouseBlueprint,
+  inv: Partial<Record<ItemType, number>>
+): boolean {
+  const counts: Partial<Record<ItemType, number>> = {};
+  for (const spec of bp.blocks) {
+    counts[spec.item] = (counts[spec.item] ?? 0) + 1;
+  }
+  return (Object.entries(counts) as [ItemType, number][]).every(
+    ([item, needed]) => (inv[item] ?? 0) >= needed
+  );
+}
 
 export function computeBlueprintWoodNeed(
   bp: HouseBlueprint,
@@ -302,7 +325,7 @@ export function computeBlueprintWoodNeed(
 
   const rawWoodKeep = itemCounts.wood ?? 0;
   const craftCounts: Partial<Record<RecipeId, number>> = {};
-  let totalWoodNeeded = Math.max(0, rawWoodKeep - (existingInv.wood ?? 0));
+  let craftWoodNeeded = 0;
 
   for (const [item, needed] of Object.entries(itemCounts) as [ItemType, number][]) {
     const recipeId = ITEM_TO_RECIPE[item];
@@ -312,8 +335,13 @@ export function computeBlueprintWoodNeed(
     const def = CRAFTING_RECIPES[recipeId];
     const times = Math.ceil(missing / def.output.count);
     craftCounts[recipeId] = times;
-    totalWoodNeeded += times * (def.inputs.wood ?? 0);
+    craftWoodNeeded += times * (def.inputs.wood ?? 0);
   }
 
-  return { rawWoodKeep, itemCounts, craftCounts, totalWoodNeeded };
+  return {
+    rawWoodKeep,
+    itemCounts,
+    craftCounts,
+    targetWoodInventory: rawWoodKeep + craftWoodNeeded,
+  };
 }
