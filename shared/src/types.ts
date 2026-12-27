@@ -62,6 +62,7 @@ export type RecipeId = 'ladder' | 'paint_red' | 'paint_yellow' | 'paint_blue' | 
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
+export type AirTrick = 'frontflip' | 'spin' | 'star';
 
 export interface Vec3 {
   x: number;
@@ -97,6 +98,9 @@ export interface PlayerState {
   submerged: boolean;
   atChasmEdge: boolean;
   sleeping?: boolean;
+  onTrampolineJump?: boolean;
+  airTrick?: AirTrick | null;
+  airTrickSeq?: number;
   connected: boolean;
   frozen: boolean;
   look: PlayerLook;
@@ -275,6 +279,7 @@ export type SimEvent =
   | { type: 'rejected'; playerId: string; action: string; reason: string; x?: number; y?: number; z?: number }
   | { type: 'jumped'; playerId: string }
   | { type: 'bounced'; playerId: string }
+  | { type: 'trickPerformed'; playerId: string; trick: AirTrick }
   | { type: 'chasmStop'; playerId: string }
   | { type: 'crafted'; playerId: string; recipeId: RecipeId; item: ItemType; count: number }
   | { type: 'spiderAdopted'; playerId: string; spiderId: string; flowerColor?: SpiderColor }

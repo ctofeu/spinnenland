@@ -452,6 +452,10 @@ async function bootstrap(): Promise<void> {
           sound.playBounce();
           fallback.recordSuccess();
           break;
+        case 'trickPerformed':
+          sound.playTrick();
+          fallback.recordSuccess();
+          break;
         case 'crafted':
           sound.playCraft();
           fallback.recordSuccess();
@@ -768,10 +772,12 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Quick click on entity -> interact! (Clicking personal spider opens training popover)
+    // Quick click on entity -> interact! (Clicking personal spider opens popover right at the spider!)
     if (hit.kind === 'entity' && hit.targetType) {
       if (hit.targetType === 'personal_spider' && hit.targetId === p.personalSpiderId) {
-        hud.toggleSpiderPopover();
+        const spWorld = entities.getSmoothedSpiderPos(hit.targetId) ?? { x: hit.point.x, y: hit.point.y, z: hit.point.z };
+        const spScreen = gameScene.projectToScreen({ x: spWorld.x, y: spWorld.y + 0.65, z: spWorld.z });
+        hud.openSpiderPopoverAt(spScreen.x, spScreen.y);
         return;
       }
       adapter.sendCommand({

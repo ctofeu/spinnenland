@@ -899,7 +899,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.y).toBeGreaterThan(sy - 0.5);
 
-    // 2. Web trampoline bounces player joyfully upward
+    // 2. Web trampoline bounces player joyfully upward, allows air tricks, and steers cleanly off!
     const bx = 24;
     const bz = 24;
     const by = sim.findSurfaceY(bx, bz);
@@ -912,7 +912,23 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const bounceEv = sim.tick(TICK_INTERVAL_MS);
     expect(bounceEv.some((e) => e.type === 'bounced')).toBe(true);
     expect(p.onGround).toBe(false);
+    expect(p.onTrampolineJump).toBe(true);
     expect(p.vy).toBeGreaterThan(9.5);
+
+    // Mid-air Space / doubleClickJump performs cycling tricks (frontflip -> spin -> star)
+    sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
+    const t1 = sim.tick(TICK_INTERVAL_MS);
+    expect(t1.some((e) => e.type === 'trickPerformed' && e.trick === 'frontflip')).toBe(true);
+    sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
+    const t2 = sim.tick(TICK_INTERVAL_MS);
+    expect(t2.some((e) => e.type === 'trickPerformed' && e.trick === 'spin')).toBe(true);
+
+    // Mid-bounce moveTo steers cleanly off the trampoline onto dry ground
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: bx + 2.5, y: by, z: bz + 0.5 });
+    for (let i = 0; i < 30; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(bx + 1.2);
+    expect(p.onGround).toBe(true);
+    expect(p.onTrampolineJump).toBe(false);
 
     // 3. Sleeping bag toggles sleep and auto-wakes on movement
     const sbx = 23;

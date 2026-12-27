@@ -29,6 +29,8 @@ interface PlayerRig {
   faceStyle: FaceStyle;
   currentOpacity: number;
   waveUntilSec?: number;
+  lastTrickSeq?: number;
+  trickStartSec?: number;
 }
 
 interface InteractionCue {
@@ -130,6 +132,12 @@ export class EntitiesRenderer {
 
   getSmoothedPlayerPos(playerId: string): { x: number; y: number; z: number } | null {
     const rig = this.players.get(playerId);
+    if (!rig) return null;
+    return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
+  }
+
+  getSmoothedSpiderPos(spiderId: string): { x: number; y: number; z: number } | null {
+    const rig = this.spiders.get(spiderId);
     if (!rig) return null;
     return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
   }
@@ -678,7 +686,46 @@ export class EntitiesRenderer {
       while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
       while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
       rig.group.rotation.y += yawDelta * Math.min(1, dtSec * 16);
-      rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
+
+      // Trampoline air trick animation (frontflip / spin / star) with sparkle burst!
+      if (p.airTrick && p.airTrickSeq && p.airTrickSeq !== rig.lastTrickSeq) {
+        rig.lastTrickSeq = p.airTrickSeq;
+        rig.trickStartSec = timeSec;
+        const center = rig.group.position.clone().add(new THREE.Vector3(0, 0.7, 0));
+        const trickColors = ['#ffeb3b', '#ff80ab', '#80deea', '#ce93d8'];
+        for (let i = 0; i < 4; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: trickColors[i], transparent: true, opacity: 1 });
+          const mesh = new THREE.Mesh(this.cueHeartGeo, mat);
+          mesh.position.copy(center);
+          this.scene.add(mesh);
+          const a = (i / 4) * Math.PI * 2;
+          this.activeCues.push({
+            mesh,
+            kind: 'float_up',
+            startPos: center.clone(),
+            endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.9, 0.9, Math.sin(a) * 0.9)),
+            startSec: timeSec,
+            durationSec: 0.65,
+            angle: a,
+          });
+        }
+      }
+      const trickT =
+        p.airTrick && rig.trickStartSec !== undefined
+          ? Math.min(1, (timeSec - rig.trickStartSec) / 0.65)
+          : -1;
+      if (trickT >= 0 && trickT < 1) {
+        if (p.airTrick === 'frontflip') {
+          rig.group.rotation.x = trickT * Math.PI * 2;
+        } else if (p.airTrick === 'spin') {
+          rig.group.rotation.x = 0;
+          rig.group.rotation.y += trickT * Math.PI * 2;
+        } else {
+          rig.group.rotation.x = 0;
+        }
+      } else {
+        rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
+      }
       if (p.sleeping) {
         rig.group.position.y += Math.sin(timeSec * 2.2) * 0.002;
         if (!rig.sleepMotes) {
@@ -722,10 +769,20 @@ export class EntitiesRenderer {
           rig.leftArm.rotation.x = -0.25 - Math.sin(timeSec * 2.4) * 0.08;
           rig.leftArm.rotation.z = 0.08;
         }
+      } else if (trickT >= 0 && trickT < 1 && p.airTrick === 'star') {
+        rig.leftArm.rotation.x = 0;
+        rig.rightArm.rotation.x = 0;
+        rig.leftArm.rotation.z = -1.15;
+        rig.rightArm.rotation.z = 1.15;
+        rig.leftLeg.rotation.z = -0.35;
+        rig.rightLeg.rotation.z = 0.35;
+        rig.silkFan.visible = false;
       } else {
         const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
+        rig.leftLeg.rotation.z = 0;
+        rig.rightLeg.rotation.z = 0;
         rig.leftArm.rotation.x = -swing * 0.7;
         rig.leftArm.rotation.z = 0;
         if (rig.waveUntilSec && timeSec < rig.waveUntilSec) {

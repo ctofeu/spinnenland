@@ -48,6 +48,7 @@ import {
 import { deserializeSave, serializeChunks, serializeSave } from './saveFormat';
 import type {
   ActionMode,
+  AirTrick,
   Balloon,
   BlockType,
   ChunkData,
@@ -594,6 +595,17 @@ export class WorldSimulation {
 
     switch (command.type) {
       case 'moveTo': {
+        // While airborne on a trampoline bounce, allow steering cleanly off the trampoline!
+        if (player.onTrampolineJump && !player.onGround && !player.ridingBalloonId) {
+          const tdx = command.x - player.x;
+          const tdz = command.z - player.z;
+          const len = Math.hypot(tdx, tdz);
+          if (len > 0.25) {
+            this.jumpDirByPlayer.set(playerId, { x: tdx / len, z: tdz / len });
+            player.yaw = Math.atan2(tdx, tdz);
+          }
+          return;
+        }
         // While airborne (and not on ladder or in water), clicks have NO effect per SPECS.md
         if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
           return;
@@ -642,6 +654,26 @@ export class WorldSimulation {
       }
 
       case 'moveDir': {
+        // While airborne on a trampoline bounce, allow directional steering to hop right off!
+        if (player.onTrampolineJump && !player.onGround && !player.ridingBalloonId) {
+          const fwd = command.forward ?? 0;
+          const turn = command.turn ?? 0;
+          if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01 && Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
+            this.moveDirByPlayer.delete(playerId);
+            return;
+          }
+          if (command.forward !== undefined || command.turn !== undefined) {
+            const steerYaw = player.yaw + turn * 0.45;
+            const sgn = Math.abs(fwd) > 0.01 ? Math.sign(fwd) : 1;
+            this.jumpDirByPlayer.set(playerId, { x: Math.sin(steerYaw) * sgn, z: Math.cos(steerYaw) * sgn });
+            this.moveDirByPlayer.set(playerId, { dx: 0, dz: 0, preserveYaw: true, forward: fwd, turn });
+          } else {
+            const len = Math.hypot(command.dx, command.dz) || 1;
+            this.jumpDirByPlayer.set(playerId, { x: command.dx / len, z: command.dz / len });
+            this.moveDirByPlayer.set(playerId, { dx: command.dx / len, dz: command.dz / len, preserveYaw: Boolean(command.preserveYaw) });
+          }
+          return;
+        }
         if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
           return;
         }
@@ -686,6 +718,17 @@ export class WorldSimulation {
       }
 
       case 'doubleClickJump': {
+        // Mid-air on a trampoline bounce -> perform a playful cycling air trick!
+        if (player.onTrampolineJump && !player.onGround && !player.onLadder && !player.ridingBalloonId) {
+          const tricks: AirTrick[] = ['frontflip', 'spin', 'star'];
+          const seq = (player.airTrickSeq ?? 0) + 1;
+          const trick = tricks[(seq - 1) % tricks.length];
+          player.airTrick = trick;
+          player.airTrickSeq = seq;
+          player.vy = Math.max(player.vy, 2.5);
+          this.pendingEvents.push({ type: 'trickPerformed', playerId, trick });
+          return;
+        }
         // While airborne, clicks have NO effect per SPECS.md
         if (!player.onGround && !player.onLadder && !player.inWater) {
           return;
@@ -962,9 +1005,15 @@ export class WorldSimulation {
           if (sp) {
             sp.happyTimerMs = 1800;
             sp.mode = 'follow';
-            sp.x = player.x + 1.0;
-            sp.y = player.y;
-            sp.z = player.z;
+            sp.workState = sp.workState === 'working' ? 'working' : 'idle';
+            const dist = Math.hypot(sp.x - player.x, sp.z - player.z);
+            if (dist > 16) {
+              sp.x = player.x + 1.4;
+              sp.z = player.z + 0.6;
+              sp.y = this.findSurfaceY(sp.x, sp.z);
+              sp.locomotion = 'walk';
+              sp.rappelAnchor = null;
+            }
             this.pendingEvents.push({ type: 'spiderPetted', playerId, spiderId: sp.id });
           }
         }
@@ -1712,7 +1761,27 @@ export class WorldSimulation {
       player.onGround = false;
       player.onLadder = false;
       player.atChasmEdge = false;
+      player.onTrampolineJump = true;
+      player.airTrick = null;
       player.vy = JUMP_VELOCITY * 1.48;
+      // Preserve player's intended horizontal direction so exiting the trampoline feels effortless!
+      const held = this.moveDirByPlayer.get(player.id);
+      if (held) {
+        if (held.forward !== undefined || held.turn !== undefined) {
+          const sgn = Math.abs(held.forward ?? 0) > 0.01 ? Math.sign(held.forward!) : 1;
+          const steerYaw = player.yaw + (held.turn ?? 0) * 0.35;
+          this.jumpDirByPlayer.set(player.id, { x: Math.sin(steerYaw) * sgn, z: Math.cos(steerYaw) * sgn });
+        } else if (Math.abs(held.dx) > 0.01 || Math.abs(held.dz) > 0.01) {
+          this.jumpDirByPlayer.set(player.id, { x: held.dx, z: held.dz });
+        }
+      } else if (player.moveTarget) {
+        const mdx = player.moveTarget.x - player.x;
+        const mdz = player.moveTarget.z - player.z;
+        const mlen = Math.hypot(mdx, mdz);
+        if (mlen > 0.35) {
+          this.jumpDirByPlayer.set(player.id, { x: mdx / mlen, z: mdz / mlen });
+        }
+      }
       player.moveTarget = null;
       this.pendingEvents.push({ type: 'bounced', playerId: player.id });
       return;
@@ -1753,6 +1822,8 @@ export class WorldSimulation {
         player.vy = 0;
         player.onGround = true;
         player.atChasmEdge = false;
+        player.onTrampolineJump = false;
+        player.airTrick = null;
         this.jumpDirByPlayer.delete(player.id);
       } else {
         player.y = nextY;

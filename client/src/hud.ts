@@ -439,14 +439,11 @@ export class HudUI {
       ICONS.spider,
       () => {
         this.customizerPopover.classList.add('hidden');
-        if (!this.hasSpiderCurrent) {
-          this.cb.onCallSpider();
-        } else {
-          this.spiderPopover.classList.toggle('hidden');
-        }
+        this.spiderPopover.classList.add('hidden');
+        this.cb.onCallSpider();
       },
       '',
-      'Spinne holen (max. 1)'
+      'Eigene Spinne herrufen'
     );
     this.spiderBadge = document.createElement('span');
     this.spiderBadge.className = 'count-badge zero';
@@ -902,8 +899,6 @@ export class HudUI {
     this.initTooltipListeners();
   }
 
-  private hasSpiderCurrent = false;
-
   private syncExtraVisibility(): void {
     this.bagBtn.classList.toggle('active', this.showExtraItems);
     this.setTooltip(
@@ -943,6 +938,15 @@ export class HudUI {
   toggleSpiderPopover(): void {
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.toggle('hidden');
+  }
+
+  openSpiderPopoverAt(screenX: number, screenY: number): void {
+    this.customizerPopover.classList.add('hidden');
+    const left = Math.max(12, Math.min(window.innerWidth - 260, screenX - 110));
+    const top = Math.max(74, Math.min(window.innerHeight - 175, screenY - 120));
+    this.spiderPopover.style.left = `${left}px`;
+    this.spiderPopover.style.top = `${top}px`;
+    this.spiderPopover.classList.remove('hidden');
   }
 
   closeModals(): void {
@@ -1039,7 +1043,6 @@ export class HudUI {
     }
 
     // Spider companion badge + role header pill
-    this.hasSpiderCurrent = state.hasPersonalSpider;
     this.spiderModeCurrent = state.spiderMode;
 
     if (!state.hasPersonalSpider) {
@@ -1052,7 +1055,7 @@ export class HudUI {
       this.spiderBadge.className = 'count-badge spider-dot';
       this.spiderBadge.style.background = stageColor;
       this.spiderBadge.textContent = '';
-      this.setTooltip(this.spiderBtn, 'Eigene Spinne — klicken zum Befehlen / Freilassen');
+      this.setTooltip(this.spiderBtn, 'Eigene Spinne herrufen (anklicken in 3D für Befehle)');
     }
 
     this.spiderModeToggleBtn.innerHTML =

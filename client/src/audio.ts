@@ -67,4 +67,9 @@ export class SoundFX {
     this.tone(200, 620, 0.18, 'sine', 0.12);
     setTimeout(() => this.tone(420, 740, 0.1, 'triangle', 0.06), 80);
   }
+
+  playTrick(): void {
+    this.tone(520, 880, 0.1, 'triangle', 0.09);
+    setTimeout(() => this.tone(720, 1180, 0.14, 'sine', 0.08), 65);
+  }
 }
