@@ -292,6 +292,7 @@ export type ClientCommand =
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }
   | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }
+  | { type: 'performAirTrick'; trick: AirTrick | 'exit'; dirX?: number; dirZ?: number }
   | {
       type: 'placeBlock';
       x: number;

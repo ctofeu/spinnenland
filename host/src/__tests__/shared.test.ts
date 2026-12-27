@@ -1706,6 +1706,63 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.inventory.rope).toBe(8 - (topY - sy));
   });
 
+  it('places 2x2 trampolines, mines all 4 cells cleanly, supports multi-player bounce, and triggers selected air tricks', () => {
+    const sim = new WorldSimulation(42);
+    const p1 = sim.connectPlayer('p1');
+    const p2 = sim.connectPlayer('p2');
+    const sx = Math.floor(p1.x) + 2;
+    const sy = Math.floor(p1.y);
+    const sz = Math.floor(p1.z);
+
+    for (let dx = -1; dx <= 3; dx++) {
+      for (let dz = -1; dz <= 3; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        sim.setBlock(sx + dx, sy, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 1, sz + dz, 'air');
+      }
+    }
+    p1.inventory.web_trampoline = 1;
+    sim.enqueueCommand(p1.id, { type: 'placeBlock', x: sx, y: sy, z: sz, item: 'web_trampoline' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx, sy, sz)).toBe('web_trampoline');
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('web_trampoline');
+    expect(sim.getBlock(sx, sy, sz + 1)).toBe('web_trampoline');
+    expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('web_trampoline');
+    expect(p1.inventory.web_trampoline).toBe(0);
+
+    // Two players bounce simultaneously on the 2×2 trampoline
+    p1.x = sx + 0.5;
+    p1.y = sy;
+    p1.z = sz + 0.5;
+    p1.vy = 0;
+    p2.x = sx + 1.5;
+    p2.y = sy;
+    p2.z = sz + 1.5;
+    p2.vy = 0;
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p1.onTrampolineJump).toBe(true);
+    expect(p2.onTrampolineJump).toBe(true);
+
+    // Explicit jump trick selection & exit steering
+    sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'star' });
+    const trickEv = sim.tick(TICK_INTERVAL_MS);
+    expect(trickEv.some((e) => e.type === 'trickPerformed' && e.trick === 'star')).toBe(true);
+    expect(p1.airTrick).toBe('star');
+
+    // Mining ANY corner removes all 4 cells and returns 1 trampoline
+    p1.x = sx + 1.5;
+    p1.y = sy;
+    p1.z = sz + 1.5;
+    p1.onTrampolineJump = false;
+    sim.enqueueCommand(p1.id, { type: 'mineBlock', x: sx + 1, y: sy, z: sz + 1 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx, sy, sz)).toBe('air');
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('air');
+    expect(sim.getBlock(sx, sy, sz + 1)).toBe('air');
+    expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('air');
+    expect(p1.inventory.web_trampoline).toBe(1);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

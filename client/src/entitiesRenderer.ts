@@ -99,6 +99,7 @@ export class EntitiesRenderer {
   private ghostDoorShape: THREE.Group;
   private ghostWindowShape: THREE.Group;
   private ghostLadderShape: THREE.Group;
+  private ghostTrampolineShape: THREE.Group;
   private moveMarker: THREE.Mesh;
 
   private raycaster = new THREE.Raycaster();
@@ -156,12 +157,18 @@ export class EntitiesRenderer {
     this.ghostLadderShape.add(makeBoxGhost(0.9, 1.0, 0.08, 0, 0, -0.42));
     this.ghostLadderShape.visible = false;
 
+    // 2×2 trampoline preview spanning (x..x+2, z..z+2)
+    this.ghostTrampolineShape = new THREE.Group();
+    this.ghostTrampolineShape.add(makeBoxGhost(2.0, 0.26, 2.0, 0.5, -0.32, 0.5));
+    this.ghostTrampolineShape.visible = false;
+
     this.ghostMesh.add(
       this.ghostCubeShape,
       this.ghostStairsShape,
       this.ghostDoorShape,
       this.ghostWindowShape,
-      this.ghostLadderShape
+      this.ghostLadderShape,
+      this.ghostTrampolineShape
     );
     this.ghostMesh.visible = false;
     this.scene.add(this.ghostMesh);
@@ -246,7 +253,7 @@ export class EntitiesRenderer {
     pos: { x: number; y: number; z: number } | null,
     valid: boolean,
     timeSec: number,
-    shape: 'cube' | 'stairs' | 'door' | 'window' | 'ladder' = 'cube',
+    shape: 'cube' | 'stairs' | 'door' | 'window' | 'ladder' | 'trampoline' = 'cube',
     rotation: BlockRotation = 0
   ): void {
     if (!pos) {
@@ -260,12 +267,15 @@ export class EntitiesRenderer {
         ? rotation * (Math.PI / 2)
         : shape === 'ladder'
         ? -rotation * (Math.PI / 2)
+        : shape === 'trampoline'
+        ? 0
         : (rotation % 2) * (Math.PI / 2);
     this.ghostCubeShape.visible = shape === 'cube';
     this.ghostStairsShape.visible = shape === 'stairs';
     this.ghostDoorShape.visible = shape === 'door';
     this.ghostWindowShape.visible = shape === 'window';
     this.ghostLadderShape.visible = shape === 'ladder';
+    this.ghostTrampolineShape.visible = shape === 'trampoline';
     const pulse = 0.28 + Math.sin(timeSec * (valid ? 4 : 10)) * 0.12;
     this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
     this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;

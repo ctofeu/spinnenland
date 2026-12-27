@@ -228,6 +228,7 @@ export interface HudCallbacks {
   onMoveDir(dx: number, dz: number): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
   onDismountBalloon(): void;
+  onPerformAirTrick(trick: 'frontflip' | 'spin' | 'star' | 'exit'): void;
 }
 
 export interface HudRenderState {
@@ -263,6 +264,7 @@ export interface HudRenderState {
   worldSizeChunks: number;
   walkableClouds: boolean;
   atChasmEdge: boolean;
+  onTrampolineJump?: boolean;
 }
 
 /**
@@ -310,6 +312,9 @@ export class HudUI {
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
   private horizArrowBtns: { btn: HTMLButtonElement; labelKey: keyof TranslationUi }[] = [];
+  private modeGroupEl!: HTMLDivElement;
+  private hotbarGroupEl!: HTMLDivElement;
+  private trampolineBar!: HTMLDivElement;
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -626,6 +631,7 @@ export class HudUI {
 
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
+    this.modeGroupEl = modeGroup;
     this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden');
     this.bindTooltip(this.buildDownBtn, () => t('buildDownOff'));
     this.brushBtn = this.makeBtn(
@@ -668,6 +674,7 @@ export class HudUI {
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
+    this.hotbarGroupEl = hotbarGroup;
 
     this.noneBtn = this.makeBtn(
       ICONS.noSelect,
@@ -717,7 +724,36 @@ export class HudUI {
     this.craftOpenBtn.appendChild(this.craftOpenBadge);
     hotbarGroup.appendChild(this.craftOpenBtn);
 
-    bottomRow.append(modeGroup, hotbarGroup);
+    // Trampoline jump-trick selection bar (replaces inventory bar while bouncing!)
+    this.trampolineBar = document.createElement('div');
+    this.trampolineBar.className = 'hud-group trampoline-bar hidden';
+    const flipBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M9 21a8 8 0 1 1 13 3" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round"/><path d="M19 25l4-1-1-4" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onPerformAirTrick('frontflip'),
+      'craft-ready',
+      'Frontflip'
+    );
+    const spinBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" fill="none" stroke="#42a5f5" stroke-width="3"/><path d="M23 11l3 4-5 1" fill="none" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onPerformAirTrick('spin'),
+      'craft-ready',
+      'Spin'
+    );
+    const starBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M16 5l3.2 6.8 7.3 1-5.3 5.1 1.3 7.2L16 21.6 9.5 25.1l1.3-7.2-5.3-5.1 7.3-1z" fill="#ffca28" stroke="#f57f17" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onPerformAirTrick('star'),
+      'craft-ready',
+      'Star'
+    );
+    const exitJumpBtn = this.makeBtn(
+      ICONS.arrowRight,
+      () => this.cb.onPerformAirTrick('exit'),
+      '',
+      'Jump off'
+    );
+    this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
+
+    bottomRow.append(modeGroup, hotbarGroup, this.trampolineBar);
     this.root.append(topRow, this.chasmChip, bottomRow);
 
     // Fullscreen semi-opaque Luanti-style Inventory & Crafting Overlay
@@ -1628,5 +1664,11 @@ export class HudUI {
 
     // Chasm edge indicator
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
+
+    // Swap inventory bar for jump-trick selection bar while bouncing on a trampoline
+    const bouncing = Boolean(state.onTrampolineJump);
+    this.modeGroupEl.classList.toggle('hidden', bouncing);
+    this.hotbarGroupEl.classList.toggle('hidden', bouncing);
+    this.trampolineBar.classList.toggle('hidden', !bouncing);
   }
 }

@@ -293,11 +293,12 @@ async function bootstrap(): Promise<void> {
 
   const ghostShapeForItem = (
     item: ItemType
-  ): 'cube' | 'stairs' | 'door' | 'window' | 'ladder' => {
+  ): 'cube' | 'stairs' | 'door' | 'window' | 'ladder' | 'trampoline' => {
     if (item === 'wood_stairs') return 'stairs';
     if (item === 'wood_door') return 'door';
     if (item === 'wood_window') return 'window';
     if (item === 'ladder') return 'ladder';
+    if (item === 'web_trampoline') return 'trampoline';
     return 'cube';
   };
 
@@ -451,6 +452,11 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       adapter.sendCommand({ type: 'dismountBalloon' });
     },
+    onPerformAirTrick(trick) {
+      sound.unlock();
+      const fwd = gameScene.getCameraForwardFlat();
+      adapter.sendCommand({ type: 'performAirTrick', trick, dirX: fwd.x, dirZ: fwd.z });
+    },
   });
 
   const refreshFountains = (): void => {
@@ -538,6 +544,7 @@ async function bootstrap(): Promise<void> {
       worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       atChasmEdge: Boolean(p?.atChasmEdge),
+      onTrampolineJump: Boolean(p?.onTrampolineJump),
     });
   };
 
@@ -1276,6 +1283,7 @@ async function bootstrap(): Promise<void> {
   let lastOccCamX = -999;
   let lastOccCamZ = -999;
   let prevInWater = false;
+  let trampolineAnchorY: number | null = null;
   const loop = (now: number): void => {
     const dtSec = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
@@ -1342,10 +1350,16 @@ async function bootstrap(): Promise<void> {
           keysHeld.has('KeyS') ||
           keysHeld.has('ArrowDown') ||
           Boolean(me.ridingBalloonId);
+        if (me.onTrampolineJump) {
+          if (trampolineAnchorY === null) trampolineAnchorY = me.y;
+        } else {
+          trampolineAnchorY = null;
+        }
         gameScene.updateCamera(
           { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
           dtSec,
-          !backOrStrafe
+          !backOrStrafe,
+          { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y }
         );
         if (!prevInWater && me.inWater) {
           sound.playSplash();

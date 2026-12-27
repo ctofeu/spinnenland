@@ -265,6 +265,21 @@ export function evaluatePlacement(
     }
   }
 
+  // Trampoline is 2×2: ensure all 4 horizontal cells are in bounds and replaceable
+  if (incoming === 'web_trampoline') {
+    const cells: [number, number][] = [
+      [ix, iz],
+      [ix + 1, iz],
+      [ix, iz + 1],
+      [ix + 1, iz + 1],
+    ];
+    for (const [tx, tz] of cells) {
+      if (!inBounds(tx, iy, tz) || !isBlockReplaceable(getBlock(tx, iy, tz), 'web_trampoline')) {
+        return { ok: false, reason: 'occupied' };
+      }
+    }
+  }
+
   // Enforce hard limit on placed water sources (flowing water does not count)
   if (incoming === 'water' && current !== 'water' && waterSourceCount >= MAX_WATER_SOURCES) {
     return { ok: false, reason: 'water_source_limit' };
@@ -495,7 +510,7 @@ export class WorldSimulation {
     if (block !== 'wood_door') {
       this.openDoors.delete(`${ix},${iy},${iz}`);
     }
-    if (!isRotatableBlock(block)) {
+    if (!isRotatableBlock(block) && block !== 'web_trampoline') {
       this.blockRotations.delete(`${ix},${iy},${iz}`);
     }
     if (block !== 'leaves') {
@@ -936,6 +951,28 @@ export class WorldSimulation {
         return;
       }
 
+      case 'performAirTrick': {
+        if (!player.onTrampolineJump || player.onGround || player.ridingBalloonId) {
+          return;
+        }
+        if (command.trick === 'exit') {
+          let dx = command.dirX ?? Math.sin(player.yaw);
+          let dz = command.dirZ ?? Math.cos(player.yaw);
+          const len = Math.hypot(dx, dz) || 1;
+          dx /= len;
+          dz /= len;
+          player.yaw = Math.atan2(dx, dz);
+          this.jumpDirByPlayer.set(playerId, { x: dx * 1.15, z: dz * 1.15 });
+          return;
+        }
+        const seq = (player.airTrickSeq ?? 0) + 1;
+        player.airTrick = command.trick;
+        player.airTrickSeq = seq;
+        player.vy = Math.max(player.vy, 2.8);
+        this.pendingEvents.push({ type: 'trickPerformed', playerId, trick: command.trick });
+        return;
+      }
+
       case 'placeBlock': {
         let targetX = Math.floor(command.x);
         let targetY = Math.floor(command.y);
@@ -989,6 +1026,17 @@ export class WorldSimulation {
         if (block === 'wood_door') {
           this.setBlock(ix, iy + 1, iz, 'wood_door');
           this.blockRotations.set(`${ix},${iy + 1},${iz}`, rot ?? 0);
+        }
+        // Trampolines are 2×2 from a single web_trampoline item!
+        // Store corner code in blockRotations: 0=(0,0), 1=(1,0), 2=(1,1), 3=(0,1)
+        if (block === 'web_trampoline') {
+          this.blockRotations.set(`${ix},${iy},${iz}`, 0);
+          this.setBlock(ix + 1, iy, iz, 'web_trampoline');
+          this.blockRotations.set(`${ix + 1},${iy},${iz}`, 1);
+          this.setBlock(ix + 1, iy, iz + 1, 'web_trampoline');
+          this.blockRotations.set(`${ix + 1},${iy},${iz + 1}`, 2);
+          this.setBlock(ix, iy, iz + 1, 'web_trampoline');
+          this.blockRotations.set(`${ix},${iy},${iz + 1}`, 3);
         }
         // Auto-drop full available rope downward until hitting solid ground, cloud, water, or y=1!
         let placedCount = 1;
@@ -1141,11 +1189,32 @@ export class WorldSimulation {
           });
           return;
         }
+        const trampolineCorner =
+          block === 'web_trampoline' ? (this.blockRotations.get(`${ix},${iy},${iz}`) ?? 0) : 0;
         this.setBlock(ix, iy, iz, 'air');
         if (block === 'wood_door') {
           const pairY = this.getDoorPairY(ix, iy, iz);
           if (pairY !== null) {
             this.setBlock(ix, pairY, iz, 'air');
+          }
+        }
+        if (block === 'web_trampoline') {
+          // Clear all 4 cells of the 2×2 trampoline footprint using its stored corner code
+          const ax = trampolineCorner === 1 || trampolineCorner === 2 ? ix - 1 : ix;
+          const az = trampolineCorner === 2 || trampolineCorner === 3 ? iz - 1 : iz;
+          const footprint: [number, number][] = [
+            [ax, az],
+            [ax + 1, az],
+            [ax + 1, az + 1],
+            [ax, az + 1],
+          ];
+          const allMatch = footprint.every(([tx, tz]) =>
+            (tx === ix && tz === iz) || this.getBlock(tx, iy, tz) === 'web_trampoline'
+          );
+          if (allMatch) {
+            for (const [tx, tz] of footprint) {
+              this.setBlock(tx, iy, tz, 'air');
+            }
           }
         }
         if (isFlowerBlock(block)) {

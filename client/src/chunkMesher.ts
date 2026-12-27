@@ -405,22 +405,52 @@ export class ChunkMesher {
             continue;
           }
 
+          const pushBox = (
+            mk: MatKey,
+            x0: number,
+            y0: number,
+            z0: number,
+            x1: number,
+            y1: number,
+            z1: number,
+            overrideTint: string | null | undefined = undefined
+          ) => {
+            const bkt = getBucket(mk);
+            const t = overrideTint === undefined ? tint : overrideTint;
+            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, t);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, t);
+            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, t);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, t);
+            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, t);
+            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t);
+          };
+
           if (block === 'web_trampoline') {
             const bucket = getBucket('web');
-            // Flat horizontal cobweb trampoline pad
-            pushQuad(
-              bucket,
-              x,
-              y,
-              z,
-              [
-                [0.02, 0.22, 0.98],
-                [0.98, 0.22, 0.98],
-                [0.98, 0.22, 0.02],
-                [0.02, 0.22, 0.02],
-              ],
-              [0, 1, 0]
-            );
+            // 2×2 unified radial cobweb mapped across quadrants using corner code in blockRotations
+            const corner = this.getBlockRotation(x, y, z);
+            const u0 = corner === 1 || corner === 2 ? 0.5 : 0;
+            const u1 = u0 + 0.5;
+            const v0 = corner === 2 || corner === 3 ? 0 : 0.5;
+            const v1 = v0 + 0.5;
+            const base = bucket.positions.length / 3;
+            const corners: [number, number, number][] = [
+              [0, 0.22, 1],
+              [1, 0.22, 1],
+              [1, 0.22, 0],
+              [0, 0.22, 0],
+            ];
+            for (let i = 0; i < 4; i++) {
+              bucket.positions.push(x + corners[i][0], y + corners[i][1], z + corners[i][2]);
+              bucket.normals.push(0, 1, 0);
+              bucket.colors.push(1, 1, 1);
+            }
+            bucket.uvs.push(u0, v0, u1, v0, u1, v1, u0, v1);
+            bucket.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            // Outer wooden frame corner post on each outer corner
+            const px = corner === 1 || corner === 2 ? 0.9 : 0.0;
+            const pz = corner === 2 || corner === 3 ? 0.9 : 0.0;
+            pushBox('woodWall', px, 0, pz, px + 0.1, 0.3, pz + 0.1);
             continue;
           }
 
@@ -552,24 +582,6 @@ export class ChunkMesher {
             }
             continue;
           }
-
-          const pushBox = (
-            mk: MatKey,
-            x0: number,
-            y0: number,
-            z0: number,
-            x1: number,
-            y1: number,
-            z1: number
-          ) => {
-            const bkt = getBucket(mk);
-            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, tint);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, tint);
-            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, tint);
-            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, tint);
-            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, tint);
-            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, tint);
-          };
 
           if (block === 'wood_wall') {
             const wallMat: keyof VoxelMaterialSet = tint ? 'woodWallPainted' : 'woodWall';

@@ -23,6 +23,7 @@ export class GameScene {
   private yaw = Math.PI;
   private pitch = 0.58;
   private distance = 10.5;
+  private renderDistance = 10.5;
   private manualOrbitCooldownSec = 0;
   private target = new THREE.Vector3(WORLD_WIDTH_X / 2 + 0.5, 6, WORLD_WIDTH_Z / 2 + 0.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
@@ -130,14 +131,18 @@ export class GameScene {
   updateCamera(
     focusPos: { x: number; y: number; z: number; yaw?: number; moving?: boolean },
     dtSec: number,
-    allowAutoYaw = true
+    allowAutoYaw = true,
+    trampolineMode?: { active: boolean; anchorY: number }
   ): void {
     if (this.manualOrbitCooldownSec > 0) {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
-    // In default follow mode (not mouse-look & not backpedaling/strafing), smoothly glide behind player
+    const onTrampoline = Boolean(trampolineMode?.active);
+
+    // In default follow mode (not mouse-look, not backpedaling/strafing, not bouncing), smoothly glide behind player
     if (
+      !onTrampoline &&
       allowAutoYaw &&
       this.cameraMode === 'follow' &&
       !this.mouseLookActive &&
@@ -152,16 +157,21 @@ export class GameScene {
       this.yaw += delta * Math.min(1, dtSec * 3.0);
     }
 
-    const desired = new THREE.Vector3(focusPos.x, focusPos.y + 0.8, focusPos.z);
+    // Calm zoom-out camera during trampoline jumps so the full bounce arc stays in view without bobbing!
+    const desiredY = onTrampoline && trampolineMode ? trampolineMode.anchorY + 2.5 : focusPos.y + 0.8;
+    const desiredDist = onTrampoline ? Math.max(this.distance, 15.5) : this.distance;
+    this.renderDistance += (desiredDist - this.renderDistance) * Math.min(1, dtSec * 4.5);
+
+    const desired = new THREE.Vector3(focusPos.x, desiredY, focusPos.z);
     if (this.cameraMode === 'follow') {
       this.freeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 4));
     }
     desired.add(this.freeOffset);
-    this.target.lerp(desired, Math.min(1, dtSec * 6));
+    this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : 6)));
 
-    const horiz = Math.cos(this.pitch) * this.distance;
+    const horiz = Math.cos(this.pitch) * this.renderDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
-    const camY = this.target.y + Math.sin(this.pitch) * this.distance;
+    const camY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
     this.camera.position.set(camX, camY, camZ);
