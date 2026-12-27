@@ -82,6 +82,8 @@ async function bootstrap(): Promise<void> {
     getSnapshot: () => latestSnapshot,
     getPlayerId: () => adapter.playerId,
     setPlayerIdea: (pid, idea) => entities.setPlayerIdeaBubble(pid, idea),
+    getSunDirection: () => gameScene.getSunDirection(),
+    getMoonDirection: () => gameScene.getMoonDirection(),
   });
   const stopDemoIfActive = (): boolean => {
     if (!demo.isActive()) return false;
@@ -390,6 +392,11 @@ async function bootstrap(): Promise<void> {
       syncHud();
     },
     onStartDemo() {
+      const session = adapter.getSession();
+      const canRunDemo =
+        session.isHostAdmin !== false &&
+        (session.mode === 'local' || session.mode === 'p2p-host' || session.mode === 'lan');
+      if (!canRunDemo) return;
       sound.unlock();
       selectedItem = null;
       exitPaintMode();
@@ -1491,7 +1498,13 @@ async function bootstrap(): Promise<void> {
         if (inDemo) {
           const demoCam = demo.update(dtSec, timeSec);
           if (demoCam.demoCameraActive && !me.onTrampolineJump) {
-            gameScene.setDemoCamera(demoCam.desiredPitch, demoCam.desiredDist, demoCam.yawDelta);
+            gameScene.setDemoCamera({
+              pitch: demoCam.desiredPitch,
+              distance: demoCam.desiredDist,
+              yawDelta: demoCam.yawDelta,
+              targetYaw: demoCam.targetYaw,
+              dtSec,
+            });
           }
         }
         gameScene.updateCamera(
