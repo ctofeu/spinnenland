@@ -101,6 +101,9 @@ export class DemoController {
   private walkStuckSec = 0;
   private walkLastX = 0;
   private walkLastZ = 0;
+  private ledgeEdgeSec = 0;
+  private ledgeJumpCooldown = 0;
+  private resumeWalkAfterJump = false;
   private lookDir = 1;
   private pendingWaypoints: { x: number; y: number; z: number }[] = [];
   private targetSpiderId: string | null = null;
@@ -163,6 +166,9 @@ export class DemoController {
     this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
     this.deps.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0 });
     this.walkTarget = null;
+    this.ledgeEdgeSec = 0;
+    this.ledgeJumpCooldown = 0;
+    this.resumeWalkAfterJump = false;
     this.pendingWaypoints = [];
     this.pendingBuildSpecs = [];
     this.pendingMined = [];
@@ -246,13 +252,13 @@ export class DemoController {
     if (!snap.nightMode) return null;
     const t = snap.dayTime ?? 0.15;
     const day = snap.dayCount ?? 1;
-    if (t >= 0.94 || t <= 0.04) {
-      return { tag: `sunrise-${t >= 0.94 ? day + 1 : day}`, mode: 'sunrise' };
+    if (t >= 0.938 || t <= 0.04) {
+      return { tag: `sunrise-${t >= 0.938 ? day + 1 : day}`, mode: 'sunrise' };
     }
-    if (t >= 0.61 && t <= 0.70) {
+    if (t >= 0.615 && t <= 0.682) {
       return { tag: `sunset-${day}`, mode: 'sunset' };
     }
-    if (t >= 0.69 && t < 0.93) {
+    if (t >= 0.70 && t < 0.925) {
       return { tag: `night-${day}`, mode: 'night' };
     }
     return null;
@@ -283,6 +289,9 @@ export class DemoController {
     this.phaseTime = 0;
     this.walkTarget = null;
     this.walkStuckSec = 0;
+    this.ledgeEdgeSec = 0;
+    this.ledgeJumpCooldown = 0;
+    this.resumeWalkAfterJump = false;
     this.pendingWaypoints = [];
     this.pendingBuildSpecs = [];
     this.craftQueue = [];
@@ -339,13 +348,115 @@ export class DemoController {
     });
   }
 
+  private tryLedgeEscapeJump(me: PlayerState): boolean {
+    if (!me.onGround || me.ridingBalloonId || me.onLadder || me.inWater || this.ledgeJumpCooldown > 0) {
+      return false;
+    }
+    const { widthX, widthZ } = this.getDims();
+    const candidates: { dx: number; dz: number }[] = [];
+    if (this.walkTarget) {
+      const tx = this.walkTarget.x - me.x;
+      const tz = this.walkTarget.z - me.z;
+      const tl = Math.hypot(tx, tz);
+      if (tl > 0.2) candidates.push({ dx: tx / tl, dz: tz / tl });
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      candidates.push({ dx: Math.cos(a), dz: Math.sin(a) });
+    }
+
+    const baseY = Math.floor(me.y + 0.05);
+    const goalDx = this.walkTarget ? this.walkTarget.x - me.x : 0;
+    const goalDz = this.walkTarget ? this.walkTarget.z - me.z : 0;
+    const goalLen = Math.hypot(goalDx, goalDz);
+
+    let best: { dx: number; dz: number; score: number } | null = null;
+    for (const c of candidates) {
+      let valid = true;
+      let landingWater = false;
+      let dropY = baseY;
+      for (const dist of [1.3, 2.1]) {
+        const sx = Math.floor(me.x + c.dx * dist);
+        const sz = Math.floor(me.z + c.dz * dist);
+        if (sx < 1 || sx >= widthX - 1 || sz < 1 || sz >= widthZ - 1) {
+          valid = false;
+          break;
+        }
+        if (
+          isSolidBlock(this.deps.getBlock(sx, baseY, sz)) ||
+          isSolidBlock(this.deps.getBlock(sx, baseY + 1, sz))
+        ) {
+          valid = false;
+          break;
+        }
+        if (dist > 1.8) {
+          let foundY = -1;
+          for (let y = baseY - 1; y >= 1; y--) {
+            const b = this.deps.getBlock(sx, y, sz);
+            if (isSolidBlock(b) || isWaterBlock(b)) {
+              foundY = y + 1;
+              landingWater = isWaterBlock(b);
+              break;
+            }
+          }
+          if (foundY < 0) {
+            valid = false;
+            break;
+          }
+          dropY = foundY;
+        }
+      }
+      if (!valid || dropY > me.y - 1.5) continue;
+      let score = landingWater ? -10 : 10;
+      if (goalLen > 0.2) {
+        score += (c.dx * (goalDx / goalLen) + c.dz * (goalDz / goalLen)) * 5;
+      }
+      if (!best || score > best.score) {
+        best = { dx: c.dx, dz: c.dz, score };
+      }
+    }
+
+    if (!best) return false;
+    this.deps.sendCommand({ type: 'doubleClickJump', dirX: best.dx, dirZ: best.dz });
+    this.ledgeJumpCooldown = 2.4;
+    this.ledgeEdgeSec = 0;
+    this.walkStuckSec = 0;
+    this.resumeWalkAfterJump = Boolean(this.walkTarget);
+    return true;
+  }
+
   private tickWalk(dtSec: number, arriveDist = 1.4): 'arrived' | 'walking' | 'stuck' {
     const me = this.getMe();
     if (!me || !this.walkTarget) return 'arrived';
+    if (this.resumeWalkAfterJump) {
+      if (!me.onGround) return 'walking';
+      this.resumeWalkAfterJump = false;
+      this.walkLastX = me.x;
+      this.walkLastZ = me.z;
+      this.walkStuckSec = 0;
+      this.deps.sendCommand({
+        type: 'moveTo',
+        x: this.walkTarget.x,
+        y: this.walkTarget.y,
+        z: this.walkTarget.z,
+        speedScale: 0.56,
+        avoidChasms: true,
+      });
+    }
     const d = Math.hypot(this.walkTarget.x - me.x, this.walkTarget.z - me.z);
     if (d <= arriveDist) {
       this.walkTarget = null;
+      this.ledgeEdgeSec = 0;
       return 'arrived';
+    }
+    if (me.atChasmEdge && me.onGround) {
+      this.ledgeEdgeSec += dtSec;
+      this.faceToward(me, this.walkTarget.x, this.walkTarget.z);
+      if (this.ledgeEdgeSec >= 0.7 && this.tryLedgeEscapeJump(me)) {
+        return 'walking';
+      }
+    } else {
+      this.ledgeEdgeSec = 0;
     }
     const moved = Math.hypot(me.x - this.walkLastX, me.z - this.walkLastZ);
     if (moved > 0.22) {
@@ -354,6 +465,9 @@ export class DemoController {
       this.walkStuckSec = 0;
     } else {
       this.walkStuckSec += dtSec;
+      if (this.walkStuckSec >= 3.5 && me.onGround && this.tryLedgeEscapeJump(me)) {
+        return 'walking';
+      }
       if (this.walkStuckSec > 8.0) {
         this.walkTarget = null;
         return 'stuck';
@@ -668,6 +782,9 @@ export class DemoController {
     this.phaseTime += dtSec;
     if (this.subCooldown > 0) this.subCooldown = Math.max(0, this.subCooldown - dtSec);
     if (this.turnSendCooldown > 0) this.turnSendCooldown = Math.max(0, this.turnSendCooldown - dtSec);
+    if (this.ledgeJumpCooldown > 0) {
+      this.ledgeJumpCooldown = Math.max(0, this.ledgeJumpCooldown - dtSec);
+    }
 
     // 1. Calm contemplative pondering phase: look slowly left/right with '•••' bubble
     if (this.phase === 'ponder') {
@@ -815,6 +932,7 @@ export class DemoController {
 
   private stepGazeSky(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult {
     if (this.phase === 'start') {
+      this.deps.sendCommand({ type: 'stopMove' });
       if (this.skySubMode === 'night') {
         this.setIdea('moon');
         this.phase = 'watch_moon';
@@ -830,21 +948,22 @@ export class DemoController {
     if (this.phase === 'watch_sun') {
       const sunDir = this.deps.getSunDirection();
       const targetYaw = Math.atan2(sunDir.x, sunDir.z);
-      if (this.lockedGazeYaw === null) this.lockedGazeYaw = targetYaw;
-      this.faceToward(me, me.x + sunDir.x * 10, me.z + sunDir.z * 10);
+      const sunElev = Math.asin(Math.max(-1, Math.min(1, sunDir.y)));
+      this.faceToward(me, me.x + sunDir.x * 12, me.z + sunDir.z * 12);
       if (this.phaseTime >= 20.0) {
         this.setIdea(null);
         this.beginNextStory();
       }
-      const sway = Math.sin(this.phaseTime * 0.25) * 0.14;
-      return this.gazeCamera(this.lockedGazeYaw, -0.1, 9.8, sway);
+      const sway = Math.sin(this.phaseTime * 0.25) * 0.12;
+      const desiredPitch = -Math.max(0.06, Math.min(0.42, sunElev * 0.72 + 0.04));
+      return this.gazeCamera(targetYaw, desiredPitch, 9.8, sway);
     }
 
     if (this.phase === 'watch_moon') {
       const moonDir = this.deps.getMoonDirection();
       const targetYaw = Math.atan2(moonDir.x, moonDir.z);
-      if (this.lockedGazeYaw === null) this.lockedGazeYaw = targetYaw;
-      this.faceToward(me, me.x + moonDir.x * 10, me.z + moonDir.z * 10);
+      const moonElev = Math.asin(Math.max(-1, Math.min(1, moonDir.y)));
+      this.faceToward(me, me.x + moonDir.x * 12, me.z + moonDir.z * 12);
       if (this.phaseTime >= 15.0) {
         this.lockedGazeYaw = null;
         if (snap.nightBalloon) {
@@ -867,8 +986,9 @@ export class DemoController {
           this.beginNextStory();
         }
       }
-      const sway = Math.sin(this.phaseTime * 0.28) * 0.14;
-      return this.gazeCamera(this.lockedGazeYaw, -0.15, 10.0, sway);
+      const sway = Math.sin(this.phaseTime * 0.28) * 0.12;
+      const desiredPitch = -Math.max(0.10, Math.min(0.44, moonElev * 0.74 + 0.04));
+      return this.gazeCamera(targetYaw, desiredPitch, 10.0, sway);
     }
 
     if (this.phase === 'walk_night_balloon' && snap.nightBalloon) {

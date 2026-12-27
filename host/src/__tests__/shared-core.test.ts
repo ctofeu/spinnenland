@@ -637,6 +637,65 @@ describe('WorldSimulation Core & Movement', () => {
     expect(slowDist).toBeLessThan(fastDist * 0.7);
   });
 
+  it('requires a second click on the same lower spot within 4s to step off a chasm edge', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Clear a flat valley at sy, then build a 2-block-high platform at sx
+    for (let dx = -2; dx <= 5; dx++) {
+      for (let dz = -2; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let dy = 0; dy <= 5; dy++) {
+          sim.setBlock(sx + dx, sy + dy, sz + dz, 'air');
+        }
+      }
+    }
+    for (let dx = -1; dx <= 0; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        sim.setBlock(sx + dx, sy, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy + 1, sz + dz, 'stone');
+      }
+    }
+
+    p.x = sx + 0.4;
+    p.y = sy + 2;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    // 1. First click on lower valley stops safely at the edge
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 3.5, y: sy, z: sz + 0.5 });
+    let sawChasmStop = false;
+    for (let i = 0; i < 30; i++) {
+      const evs = sim.tick(TICK_INTERVAL_MS);
+      if (evs.some((e) => e.type === 'chasmStop' && e.playerId === p.id)) sawChasmStop = true;
+    }
+    expect(sawChasmStop).toBe(true);
+    expect(p.atChasmEdge).toBe(true);
+    expect(p.y).toBe(sy + 2);
+
+    // 2. Clicking a DIFFERENT spot does NOT confirm drop
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 3.5, y: sy, z: sz + 3.5 });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBe(sy + 2);
+
+    // 3. Waiting > 4s resets confirmation so the next click still stops safely
+    for (let i = 0; i < 90; i++) sim.tick(TICK_INTERVAL_MS);
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 3.5, y: sy, z: sz + 3.5 });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBe(sy + 2);
+    expect(p.atChasmEdge).toBe(true);
+
+    // 4. Second click on the SAME lower spot within 4s drops smoothly off the ledge and lands at sy
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 3.5, y: sy, z: sz + 3.5 });
+    for (let i = 0; i < 80; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(sy, 1);
+    expect(p.onGround).toBe(true);
+    expect(p.x).toBeGreaterThan(sx + 1.5);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

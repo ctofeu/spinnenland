@@ -35,7 +35,7 @@ export interface PlayerPhysicsContext {
   blockRotations: Map<string, number>;
   moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }>;
   movePathByPlayer: Map<string, { x: number; y: number; z: number }[]>;
-  moveOptsByPlayer: Map<string, { speedScale: number; avoidChasms: boolean }>;
+  moveOptsByPlayer: Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>;
   move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>;
   flightVelByPlayer: Map<string, { vx: number; vy: number; vz: number }>;
   jumpDirByPlayer: Map<string, { x: number; z: number }>;
@@ -877,8 +877,19 @@ export function updatePlayerPhysics(
     player.atChasmEdge = false;
     player.moving = true;
   } else {
-    // Allow automatic A* detour around chasms/cliffs when requested or walking long distances
     const opts = ctx.moveOptsByPlayer.get(player.id);
+    if (opts?.allowChasmDrop) {
+      player.x = nx;
+      player.z = nz;
+      player.onGround = false;
+      player.vy = 0;
+      player.atChasmEdge = false;
+      player.moving = true;
+      ctx.jumpDirByPlayer.set(player.id, { x: dirX * 0.45, z: dirZ * 0.45 });
+      ctx.moveOptsByPlayer.set(player.id, { ...opts, allowChasmDrop: false });
+      return;
+    }
+    // Allow automatic A* detour around chasms/cliffs when requested or walking long distances
     const remainDist = player.moveTarget
       ? Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z)
       : 0;

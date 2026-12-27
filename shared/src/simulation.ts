@@ -368,7 +368,8 @@ export class WorldSimulation {
     { dx: number; dz: number; preserveYaw: boolean; forward?: number; turn?: number }
   >();
   private movePathByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
-  private moveOptsByPlayer = new Map<string, { speedScale: number; avoidChasms: boolean }>();
+  private moveOptsByPlayer = new Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>();
+  private chasmConfirmByPlayer = new Map<string, { x: number; y: number; z: number; atMs: number; count: number }>();
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
@@ -751,6 +752,7 @@ export class WorldSimulation {
     this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
     this.moveOptsByPlayer.delete(playerId);
+    this.chasmConfirmByPlayer.delete(playerId);
     this.jumpDirByPlayer.delete(playerId);
     this.pendingEvents.push({ type: 'playerFrozen', playerId });
     return true;
@@ -775,6 +777,7 @@ export class WorldSimulation {
         this.moveDirByPlayer.delete(id);
         this.movePathByPlayer.delete(id);
         this.moveOptsByPlayer.delete(id);
+        this.chasmConfirmByPlayer.delete(id);
         this.jumpDirByPlayer.delete(id);
         removed.push(id);
       }
@@ -845,7 +848,12 @@ export class WorldSimulation {
     for (const player of this.players.values()) {
       if (player.frozen) continue;
       this.updatePlayerLure(player, dtMs, dtSec);
+      const wasAtEdge = Boolean(player.atChasmEdge);
       this.updatePlayerPhysics(player, dtSec);
+      if (!wasAtEdge && player.atChasmEdge) {
+        const entry = this.chasmConfirmByPlayer.get(player.id);
+        if (entry) entry.atMs = this.simTimeMs;
+      }
     }
 
     // 3. Step personal spiders (gently follow their owners)
@@ -1795,16 +1803,45 @@ export class WorldSimulation {
     const tx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, x));
     const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, y));
     const tz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, z));
+    const wasAtChasmEdge = Boolean(player.atChasmEdge);
+    let allowChasmDrop = false;
+    if (!opts?.avoidChasms) {
+      const isLowerTarget = ty < player.y - 1.1;
+      if (isLowerTarget) {
+        const prev = this.chasmConfirmByPlayer.get(player.id);
+        const sameSpot = Boolean(
+          prev &&
+            this.simTimeMs - prev.atMs <= 4000 &&
+            Math.hypot(tx - prev.x, tz - prev.z) <= 2.5 &&
+            Math.abs(ty - prev.y) <= 2.0
+        );
+        if (wasAtChasmEdge && sameSpot) {
+          allowChasmDrop = true;
+          this.chasmConfirmByPlayer.delete(player.id);
+        } else {
+          this.chasmConfirmByPlayer.set(player.id, {
+            x: tx,
+            y: ty,
+            z: tz,
+            atMs: this.simTimeMs,
+            count: 1,
+          });
+        }
+      } else {
+        this.chasmConfirmByPlayer.delete(player.id);
+      }
+    }
     player.sleeping = false;
     player.lure = null;
     player.moveTarget = { x: tx, y: ty, z: tz };
     player.atChasmEdge = false;
     this.moveDirByPlayer.delete(player.id);
     this.movePathByPlayer.delete(player.id);
-    if (opts && (opts.speedScale !== undefined || opts.avoidChasms !== undefined)) {
+    if (allowChasmDrop || (opts && (opts.speedScale !== undefined || opts.avoidChasms !== undefined))) {
       this.moveOptsByPlayer.set(player.id, {
-        speedScale: Math.max(0.35, Math.min(1.0, opts.speedScale ?? 1.0)),
-        avoidChasms: Boolean(opts.avoidChasms),
+        speedScale: Math.max(0.35, Math.min(1.0, opts?.speedScale ?? 1.0)),
+        avoidChasms: Boolean(opts?.avoidChasms),
+        allowChasmDrop,
       });
     } else {
       this.moveOptsByPlayer.delete(player.id);
@@ -2497,6 +2534,7 @@ export class WorldSimulation {
         this.moveDirByPlayer.clear();
         this.movePathByPlayer.clear();
         this.moveOptsByPlayer.clear();
+        this.chasmConfirmByPlayer.clear();
         this.move3dByPlayer.clear();
         this.jumpDirByPlayer.clear();
         for (const p of this.players.values()) {

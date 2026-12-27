@@ -300,12 +300,12 @@ export class GameScene {
 
   applyMouseLook(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.0038;
-    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + deltaY * 0.0035));
+    this.pitch = Math.max(-0.48, Math.min(1.3, this.pitch + deltaY * 0.0035));
   }
 
   orbit(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.008;
-    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + deltaY * 0.007));
+    this.pitch = Math.max(-0.48, Math.min(1.3, this.pitch + deltaY * 0.007));
     this.manualOrbitCooldownSec = 2.5;
   }
 
@@ -330,7 +330,7 @@ export class GameScene {
     const maxDistSpeed = 1.4;
     const velEase = Math.min(1, dt * 2.2);
 
-    const clampedPitch = Math.max(-0.28, Math.min(1.3, opts.pitch));
+    const clampedPitch = Math.max(-0.48, Math.min(1.3, opts.pitch));
     const clampedDist = Math.max(6, Math.min(28, opts.distance));
     const desiredPitchVel = Math.max(-maxPitchSpeed, Math.min(maxPitchSpeed, (clampedPitch - this.pitch) * 0.9));
     const desiredDistVel = Math.max(-maxDistSpeed, Math.min(maxDistSpeed, (clampedDist - this.distance) * 0.9));
@@ -350,7 +350,7 @@ export class GameScene {
     this.demoDistVel += (desiredDistVel - this.demoDistVel) * velEase;
 
     this.yaw += this.demoYawVel * dt;
-    this.pitch = Math.max(-0.28, Math.min(1.3, this.pitch + this.demoPitchVel * dt));
+    this.pitch = Math.max(-0.48, Math.min(1.3, this.pitch + this.demoPitchVel * dt));
     this.distance = Math.max(6, Math.min(28, this.distance + this.demoDistVel * dt));
     this.manualOrbitCooldownSec = 1.0;
   }
@@ -423,11 +423,12 @@ export class GameScene {
     const horiz = Math.cos(this.pitch) * this.renderDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
     const rawCamY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
-    const camY = Math.max(rawCamY, Math.max(1.35, this.target.y - 0.35));
+    const camY = Math.max(rawCamY, Math.max(1.25, this.target.y - 0.35));
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
     this.camera.position.set(camX, camY, camZ);
-    this.camera.lookAt(this.target);
+    const lookUpOffset = camY - rawCamY;
+    this.camera.lookAt(this.target.x, this.target.y + lookUpOffset, this.target.z);
 
     // Keep sky dome centered on camera so horizon never shifts as the player walks
     this.skyDome.position.copy(this.camera.position);
@@ -649,17 +650,29 @@ export class GameScene {
     }
     const twilightFactor = Math.max(duskFactor, dawnFactor);
 
-    // Celestial Sun arc (visible over horizon at sunrise/sunset, peaking ~30° above horizon at noon)
+    // Celestial Sun arc (continuous cycle aligned to Dawn 0.9375 and Dusk 0.6875)
     if (nightMode) {
-      const wrapped = dayTime >= 0.95 ? dayTime - 1 : dayTime; // -0.05..0.95
-      const sunPhase = Math.max(-0.2, Math.min(1.2, (wrapped + 0.05) / 0.725));
-      const az = Math.PI * 0.15 + sunPhase * Math.PI * 0.75; // East -> South -> West
-      const elev = Math.sin(Math.max(0, Math.min(1, sunPhase)) * Math.PI) * 0.58 - 0.05;
-      this.tmpSunDir.set(
-        Math.cos(elev) * Math.cos(az),
-        Math.sin(elev),
-        -Math.cos(elev) * Math.sin(az)
-      ).normalize();
+      if (dayTime >= 0.9375 || dayTime <= 0.6875) {
+        const wrapped = dayTime >= 0.9375 ? dayTime - 1 : dayTime; // -0.0625..0.6875
+        const sunPhase = (wrapped + 0.0625) / 0.75; // 0..1
+        const az = Math.PI * 0.14 + sunPhase * Math.PI * 0.72; // East -> South -> West
+        const elev = Math.sin(sunPhase * Math.PI) * 0.62 - 0.05;
+        this.tmpSunDir.set(
+          Math.cos(elev) * Math.cos(az),
+          Math.sin(elev),
+          -Math.cos(elev) * Math.sin(az)
+        ).normalize();
+      } else {
+        // Deep night (0.6875 < dayTime < 0.9375): smooth underground return back to dawn horizon
+        const nightU = (dayTime - 0.6875) / 0.25;
+        const az = Math.PI * 0.86 + nightU * Math.PI * 1.28;
+        const elev = -0.05 - Math.sin(nightU * Math.PI) * 0.45;
+        this.tmpSunDir.set(
+          Math.cos(elev) * Math.cos(az),
+          Math.sin(elev),
+          -Math.cos(elev) * Math.sin(az)
+        ).normalize();
+      }
     } else {
       // Pleasant mid-morning sun clearly visible above horizon
       const elev = 0.38;
@@ -671,12 +684,12 @@ export class GameScene {
       ).normalize();
     }
 
-    // Moon arc (opposing night path)
-    const moonSpanStart = 0.64;
-    const moonSpanLen = 0.33;
+    // Moon arc (rises smoothly during dusk and sets smoothly at dawn)
+    const moonSpanStart = 0.630;
+    const moonSpanLen = 0.365;
     const moonPhase = Math.max(0, Math.min(1, (dayTime - moonSpanStart) / moonSpanLen));
-    const moonAz = Math.PI * 0.18 + moonPhase * Math.PI * 0.7;
-    const moonElev = Math.sin(moonPhase * Math.PI) * 0.52 + 0.08;
+    const moonAz = Math.PI * 0.16 + moonPhase * Math.PI * 0.68;
+    const moonElev = Math.sin(moonPhase * Math.PI) * 0.56 - 0.04;
     this.tmpMoonDir.set(
       Math.cos(moonElev) * Math.cos(moonAz),
       Math.sin(moonElev),
@@ -720,7 +733,7 @@ export class GameScene {
     const camPos = this.camera.position;
     this.skyDome.position.copy(camPos);
 
-    const showSun = this.tmpSunDir.y > -0.12;
+    const showSun = this.tmpSunDir.y > -0.045;
     this.sunMesh.visible = showSun;
     if (showSun) {
       this.sunMesh.position.set(
@@ -729,22 +742,18 @@ export class GameScene {
         camPos.z + this.tmpSunDir.z * 155
       );
       const sunWarm = Math.max(twilightFactor, Math.max(0, 1 - this.tmpSunDir.y * 3.0));
+      const sunHorizonFade = Math.max(0, Math.min(1, (this.tmpSunDir.y + 0.045) / 0.14));
       this.sunDiskMat.color.setHex(0xfff59d).lerp(
         this.tmpGlowWork.setHex(duskFactor >= dawnFactor ? 0xff8a50 : 0xffb74d),
         sunWarm * 0.72
       );
-      (this.sunGlowSprite.material as THREE.SpriteMaterial).opacity = Math.max(
-        0.15,
-        0.85 * (1 - nightFactor * 0.75)
-      );
+      (this.sunGlowSprite.material as THREE.SpriteMaterial).opacity =
+        sunHorizonFade * Math.max(0.15, 0.85 * (1 - nightFactor * 0.75));
     }
 
-    // Active directional light tracks Sun by day/twilight and Moon softly at night (long shadows!)
-    if (nightFactor > 0.65) {
-      this.activeLightDir.copy(this.tmpMoonDir);
-    } else {
-      this.activeLightDir.copy(this.tmpSunDir);
-    }
+    // Active directional light blends smoothly between Sun and Moon across twilight
+    const lightBlend = Math.max(0, Math.min(1, (nightFactor - 0.45) / 0.30));
+    this.activeLightDir.copy(this.tmpSunDir).lerp(this.tmpMoonDir, lightBlend);
     this.activeLightDir.y = Math.max(0.24, this.activeLightDir.y);
     this.activeLightDir.normalize();
 
@@ -761,16 +770,21 @@ export class GameScene {
         : 0xfff6dc
     );
 
-    const showNight = nightMode && nightFactor > 0.12;
-    this.moonMesh.visible = showNight;
-    this.starPoints.visible = showNight;
-    if (showNight) {
+    const showMoon = nightMode && nightFactor > 0.08 && this.tmpMoonDir.y > -0.035;
+    const showStars = nightMode && nightFactor > 0.12;
+    this.moonMesh.visible = showMoon;
+    this.starPoints.visible = showStars;
+    if (showMoon) {
       this.moonMesh.position.set(
         camPos.x + this.tmpMoonDir.x * 150,
         camPos.y + this.tmpMoonDir.y * 150,
         camPos.z + this.tmpMoonDir.z * 150
       );
-      (this.moonGlowSprite.material as THREE.SpriteMaterial).opacity = Math.min(0.85, nightFactor * 0.9);
+      const moonHorizonFade = Math.max(0, Math.min(1, (this.tmpMoonDir.y + 0.035) / 0.12));
+      (this.moonGlowSprite.material as THREE.SpriteMaterial).opacity =
+        moonHorizonFade * Math.min(0.85, nightFactor * 0.9);
+    }
+    if (showStars) {
       this.starPoints.position.copy(camPos);
       (this.starPoints.material as THREE.PointsMaterial).opacity = Math.min(0.96, nightFactor);
     }
