@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLOUD_DRIFT_INTERVAL_MS,
   BOUQUET_IDLE_DELAY_MS,
   BALLOON_SPECS,
   BLOCK_PALETTE,
@@ -1854,6 +1855,56 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.inventory.flower_yellow).toBe(1);
     expect(p.inventory.flower_blue).toBe(1);
     expect(p.inventory.flower_purple).toBe(1);
+  });
+
+  it('drifts untouched clouds across the sky, freezes when built on or stood on, resumes on leave, and fades at world edge', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, walkableClouds: true });
+    // Clear existing clouds so we can test deterministically
+    for (let y = 12; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) === 'cloud') sim.setBlock(x, y, z, 'air');
+        }
+      }
+    }
+    const p = sim.connectPlayer('p1');
+    p.x = 5.5;
+    p.y = 6;
+    p.z = 5.5;
+
+    // 1. Free cloud drifts +1 X after CLOUD_DRIFT_INTERVAL_MS
+    sim.setBlock(10, 16, 10, 'cloud');
+    sim.setBlock(11, 16, 10, 'cloud');
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(10, 16, 10)).toBe('air');
+    expect(sim.getBlock(11, 16, 10)).toBe('cloud');
+    expect(sim.getBlock(12, 16, 10)).toBe('cloud');
+
+    // 2. Standing on a cloud freezes it; stepping off resumes drifting
+    p.x = 11.5;
+    p.y = 17;
+    p.z = 10.5;
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(11, 16, 10)).toBe('cloud');
+    expect(sim.getBlock(13, 16, 10)).toBe('air');
+
+    p.x = 5.5;
+    p.y = 6;
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(12, 16, 10)).toBe('cloud');
+    expect(sim.getBlock(13, 16, 10)).toBe('cloud');
+
+    // 3. Building a block on a cloud anchors it permanently
+    sim.setBlock(12, 17, 10, 'wood_wall');
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(12, 16, 10)).toBe('cloud');
+    expect(sim.getBlock(14, 16, 10)).toBe('air');
+
+    // 4. Cloud pushed to world edge dissolves cleanly into air
+    const edgeX = sim.worldWidthX - 2;
+    sim.setBlock(edgeX, 16, 20, 'cloud');
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(edgeX, 16, 20)).toBe('air');
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

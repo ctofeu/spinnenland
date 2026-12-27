@@ -5,6 +5,7 @@ import {
   BOUQUET_IDLE_DELAY_MS,
   CHUNK_SIZE,
   CLIMB_SPEED,
+  CLOUD_DRIFT_INTERVAL_MS,
   CRAFTING_RECIPES,
   DEFAULT_FOUNTAIN_STRENGTH,
   FOUNTAIN_STRENGTH_BUDGETS,
@@ -357,6 +358,7 @@ export class WorldSimulation {
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
+  private cloudDriftTimerMs = 0;
 
   constructor(seed = 421337, options: WorldGenOptions = {}) {
     const generated = generateStarterWorld(seed, options);
@@ -807,6 +809,15 @@ export class WorldSimulation {
     if (this.tickCount % 15 === 0) {
       this.stepGrassGrowth();
       this.stepSaplingGrowth();
+    }
+
+    // 7b. Gently drift untouched walkable clouds across the sky
+    if (this.walkableClouds) {
+      this.cloudDriftTimerMs += dtMs;
+      if (this.cloudDriftTimerMs >= CLOUD_DRIFT_INTERVAL_MS) {
+        this.cloudDriftTimerMs = 0;
+        this.stepCloudDrift();
+      }
     }
 
     const events = this.pendingEvents;
@@ -2094,6 +2105,133 @@ export class WorldSimulation {
       const z = Number(zs);
       if (this.getBlock(x, y, z) === 'leaves') {
         this.setBlock(x, y, z, 'air');
+      }
+    }
+  }
+
+  private stepCloudDrift(): void {
+    const visited = new Set<string>();
+    const dirs6: [number, number, number][] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+    ];
+    const freeClusters: { cells: { x: number; y: number; z: number; color: string | null }[] }[] = [];
+    let totalClusters = 0;
+
+    for (let y = 12; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < this.worldWidthZ; z++) {
+        for (let x = 0; x < this.worldWidthX; x++) {
+          if (this.getBlock(x, y, z) !== 'cloud') continue;
+          const startKey = `${x},${y},${z}`;
+          if (visited.has(startKey)) continue;
+
+          // BFS connected cloud island
+          const queue: [number, number, number][] = [[x, y, z]];
+          visited.add(startKey);
+          const cells: { x: number; y: number; z: number; color: string | null }[] = [];
+          let frozen = false;
+
+          while (queue.length > 0) {
+            const [cx, cy, cz] = queue.pop()!;
+            cells.push({ x: cx, y: cy, z: cz, color: this.blockColors.get(`${cx},${cy},${cz}`) ?? null });
+
+            // Freeze if any non-air/non-cloud block touches this cloud cluster
+            for (const [dx, dy, dz] of dirs6) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              const nz = cz + dz;
+              if (!this.inBounds(nx, ny, nz)) continue;
+              const nb = this.getBlock(nx, ny, nz);
+              if (nb === 'cloud') {
+                const nk = `${nx},${ny},${nz}`;
+                if (!visited.has(nk)) {
+                  visited.add(nk);
+                  queue.push([nx, ny, nz]);
+                }
+              } else if (nb !== 'air') {
+                frozen = true;
+              }
+            }
+          }
+          totalClusters++;
+
+          // Freeze if any player stands on / touches this cloud island
+          if (!frozen) {
+            for (const p of this.players.values()) {
+              const px = Math.floor(p.x);
+              const pz = Math.floor(p.z);
+              for (const c of cells) {
+                if (c.x === px && c.z === pz && Math.abs(p.y - (c.y + 1)) < 1.3) {
+                  frozen = true;
+                  break;
+                }
+              }
+              if (frozen) break;
+            }
+          }
+
+          // Freeze if any balloon is anchored on this cloud island
+          if (!frozen) {
+            for (const b of this.balloons.values()) {
+              const bx = Math.floor(b.anchorX);
+              const bz = Math.floor(b.anchorZ);
+              for (const c of cells) {
+                if (c.x === bx && c.z === bz && Math.abs(b.anchorY - (c.y + 1)) < 1.6) {
+                  frozen = true;
+                  break;
+                }
+              }
+              if (frozen) break;
+            }
+          }
+
+          if (!frozen) {
+            freeClusters.push({ cells });
+          }
+        }
+      }
+    }
+
+    // Shift free cloud clusters +1 X without collisions; dissolve past world edge
+    for (const cluster of freeClusters) {
+      for (const c of cluster.cells) {
+        this.setBlock(c.x, c.y, c.z, 'air');
+      }
+      for (const c of cluster.cells) {
+        const nx = c.x + 1;
+        if (nx < this.worldWidthX - 1 && this.getBlock(nx, c.y, c.z) === 'air') {
+          this.setBlock(nx, c.y, c.z, 'cloud');
+          if (c.color) {
+            this.blockColors.set(`${nx},${c.y},${c.z}`, c.color);
+          }
+        }
+      }
+    }
+
+    // Spawn a fresh random puffy cloud island entering from x = 1..3 if count dropped
+    const targetClusters = Math.max(2, Math.floor(this.worldChunksX * 0.7));
+    if (totalClusters < targetClusters) {
+      let s = (this.seed + this.tickCount * 1664525) >>> 0;
+      const rand = () => {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+      const cz = 6 + Math.floor(rand() * Math.max(4, this.worldWidthZ - 12));
+      const cy = 15 + Math.floor(rand() * 3);
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dx = -1; dx <= 2; dx++) {
+          const norm = (dx * dx) / 4.5 + (dz * dz) / 4.5;
+          if (norm <= 1.0 && this.inBounds(2 + dx, cy, cz + dz) && this.getBlock(2 + dx, cy, cz + dz) === 'air') {
+            this.setBlock(2 + dx, cy, cz + dz, 'cloud');
+            if (norm <= 0.35 && this.inBounds(2 + dx, cy + 1, cz + dz)) {
+              this.setBlock(2 + dx, cy + 1, cz + dz, 'cloud');
+            }
+          }
+        }
       }
     }
   }
