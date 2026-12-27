@@ -2,20 +2,15 @@ import {
   BALLOON_SPECS,
   BLOCK_PALETTE,
   BLOCK_TO_ID,
-  BOUQUET_IDLE_DELAY_MS,
   CHUNK_SIZE,
-  CLIMB_SPEED,
   CLOUD_DRIFT_INTERVAL_MS,
   CRAFTING_RECIPES,
   DAY_PHASE_DAWN_START,
   DAY_PHASE_DUSK_START,
   DEFAULT_FOUNTAIN_STRENGTH,
   GLOW_MUSHROOM_DURATION_MS,
-  GRASS_GROW_DELAY_MS,
-  GRAVITY,
   type FountainStrength,
   INTERACT_RADIUS,
-  JUMP_HORIZONTAL_SPEED,
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
@@ -24,23 +19,12 @@ import {
   PLAYER_HEIGHT,
   PLAYER_PALETTE,
   PLAYER_RADIUS,
-  PLAYER_SPEED,
-  PLAYER_TURN_SPEED,
   PLACE_RADIUS,
   RECIPE_ORDER,
-  SAPLING_GROW_DELAY_MS,
-  SPIDER_BRIEF_DURATION_MS,
-  SPIDER_CLIMB_SPEED,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
-  SPIDER_LOOP_COOLDOWN_MS,
-  SPIDER_LURE_DURATION_MS,
-  SPIDER_RAPPEL_SPEED,
   SPIDER_ROLE_HATS,
-  SPIDER_WALK_SPEED,
-  SPIDER_WORK_SPECS,
   STARTER_INVENTORY,
-  WADE_SPEED,
   WATER_TICK_INTERVAL,
   WORLD_HEIGHT,
   isBlockReplaceable,
@@ -60,6 +44,33 @@ import {
   updateGlowLights as refreshPlayerGlowLights,
   type DayNightContext,
 } from './systems/dayNightSystem';
+import {
+  regrowFlowerElsewhere as regrowFlowerBlockElsewhere,
+  scanSaplingsAndDirt as scanWorldSaplingsAndDirt,
+  scheduleUnsupportedLeaves as scheduleDecayingLeaves,
+  stepGrassGrowth as advanceGrassGrowth,
+  stepLeafDecay as advanceLeafDecay,
+  stepSaplingGrowth as advanceSaplingGrowth,
+  type FoliageSystemContext,
+} from './systems/foliageSystem';
+import {
+  dismountBalloon as dismountPlayerBalloon,
+  triggerAirTrickNow as performAirTrickNow,
+  updateBalloon as advanceBalloon,
+  updateBoomerang as advanceBoomerang,
+  updatePlayerPhysics as advancePlayerPhysics,
+  type PlayerPhysicsContext,
+} from './systems/playerPhysicsSystem';
+import {
+  adoptWorldSpider as startAdoptWorldSpider,
+  ensureAllDaySpiderColorsPresent as repairDaySpiderColors,
+  releasePersonalSpiderToWild as releaseSpiderToWild,
+  startSpiderWork as beginSpiderWork,
+  updatePersonalSpider as advancePersonalSpider,
+  updatePlayerLure as advancePlayerLure,
+  updateWorldSpider as advanceWorldSpider,
+  type SpiderSystemContext,
+} from './systems/spiderSystem';
 import { solveWaterFlow } from './systems/waterSystem';
 import type {
   AirTrick,
@@ -79,7 +90,6 @@ import type {
   PlayerState,
   RecipeId,
   SimEvent,
-  SpiderBase,
   SpinnenlandSaveFile,
   WorldGenOptions,
   WorldSnapshot,
@@ -636,10 +646,6 @@ export class WorldSimulation {
       return { x: ix + dx, z: iz + dz };
     }
     return null;
-  }
-
-  private isSpiderClimbableWall(block: BlockType): boolean {
-    return isSolidBlock(block) && block !== 'cloud';
   }
 
   findFloorBelow(x: number, z: number, maxBlockY: number, includeLeaves = false): number {
@@ -1982,14 +1988,7 @@ export class WorldSimulation {
   }
 
   private dismountBalloon(player: PlayerState): void {
-    if (!player.ridingBalloonId) return;
-    const balloon = this.balloons.get(player.ridingBalloonId);
-    if (balloon && balloon.riderId === player.id) {
-      balloon.riderId = null;
-      balloon.active = false;
-    }
-    player.ridingBalloonId = null;
-    player.vy = 0;
+    dismountPlayerBalloon(this.createPlayerPhysicsContext(), player);
   }
 
   private addInventory(player: PlayerState, item: ItemType, delta: number): void {
@@ -2081,94 +2080,98 @@ export class WorldSimulation {
     this.waterDirty = false;
   }
 
-  private stepGrassGrowth(): void {
-    if (this.exposedDirt.size === 0) return;
-    for (const [key, sinceMs] of this.exposedDirt.entries()) {
-      if (this.simTimeMs - sinceMs < GRASS_GROW_DELAY_MS) continue;
-      const [xs, ys, zs] = key.split(',');
-      const x = Number(xs);
-      const y = Number(ys);
-      const z = Number(zs);
-      if (this.getBlock(x, y, z) !== 'dirt') {
-        this.exposedDirt.delete(key);
-        continue;
-      }
-      const above = this.getBlock(x, y + 1, z);
-      if ((!isSolidBlock(above) || preservesGrassBelow(above)) && !isWaterBlock(above)) {
-        this.setBlock(x, y, z, 'grass');
-      }
-      this.exposedDirt.delete(key);
-    }
+  private createFoliageContext(): FoliageSystemContext {
+    return {
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      simTimeMs: this.simTimeMs,
+      tickCount: this.tickCount,
+      exposedDirt: this.exposedDirt,
+      decayingLeaves: this.decayingLeaves,
+      plantedSaplings: this.plantedSaplings,
+      players: this.players,
+      inBounds: (x, y, z) => this.inBounds(x, y, z),
+      getBlock: (x, y, z) => this.getBlock(x, y, z),
+      setBlock: (x, y, z, block) => this.setBlock(x, y, z, block),
+      findSurfaceY: (x, z) => this.findSurfaceY(x, z),
+    };
   }
 
-  private hasWoodSupport(sx: number, sy: number, sz: number): boolean {
-    const queue: [number, number, number][] = [[sx, sy, sz]];
-    const visited = new Set<string>([`${sx},${sy},${sz}`]);
-    const dirs: [number, number, number][] = [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ];
-    while (queue.length > 0 && visited.size <= 64) {
-      const [x, y, z] = queue.shift()!;
-      for (const [dx, dy, dz] of dirs) {
-        const nx = x + dx;
-        const ny = y + dy;
-        const nz = z + dz;
-        if (!this.inBounds(nx, ny, nz)) continue;
-        const nb = this.getBlock(nx, ny, nz);
-        if (nb === 'tree_trunk' || nb === 'wood') return true;
-        if (nb !== 'leaves') continue;
-        if (Math.abs(nx - sx) > 3 || Math.abs(nz - sz) > 3 || ny - sy < -4 || ny - sy > 2) continue;
-        const key = `${nx},${ny},${nz}`;
-        if (!visited.has(key)) {
-          visited.add(key);
-          queue.push([nx, ny, nz]);
-        }
-      }
-    }
-    return false;
+  private createSpiderContext(): SpiderSystemContext {
+    const sim = this;
+    return {
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      simTimeMs: this.simTimeMs,
+      tickCount: this.tickCount,
+      dayCount: this.dayCount,
+      get nightBalloon() {
+        return sim.nightBalloon;
+      },
+      players: this.players,
+      personalSpiders: this.personalSpiders,
+      worldSpiders: this.worldSpiders,
+      fireflies: this.fireflies,
+      pendingEvents: this.pendingEvents,
+      nextId: (prefix) => this.nextId(prefix),
+      getBlock: (x, y, z) => this.getBlock(x, y, z),
+      setBlock: (x, y, z, block) => this.setBlock(x, y, z, block),
+      findSurfaceY: (x, z) => this.findSurfaceY(x, z),
+      findFloorBelow: (x, z, maxY, incLeaves) => this.findFloorBelow(x, z, maxY, incLeaves),
+      getSpiderSupportY: (x, y, z) => this.getSpiderSupportY(x, y, z),
+      getPersonalSpiderCount: (pid) => this.getPersonalSpiderCount(pid),
+      addInventory: (p, item, d) => this.addInventory(p, item, d),
+      showWorldSpiderWantedFlower: (p, ws) => this.showWorldSpiderWantedFlower(p, ws),
+      scheduleUnsupportedLeaves: (cx, cy, cz) => this.scheduleUnsupportedLeaves(cx, cy, cz),
+    };
+  }
+
+  private createPlayerPhysicsContext(): PlayerPhysicsContext {
+    const sim = this;
+    return {
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      simTimeMs: this.simTimeMs,
+      dayCount: this.dayCount,
+      get nightBalloon() {
+        return sim.nightBalloon;
+      },
+      set nightBalloon(v: NightBalloonState | null) {
+        sim.nightBalloon = v;
+      },
+      players: this.players,
+      worldSpiders: this.worldSpiders,
+      balloons: this.balloons,
+      boomerangs: this.boomerangs,
+      blockRotations: this.blockRotations,
+      moveDirByPlayer: this.moveDirByPlayer,
+      move3dByPlayer: this.move3dByPlayer,
+      flightVelByPlayer: this.flightVelByPlayer,
+      jumpDirByPlayer: this.jumpDirByPlayer,
+      lastNoFanAlertMs: this.lastNoFanAlertMs,
+      pendingEvents: this.pendingEvents,
+      getBlock: (x, y, z) => this.getBlock(x, y, z),
+      findFloorBelow: (x, z, maxY, incLeaves) => this.findFloorBelow(x, z, maxY, incLeaves),
+      findSurfaceY: (x, z) => this.findSurfaceY(x, z),
+      isColumnBlocked: (x, feetY, z) => this.isColumnBlocked(x, feetY, z),
+      hasSolidFloorAt: (x, feetY, z) => this.hasSolidFloorAt(x, feetY, z),
+      hasFloorAt: (x, feetY, z) => this.hasFloorAt(x, feetY, z),
+      isLadderAt: (x, y, z) => this.isLadderAt(x, y, z),
+      isWaterAt: (x, y, z) => this.isWaterAt(x, y, z),
+      getTopWaterSurfaceY: (x, startY, z) => this.getTopWaterSurfaceY(x, startY, z),
+    };
+  }
+
+  private stepGrassGrowth(): void {
+    advanceGrassGrowth(this.createFoliageContext());
   }
 
   private scheduleUnsupportedLeaves(cx: number, cy: number, cz: number): number {
-    let added = 0;
-    for (let dy = -2; dy <= 6; dy++) {
-      for (let dz = -3; dz <= 3; dz++) {
-        for (let dx = -3; dx <= 3; dx++) {
-          const x = cx + dx;
-          const y = cy + dy;
-          const z = cz + dz;
-          if (!this.inBounds(x, y, z)) continue;
-          if (this.getBlock(x, y, z) !== 'leaves') continue;
-          const key = `${x},${y},${z}`;
-          if (this.decayingLeaves.has(key)) continue;
-          if (!this.hasWoodSupport(x, y, z)) {
-            const dist = Math.hypot(dx, dy, dz);
-            this.decayingLeaves.set(key, this.simTimeMs + 350 + Math.round(dist * 180));
-            added++;
-          }
-        }
-      }
-    }
-    return added;
+    return scheduleDecayingLeaves(this.createFoliageContext(), cx, cy, cz);
   }
 
   private stepLeafDecay(): void {
-    if (this.decayingLeaves.size === 0) return;
-    for (const [key, decayAt] of Array.from(this.decayingLeaves.entries())) {
-      if (this.simTimeMs < decayAt) continue;
-      this.decayingLeaves.delete(key);
-      const [xs, ys, zs] = key.split(',');
-      const x = Number(xs);
-      const y = Number(ys);
-      const z = Number(zs);
-      if (this.getBlock(x, y, z) === 'leaves') {
-        this.setBlock(x, y, z, 'air');
-      }
-    }
+    advanceLeafDecay(this.createFoliageContext());
   }
 
   private stepCloudDrift(): void {
@@ -2188,799 +2191,19 @@ export class WorldSimulation {
   }
 
   private stepSaplingGrowth(): void {
-    if (this.plantedSaplings.size === 0) return;
-    for (const [key, plantedAt] of Array.from(this.plantedSaplings.entries())) {
-      if (this.simTimeMs - plantedAt < SAPLING_GROW_DELAY_MS) continue;
-      const [xs, ys, zs] = key.split(',');
-      const x = Number(xs);
-      const y = Number(ys);
-      const z = Number(zs);
-      if (this.getBlock(x, y, z) !== 'sapling') {
-        this.plantedSaplings.delete(key);
-        continue;
-      }
-      const below = y > 0 ? this.getBlock(x, y - 1, z) : 'air';
-      if (below !== 'grass' && below !== 'dirt') {
-        this.plantedSaplings.delete(key);
-        continue;
-      }
-      // Wait if headroom is blocked or a player stands right on the sapling
-      let clear = true;
-      for (let dy = 1; dy <= 4; dy++) {
-        if (y + dy >= WORLD_HEIGHT) {
-          clear = false;
-          break;
-        }
-        const b = this.getBlock(x, y + dy, z);
-        if (b !== 'air' && b !== 'leaves') {
-          clear = false;
-          break;
-        }
-      }
-      if (clear) {
-        for (const p of this.players.values()) {
-          if (Math.hypot(p.x - (x + 0.5), p.z - (z + 0.5)) < 0.75 && Math.abs(p.y - y) < 2) {
-            clear = false;
-            break;
-          }
-        }
-      }
-      if (!clear) continue;
-
-      this.plantedSaplings.delete(key);
-      const trunkHeight = 3 + ((x + z) & 1);
-      for (let i = 0; i < trunkHeight; i++) {
-        this.setBlock(x, y + i, z, 'tree_trunk');
-      }
-      const top = y + trunkHeight - 1;
-      const sideOffsets: [number, number][] = [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1],
-      ];
-      for (const [dx, dz] of sideOffsets) {
-        if (this.inBounds(x + dx, top, z + dz) && this.getBlock(x + dx, top, z + dz) === 'air') {
-          this.setBlock(x + dx, top, z + dz, 'leaves');
-        }
-      }
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (Math.abs(dx) === 1 && Math.abs(dz) === 1) continue;
-          if (
-            this.inBounds(x + dx, top + 1, z + dz) &&
-            this.getBlock(x + dx, top + 1, z + dz) === 'air'
-          ) {
-            this.setBlock(x + dx, top + 1, z + dz, 'leaves');
-          }
-        }
-      }
-      if (this.inBounds(x, top + 2, z) && this.getBlock(x, top + 2, z) === 'air') {
-        this.setBlock(x, top + 2, z, 'leaves');
-      }
-    }
+    advanceSaplingGrowth(this.createFoliageContext());
   }
 
   private scanSaplingsAndDirt(): void {
-    this.plantedSaplings.clear();
-    this.decayingLeaves.clear();
-    this.exposedDirt.clear();
-    for (let y = 0; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < this.worldWidthZ; z++) {
-        for (let x = 0; x < this.worldWidthX; x++) {
-          const b = this.getBlock(x, y, z);
-          if (b === 'sapling') {
-            this.plantedSaplings.set(`${x},${y},${z}`, this.simTimeMs);
-          } else if (b === 'dirt') {
-            const above = this.getBlock(x, y + 1, z);
-            if ((!isSolidBlock(above) || preservesGrassBelow(above)) && !isWaterBlock(above)) {
-              this.exposedDirt.set(`${x},${y},${z}`, this.simTimeMs);
-            }
-          }
-        }
-      }
-    }
+    scanWorldSaplingsAndDirt(this.createFoliageContext());
   }
 
   private updatePlayerPhysics(player: PlayerState, dtSec: number): void {
-    // Riding a balloon: silky-smooth velocity-lerped 3D steering (no damage ever)
-    if (player.ridingBalloonId) {
-      const balloon = this.balloons.get(player.ridingBalloonId);
-      if (!balloon) {
-        player.ridingBalloonId = null;
-        this.flightVelByPlayer.delete(player.id);
-      } else {
-        const spec = BALLOON_SPECS[balloon.kind];
-        let dx = 0;
-        let dy = 0;
-        let dz = 0;
-
-        const m3 = this.move3dByPlayer.get(player.id);
-        if (m3 && (m3.expiresAtMs === null || this.simTimeMs < m3.expiresAtMs)) {
-          dx = m3.dx;
-          dy = m3.dy;
-          dz = m3.dz;
-        } else if (m3 && m3.expiresAtMs !== null && this.simTimeMs >= m3.expiresAtMs) {
-          this.move3dByPlayer.delete(player.id);
-        }
-
-        // Combine horizontal WASD/moveDir simultaneously with vertical move3d!
-        const hd = this.moveDirByPlayer.get(player.id);
-        if (hd) {
-          if (Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) {
-            dx = hd.dx;
-            dz = hd.dz;
-          }
-        }
-
-        // Horizontal air steering requires a spider-woven Silk Fan (vertical up/down always works)
-        const hasFan = (player.inventory.silk_fan ?? 0) >= 1;
-        let hasHoriz = Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01;
-        if (hasHoriz && !hasFan) {
-          dx = 0;
-          dz = 0;
-          hasHoriz = false;
-          const lastAlert = this.lastNoFanAlertMs.get(player.id) ?? -9999;
-          if (this.simTimeMs - lastAlert >= 1000) {
-            this.lastNoFanAlertMs.set(player.id, this.simTimeMs);
-            this.pendingEvents.push({
-              type: 'rejected',
-              playerId: player.id,
-              action: 'flyHorizontal',
-              reason: 'no_fan',
-            });
-          }
-        }
-
-        const hasManualInput = hasHoriz || Math.abs(dy) > 0.01;
-
-        let targetVx = 0;
-        let targetVz = 0;
-        if (hasHoriz) {
-          const len = Math.hypot(dx, dz);
-          dx /= len;
-          dz /= len;
-          // Body orientation (player.yaw) stays fixed during balloon flight
-          targetVx = dx * spec.flightSpeed;
-          targetVz = dz * spec.flightSpeed;
-        }
-        const targetVy = dy > 0.01 ? spec.ascentSpeed * 1.15 : dy < -0.01 ? -spec.descentSpeed * 1.15 : 0;
-
-        let vel = this.flightVelByPlayer.get(player.id);
-        if (!vel) {
-          vel = { vx: 0, vy: 0, vz: 0 };
-          this.flightVelByPlayer.set(player.id, vel);
-        }
-        const horizBlend = Math.min(1, dtSec * (hasHoriz ? 7.5 : 5.0));
-        const vertBlend = Math.min(1, dtSec * (Math.abs(dy) > 0.01 ? 7.5 : 5.5));
-        vel.vx += (targetVx - vel.vx) * horizBlend;
-        vel.vy += (targetVy - vel.vy) * vertBlend;
-        vel.vz += (targetVz - vel.vz) * horizBlend;
-
-        if (Math.abs(vel.vx) > 0.01 || Math.abs(vel.vz) > 0.01) {
-          const nx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, balloon.x + vel.vx * dtSec));
-          const nz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, balloon.z + vel.vz * dtSec));
-          const rideFeetY = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
-          if (!this.isColumnBlocked(nx, rideFeetY, nz)) {
-            balloon.x = nx;
-            balloon.z = nz;
-            balloon.anchorX = nx;
-            balloon.anchorZ = nz;
-          } else if (!this.isColumnBlocked(nx, rideFeetY, balloon.z)) {
-            balloon.x = nx;
-            balloon.anchorX = nx;
-            vel.vz = 0;
-          } else if (!this.isColumnBlocked(balloon.x, rideFeetY, nz)) {
-            balloon.z = nz;
-            balloon.anchorZ = nz;
-            vel.vx = 0;
-          } else {
-            vel.vx = 0;
-            vel.vz = 0;
-          }
-        }
-
-        const groundBelow = this.findFloorBelow(
-          balloon.x,
-          balloon.z,
-          Math.floor(balloon.y - PLAYER_HEIGHT),
-          false
-        );
-        const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.2);
-        const minBalloonY = groundBelow + PLAYER_HEIGHT + 0.4;
-
-        if (hasManualInput) {
-          balloon.active = false;
-        }
-
-        if (!balloon.active) {
-          const nextBy = Math.max(minBalloonY, Math.min(maxBalloonY, balloon.y + vel.vy * dtSec));
-          balloon.y = nextBy;
-          balloon.anchorY = Math.max(1, groundBelow);
-          if (dy < -0.01 && balloon.y <= minBalloonY + 0.06) {
-            player.x = balloon.x;
-            player.z = balloon.z;
-            player.y = groundBelow;
-            player.onGround = true;
-            player.vy = 0;
-            this.move3dByPlayer.delete(player.id);
-            this.flightVelByPlayer.delete(player.id);
-            this.dismountBalloon(player);
-            return;
-          }
-        }
-
-        player.x = balloon.x;
-        player.z = balloon.z;
-        player.y = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
-        player.onGround = false;
-        player.moving = hasHoriz || Math.hypot(vel.vx, vel.vz) > 0.2;
-        return;
-      }
-    }
-
-    // Simple wading & calm surface floating (no diving mode, no submerged overlay)
-    const feetWater = this.isWaterAt(player.x, player.y + 0.15, player.z);
-    const waterBelow = this.isWaterAt(player.x, player.y - 0.15, player.z);
-    player.inWater = feetWater || waterBelow;
-    player.submerged = false;
-
-    // If airborne and dropping into water, settle softly onto the water surface
-    if (!player.onGround && player.vy <= 0 && feetWater) {
-      player.y = this.getTopWaterSurfaceY(player.x, player.y + 0.15, player.z);
-      player.vy = 0;
-      player.onGround = true;
-      player.atChasmEdge = false;
-      this.jumpDirByPlayer.delete(player.id);
-    }
-
-    // If resting inside deeper water (2+ blocks), gently float up to the calm top surface
-    if (player.inWater && player.onGround) {
-      const topWaterY = this.getTopWaterSurfaceY(player.x, player.y + 0.15, player.z);
-      if (player.y < topWaterY) {
-        player.y = Math.min(topWaterY, player.y + 4.0 * dtSec);
-        player.vy = 0;
-      }
-    }
-
-    // Check ladder/rope state (including directly under feet when descending)
-    const blockUnderFeet = this.getBlock(Math.floor(player.x), Math.floor(player.y - 0.25), Math.floor(player.z));
-    const ladderBelow = blockUnderFeet === 'ladder' || blockUnderFeet === 'rope';
-
-    // Bouncy Web Trampoline! Gently centers entry bounces so players land ON the 2x2 web instead of flying over it!
-    const feetBlockNow = this.getBlock(Math.floor(player.x), Math.floor(player.y + 0.12), Math.floor(player.z));
-    if (
-      !player.ridingBalloonId &&
-      feetBlockNow === 'web_trampoline' &&
-      player.vy <= 0.2
-    ) {
-      const wasBouncing = Boolean(player.onTrampolineJump);
-      const tix = Math.floor(player.x);
-      const tiy = Math.floor(player.y + 0.12);
-      const tiz = Math.floor(player.z);
-      const { cx, cz } = this.getTrampolineCenter(tix, tiy, tiz);
-
-      player.sleeping = false;
-      player.onGround = false;
-      player.onLadder = false;
-      player.atChasmEdge = false;
-      player.onTrampolineJump = true;
-      player.airTrick = null;
-      player.airTrick2 = null;
-      player.pendingAirTrick = null;
-      player.pendingAirTrick2 = null;
-      player.vy = JUMP_VELOCITY * 1.1;
-
-      if (!wasBouncing) {
-        // Entry bounce: gently pull inward toward the 2x2 center so the player doesn't overshoot!
-        const toCx = cx - player.x;
-        const toCz = cz - player.z;
-        const distC = Math.hypot(toCx, toCz);
-        if (distC > 0.15) {
-          const nudge = Math.min(0.35, distC * 0.45);
-          this.jumpDirByPlayer.set(player.id, {
-            x: (toCx / distC) * nudge,
-            z: (toCz / distC) * nudge,
-          });
-        } else {
-          this.jumpDirByPlayer.delete(player.id);
-        }
-        player.moveTarget = null;
-        this.moveDirByPlayer.delete(player.id);
-      } else {
-        // Rebound bounce: keep calm vertical bounce unless player actively steered off in mid-air
-        const held = this.moveDirByPlayer.get(player.id);
-        if (held && (Math.abs(held.forward ?? 0) > 0.1 || Math.abs(held.turn ?? 0) > 0.1 || Math.hypot(held.dx, held.dz) > 0.1)) {
-          if (held.forward !== undefined || held.turn !== undefined) {
-            const sgn = Math.abs(held.forward ?? 0) > 0.01 ? Math.sign(held.forward!) : 1;
-            const steerYaw = player.yaw + (held.turn ?? 0) * 0.35;
-            this.jumpDirByPlayer.set(player.id, { x: Math.sin(steerYaw) * sgn, z: Math.cos(steerYaw) * sgn });
-          } else {
-            this.jumpDirByPlayer.set(player.id, { x: held.dx, z: held.dz });
-          }
-        } else if (player.moveTarget && Math.hypot(player.moveTarget.x - cx, player.moveTarget.z - cz) > 1.5) {
-          const mdx = player.moveTarget.x - player.x;
-          const mdz = player.moveTarget.z - player.z;
-          const mlen = Math.hypot(mdx, mdz) || 1;
-          this.jumpDirByPlayer.set(player.id, { x: mdx / mlen, z: mdz / mlen });
-        } else {
-          this.jumpDirByPlayer.delete(player.id);
-        }
-        player.moveTarget = null;
-      }
-
-      this.pendingEvents.push({ type: 'bounced', playerId: player.id });
-      return;
-    }
-    const heldDirLadder = this.moveDirByPlayer.get(player.id);
-    const heldVert = this.move3dByPlayer.get(player.id)?.dy ?? 0;
-    const wantClimbDown =
-      (player.moveTarget !== null && player.moveTarget.y < player.y - 0.15) ||
-      (heldDirLadder?.dz ?? 0) > 0.5 ||
-      (heldDirLadder?.forward ?? 0) < -0.5 ||
-      heldVert < -0.2;
-    const wantClimbUp =
-      (player.moveTarget !== null && player.moveTarget.y > player.y + 0.15) ||
-      (heldDirLadder?.dz ?? 0) < -0.5 ||
-      (heldDirLadder?.forward ?? 0) > 0.5 ||
-      heldVert > 0.2;
-    const wantDescendFromTop = ladderBelow && wantClimbDown;
-    const onClimbableNow =
-      this.isLadderAt(player.x, player.y, player.z) ||
-      this.isLadderAt(player.x, player.y + 0.6, player.z);
-    // Avoid trapping the player on a rope/ladder when standing on solid ground at the bottom!
-    const standingAtBottom =
-      player.onGround && this.hasSolidFloorAt(player.x, player.y, player.z) && !wantClimbUp;
-    const touchingLadder = !standingAtBottom && (onClimbableNow || wantDescendFromTop);
-
-    // Airborne jump physics (ignore click-to-move while in air!)
-    if (!player.onGround && !touchingLadder) {
-      const jumpDir = this.jumpDirByPlayer.get(player.id);
-      if (jumpDir) {
-        const nx = player.x + jumpDir.x * JUMP_HORIZONTAL_SPEED * dtSec;
-        const nz = player.z + jumpDir.z * JUMP_HORIZONTAL_SPEED * dtSec;
-        if (!this.isColumnBlocked(nx, player.y, nz)) {
-          player.x = Math.max(0.4, Math.min(this.worldWidthX - 0.4, nx));
-          player.z = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, nz));
-        } else if (!this.isColumnBlocked(nx, player.y + 1, nz)) {
-          // Allow landing on a 1-block ledge during jump
-          player.x = Math.max(0.4, Math.min(this.worldWidthX - 0.4, nx));
-          player.z = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, nz));
-          player.y = Math.floor(player.y) + 1;
-        }
-      }
-
-      const prevVy = player.vy;
-      const effectiveGravity = player.onTrampolineJump ? GRAVITY * 0.62 : GRAVITY;
-      player.vy -= effectiveGravity * dtSec;
-      // Execute queued trampoline trick(s) (up to 2 different!) cleanly at apex!
-      if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.0) {
-        const first = player.pendingAirTrick;
-        const second = player.pendingAirTrick2;
-        this.triggerAirTrickNow(player, first);
-        if (second && second !== first) {
-          player.airTrick2 = second;
-          player.airTrickSeq = (player.airTrickSeq ?? 0) + 1;
-          this.pendingEvents.push({ type: 'trickPerformed', playerId: player.id, trick: second });
-        }
-        player.pendingAirTrick = null;
-        player.pendingAirTrick2 = null;
-      }
-      const nextY = player.y + player.vy * dtSec;
-
-      if (player.vy <= 0 && this.hasFloorAt(player.x, nextY, player.z)) {
-        const supportY = Math.floor(nextY - 0.05) + 1;
-        player.y = Math.max(1, supportY);
-        player.vy = 0;
-        player.onGround = true;
-        player.atChasmEdge = false;
-        player.onTrampolineJump = false;
-        player.airTrick = null;
-        player.airTrick2 = null;
-        player.pendingAirTrick = null;
-        player.pendingAirTrick2 = null;
-        this.jumpDirByPlayer.delete(player.id);
-      } else {
-        player.y = nextY;
-      }
-
-      // Safety clamp: no void death ever!
-      if (player.y < 1) {
-        player.y = this.findSurfaceY(player.x, player.z);
-        player.vy = 0;
-        player.onGround = true;
-        this.jumpDirByPlayer.delete(player.id);
-      }
-
-      player.moving = true;
-      return;
-    }
-
-    // Ladder / hanging rope climbing (UP, DOWN, calm HOLD, and effortless dismounting!)
-    if (touchingLadder) {
-      player.onLadder = true;
-      if (wantClimbDown) {
-        const nextY = player.y - CLIMB_SPEED * dtSec;
-        const cx = Math.floor(player.x) + 0.5;
-        const cz = Math.floor(player.z) + 0.5;
-        player.x += (cx - player.x) * Math.min(1, dtSec * 10);
-        player.z += (cz - player.z) * Math.min(1, dtSec * 10);
-        if (this.hasSolidFloorAt(player.x, nextY, player.z)) {
-          player.y = Math.max(1, Math.floor(nextY - 0.05) + 1);
-          player.vy = 0;
-          player.onGround = true;
-          player.onLadder = false;
-          player.moving = false;
-          if (
-            player.moveTarget &&
-            Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) < 0.7
-          ) {
-            player.moveTarget = null;
-          }
-        } else if (
-          !this.isLadderAt(player.x, nextY, player.z) &&
-          !this.isLadderAt(player.x, nextY + 0.6, player.z)
-        ) {
-          // Reached the end of a mid-air hanging rope -> drop gently downward
-          player.y = Math.max(1, nextY);
-          player.vy = 0;
-          player.onLadder = false;
-          player.onGround = false;
-          player.moving = true;
-        } else {
-          player.y = Math.max(1, nextY);
-          player.vy = 0;
-          player.onGround = false;
-          player.moving = true;
-        }
-        return;
-      }
-
-      if (wantClimbUp) {
-        const cx = Math.floor(player.x) + 0.5;
-        const cz = Math.floor(player.z) + 0.5;
-        player.x += (cx - player.x) * Math.min(1, dtSec * 10);
-        player.z += (cz - player.z) * Math.min(1, dtSec * 10);
-        const ladderTopClear = !this.isLadderAt(player.x, player.y + 0.9, player.z);
-        const nextY = player.y + CLIMB_SPEED * dtSec;
-        if (
-          !isSolidBlock(
-            this.getBlock(Math.floor(player.x), Math.floor(nextY + PLAYER_HEIGHT), Math.floor(player.z))
-          )
-        ) {
-          player.y = Math.min(WORLD_HEIGHT - 2, nextY);
-          player.vy = 0;
-          player.onGround = false;
-          player.moving = true;
-          if (ladderTopClear && player.moveTarget) {
-            // Step smoothly onto top edge behind the ladder
-            const stepDirs = [
-              [0, -1],
-              [0, 1],
-              [1, 0],
-              [-1, 0],
-            ];
-            for (const [sdx, sdz] of stepDirs) {
-              const lx = Math.floor(player.x) + sdx + 0.5;
-              const lz = Math.floor(player.z) + sdz + 0.5;
-              if (
-                this.hasFloorAt(lx, Math.floor(player.y), lz) &&
-                !this.isColumnBlocked(lx, Math.floor(player.y), lz)
-              ) {
-                player.x = lx;
-                player.z = lz;
-                player.y = Math.floor(player.y);
-                player.onLadder = false;
-                player.onGround = true;
-                player.moveTarget = null;
-                break;
-              }
-            }
-          } else if (ladderTopClear && !this.isLadderAt(player.x, nextY, player.z)) {
-            // Stop neatly standing on top of the rope/ladder instead of floating endlessly
-            player.y = Math.floor(player.y) + 1;
-            player.onGround = true;
-            player.onLadder = false;
-            player.moving = false;
-          }
-          return;
-        }
-      }
-
-      // Idle or horizontal dismount intent on a rope/ladder
-      if (
-        player.moveTarget &&
-        Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) > 0.35 &&
-        Math.abs(player.moveTarget.y - player.y) <= 0.8
-      ) {
-        const dx = player.moveTarget.x - player.x;
-        const dz = player.moveTarget.z - player.z;
-        const len = Math.hypot(dx, dz) || 1;
-        const sx = player.x + (dx / len) * 0.65;
-        const sz = player.z + (dz / len) * 0.65;
-        if (this.hasFloorAt(sx, player.y, sz) && !this.isColumnBlocked(sx, player.y, sz)) {
-          player.x = sx;
-          player.z = sz;
-          player.onLadder = false;
-          player.onGround = true;
-          player.moving = true;
-          return;
-        }
-      } else if (heldDirLadder?.turn) {
-        player.yaw += heldDirLadder.turn * PLAYER_TURN_SPEED * dtSec;
-        const fx = Math.sin(player.yaw);
-        const fz = Math.cos(player.yaw);
-        const sx = player.x + fx * 0.65;
-        const sz = player.z + fz * 0.65;
-        if (this.hasFloorAt(sx, player.y, sz) && !this.isColumnBlocked(sx, player.y, sz)) {
-          player.x = sx;
-          player.z = sz;
-          player.onLadder = false;
-          player.onGround = true;
-          player.moving = true;
-          return;
-        }
-      }
-
-      if (this.hasSolidFloorAt(player.x, player.y, player.z)) {
-        player.onLadder = false;
-        player.onGround = true;
-      } else {
-        // Hold calmly in place on the rope without shooting back up!
-        player.vy = 0;
-        player.moving = false;
-        return;
-      }
-    } else {
-      player.onLadder = false;
-    }
-
-    // Grounded movement (either click-to-move target or directional key input)
-    let dirX = 0;
-    let dirZ = 0;
-    let stepDist = (player.inWater ? WADE_SPEED : PLAYER_SPEED) * dtSec;
-    const heldDir = this.moveDirByPlayer.get(player.id);
-
-    if (heldDir) {
-      if (heldDir.forward !== undefined || heldDir.turn !== undefined) {
-        if (heldDir.turn) {
-          // +1 = smooth left curve, -1 = smooth right curve
-          player.yaw += heldDir.turn * PLAYER_TURN_SPEED * dtSec;
-        }
-        const fwd = heldDir.forward ?? 0;
-        if (Math.abs(fwd) < 0.01) {
-          player.moving = true;
-          return;
-        }
-        const fx = Math.sin(player.yaw);
-        const fz = Math.cos(player.yaw);
-        dirX = fx * Math.sign(fwd);
-        dirZ = fz * Math.sign(fwd);
-        stepDist *= Math.min(1, Math.abs(fwd));
-      } else {
-        dirX = heldDir.dx;
-        dirZ = heldDir.dz;
-      }
-    } else if (player.moveTarget) {
-      const dx = player.moveTarget.x - player.x;
-      const dz = player.moveTarget.z - player.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist <= 0.12) {
-        player.moveTarget = null;
-        player.moving = false;
-        return;
-      }
-      dirX = dx / dist;
-      dirZ = dz / dist;
-      stepDist = Math.min(stepDist, dist);
-    } else {
-      player.moving = false;
-      // Check if floor vanished underneath (e.g. mined away)
-      if (
-        !this.hasFloorAt(player.x, player.y, player.z) &&
-        !this.isWaterAt(player.x, player.y, player.z) &&
-        !this.isWaterAt(player.x, player.y - 0.15, player.z)
-      ) {
-        player.onGround = false;
-        player.vy = 0;
-      }
-      return;
-    }
-
-    if (!heldDir?.preserveYaw) {
-      player.yaw = Math.atan2(dirX, dirZ);
-    }
-    const nx = Math.max(0.4, Math.min(this.worldWidthX - 0.4, player.x + dirX * stepDist));
-    const nz = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, player.z + dirZ * stepDist));
-
-    // Check if next step enters a NEW ladder/rope voxel (never trap player while walking off the bottom!)
-    const enteringNewLadder =
-      (Math.floor(nx) !== Math.floor(player.x) || Math.floor(nz) !== Math.floor(player.z)) &&
-      this.isLadderAt(nx, player.y, nz);
-    if (enteringNewLadder) {
-      player.x = Math.floor(nx) + 0.5;
-      player.z = Math.floor(nz) + 0.5;
-      player.onLadder = true;
-      player.moving = true;
-      return;
-    }
-
-    // Check blocked / 1-block auto-step-up / smooth wall-sliding
-    if (this.isColumnBlocked(nx, player.y, nz)) {
-      const canStepUp =
-        !this.isColumnBlocked(nx, player.y + 1, nz) &&
-        !isSolidBlock(
-          this.getBlock(Math.floor(player.x), Math.floor(player.y + 2.0), Math.floor(player.z))
-        );
-      if (canStepUp) {
-        player.x = nx;
-        player.z = nz;
-        player.y = Math.floor(player.y) + 1;
-        player.onGround = true;
-        player.atChasmEdge = false;
-        player.moving = true;
-        return;
-      }
-      // Smooth wall-sliding along X or Z axis so diagonal WASD/clicks never snag on grid edges
-      const canSlideX = Math.abs(nx - player.x) > 0.001 && !this.isColumnBlocked(nx, player.y, player.z) && this.hasFloorAt(nx, player.y, player.z);
-      const canSlideZ = Math.abs(nz - player.z) > 0.001 && !this.isColumnBlocked(player.x, player.y, nz) && this.hasFloorAt(player.x, player.y, nz);
-      if (canSlideX) {
-        player.x = nx;
-        player.moving = true;
-        return;
-      }
-      if (canSlideZ) {
-        player.z = nz;
-        player.moving = true;
-        return;
-      }
-      // Obstacle >= 2 blocks: stop movement
-      player.moveTarget = null;
-      player.moving = false;
-      return;
-    }
-
-    // Check ground depth at next position (solid floor OR calm water counts as support):
-    // - 0 drop: flat walk / wade / float
-    // - 1 block drop: gentle step down (e.g. from dry shore into canal)
-    // - >= 2 block dry drop: chasm edge stop! (double-click jumps across)
-    if (this.hasFloorAt(nx, player.y, nz) || this.isWaterAt(nx, player.y, nz)) {
-      player.x = nx;
-      player.z = nz;
-      player.onGround = true;
-      player.atChasmEdge = false;
-      player.moving = true;
-    } else if (this.hasFloorAt(nx, player.y - 1, nz) || this.isWaterAt(nx, player.y - 1, nz)) {
-      player.x = nx;
-      player.z = nz;
-      player.y = Math.max(1, Math.floor(player.y) - 1);
-      player.onGround = true;
-      player.atChasmEdge = false;
-      player.moving = true;
-    } else {
-      // Stop safely at the edge of the chasm!
-      player.moveTarget = null;
-      player.moving = false;
-      player.atChasmEdge = true;
-      this.pendingEvents.push({ type: 'chasmStop', playerId: player.id });
-    }
-  }
-
-  private findNearbyMaterialSpot(
-    originX: number,
-    originZ: number,
-    preferredBlocks: BlockType[]
-  ): { x: number; y: number; z: number } {
-    const ox = Math.floor(originX);
-    const oz = Math.floor(originZ);
-    const preferred = new Set<BlockType>(preferredBlocks);
-    let bestX = -1;
-    let bestY = 0;
-    let bestZ = -1;
-    let bestDist = Infinity;
-    for (let r = 2; r <= 14; r++) {
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-          const x = ox + dx;
-          const z = oz + dz;
-          if (x < 2 || x >= this.worldWidthX - 2 || z < 2 || z >= this.worldWidthZ - 2) continue;
-          const surfY = this.findSurfaceY(x, z);
-          const onTop = this.getBlock(x, surfY, z);
-          const below = this.getBlock(x, surfY - 1, z);
-          if (preferred.has(onTop) || preferred.has(below)) {
-            const dist = Math.hypot(dx, dz);
-            if (dist < bestDist) {
-              bestX = x + 0.5;
-              bestY = surfY;
-              bestZ = z + 0.5;
-              bestDist = dist;
-            }
-          }
-        }
-      }
-      if (bestX >= 0) return { x: bestX, y: bestY, z: bestZ };
-    }
-    const fx = Math.max(2, Math.min(this.worldWidthX - 2, originX + 3.2));
-    const fz = Math.max(2, Math.min(this.worldWidthZ - 2, originZ + 2.2));
-    return { x: fx, y: this.findSurfaceY(fx, fz), z: fz };
+    advancePlayerPhysics(this.createPlayerPhysicsContext(), player, dtSec);
   }
 
   private startSpiderWork(player: PlayerState, sp: PersonalSpider): boolean {
-    const role = sp.role ?? 'trampoline';
-    const spec = SPIDER_WORK_SPECS[role];
-    if (role === 'fan' && (player.inventory.silk_fan ?? 0) >= 1) {
-      sp.loopWork = false;
-      this.pendingEvents.push({
-        type: 'rejected',
-        playerId: player.id,
-        action: 'commandSpiderWork',
-        reason: 'invalid_item',
-      });
-      return false;
-    }
-    let spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
-    sp.chopBase = null;
-    sp.targetFireflyId = null;
-    if (role === 'firefly_lamp') {
-      let bestFf: Firefly | null = null;
-      let bestDist = Infinity;
-      for (const ff of this.fireflies.values()) {
-        if (ff.caughtBySpiderId) continue;
-        const d = Math.hypot(ff.x - sp.x, ff.z - sp.z);
-        if (d < bestDist) {
-          bestDist = d;
-          bestFf = ff;
-        }
-      }
-      if (!bestFf) {
-        const fx = Math.max(3, Math.min(this.worldWidthX - 3, sp.x + 3.5));
-        const fz = Math.max(3, Math.min(this.worldWidthZ - 3, sp.z + 2.5));
-        const fy = this.findSurfaceY(fx, fz) + 1.4;
-        const id = this.nextId('firefly');
-        bestFf = { id, x: fx, y: fy, z: fz, homeX: fx, homeY: fy, homeZ: fz, caughtBySpiderId: null };
-        this.fireflies.set(id, bestFf);
-      }
-      sp.targetFireflyId = bestFf.id;
-      spot = { x: bestFf.x, y: bestFf.y, z: bestFf.z };
-    }
-    if (role === 'woodcutter') {
-      const ix = Math.floor(spot.x);
-      const iz = Math.floor(spot.z);
-      let baseY = -1;
-      for (let y = 1; y < WORLD_HEIGHT; y++) {
-        if (this.getBlock(ix, y, iz) === 'tree_trunk') {
-          baseY = y;
-          break;
-        }
-      }
-      if (baseY > 0) {
-        let count = 0;
-        while (baseY + count < WORLD_HEIGHT && this.getBlock(ix, baseY + count, iz) === 'tree_trunk') {
-          count++;
-        }
-        sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count, initialCount: count, planted: false };
-      }
-    }
-    player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
-    sp.yaw = Math.atan2(player.x - sp.x, player.z - sp.z);
-    sp.mode = 'follow';
-    sp.workState = 'briefing';
-    sp.briefTimerMs = SPIDER_BRIEF_DURATION_MS;
-    sp.workTarget = spot;
-    sp.workProgress = 0;
-    sp.carryingItem = null;
-    sp.bouquetStage = null;
-    sp.loopCooldownMs = 0;
-    sp.idleSinceMs = this.simTimeMs;
-    sp.happyTimerMs = SPIDER_BRIEF_DURATION_MS + 300;
-    this.pendingEvents.push({
-      type: 'spiderOrdered',
-      playerId: player.id,
-      spiderId: sp.id,
-      item: spec.outputItem,
-    });
-    return true;
+    return beginSpiderWork(this.createSpiderContext(), player, sp);
   }
 
   private addGlowMushroom(player: PlayerState): void {
@@ -2991,20 +2214,7 @@ export class WorldSimulation {
   }
 
   private triggerAirTrickNow(player: PlayerState, trick: AirTrick): void {
-    const seq = (player.airTrickSeq ?? 0) + 1;
-    player.airTrick = trick;
-    player.airTrickSeq = seq;
-    player.pendingAirTrick = null;
-    player.vy = Math.max(player.vy, 1.0);
-    this.pendingEvents.push({ type: 'trickPerformed', playerId: player.id, trick });
-  }
-
-  private getTrampolineCenter(ix: number, iy: number, iz: number): { cx: number; cz: number } {
-    const corner = this.blockRotations.get(`${ix},${iy},${iz}`) ?? 0;
-    if (corner === 1) return { cx: ix, cz: iz + 1 };
-    if (corner === 2) return { cx: ix, cz: iz };
-    if (corner === 3) return { cx: ix + 1, cz: iz };
-    return { cx: ix + 1, cz: iz + 1 };
+    performAirTrickNow(this.createPlayerPhysicsContext(), player, trick);
   }
 
   private createDayNightContext(): DayNightContext {
@@ -3117,35 +2327,7 @@ export class WorldSimulation {
   }
 
   private releasePersonalSpiderToWild(player: PlayerState): void {
-    if (!player.personalSpiderId) return;
-    const ps = this.personalSpiders.get(player.personalSpiderId);
-    player.personalSpiderId = null;
-    if (!ps) return;
-    this.personalSpiders.delete(ps.id);
-    const spiderColor = ps.spiderColor ?? 'purple';
-    const role = ps.role ?? 'trampoline';
-    const groundY = this.getSpiderSupportY(ps.x, ps.y, ps.z);
-    const ws: WorldSpider = {
-      id: ps.id,
-      x: ps.x,
-      y: groundY,
-      z: ps.z,
-      yaw: Math.atan2(player.x - ps.x, player.z - ps.z),
-      homeX: ps.x,
-      homeY: groundY,
-      homeZ: ps.z,
-      spiderColor,
-      role,
-      hat: ps.hat ?? SPIDER_ROLE_HATS[role],
-      color: SPIDER_COLOR_HEX[spiderColor],
-      nocturnal: ps.spiderColor === 'glow',
-      locomotion: 'walk',
-      rappelAnchor: null,
-      wanderTarget: null,
-      wanderPauseMs: 1200,
-    };
-    this.worldSpiders.set(ws.id, ws);
-    this.pendingEvents.push({ type: 'spiderReleased', playerId: player.id, spiderId: ws.id });
+    releaseSpiderToWild(this.createSpiderContext(), player);
   }
 
   private spawnNightFireflies(): void {
@@ -3283,754 +2465,31 @@ export class WorldSimulation {
   }
 
   private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {
-    if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
-      this.pendingEvents.push({
-        type: 'rejected',
-        playerId: player.id,
-        action: 'feedSpider',
-        reason: 'already_has_spider',
-      });
-      return;
-    }
-    if (player.lure) return;
-    if ((ws.grumpyUntilDay ?? 0) > this.dayCount) {
-      this.showWorldSpiderWantedFlower(player, ws);
-      return;
-    }
-    const wantedColor = ws.spiderColor ?? 'purple';
-    const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
-    if (flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
-      this.showWorldSpiderWantedFlower(player, ws);
-      return;
-    }
-    this.addInventory(player, neededFlower, -1);
-    player.moveTarget = null;
-    player.moving = false;
-    player.sleeping = false;
-    player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
-    ws.wanderTarget = null;
-    ws.wanderPauseMs = SPIDER_LURE_DURATION_MS + 500;
-    ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
-    player.lure = {
-      spiderId: ws.id,
-      flower: neededFlower,
-      flowerColor: wantedColor,
-      stage: 'approach',
-      stageMs: 0,
-      totalMs: 0,
-    };
+    startAdoptWorldSpider(this.createSpiderContext(), player, ws, flower);
   }
 
   private updatePlayerLure(player: PlayerState, dtMs: number, dtSec: number): void {
-    const lure = player.lure;
-    if (!lure) return;
-    const ws = this.worldSpiders.get(lure.spiderId);
-    if (!ws || this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
-      player.lure = null;
-      return;
-    }
-    lure.totalMs += dtMs;
-    lure.stageMs += dtMs;
-    player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
-    ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
-    ws.wanderTarget = null;
-    ws.wanderPauseMs = 1500;
-
-    if (lure.totalMs < 900) {
-      lure.stage = 'approach';
-      const dist = Math.hypot(player.x - ws.x, player.z - ws.z);
-      if (dist > 0.95) {
-        this.stepSpiderTowards(ws, player.x, player.z, 1.4, dtSec);
-      }
-    } else if (lure.totalMs < 1500) {
-      lure.stage = 'sniff';
-    } else if (lure.totalMs < 1900) {
-      lure.stage = 'eat';
-    } else if (lure.totalMs < SPIDER_LURE_DURATION_MS) {
-      lure.stage = 'joy';
-    } else {
-      // Complete adoption warmly!
-      player.lure = null;
-      this.worldSpiders.delete(ws.id);
-      const role = ws.role ?? 'trampoline';
-      const ps: PersonalSpider = {
-        id: ws.id,
-        ownerId: player.id,
-        x: ws.x,
-        y: ws.y,
-        z: ws.z,
-        yaw: Math.atan2(player.x - ws.x, player.z - ws.z),
-        color: ws.color ?? SPIDER_COLOR_HEX[lure.flowerColor],
-        spiderColor: lure.flowerColor,
-        role,
-        hat: ws.hat ?? SPIDER_ROLE_HATS[role],
-        locomotion: 'walk',
-        rappelAnchor: null,
-        happyTimerMs: 2400,
-        level: 0,
-        xp: 0,
-        mode: 'follow',
-        workState: 'idle',
-        petCount: 0,
-        idleSinceMs: this.simTimeMs,
-        bouquetStage: null,
-        loopWork: false,
-      };
-      this.personalSpiders.set(ps.id, ps);
-      player.personalSpiderId = ps.id;
-      this.pendingEvents.push({
-        type: 'spiderAdopted',
-        playerId: player.id,
-        spiderId: ps.id,
-        flowerColor: lure.flowerColor,
-      });
-    }
+    advancePlayerLure(this.createSpiderContext(), player, dtMs, dtSec);
   }
 
-  /** Deterministically regrows a picked flower of the exact same color elsewhere on a sunny grass spot. */
   private regrowFlowerElsewhere(flowerBlock: BlockType, avoidX: number, avoidZ: number): void {
-    let seed = (this.tickCount * 2654435761 + avoidX * 73856093 + avoidZ * 19349663) >>> 0;
-    const rand = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    for (let attempt = 0; attempt < 48; attempt++) {
-      const rx = 4 + Math.floor(rand() * (this.worldWidthX - 8));
-      const rz = 4 + Math.floor(rand() * (this.worldWidthZ - 8));
-      if (Math.hypot(rx - avoidX, rz - avoidZ) < 5) continue;
-      const gy = this.findSurfaceY(rx, rz);
-      if (gy < 2 || gy + 1 >= WORLD_HEIGHT) continue;
-      if (this.getBlock(rx, gy - 1, rz) !== 'grass') continue;
-      if (this.getBlock(rx, gy, rz) !== 'air') continue;
-      const nearWater =
-        isWaterBlock(this.getBlock(rx + 1, gy - 1, rz)) ||
-        isWaterBlock(this.getBlock(rx - 1, gy - 1, rz)) ||
-        isWaterBlock(this.getBlock(rx, gy - 1, rz + 1)) ||
-        isWaterBlock(this.getBlock(rx, gy - 1, rz - 1));
-      if (nearWater) continue;
-      this.setBlock(rx, gy, rz, flowerBlock);
-      return;
-    }
-  }
-
-  /**
-   * Unified grounded spider movement with vertical wall climbing UP and silk-thread rappelling DOWN.
-   * Spiders NEVER jump or teleport vertically across cliffs or drops!
-   */
-  private stepSpiderTowards(
-    spider: SpiderBase,
-    targetX: number,
-    targetZ: number,
-    speed: number,
-    dtSec: number
-  ): { arrived: boolean; blocked: boolean } {
-    // Active vertical wall climb UP
-    if (spider.locomotion === 'climb_up' && spider.climbTargetY !== undefined && spider.climbTargetXZ) {
-      spider.y = Math.min(spider.climbTargetY, spider.y + SPIDER_CLIMB_SPEED * dtSec);
-      if (spider.y >= spider.climbTargetY - 0.01) {
-        spider.x = spider.climbTargetXZ.x;
-        spider.z = spider.climbTargetXZ.z;
-        spider.y = spider.climbTargetY;
-        spider.locomotion = 'walk';
-        spider.climbTargetY = undefined;
-        spider.climbTargetXZ = null;
-      }
-      return { arrived: false, blocked: false };
-    }
-
-    // Active vertical silk-thread rappel DOWN
-    if (spider.locomotion === 'rappel_down' && spider.rappelAnchor) {
-      const targetY = this.findFloorBelow(spider.x, spider.z, spider.y - 0.05, true);
-      spider.y = Math.max(targetY, spider.y - SPIDER_RAPPEL_SPEED * dtSec);
-      if (spider.y <= targetY + 0.01) {
-        spider.y = targetY;
-        spider.locomotion = 'walk';
-        spider.rappelAnchor = null;
-      }
-      return { arrived: false, blocked: false };
-    }
-
-    const dx = targetX - spider.x;
-    const dz = targetZ - spider.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist <= 0.25) {
-      spider.locomotion = 'walk';
-      return { arrived: true, blocked: false };
-    }
-
-    const step = Math.min(dist, speed * dtSec);
-    const nx = Math.max(1.2, Math.min(this.worldWidthX - 1.2, spider.x + (dx / dist) * step));
-    const nz = Math.max(1.2, Math.min(this.worldWidthZ - 1.2, spider.z + (dz / dist) * step));
-    const ix = Math.floor(nx);
-    const iz = Math.floor(nz);
-    const sx = Math.floor(spider.x);
-    const sz = Math.floor(spider.z);
-    const curY = Math.max(1, Math.floor(spider.y + 0.01));
-
-    const atCur = this.getBlock(ix, curY, iz);
-    const atSpider = this.getBlock(sx, curY, sz);
-    const belowSpider = curY > 0 ? this.getBlock(sx, curY - 1, sz) : 'stone';
-    const onCloud = belowSpider === 'cloud' || atSpider === 'cloud';
-    const inCanopyOrOnTrunk =
-      belowSpider === 'leaves' ||
-      atSpider === 'leaves' ||
-      belowSpider === 'tree_trunk' ||
-      belowSpider === 'wood';
-
-    spider.yaw = Math.atan2(dx, dz);
-
-    // Case A: Cloud ahead — spiders may walk freely ON clouds once up there, NEVER climb up onto clouds!
-    if (atCur === 'cloud') {
-      if (!onCloud) {
-        return { arrived: false, blocked: true };
-      }
-      if (curY + 1 < WORLD_HEIGHT && !isSolidBlock(this.getBlock(ix, curY + 1, iz))) {
-        spider.locomotion = 'walk';
-        spider.rappelAnchor = null;
-        spider.x = nx;
-        spider.z = nz;
-        spider.y = curY + 1;
-        return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
-      }
-      return { arrived: false, blocked: true };
-    }
-
-    // Case B: Solid climbable non-cloud wall ahead (stone, dirt, grass, wood trunk, etc.)
-    if (this.isSpiderClimbableWall(atCur)) {
-      let topY = curY;
-      while (topY < WORLD_HEIGHT && this.isSpiderClimbableWall(this.getBlock(ix, topY, iz))) {
-        topY++;
-      }
-      if (topY >= WORLD_HEIGHT || isSolidBlock(this.getBlock(ix, topY, iz))) {
-        return { arrived: false, blocked: true };
-      }
-      if (
-        isWaterBlock(this.getBlock(ix, topY, iz)) ||
-        isWaterBlock(this.getBlock(ix, topY - 1, iz))
-      ) {
-        return { arrived: false, blocked: true };
-      }
-      // Require an unobstructed vertical climb shaft along the spider's side of the wall
-      for (let y = curY; y < topY; y++) {
-        if (isSolidBlock(this.getBlock(sx, y, sz))) {
-          return { arrived: false, blocked: true };
-        }
-      }
-      // Snap yaw perpendicularly INTO the wall face so head points straight UP and belly lies flat against the wall
-      const cxDelta = ix - sx;
-      const czDelta = iz - sz;
-      if (cxDelta !== 0 && czDelta === 0) {
-        spider.yaw = cxDelta > 0 ? Math.PI / 2 : -Math.PI / 2;
-      } else if (czDelta !== 0 && cxDelta === 0) {
-        spider.yaw = czDelta > 0 ? 0 : Math.PI;
-      } else if (Math.abs(dx) >= Math.abs(dz)) {
-        spider.yaw = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
-      } else {
-        spider.yaw = dz >= 0 ? 0 : Math.PI;
-      }
-      spider.locomotion = 'climb_up';
-      spider.climbTargetY = topY;
-      spider.climbTargetXZ = { x: nx, z: nz };
-      return { arrived: false, blocked: false };
-    }
-
-    // Case C: Non-solid ahead (air, leaves, flowers, etc.) — free movement inside non-wood tree canopy!
-    if (atCur === 'leaves' && inCanopyOrOnTrunk) {
-      spider.locomotion = 'walk';
-      spider.rappelAnchor = null;
-      spider.x = nx;
-      spider.z = nz;
-      spider.y = curY;
-      return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
-    }
-
-    // Strictly scan downward from current level (never teleport upward onto clouds/overhangs/canopies!)
-    const nextFloor = this.findFloorBelow(nx, nz, curY - 1, inCanopyOrOnTrunk);
-
-    if (
-      isWaterBlock(this.getBlock(ix, nextFloor, iz)) ||
-      isWaterBlock(this.getBlock(ix, nextFloor - 1, iz))
-    ) {
-      return { arrived: false, blocked: true };
-    }
-
-    if (nextFloor < spider.y - 0.15) {
-      // Attach silk thread at the upper ledge and rappel straight down!
-      spider.locomotion = 'rappel_down';
-      spider.rappelAnchor = { x: nx, y: spider.y + 0.15, z: nz };
-      spider.x = nx;
-      spider.z = nz;
-      return { arrived: false, blocked: false };
-    }
-
-    spider.locomotion = 'walk';
-    spider.rappelAnchor = null;
-    spider.x = nx;
-    spider.z = nz;
-    spider.y = nextFloor;
-    return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
+    regrowFlowerBlockElsewhere(this.createFoliageContext(), flowerBlock, avoidX, avoidZ);
   }
 
   private updatePersonalSpider(spider: PersonalSpider, dtMs: number, dtSec: number): void {
-    if (spider.happyTimerMs > 0) {
-      spider.happyTimerMs = Math.max(0, spider.happyTimerMs - dtMs);
-    }
-    const owner = this.players.get(spider.ownerId);
-    if (!owner) return;
-
-    const workState = spider.workState ?? 'idle';
-    const role = spider.role ?? 'trampoline';
-    const spec = SPIDER_WORK_SPECS[role];
-
-    // Loving briefing pause before walking off to craft
-    if (workState === 'briefing') {
-      spider.tethered = false;
-      spider.locomotion = 'walk';
-      spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
-      spider.briefTimerMs = Math.max(0, (spider.briefTimerMs ?? SPIDER_BRIEF_DURATION_MS) - dtMs);
-      if (spider.briefTimerMs <= 0) {
-        spider.workState = 'going_to_work';
-      }
-      return;
-    }
-
-    // Visible crafting state machine: walk/climb/rappel to material (or chase live firefly!) -> work -> deliver happily!
-    if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
-      spider.tethered = false;
-      if (role === 'firefly_lamp' && spider.targetFireflyId) {
-        const ff = this.fireflies.get(spider.targetFireflyId);
-        if (ff) {
-          spider.workTarget = { x: ff.x, y: ff.y, z: ff.z };
-        }
-      }
-      const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-      const catchRadius = role === 'firefly_lamp' ? 0.9 : 0.65;
-      if (dist <= catchRadius && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
-        if (role === 'firefly_lamp' && spider.targetFireflyId) {
-          const ff = this.fireflies.get(spider.targetFireflyId);
-          if (ff) ff.caughtBySpiderId = spider.id;
-        }
-        spider.workState = 'working';
-        spider.workProgress = 0;
-        spider.happyTimerMs = 400;
-        spider.locomotion = 'walk';
-      } else {
-        this.stepSpiderTowards(spider, spider.workTarget.x, spider.workTarget.z, 3.2, dtSec);
-      }
-      return;
-    }
-
-    if (workState === 'working' && spider.workTarget) {
-      spider.tethered = false;
-      spider.locomotion = 'walk';
-      const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
-      spider.workProgress = nextProgress;
-      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-
-      // Woodcutter spider: chop trunk (0..0.64), pause respectfully (0.64..0.82), then gently plant a sapling (0.82..1.0)!
-      if (role === 'woodcutter' && spider.chopBase) {
-        const cb = spider.chopBase;
-        spider.yaw = Math.atan2(cb.x + 0.5 - spider.x, cb.z + 0.5 - spider.z);
-        if (nextProgress < 0.64) {
-          spider.plantingPhase = null;
-          const init = cb.initialCount ?? Math.max(1, cb.remaining);
-          const targetRemaining = Math.max(0, Math.ceil((1 - nextProgress / 0.64) * init));
-          if (cb.remaining > targetRemaining) {
-            const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
-              this.setBlock(cb.x, topY, cb.z, 'air');
-              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
-            }
-            cb.remaining--;
-          }
-        } else if (nextProgress < 0.82) {
-          // Ensure trunk is fully felled before pausing
-          while (cb.remaining > 0) {
-            const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
-              this.setBlock(cb.x, topY, cb.z, 'air');
-              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
-            }
-            cb.remaining--;
-          }
-          spider.plantingPhase = 'pause';
-        } else {
-          while (cb.remaining > 0) {
-            const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
-              this.setBlock(cb.x, topY, cb.z, 'air');
-              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
-            }
-            cb.remaining--;
-          }
-          spider.plantingPhase = 'plant';
-          if (!cb.planted) {
-            cb.planted = true;
-            const ground = cb.y > 0 ? this.getBlock(cb.x, cb.y - 1, cb.z) : 'air';
-            if ((ground === 'grass' || ground === 'dirt') && this.getBlock(cb.x, cb.y, cb.z) === 'air') {
-              this.setBlock(cb.x, cb.y, cb.z, 'sapling');
-              this.pendingEvents.push({
-                type: 'spiderPlantedSapling',
-                spiderId: spider.id,
-                x: cb.x,
-                y: cb.y,
-                z: cb.z,
-              });
-            }
-          }
-        }
-      } else {
-        spider.plantingPhase = null;
-        const wtx = spider.workTarget.x - spider.x;
-        const wtz = spider.workTarget.z - spider.z;
-        if (Math.hypot(wtx, wtz) > 0.08) {
-          spider.yaw = Math.atan2(wtx, wtz);
-        }
-      }
-
-      if (nextProgress >= 1) {
-        if (role === 'firefly_lamp' && spider.targetFireflyId) {
-          this.fireflies.delete(spider.targetFireflyId);
-          spider.targetFireflyId = null;
-        }
-        spider.plantingPhase = null;
-        spider.workState = 'delivering';
-        spider.carryingItem = spec.outputItem;
-        spider.happyTimerMs = 1000;
-      }
-      return;
-    }
-
-    // Autonomous 4-flower bouquet & water-vase surprise gift for loved idle pet spiders!
-    if (workState === 'bouquet_gathering') {
-      spider.tethered = false;
-      const stage = spider.bouquetStage ?? 'flower_red';
-      if (stage === 'deliver') {
-        const dist = Math.hypot(owner.x - spider.x, owner.z - spider.z);
-        if (
-          (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
-          owner.ridingBalloonId
-        ) {
-          this.addInventory(owner, 'flower_vase', 1);
-          spider.workState = 'idle';
-          spider.bouquetStage = null;
-          spider.workTarget = null;
-          spider.carryingItem = null;
-          spider.idleSinceMs = this.simTimeMs;
-          spider.happyTimerMs = 2400;
-          this.pendingEvents.push({
-            type: 'spiderWorkDone',
-            playerId: owner.id,
-            spiderId: spider.id,
-            item: 'flower_vase',
-            count: 1,
-          });
-        } else {
-          this.stepSpiderTowards(spider, owner.x, owner.z, 4.2, dtSec);
-        }
-        return;
-      }
-      if (!spider.workTarget) {
-        const blocks: BlockType[] =
-          stage === 'vase' ? ['water', 'stone'] : [stage];
-        spider.workTarget = this.findNearbyMaterialSpot(spider.x, spider.z, blocks);
-      }
-      const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-      if (dist <= 0.75 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
-        spider.workTarget = null;
-        spider.happyTimerMs = 500;
-        const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
-          'flower_red',
-          'flower_yellow',
-          'flower_blue',
-          'flower_purple',
-          'vase',
-          'deliver',
-        ];
-        const nextStage = order[order.indexOf(stage) + 1] ?? 'deliver';
-        spider.bouquetStage = nextStage;
-        spider.carryingItem = nextStage === 'deliver' ? 'flower_vase' : stage === 'vase' ? 'flower_vase' : stage;
-      } else {
-        this.stepSpiderTowards(spider, spider.workTarget.x, spider.workTarget.z, 2.9, dtSec);
-      }
-      return;
-    }
-
-    if (workState === 'delivering') {
-      const dist = Math.hypot(owner.x - spider.x, owner.z - spider.z);
-      if (
-        (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
-        owner.ridingBalloonId
-      ) {
-        this.addInventory(owner, spec.outputItem, spec.outputCount);
-        owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
-        spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
-        spider.workState = 'idle';
-        spider.workTarget = null;
-        spider.workProgress = 0;
-        spider.carryingItem = null;
-        spider.chopBase = null;
-        spider.locomotion = 'walk';
-        spider.rappelAnchor = null;
-        spider.idleSinceMs = this.simTimeMs;
-        spider.loopCooldownMs = spider.loopWork ? SPIDER_LOOP_COOLDOWN_MS : 0;
-        spider.happyTimerMs = 1800;
-        this.pendingEvents.push({
-          type: 'spiderWorkDone',
-          playerId: owner.id,
-          spiderId: spider.id,
-          item: spec.outputItem,
-          count: spec.outputCount,
-        });
-      } else {
-        this.stepSpiderTowards(spider, owner.x, owner.z, 4.6, dtSec);
-      }
-      return;
-    }
-
-    // Looped task auto-restart after short happy pause
-    if (spider.loopWork && (spider.loopCooldownMs ?? 0) > 0 && !owner.ridingBalloonId) {
-      spider.loopCooldownMs = Math.max(0, (spider.loopCooldownMs ?? 0) - dtMs);
-      if (spider.loopCooldownMs <= 0) {
-        this.startSpiderWork(owner, spider);
-        return;
-      }
-    }
-
-    const mode = spider.mode ?? 'follow';
-    if (mode === 'stay') {
-      spider.tethered = false;
-      spider.locomotion = 'walk';
-      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-      return;
-    }
-
-    // Start autonomous 4-flower bouquet surprise if petted & idle for a while!
-    if (
-      !spider.loopWork &&
-      !owner.ridingBalloonId &&
-      (spider.petCount ?? 0) >= 1 &&
-      this.simTimeMs - (spider.idleSinceMs ?? 0) >= BOUQUET_IDLE_DELAY_MS
-    ) {
-      spider.workState = 'bouquet_gathering';
-      spider.bouquetStage = 'flower_red';
-      spider.workTarget = this.findNearbyMaterialSpot(spider.x, spider.z, ['flower_red']);
-      spider.happyTimerMs = 800;
-      return;
-    }
-
-    const groundY = this.findFloorBelow(spider.x, spider.z, owner.y - 0.05, true);
-    if (owner.ridingBalloonId) {
-      // Throw a silk thread up to the flying rider and dangle gently underneath!
-      spider.tethered = true;
-      spider.locomotion = 'tethered';
-      spider.rappelAnchor = null;
-      const blendXZ = Math.min(1, dtSec * 4.5);
-      const blendY = Math.min(1, dtSec * 5.5);
-      spider.x += (owner.x - spider.x) * blendXZ;
-      spider.z += (owner.z - spider.z) * blendXZ;
-      const targetY = Math.max(groundY + 0.12, owner.y - 1.35);
-      spider.y += (targetY - spider.y) * blendY;
-      spider.yaw = owner.yaw;
-      return;
-    }
-
-    spider.tethered = false;
-    const targetX = owner.x - Math.sin(owner.yaw) * 1.1 + 0.5;
-    const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
-    const dist = Math.hypot(targetX - spider.x, targetZ - spider.z);
-    if (dist > 0.6 || spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
-      this.stepSpiderTowards(spider, targetX, targetZ, Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)), dtSec);
-    }
+    advancePersonalSpider(this.createSpiderContext(), spider, dtMs, dtSec);
   }
 
   private updateWorldSpider(spider: WorldSpider, dtMs: number, dtSec: number): void {
-    // During Night Mode, participating daytime spiders gather to knit, walk a serenade lap, and hang in cocoons!
-    if (
-      this.nightBalloon &&
-      (this.nightBalloon.phase === 'knitting' ||
-        this.nightBalloon.phase === 'serenade' ||
-        this.nightBalloon.phase === 'floating')
-    ) {
-      const nb = this.nightBalloon;
-      const idx = nb.spiderIds.indexOf(spider.id);
-      if (idx !== -1) {
-        const count = Math.max(1, nb.spiderIds.length);
-        const angle = (idx / count) * Math.PI * 2;
-        if (nb.phase === 'knitting') {
-          const rx = nb.x + Math.cos(angle) * 1.45;
-          const rz = nb.z + Math.sin(angle) * 1.45;
-          const dist = Math.hypot(rx - spider.x, rz - spider.z);
-          if (dist > 0.35) {
-            this.stepSpiderTowards(spider, rx, rz, 2.2, dtSec);
-          } else {
-            spider.x += (rx - spider.x) * Math.min(1, dtSec * 8);
-            spider.z += (rz - spider.z) * Math.min(1, dtSec * 8);
-            spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-            spider.yaw = Math.atan2(nb.x - spider.x, nb.z - spider.z);
-            spider.locomotion = 'walk';
-            spider.rappelAnchor = null;
-          }
-        } else if (nb.phase === 'serenade') {
-          // One joyful full circle lap around the balloon playing together before sleep!
-          const lapAngle = angle + nb.progress * Math.PI * 2;
-          const rx = nb.x + Math.cos(lapAngle) * 1.85;
-          const rz = nb.z + Math.sin(lapAngle) * 1.85;
-          spider.x += (rx - spider.x) * Math.min(1, dtSec * 7);
-          spider.z += (rz - spider.z) * Math.min(1, dtSec * 7);
-          spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-          spider.yaw = Math.atan2(-Math.sin(lapAngle), Math.cos(lapAngle));
-          spider.locomotion = 'walk';
-          spider.rappelAnchor = null;
-        } else {
-          // Floating in cozy real silk cocoons suspended cleanly BELOW the big knitted balloon!
-          const cx = nb.x + Math.cos(angle) * 1.1;
-          const cz = nb.z + Math.sin(angle) * 1.1;
-          const cy = nb.y - 2.65;
-          spider.x += (cx - spider.x) * Math.min(1, dtSec * 6);
-          spider.y += (cy - spider.y) * Math.min(1, dtSec * 6);
-          spider.z += (cz - spider.z) * Math.min(1, dtSec * 6);
-          spider.yaw = angle + Math.PI;
-          spider.locomotion = 'walk';
-          spider.rappelAnchor = null;
-        }
-        return;
-      }
-    }
-
-    // Finish active vertical climb or silk rappel even during pauses
-    if (spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
-      this.stepSpiderTowards(spider, spider.wanderTarget?.x ?? spider.x, spider.wanderTarget?.z ?? spider.z, 1.6, dtSec);
-      return;
-    }
-
-    // Free-roaming gentle wandering around home area
-    if ((spider.wanderPauseMs ?? 0) > 0) {
-      spider.wanderPauseMs = Math.max(0, (spider.wanderPauseMs ?? 0) - dtMs);
-      spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-      return;
-    }
-
-    if (!spider.wanderTarget) {
-      const seedAngle = (this.tickCount * 0.6180339 + spider.homeX * 1.7 + spider.homeZ * 2.3) % (Math.PI * 2);
-      const dist = 2.2 + ((Math.floor(this.simTimeMs / 137) + Math.floor(spider.homeX * 3)) % 5);
-      const tx = Math.max(2, Math.min(this.worldWidthX - 2, spider.homeX + Math.cos(seedAngle) * dist));
-      const tz = Math.max(2, Math.min(this.worldWidthZ - 2, spider.homeZ + Math.sin(seedAngle) * dist));
-      const ty = this.findFloorBelow(tx, tz, spider.y + 2, false);
-      if (!isWaterBlock(this.getBlock(Math.floor(tx), ty, Math.floor(tz)))) {
-        spider.wanderTarget = { x: tx, z: tz };
-      } else {
-        spider.wanderPauseMs = 1200;
-      }
-      return;
-    }
-
-    const res = this.stepSpiderTowards(spider, spider.wanderTarget.x, spider.wanderTarget.z, 1.6, dtSec);
-    if (res.arrived || res.blocked) {
-      spider.wanderTarget = null;
-      spider.wanderPauseMs = res.blocked ? 1000 : 1500 + ((this.tickCount * 173) % 2000);
-    }
+    advanceWorldSpider(this.createSpiderContext(), spider, dtMs, dtSec);
   }
 
   private updateBoomerang(b: BoomerangProjectile, dtSec: number): void {
-    b.progress += dtSec / 1.5;
-    b.spin += dtSec * 22;
-    const owner = this.players.get(b.ownerId);
-    const endX = owner ? owner.x : b.startX;
-    const endY = owner ? owner.y + 0.85 : b.startY;
-    const endZ = owner ? owner.z : b.startZ;
-
-    const p = Math.min(1, b.progress);
-    // Smooth returning curve with gentle sideways arc
-    const baseX = b.startX + (endX - b.startX) * p;
-    const baseY = b.startY + (endY - b.startY) * p;
-    const baseZ = b.startZ + (endZ - b.startZ) * p;
-    const reach = Math.sin(p * Math.PI) * 9.5;
-    const side = Math.sin(p * Math.PI * 2) * 0.85;
-    const horizLen = Math.hypot(b.dirX, b.dirZ) || 1;
-    const perpX = -b.dirZ / horizLen;
-    const perpZ = b.dirX / horizLen;
-
-    b.x = baseX + b.dirX * reach + perpX * side;
-    b.y = Math.max(1.0, baseY + b.dirY * reach);
-    b.z = baseZ + b.dirZ * reach + perpZ * side;
-
-    // Pop the big knitted night balloon if hit by a boomerang -> wakes spiders grumpy for next day!
-    if (
-      this.nightBalloon &&
-      (this.nightBalloon.phase === 'knitting' ||
-        this.nightBalloon.phase === 'serenade' ||
-        this.nightBalloon.phase === 'floating')
-    ) {
-      const nb = this.nightBalloon;
-      if (Math.hypot(nb.x - b.x, nb.y - b.y, nb.z - b.z) < 2.2) {
-        this.pendingEvents.push({
-          type: 'balloonPopped',
-          playerId: b.ownerId,
-          balloonId: nb.id,
-          x: nb.x,
-          y: nb.y,
-          z: nb.z,
-          color: nb.color,
-        });
-        for (const sid of nb.spiderIds) {
-          const ws = this.worldSpiders.get(sid);
-          if (ws) {
-            ws.grumpyUntilDay = this.dayCount + 2; // Grumpy through the rest of tonight & tomorrow!
-            ws.locomotion = 'rappel_down';
-            ws.rappelAnchor = { x: ws.x, y: Math.max(ws.y, nb.y), z: ws.z };
-          }
-        }
-        this.nightBalloon = null;
-        this.boomerangs.delete(b.id);
-        return;
-      }
-    }
-
-    // Pop any balloon hit along the flight path (safely dismounts any rider!)
-    for (const [bid, balloon] of Array.from(this.balloons.entries())) {
-      const dist = Math.hypot(balloon.x - b.x, balloon.y - b.y, balloon.z - b.z);
-      if (dist < 1.35) {
-        if (balloon.riderId) {
-          const rider = this.players.get(balloon.riderId);
-          if (rider) {
-            rider.ridingBalloonId = null;
-            rider.vy = 0;
-          }
-        }
-        this.balloons.delete(bid);
-        this.pendingEvents.push({
-          type: 'balloonPopped',
-          playerId: b.ownerId,
-          balloonId: bid,
-          x: balloon.x,
-          y: balloon.y,
-          z: balloon.z,
-          color: balloon.color,
-        });
-      }
-    }
-
-    if (b.progress >= 1) {
-      this.boomerangs.delete(b.id);
-    }
+    advanceBoomerang(this.createPlayerPhysicsContext(), b, dtSec);
   }
 
   private updateBalloon(balloon: Balloon, dtSec: number): void {
-    const spec = BALLOON_SPECS[balloon.kind];
-    if (balloon.riderId && !balloon.active) {
-      // Hover smoothly where piloted
-      return;
-    }
-    const targetY = balloon.active
-      ? Math.min(WORLD_HEIGHT - 1.5, balloon.anchorY + spec.maxHeightOffset)
-      : balloon.anchorY + 1.2;
-
-    if (balloon.y < targetY) {
-      balloon.y = Math.min(targetY, balloon.y + spec.ascentSpeed * dtSec);
-    } else if (balloon.y > targetY) {
-      balloon.y = Math.max(targetY, balloon.y - spec.descentSpeed * dtSec);
-    }
+    advanceBalloon(balloon, dtSec);
   }
 
   getSnapshot(includeChunks: boolean, events: SimEvent[] = []): WorldSnapshot {
@@ -4203,41 +2662,6 @@ export class WorldSimulation {
    * (e.g. zero purple spiders) by reassigning wild duplicates while keeping every spider & role intact.
    */
   private ensureAllDaySpiderColorsPresent(): void {
-    const dayColors: ('red' | 'yellow' | 'blue' | 'purple')[] = ['red', 'yellow', 'blue', 'purple'];
-    const counts: Record<'red' | 'yellow' | 'blue' | 'purple', number> = {
-      red: 0,
-      yellow: 0,
-      blue: 0,
-      purple: 0,
-    };
-    const countColor = (c?: string) => {
-      if (c === 'red' || c === 'yellow' || c === 'blue' || c === 'purple') counts[c]++;
-    };
-    for (const sp of this.worldSpiders.values()) {
-      if (!sp.nocturnal) countColor(sp.spiderColor);
-    }
-    for (const sp of this.personalSpiders.values()) {
-      if (sp.spiderColor !== 'glow') countColor(sp.spiderColor);
-    }
-    const wildList = Array.from(this.worldSpiders.values()).filter((sp) => !sp.nocturnal);
-    for (const missing of dayColors) {
-      if (counts[missing] > 0) continue;
-      // Pick a wild spider from the most over-represented color (>= 2)
-      let donorColor: 'red' | 'yellow' | 'blue' | 'purple' | null = null;
-      let maxCount = 1;
-      for (const c of dayColors) {
-        if (counts[c] > maxCount) {
-          maxCount = counts[c];
-          donorColor = c;
-        }
-      }
-      if (!donorColor) break;
-      const donor = wildList.find((sp) => sp.spiderColor === donorColor);
-      if (!donor) continue;
-      donor.spiderColor = missing;
-      donor.color = SPIDER_COLOR_HEX[missing];
-      counts[donorColor]--;
-      counts[missing]++;
-    }
+    repairDaySpiderColors(this.worldSpiders, this.personalSpiders);
   }
 }
