@@ -35,15 +35,15 @@ export type DirtyChunkSignal = string[] | 'all' | null;
 const P2P_APP_ID = 'spinnenland-p2p-v1';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-function generateRoomCode(): string {
-  const bytes = new Uint8Array(4);
+function generateRoomCode(length = 10): string {
+  const bytes = new Uint8Array(length);
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
     crypto.getRandomValues(bytes);
   } else {
-    for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 256);
+    for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
   }
   let code = '';
-  for (let i = 0; i < 4; i++) code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length];
+  for (let i = 0; i < length; i++) code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length];
   return code;
 }
 
@@ -874,7 +874,7 @@ export async function createGameAdapter(): Promise<GameAdapter> {
   // 1. Direct WebRTC P2P join link (?p2p=XXXX) skips LAN probe immediately
   const rawP2p = new URLSearchParams(window.location.search).get('p2p');
   if (rawP2p) {
-    const code = rawP2p.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    const code = rawP2p.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
     if (code.length > 0) {
       return new P2pClientAdapter(code);
     }

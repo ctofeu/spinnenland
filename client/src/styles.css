@@ -354,9 +354,9 @@ body {
 }
 
 .room-code-pill {
-  font-size: 24px;
+  font-size: clamp(16px, 4.5vw, 22px);
   font-weight: 900;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.14em;
   background: #ffecb3;
   color: #3a2d22;
   padding: 6px 18px;
