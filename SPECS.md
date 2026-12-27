@@ -61,7 +61,7 @@
   - Doppelklick / `Space` im Wasser macht einen normalen fröhlichen Hüpfer ans Ufer; kein Ertrinken, kein Fallschaden.
 - **3D-Ballonflug:**
   - Smooth geglättete 60-FPS-Geschwindigkeitsphysik mit gleichzeitigem horizontalen und vertikalen Fliegen (kein Aussteigen durch `WASD`); die **Körperausrichtung bleibt beim Fliegen fix** (reine Bewegungsrichtung).
-  - Hoch-/Runtersteigen und Landen funktionieren immer; für **horizontale Bewegung in der Luft** braucht die Figur einen von der eigenen Spinne gewebten **Seiden-Fächer** (`silk_fan`, `1× Seide`). Ohne Fächer sind die horizontalen Pfeile ausgegraut und das Spinnen-Icon pulsiert als Hinweis.
+  - Hoch-/Runtersteigen und Landen funktionieren immer; für **horizontale Bewegung in der Luft** braucht die Figur einen von der eigenen Spinne gewebten **Seiden-Fächer** (`silk_fan`). Ohne Fächer sind die horizontalen Pfeile ausgegraut und das Spinnen-Icon pulsiert als Hinweis.
   - Statt mit den Beinen zu zappeln, bleiben die Beine ruhig und die Figur fächert mit den Armen und dem 3D-Seiden-Fächer in der Luft.
   - Im Ballon erscheinen ruhige, per Pointer-Capture gehaltene kamera-relative Pfeil-Icons nahe der Figur (horizontal, höher, tiefer/landen, absteigen), zusätzlich Tastatur (`WASD`/Pfeile, `E`/`Space` hoch, `Q`/`Shift` runter).
   - Sanftes automatisches Landen/Absteigen bei Bodenkontakt.
@@ -70,6 +70,7 @@
   - **Miniatur-Figur-Customizer:** Das Design-Icon zeigt die eigene aktuelle Figur in klein; beim Klicken klappt ein Icon-Panel auf mit **sprechenden Kategorie-Symbolen** (T-Shirt, Hose, Gesicht — auch ohne Lesen sofort verständlich) für Pulloverfarbe, Hut-/Hosenfarbe, Hautton, Hut-Stil (`cap`, `crown`, `beanie`, `ears`, `none`) und Gesicht (`smile`, `glasses`, `blush`, `star`).
   - **Spinnen-Icon:** Das Spinnen-Icon oben links ruft ausschließlich die eigene Spinne her (`0/1` vor Adoption, farbiger Punkt nach Adoption). Das **Befehls-Popover** (Auftrag, Streicheln, Folgen/Warten, Freilassen) öffnet sich per Klick **direkt bei der eigenen Spinne in der 3D-Welt**.
   - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
+  - **Info-Modal (`ⓘ`):** Unauffälliges Icon oben rechts mit MIT-Lizenzhinweis, Kontakt (`code@ctof.eu`) und Links zu `impressum.html` sowie `datenschutz.html` (beide mit `noindex`).
 
 ## 4. Welt, Ressourcen & Crafting
 - **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras (nur **Erde** im Inventar — Abbauen von Gras liefert Erde, und offen liegende Erde bewächst sich von selbst wieder mit Gras nach `8 s`), Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), **schlanke Bäume** aus schmalem Holzstamm (`wood`) mit **luftiger Blätterkrone** (`leaves`, Alpha-Cutout ohne Fenster-Artefakte; ohne Stamm lösen sich die Blätter auf und werfen **Baum-Setzlinge** `sapling` ab, die auf Gras/Erde nach `10 s` wieder zum Baum heranwachsen), **Holz-Bauteile** (**Wand** `wood_wall`, **Fenster** `wood_window`, **auf-/zuklappbare Tür** `wood_door`, **3D-Treppe** `wood_stairs`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, leichtes Verlassen per Richtung/Steuerung + **Kunststücke in der Luft** per Doppelklick/`Space`: `frontflip → spin → star` mit Glitzer), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen), **Boomerang** (`boomerang`, fliegt im Bogen zurück, wird nie verbraucht und lässt **Ballons sicher zerplatzen**) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`, gepflückte Blumen wachsen in derselben Farbe woanders wieder nach). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
@@ -108,17 +109,11 @@
   - Sauberes Ende schreibt finalen Snapshot und räumt Temp-Datei auf.
   - Absturz-Erkennung beim Neustart bietet Wiederherstellung des neueren Autosaves an.
 
-## 7. Festgelegte v1-Werte, Ausbaupunkte & Nicht-Ziele
+## 7. Festgelegte v1-Werte & Nicht-Ziele
 - **Festgelegte v1-Konstanten (`shared/src/constants.ts`):**
   - Welt: `80×80×24` (`CHUNK_SIZE = 16`, `5×5` Chunks), `PLAYER_HEIGHT = 1.2`, Tick-Rate `15 Hz`.
-  - Aktionsradien: Platzieren/Abbauen/Interagieren `4.5`, Seidenball-Einsammeln `1.2`.
+  - Aktionsradien: Platzieren/Abbauen/Interagieren `4.5`.
   - Eingabe: Hold-to-Mine `450 ms`, Doppelklick-Fenster `350 ms`, Auto-Fallback nach `5` blockierten Aktionen in `15 s` oder `20 s` Inaktivität nach Fehlschlag.
   - Spinnen/Blumen: max. `1` persönliche Spinne (freilassbar), `7` freie Rollen, `4` Blumen-/Spinnen-/Malfarben (`Rot, Gelb, Blau, Lila`).
   - Wasser/Autosave: max. `8` Sprudelquellen (`water`), 3 Stärken (`8 / 20 / 36` Blöcke Budget), `WADE_SPEED = 3.2`, Gras-Nachwuchs nach `GRASS_GROW_DELAY_MS = 8000`, Setzlings-Wachstum nach `SAPLING_GROW_DELAY_MS = 10000`, `HOTBAR_SLOT_COUNT = 8`, Autosave alle `15 s`.
-- **Verbleibende Ausbaupunkte (nach v1):**
-  - Optionales Single-Executable-Binary für den Offline-LAN-Host (Bun `--compile` / Node SEA) sowie optional eigene Signaling-Relay-URL für den P2P-Modus.
-  - Ballon-Traglast als echte Transport-Mechanik für Blöcke/Objekte sowie Einsammeln/Abbauen platzierter Ballons im Abbau-Modus.
-  - LAN-Save-Import und Crash-Recovery-Auswahl als Icons direkt im Browser-HUD.
-  - Freie Kamera: echtes Panning weg von der Figur und 2-Finger-Pinch-Zoom auf Touchgeräten.
-  - Praxistest auf Android & iPhone/iPad.
 - **Nicht-Ziele:** Keine Mods, keine Text-Menüs, keine Schadens-/Kampfmechanik, keine Geysire.
