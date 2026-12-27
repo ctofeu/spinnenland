@@ -1029,15 +1029,16 @@ export class WorldSimulation {
       }
 
       case 'doubleClickJump': {
-        // Mid-air on a trampoline bounce -> perform a playful cycling air trick!
+        // Mid-air on a trampoline bounce -> queue cycling air trick for the highest point (apex)!
         if (player.onTrampolineJump && !player.onGround && !player.onLadder && !player.ridingBalloonId) {
           const tricks: AirTrick[] = ['frontflip', 'spin', 'star'];
-          const seq = (player.airTrickSeq ?? 0) + 1;
-          const trick = tricks[(seq - 1) % tricks.length];
-          player.airTrick = trick;
-          player.airTrickSeq = seq;
-          player.vy = Math.max(player.vy, 2.5);
-          this.pendingEvents.push({ type: 'trickPerformed', playerId, trick });
+          const nextSeq = (player.airTrickSeq ?? 0) + 1;
+          const trick = tricks[(nextSeq - 1) % tricks.length];
+          if (player.vy <= 2.4 && player.vy >= -2.4) {
+            this.triggerAirTrickNow(player, trick);
+          } else {
+            player.pendingAirTrick = trick;
+          }
           return;
         }
         // While airborne, clicks have NO effect per SPECS.md
@@ -1078,14 +1079,15 @@ export class WorldSimulation {
           dx /= len;
           dz /= len;
           player.yaw = Math.atan2(dx, dz);
+          player.pendingAirTrick = null;
           this.jumpDirByPlayer.set(playerId, { x: dx * 1.15, z: dz * 1.15 });
           return;
         }
-        const seq = (player.airTrickSeq ?? 0) + 1;
-        player.airTrick = command.trick;
-        player.airTrickSeq = seq;
-        player.vy = Math.max(player.vy, 2.8);
-        this.pendingEvents.push({ type: 'trickPerformed', playerId, trick: command.trick });
+        if (player.vy <= 2.4 && player.vy >= -2.4) {
+          this.triggerAirTrickNow(player, command.trick);
+        } else {
+          player.pendingAirTrick = command.trick;
+        }
         return;
       }
 
@@ -2680,13 +2682,19 @@ export class WorldSimulation {
     const blockUnderFeet = this.getBlock(Math.floor(player.x), Math.floor(player.y - 0.25), Math.floor(player.z));
     const ladderBelow = blockUnderFeet === 'ladder' || blockUnderFeet === 'rope';
 
-    // Bouncy Web Trampoline! Launches player joyfully upward whenever feet touch it
+    // Bouncy Web Trampoline! Gently centers entry bounces so players land ON the 2x2 web instead of flying over it!
     const feetBlockNow = this.getBlock(Math.floor(player.x), Math.floor(player.y + 0.12), Math.floor(player.z));
     if (
       !player.ridingBalloonId &&
       feetBlockNow === 'web_trampoline' &&
       player.vy <= 0.2
     ) {
+      const wasBouncing = Boolean(player.onTrampolineJump);
+      const tix = Math.floor(player.x);
+      const tiy = Math.floor(player.y + 0.12);
+      const tiz = Math.floor(player.z);
+      const { cx, cz } = this.getTrampolineCenter(tix, tiy, tiz);
+
       player.sleeping = false;
       player.onGround = false;
       player.onLadder = false;
@@ -2694,25 +2702,45 @@ export class WorldSimulation {
       player.onTrampolineJump = true;
       player.airTrick = null;
       player.vy = JUMP_VELOCITY * 1.48;
-      // Preserve player's intended horizontal direction so exiting the trampoline feels effortless!
-      const held = this.moveDirByPlayer.get(player.id);
-      if (held) {
-        if (held.forward !== undefined || held.turn !== undefined) {
-          const sgn = Math.abs(held.forward ?? 0) > 0.01 ? Math.sign(held.forward!) : 1;
-          const steerYaw = player.yaw + (held.turn ?? 0) * 0.35;
-          this.jumpDirByPlayer.set(player.id, { x: Math.sin(steerYaw) * sgn, z: Math.cos(steerYaw) * sgn });
-        } else if (Math.abs(held.dx) > 0.01 || Math.abs(held.dz) > 0.01) {
-          this.jumpDirByPlayer.set(player.id, { x: held.dx, z: held.dz });
+
+      if (!wasBouncing) {
+        // Entry bounce: gently pull inward toward the 2x2 center so the player doesn't overshoot!
+        const toCx = cx - player.x;
+        const toCz = cz - player.z;
+        const distC = Math.hypot(toCx, toCz);
+        if (distC > 0.15) {
+          const nudge = Math.min(0.35, distC * 0.45);
+          this.jumpDirByPlayer.set(player.id, {
+            x: (toCx / distC) * nudge,
+            z: (toCz / distC) * nudge,
+          });
+        } else {
+          this.jumpDirByPlayer.delete(player.id);
         }
-      } else if (player.moveTarget) {
-        const mdx = player.moveTarget.x - player.x;
-        const mdz = player.moveTarget.z - player.z;
-        const mlen = Math.hypot(mdx, mdz);
-        if (mlen > 0.35) {
+        player.moveTarget = null;
+        this.moveDirByPlayer.delete(player.id);
+      } else {
+        // Rebound bounce: keep calm vertical bounce unless player actively steered off in mid-air
+        const held = this.moveDirByPlayer.get(player.id);
+        if (held && (Math.abs(held.forward ?? 0) > 0.1 || Math.abs(held.turn ?? 0) > 0.1 || Math.hypot(held.dx, held.dz) > 0.1)) {
+          if (held.forward !== undefined || held.turn !== undefined) {
+            const sgn = Math.abs(held.forward ?? 0) > 0.01 ? Math.sign(held.forward!) : 1;
+            const steerYaw = player.yaw + (held.turn ?? 0) * 0.35;
+            this.jumpDirByPlayer.set(player.id, { x: Math.sin(steerYaw) * sgn, z: Math.cos(steerYaw) * sgn });
+          } else {
+            this.jumpDirByPlayer.set(player.id, { x: held.dx, z: held.dz });
+          }
+        } else if (player.moveTarget && Math.hypot(player.moveTarget.x - cx, player.moveTarget.z - cz) > 1.5) {
+          const mdx = player.moveTarget.x - player.x;
+          const mdz = player.moveTarget.z - player.z;
+          const mlen = Math.hypot(mdx, mdz) || 1;
           this.jumpDirByPlayer.set(player.id, { x: mdx / mlen, z: mdz / mlen });
+        } else {
+          this.jumpDirByPlayer.delete(player.id);
         }
+        player.moveTarget = null;
       }
-      player.moveTarget = null;
+
       this.pendingEvents.push({ type: 'bounced', playerId: player.id });
       return;
     }
@@ -2754,7 +2782,12 @@ export class WorldSimulation {
         }
       }
 
+      const prevVy = player.vy;
       player.vy -= GRAVITY * dtSec;
+      // Execute queued trampoline trick cleanly right at the highest point (apex)!
+      if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.2) {
+        this.triggerAirTrickNow(player, player.pendingAirTrick);
+      }
       const nextY = player.y + player.vy * dtSec;
 
       if (player.vy <= 0 && this.hasFloorAt(player.x, nextY, player.z)) {
@@ -2765,6 +2798,7 @@ export class WorldSimulation {
         player.atChasmEdge = false;
         player.onTrampolineJump = false;
         player.airTrick = null;
+        player.pendingAirTrick = null;
         this.jumpDirByPlayer.delete(player.id);
       } else {
         player.y = nextY;
@@ -3153,6 +3187,53 @@ export class WorldSimulation {
     player.hasGlowLight = true;
   }
 
+  private triggerAirTrickNow(player: PlayerState, trick: AirTrick): void {
+    const seq = (player.airTrickSeq ?? 0) + 1;
+    player.airTrick = trick;
+    player.airTrickSeq = seq;
+    player.pendingAirTrick = null;
+    player.vy = Math.max(player.vy, 1.0);
+    this.pendingEvents.push({ type: 'trickPerformed', playerId: player.id, trick });
+  }
+
+  private getTrampolineCenter(ix: number, iy: number, iz: number): { cx: number; cz: number } {
+    const corner = this.blockRotations.get(`${ix},${iy},${iz}`) ?? 0;
+    if (corner === 1) return { cx: ix, cz: iz + 1 };
+    if (corner === 2) return { cx: ix, cz: iz };
+    if (corner === 3) return { cx: ix + 1, cz: iz };
+    return { cx: ix + 1, cz: iz + 1 };
+  }
+
+  private isPlayerInDarkness(p: PlayerState): boolean {
+    if (this.nightMode && (this.dayTime >= DAY_PHASE_DUSK_START || this.dayTime < 0.04)) {
+      return true;
+    }
+    const px = Math.floor(p.x);
+    const pz = Math.floor(p.z);
+    const startY = Math.max(1, Math.floor(p.y) + 2);
+    for (let y = startY; y < WORLD_HEIGHT; y++) {
+      const b = this.getBlock(px, y, pz);
+      if (
+        isSolidBlock(b) &&
+        b !== 'leaves' &&
+        b !== 'cloud' &&
+        b !== 'wood_window' &&
+        b !== 'wood_door' &&
+        b !== 'wood_stairs' &&
+        b !== 'wood_wall' &&
+        b !== 'sapling' &&
+        b !== 'web_trampoline' &&
+        b !== 'sleeping_bag' &&
+        b !== 'flower_vase' &&
+        b !== 'glow_mushroom' &&
+        b !== 'firefly_lamp'
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private updateGlowLights(_dtMs: number): void {
     for (const p of this.players.values()) {
       if (p.glowMushroomExpiresAt && p.glowMushroomExpiresAt.length > 0) {
@@ -3169,7 +3250,7 @@ export class WorldSimulation {
       }
       const hasLamp = (p.inventory.firefly_lamp ?? 0) > 0;
       const hasMush = (p.glowMushroomExpiresAt?.length ?? 0) > 0;
-      p.hasGlowLight = hasLamp || hasMush;
+      p.hasGlowLight = (hasLamp && this.isPlayerInDarkness(p)) || hasMush;
     }
   }
 

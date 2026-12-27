@@ -177,6 +177,7 @@ export interface PlayerState {
   sleeping?: boolean;
   onTrampolineJump?: boolean;
   airTrick?: AirTrick | null;
+  pendingAirTrick?: AirTrick | null;
   airTrickSeq?: number;
   lure?: PlayerLureState | null;
   glowMushroomExpiresAt?: number[];

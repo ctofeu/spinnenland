@@ -18,6 +18,7 @@ import type { VoxelMaterialSet } from './textures';
 
 interface PlayerRig {
   group: THREE.Group;
+  bodyPivot: THREE.Group;
   upperBody: THREE.Group;
   bodyMat: THREE.MeshLambertMaterial;
   accentMat: THREE.MeshLambertMaterial;
@@ -310,13 +311,21 @@ export class EntitiesRenderer {
     const skinMat = new THREE.MeshLambertMaterial({ color: skinColor, transparent: true, opacity: 1 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 1 });
 
+    // Center-of-mass pivot (y = 0.6) so frontflips & spins rotate around the body center, not the feet!
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.y = 0.6;
+    const bodyOffset = new THREE.Group();
+    bodyOffset.position.y = -0.6;
+    bodyPivot.add(bodyOffset);
+    group.add(bodyPivot);
+
     // Upper body pivot at hip (y = 0.34) for graceful kneeling without sinking into the ground!
     const upperBody = new THREE.Group();
     upperBody.position.y = 0.34;
     const upperOffset = new THREE.Group();
     upperOffset.position.y = -0.34;
     upperBody.add(upperOffset);
-    group.add(upperBody);
+    bodyOffset.add(upperBody);
 
     // Total height = PLAYER_HEIGHT = 1.2 blocks
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), bodyMat);
@@ -407,7 +416,7 @@ export class EntitiesRenderer {
     const rightLeg = new THREE.Mesh(legGeo, accentMat);
     rightLeg.position.set(0.11, 0.17, 0);
     rightLeg.castShadow = true;
-    group.add(leftLeg, rightLeg);
+    bodyOffset.add(leftLeg, rightLeg);
 
     const armGeo = new THREE.BoxGeometry(0.13, 0.36, 0.16);
     const leftArm = new THREE.Mesh(armGeo, bodyMat);
@@ -508,6 +517,7 @@ export class EntitiesRenderer {
     this.scene.add(group);
     return {
       group,
+      bodyPivot,
       upperBody,
       bodyMat,
       accentMat,
@@ -1282,15 +1292,16 @@ export class EntitiesRenderer {
           ? Math.min(1, (timeSec - rig.trickStartSec) / 0.65)
           : -1;
       if (trickT >= 0 && trickT < 1) {
+        rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
         if (p.airTrick === 'frontflip') {
-          rig.group.rotation.x = trickT * Math.PI * 2;
+          rig.bodyPivot.rotation.set(trickT * Math.PI * 2, 0, 0);
         } else if (p.airTrick === 'spin') {
-          rig.group.rotation.x = 0;
-          rig.group.rotation.y += trickT * Math.PI * 2;
+          rig.bodyPivot.rotation.set(0, trickT * Math.PI * 2, 0);
         } else {
-          rig.group.rotation.x = 0;
+          rig.bodyPivot.rotation.set(0, 0, 0);
         }
       } else {
+        rig.bodyPivot.rotation.set(0, 0, 0);
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
       }
       if (p.sleeping) {
@@ -1403,7 +1414,8 @@ export class EntitiesRenderer {
           rig.rightArm.rotation.z = 0;
         }
         rig.silkFan.visible = false;
-        const carryLamp = !p.sleeping && (p.inventory.firefly_lamp ?? 0) >= 1;
+        const carryLamp =
+          !p.sleeping && Boolean(p.hasGlowLight) && (p.inventory.firefly_lamp ?? 0) >= 1;
         const carryMushroom = !p.sleeping && !carryLamp && Boolean(p.hasGlowLight);
         rig.heldLamp.visible = carryLamp;
         rig.heldMushroom.visible = carryMushroom;

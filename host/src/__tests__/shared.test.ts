@@ -953,13 +953,21 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onTrampolineJump).toBe(true);
     expect(p.vy).toBeGreaterThan(9.5);
 
-    // Mid-air Space / doubleClickJump performs cycling tricks (frontflip -> spin -> star)
+    // Mid-air Space / doubleClickJump queues cycling tricks for the highest point (apex: frontflip -> spin -> star)
     sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
-    const t1 = sim.tick(TICK_INTERVAL_MS);
-    expect(t1.some((e) => e.type === 'trickPerformed' && e.trick === 'frontflip')).toBe(true);
+    let t1Events = [];
+    for (let i = 0; i < 18; i++) {
+      t1Events.push(...sim.tick(TICK_INTERVAL_MS));
+      if (t1Events.some((e) => e.type === 'trickPerformed')) break;
+    }
+    expect(t1Events.some((e) => e.type === 'trickPerformed' && e.trick === 'frontflip')).toBe(true);
     sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
-    const t2 = sim.tick(TICK_INTERVAL_MS);
-    expect(t2.some((e) => e.type === 'trickPerformed' && e.trick === 'spin')).toBe(true);
+    let t2Events = [];
+    for (let i = 0; i < 18; i++) {
+      t2Events.push(...sim.tick(TICK_INTERVAL_MS));
+      if (t2Events.some((e) => e.type === 'trickPerformed')) break;
+    }
+    expect(t2Events.some((e) => e.type === 'trickPerformed' && e.trick === 'spin')).toBe(true);
 
     // Mid-bounce moveTo steers cleanly off the trampoline onto dry ground
     sim.enqueueCommand(p.id, { type: 'moveTo', x: bx + 2.5, y: by, z: bz + 0.5 });
@@ -1758,11 +1766,28 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p1.onTrampolineJump).toBe(true);
     expect(p2.onTrampolineJump).toBe(true);
 
-    // Explicit jump trick selection & exit steering
+    // Explicit jump trick selection fires cleanly at apex & exit steering works
     sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'star' });
-    const trickEv = sim.tick(TICK_INTERVAL_MS);
+    let trickEv = [];
+    for (let i = 0; i < 18; i++) {
+      trickEv.push(...sim.tick(TICK_INTERVAL_MS));
+      if (trickEv.some((e) => e.type === 'trickPerformed')) break;
+    }
     expect(trickEv.some((e) => e.type === 'trickPerformed' && e.trick === 'star')).toBe(true);
     expect(p1.airTrick).toBe('star');
+
+    // Walking onto edge of 2x2 trampoline gently centers player ON the trampoline instead of flying over it
+    p2.x = sx + 0.1;
+    p2.y = sy;
+    p2.z = sz + 0.1;
+    p2.vy = 0;
+    p2.onGround = true;
+    p2.onTrampolineJump = false;
+    p2.moveTarget = { x: sx + 3.5, y: sy, z: sz + 3.5 };
+    for (let i = 0; i < 8; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p2.onTrampolineJump).toBe(true);
+    expect(p2.x).toBeGreaterThanOrEqual(sx);
+    expect(p2.x).toBeLessThan(sx + 2.0);
 
     // Mining ANY corner removes all 4 cells and returns 1 trampoline
     p1.x = sx + 1.5;
@@ -1993,7 +2018,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const expectedNormal = sleepStepMs / DAY_NIGHT_CYCLE_MS;
     expect(deltaSleep).toBeGreaterThan(expectedNormal * 15);
 
-    // 5. Glow mushroom temporary flashlight expires after 25s; firefly_lamp stays lit permanently
+    // 5. Glow mushroom temporary flashlight expires after 25s; firefly_lamp glows at night/in tunnels and tucks away in daylight
     p.sleeping = false;
     const mx = Math.floor(p.x) + 1;
     const my = Math.floor(p.y);
@@ -2006,6 +2031,15 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.inventory.glow_mushroom ?? 0).toBe(0);
     expect(p.hasGlowLight).toBe(false);
     p.inventory.firefly_lamp = 1;
+    const savedDayTime = sim.dayTime;
+    sim.dayTime = 0.2; // bright daylight outdoors
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.hasGlowLight).toBe(false);
+    sim.setBlock(Math.floor(p.x), Math.floor(p.y) + 2, Math.floor(p.z), 'stone'); // inside tunnel/roof
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.hasGlowLight).toBe(true);
+    sim.setBlock(Math.floor(p.x), Math.floor(p.y) + 2, Math.floor(p.z), 'air');
+    sim.dayTime = savedDayTime; // back at night outdoors
     sim.tick(TICK_INTERVAL_MS);
     expect(p.hasGlowLight).toBe(true);
 
