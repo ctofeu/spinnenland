@@ -6,12 +6,13 @@
 - **Keine Text-Menüs:** Bedienung über Icons, Farbkacheln und visuelle Zustände (Ghost, Badges).
 - **Mouse-Over-Tooltips:** Alle Schaltflächen, Kacheln und Symbole zeigen beim Überfahren mit der Maus erklärende Tooltips (für Desktop/Eltern, ohne Text-Menüs einzuführen).
 - **Kein Mod-System:** Fester, reduzierter Funktionsumfang.
-- **Netzwerk:** Lokales LAN-Multiplayer mit einem Host-Gerät, Raum-Code/QR-Code und Save-Export am Ende.
+- **Netzwerk:** Zwei gleichwertige Multiplayer-Wege mit Raum-Code/QR-Code und Save-Export: (1) **Zero-Install Browser-P2P** (WebRTC via `trystero`) direkt auf GitHub Pages (`?p2p=XXXX`) und (2) lokaler **LAN-Host** (`?room=XXXX`) für 100 % Offline-LAN.
 
 ## 2. Architektur & Plattformen
 - **Client (Browser, WebGL/Three.js + TypeScript):**
   - Läuft auf Desktop, Android und iPhone/iPad.
-  - Auslieferung wahlweise über GitHub Pages (Einzelspieler / direkter Browser-Start) oder direkt über den lokalen Webserver des LAN-Hosts (Multiplayer).
+  - Auslieferung wahlweise über GitHub Pages (Einzelspieler **oder** Zero-Install-Browser-P2P-Multiplayer per QR-Code) oder direkt über den lokalen Webserver des LAN-Hosts (100 % Offline-Multiplayer).
+  - **Browser-P2P-Host & -Client (`?p2p=XXXX`):** Ein Klick auf das QR-/Einladen-Icon im Einzelspieler startet on-demand einen WebRTC-P2P-Raum über **`trystero`** (Nostr-Signaling-Relays für den kurzen Handshake, danach direkte verschlüsselte Browser-zu-Browser-DataChannels) samt clientseitigem SVG-QR-Code (`qrcode`). Funktioniert auf **allen** Geräten (Desktop, Android, iPad/iPhone) ohne Installation. Öffnet ein anderes Gerät `?p2p=XXXX`, verbindet es sich direkt mit dem Host-Browser (gelber pulsierender Punkt während des Verbindungsaufbaus, grüner Punkt bei aktiver Verbindung). Replikationsspeicher (`RemoteWorldStore`) wird zwischen `LanGameAdapter` und `P2pClientAdapter` geteilt; auch P2P-Clients können `.spinnenland.json` exportieren.
   - Spielerfigur: ca. 1,2 Blockhöhen, sichtbar im Default, halbtransparentes Ausblenden bei blockierter Sichtlinie.
   - **Höhlen-/Sichtlinien-Cutaway:** Blöcke zwischen Kamera und Figur (z. B. Höhlendächer/-wände) werden halbtransparent und für Klicks durchlässig dargestellt.
   - Figuren blockieren **keinen** Bauplatz.
@@ -115,7 +116,7 @@
   - Spinnen/Blumen: max. `1` persönliche Spinne (freilassbar), `7` freie Rollen, `4` Blumen-/Spinnen-/Malfarben (`Rot, Gelb, Blau, Lila`).
   - Wasser/Autosave: max. `8` Sprudelquellen (`water`), 3 Stärken (`8 / 20 / 36` Blöcke Budget), `WADE_SPEED = 3.2`, Gras-Nachwuchs nach `GRASS_GROW_DELAY_MS = 8000`, Setzlings-Wachstum nach `SAPLING_GROW_DELAY_MS = 10000`, `HOTBAR_SLOT_COUNT = 8`, Autosave alle `15 s`.
 - **Verbleibende Ausbaupunkte (nach v1):**
-  - Eigenständiges Single-Executable-Binary für den LAN-Host (Node SEA / Go).
+  - Optionales Single-Executable-Binary für den Offline-LAN-Host (Bun `--compile` / Node SEA) sowie optional eigene Signaling-Relay-URL für den P2P-Modus.
   - Ballon-Traglast als echte Transport-Mechanik für Blöcke/Objekte sowie Einsammeln/Abbauen platzierter Ballons im Abbau-Modus.
   - LAN-Save-Import und Crash-Recovery-Auswahl als Icons direkt im Browser-HUD.
   - Freie Kamera: echtes Panning weg von der Figur und 2-Finger-Pinch-Zoom auf Touchgeräten.
