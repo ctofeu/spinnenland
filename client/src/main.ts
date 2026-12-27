@@ -91,6 +91,7 @@ async function bootstrap(): Promise<void> {
   let hoverHit: RayHitResult = { kind: 'none', point: gameScene.camera.position.clone() };
   let hasWalkableClouds = true;
   let lampPositions: { x: number; y: number; z: number }[] = [];
+  let fountainPositions: { x: number; y: number; z: number; strength: 1 | 2 | 3 }[] = [];
   let lastTapTime = 0;
   let lastTapX = 0;
   let lastTapY = 0;
@@ -386,7 +387,7 @@ async function bootstrap(): Promise<void> {
       sound.playSpider();
     },
     onToggleMute() {
-      sound.muted = !sound.muted;
+      sound.setMuted(!sound.muted);
       syncHud();
     },
     onCraft(recipeId) {
@@ -486,6 +487,7 @@ async function bootstrap(): Promise<void> {
       }
     }
     lampPositions = lamps;
+    fountainPositions = positions;
     entities.setFountains(positions);
   };
 
@@ -566,6 +568,15 @@ async function bootstrap(): Promise<void> {
     });
   };
 
+  const spatialVolume = (x: number, y: number, z: number, maxDist = 14): number => {
+    const me = getLocalPlayer();
+    if (!me) return 1;
+    const d = Math.hypot(x - me.x, y - me.y, z - me.z);
+    if (d >= maxDist) return 0;
+    const att = 1 - d / maxDist;
+    return att * att;
+  };
+
   const handleEvents = (events: SimEvent[]): void => {
     for (const ev of events) {
       if (ev.type === 'bedtimeReached') {
@@ -573,15 +584,51 @@ async function bootstrap(): Promise<void> {
         sound.playSpider();
         continue;
       }
-      if (ev.playerId !== adapter.playerId) continue;
+
+      const isLocal = ev.playerId === adapter.playerId;
+
+      // World-positioned events are audible (and balloon pops visible) for nearby players!
+      if (ev.type === 'placed') {
+        const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
+        if (vol > 0.03) sound.playBlockSound('place', ev.block, vol);
+        if (isLocal) fallback.recordSuccess();
+        continue;
+      }
+      if (ev.type === 'mined') {
+        const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
+        if (vol > 0.03) sound.playBlockSound('mine', ev.block, vol);
+        if (isLocal) fallback.recordSuccess();
+        continue;
+      }
+      if (ev.type === 'doorToggled') {
+        const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
+        if (vol > 0.03) sound.playBlockSound('place', 'wood_door', vol);
+        if (isLocal) fallback.recordSuccess();
+        continue;
+      }
+      if (ev.type === 'fountainToggled') {
+        const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
+        if (vol > 0.03) sound.playSplash(vol);
+        refreshFountains();
+        if (isLocal) fallback.recordSuccess();
+        continue;
+      }
+      if (ev.type === 'balloonPopped') {
+        const vol = isLocal ? 1 : spatialVolume(ev.x, ev.y, ev.z, 18);
+        if (vol > 0.03) {
+          sound.playPop(vol);
+          entities.triggerBalloonPop(ev.x, ev.y, ev.z, ev.color);
+        }
+        if (isLocal) fallback.recordSuccess();
+        continue;
+      }
+
+      if (!isLocal) continue;
       switch (ev.type) {
-        case 'placed':
         case 'balloonPlaced':
-        case 'doorToggled':
           sound.playPlace();
           fallback.recordSuccess();
           break;
-        case 'mined':
         case 'balloonCollected':
           sound.playMine();
           fallback.recordSuccess();
@@ -644,18 +691,8 @@ async function bootstrap(): Promise<void> {
           sound.playPlace();
           fallback.recordSuccess();
           break;
-        case 'fountainToggled':
-          sound.playSplash();
-          refreshFountains();
-          fallback.recordSuccess();
-          break;
         case 'boomerangThrown':
           sound.playWhoosh();
-          fallback.recordSuccess();
-          break;
-        case 'balloonPopped':
-          sound.playPop();
-          entities.triggerBalloonPop(ev.x, ev.y, ev.z, ev.color);
           fallback.recordSuccess();
           break;
         case 'saplingDropped':
@@ -1436,6 +1473,11 @@ async function bootstrap(): Promise<void> {
           entities.setGhost(null, true, timeSec);
         }
       }
+      sound.updateAmbientFountains(
+        me ? { x: me.x, y: me.y, z: me.z } : null,
+        fountainPositions,
+        dtSec
+      );
       gameScene.updateAtmosphere(
         Boolean(latestSnapshot.nightMode),
         latestSnapshot.dayTime ?? 0.15,
