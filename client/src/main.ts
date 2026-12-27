@@ -421,7 +421,9 @@ async function bootstrap(): Promise<void> {
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
       muted: sound.muted,
-      isLan: adapter.mode === 'lan',
+      sessionMode: session.mode,
+      sessionConnected: session.connected ?? true,
+      peerCount: session.peerCount ?? 0,
       roomCode: session.roomCode,
       joinUrl: session.joinUrl,
       qrSvg: session.qrSvg,
@@ -559,6 +561,7 @@ async function bootstrap(): Promise<void> {
     syncHud();
   });
 
+  adapter.onSessionChange?.(() => syncHud());
   await adapter.start();
 
   // Intercept right-click cleanly (no browser context menu)

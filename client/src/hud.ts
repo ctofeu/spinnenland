@@ -284,7 +284,9 @@ export interface HudRenderState {
   hasSilkFan: boolean;
   autoTool: ToolType;
   muted: boolean;
-  isLan: boolean;
+  sessionMode: 'local' | 'lan' | 'p2p-host' | 'p2p-client';
+  sessionConnected: boolean;
+  peerCount: number;
   roomCode: string;
   joinUrl: string;
   qrSvg: string;
@@ -1239,18 +1241,39 @@ export class HudUI {
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
     this.setTooltip(this.muteBtn, state.muted ? 'Ton einschalten' : 'Ton ausschalten');
 
-    // LAN indicator
-    this.netDot.className = `status-dot ${state.isLan ? 'online' : 'local'}`;
-    this.qrBtn.classList.toggle('hidden', !state.isLan);
-    if (state.isLan) {
+    // Session / Multiplayer indicator (LAN, Browser-P2P-Host, P2P-Client, or Local)
+    this.qrBtn.classList.remove('hidden');
+    if (state.sessionMode === 'lan') {
+      this.netDot.className = 'status-dot online';
+      this.setTooltip(this.qrBtn, 'Mitspieler einladen (QR-Code & LAN-Link)');
+    } else if (state.sessionMode === 'p2p-host') {
+      this.netDot.className = 'status-dot online';
+      this.setTooltip(
+        this.qrBtn,
+        `Browser-Host aktiv (Raum ${state.roomCode}, ${state.peerCount} Mitspieler) — QR-Code zeigen`
+      );
+    } else if (state.sessionMode === 'p2p-client') {
+      this.netDot.className = `status-dot ${state.sessionConnected ? 'online' : 'connecting'}`;
+      this.setTooltip(
+        this.qrBtn,
+        state.sessionConnected
+          ? `Verbunden mit Raum ${state.roomCode} — QR-Code zeigen`
+          : `Verbinde mit Raum ${state.roomCode}...`
+      );
+    } else {
+      this.netDot.className = 'status-dot local';
+      this.setTooltip(this.qrBtn, 'Mitspieler einladen (Browser-Raum mit QR-Code öffnen)');
+    }
+    if (state.roomCode) {
       this.qrFrame.innerHTML = state.qrSvg;
       this.roomCodePill.textContent = state.roomCode;
       this.qrLink.textContent = state.joinUrl;
       this.qrLink.href = state.joinUrl;
     }
 
-    // Host cleanup button (only shown when frozen players exist on LAN host)
-    const showCleanup = state.isLan && state.frozenCount > 0;
+    // Host cleanup button (shown when frozen players exist on LAN or Browser-P2P host)
+    const showCleanup =
+      (state.sessionMode === 'lan' || state.sessionMode === 'p2p-host') && state.frozenCount > 0;
     this.cleanupBtn.classList.toggle('hidden', !showCleanup);
     if (showCleanup) {
       this.cleanupBadge.textContent = `${state.frozenCount}`;
