@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOUQUET_IDLE_DELAY_MS,
   BALLOON_SPECS,
   BLOCK_PALETTE,
   CHUNK_VOLUME,
@@ -13,6 +14,7 @@ import {
   SAVE_FORMAT_ID,
   SAVE_VERSION,
   SPIDER_COLOR_FLOWER,
+  SPIDER_LOOP_COOLDOWN_MS,
   SPIDER_ROLE_ORDER,
   SPIDER_WORK_SPECS,
   TICK_INTERVAL_MS,
@@ -24,6 +26,14 @@ import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
 import { deserializeSave, validateSaveFile } from '@shared/saveFormat';
 import { WorldSimulation, getAutoTool } from '@shared/simulation';
 import { AutoFallbackDetector } from '../../../client/src/input';
+
+function tickLureComplete(sim: WorldSimulation) {
+  const events = [];
+  for (let i = 0; i < 25; i++) {
+    events.push(...sim.tick(100));
+  }
+  return events;
+}
 
 describe('RLE & Save Format (.spinnenland.json)', () => {
   it('round-trips chunk voxel arrays via RLE losslessly', () => {
@@ -61,7 +71,7 @@ describe('RLE & Save Format (.spinnenland.json)', () => {
       z: p1.z,
       kind: 'silk',
     });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
 
     const save = sim.exportSave();
     expect(save.format).toBe(SAVE_FORMAT_ID);
@@ -311,9 +321,9 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(wrongEv.some((e) => e.type === 'spiderWantedFlower' && e.color === sp1.spiderColor)).toBe(true);
     expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
 
-    // Right flower adopts it into personalSpiders
+    // Right flower starts kneeling luring sequence and adopts it into personalSpiders
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp1.id, flower: rightFlower });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
     expect(sim.getPersonalSpiderCount(p.id)).toBe(MAX_PERSONAL_SPIDERS_PER_PLAYER);
     expect(sim.worldSpiders.has(sp1.id)).toBe(false);
 
@@ -359,7 +369,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.z = trampolineSp.z;
     p.inventory[flower] = 1;
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: trampolineSp.id, flower });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
 
     const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
     sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
@@ -715,7 +725,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.y = fanSp.y;
     p.z = fanSp.z;
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: fanSp.id, flower: fanFlower });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
     sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
     for (let i = 0; i < 160; i++) {
       sim.tick(100);
@@ -795,7 +805,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.z = sp0.z;
     p.inventory[f0] = 1;
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp0.id, flower: f0 });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
     const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
     const startColor = spider.color;
 
@@ -1077,7 +1087,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       targetType: 'world_spider',
       targetId: wild.id,
     });
-    const adoptEv = sim.tick(TICK_INTERVAL_MS);
+    const adoptEv = tickLureComplete(sim);
     expect(adoptEv.some((e) => e.type === 'spiderAdopted' && e.flowerColor === wild.spiderColor)).toBe(true);
     expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
 
@@ -1437,7 +1447,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     p.y = wild.y;
     p.z = wild.z;
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wild.id, flower: needed });
-    sim.tick(TICK_INTERVAL_MS);
+    tickLureComplete(sim);
     const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
     pet.mode = 'follow';
     pet.locomotion = 'walk';
@@ -1761,6 +1771,89 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.getBlock(sx, sy, sz + 1)).toBe('air');
     expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('air');
     expect(p1.inventory.web_trampoline).toBe(1);
+  });
+
+  it('supports kneeling lure stages, autonomous flower-vase bouquet gift, hardhat woodcutter replanting, and looped tasks', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const woodSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'woodcutter')!;
+    expect(woodSp).toBeDefined();
+    expect(woodSp.hat).toBe('hardhat');
+
+    // 1. Kneeling lure sequence progresses approach -> sniff -> eat -> joy -> adopted
+    const flower = SPIDER_COLOR_FLOWER[woodSp.spiderColor!];
+    p.x = woodSp.x + 1.4;
+    p.y = woodSp.y;
+    p.z = woodSp.z;
+    p.inventory[flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: woodSp.id, flower });
+    sim.tick(100);
+    expect(p.lure?.stage).toBe('approach');
+    for (let i = 0; i < 10; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('sniff');
+    for (let i = 0; i < 6; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('eat');
+    for (let i = 0; i < 4; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('joy');
+    for (let i = 0; i < 5; i++) sim.tick(100);
+    expect(p.lure).toBeNull();
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // 2. Hardhat woodcutter spider chops a tree trunk piece by piece and replants a sapling!
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    const tx = Math.floor(p.x) + 3;
+    const tz = Math.floor(p.z);
+    const gy = sim.findSurfaceY(tx, tz);
+    sim.setBlock(tx, gy - 1, tz, 'grass');
+    sim.setBlock(tx, gy, tz, 'wood');
+    sim.setBlock(tx, gy + 1, tz, 'wood');
+    sim.setBlock(tx, gy + 2, tz, 'wood');
+    sim.setBlock(tx, gy + 3, tz, 'leaves');
+    pet.x = tx - 1.5;
+    pet.y = gy;
+    pet.z = tz + 0.5;
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', loop: true });
+    let sawWoodDelivery = false;
+    for (let i = 0; i < 140; i++) {
+      const ev = sim.tick(100);
+      if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'wood')) {
+        sawWoodDelivery = true;
+        break;
+      }
+    }
+    expect(sawWoodDelivery).toBe(true);
+    expect(sim.getBlock(tx, gy, tz)).toBe('sapling');
+    expect(p.inventory.wood).toBeGreaterThanOrEqual(3);
+
+    // 3. Looped task automatically restarts after SPIDER_LOOP_COOLDOWN_MS
+    expect(pet.loopWork).toBe(true);
+    for (let i = 0; i < Math.ceil((SPIDER_LOOP_COOLDOWN_MS + 500) / 100); i++) sim.tick(100);
+    expect(['briefing', 'going_to_work', 'working']).toContain(pet.workState);
+
+    // Disable loop and verify autonomous 4-flower bouquet vase gift after petting + idle delay
+    sim.enqueueCommand(p.id, { type: 'setSpiderLoop', loop: false });
+    pet.workState = 'idle';
+    pet.workTarget = null;
+    pet.idleSinceMs = -BOUQUET_IDLE_DELAY_MS;
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    sim.tick(100);
+    expect(pet.workState).toBe('bouquet_gathering');
+
+    // Place & mine flower_vase -> splits cleanly into 1 of each of the 4 flowers!
+    const vx = Math.floor(p.x) + 1;
+    const vy = Math.floor(p.y);
+    const vz = Math.floor(p.z);
+    sim.setBlock(vx, vy, vz, 'flower_vase');
+    p.inventory.flower_red = 0;
+    p.inventory.flower_yellow = 0;
+    p.inventory.flower_blue = 0;
+    p.inventory.flower_purple = 0;
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: vx, y: vy, z: vz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.flower_red).toBe(1);
+    expect(p.inventory.flower_yellow).toBe(1);
+    expect(p.inventory.flower_blue).toBe(1);
+    expect(p.inventory.flower_purple).toBe(1);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

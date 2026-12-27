@@ -29,6 +29,7 @@ const en: TranslationDict = {
     boomerang: 'Boomerang (throw to pop balloons!)',
     sapling: 'Tree Sapling (plant on grass/dirt to grow a tree!)',
     cloud: 'Cloud (walkable — fly up with a balloon!)',
+    flower_vase: "Flower Vase (splits into 4 flowers)",
   },
   tools: {
     hand: 'Hand (Interact)',
@@ -57,6 +58,7 @@ const en: TranslationDict = {
     sleeping_bag: 'Weave sleeping bag',
     balloon: 'Build balloon',
     fountain: 'Shape spring fountain',
+    woodcutter: "Collect wood & replant",
   },
   categories: {
     blocks: 'Building blocks',

@@ -29,6 +29,7 @@ const it: TranslationDict = {
     boomerang: 'Boomerang (lancialo per scoppiare i palloni!)',
     sapling: 'Alberello (piantalo su erba o terra!)',
     cloud: 'Nuvola (calpestabile — sali col pallone!)',
+    flower_vase: "Vaso di fiori (si divide in 4 fiori)",
   },
   tools: {
     hand: 'Mano (interagisci)',
@@ -57,6 +58,7 @@ const it: TranslationDict = {
     sleeping_bag: 'Tessere sacco a pelo',
     balloon: 'Costruire pallone',
     fountain: 'Modellare fontana',
+    woodcutter: "Raccogliere legno e ripiantare",
   },
   categories: {
     blocks: 'Blocchi',

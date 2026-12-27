@@ -29,6 +29,7 @@ const bg: TranslationDict = {
     boomerang: 'Бумеранг (хвърли, за да пукаш балони!)',
     sapling: 'Фиданка (засади на трева/пръст!)',
     cloud: 'Облак (ходи се по него — качи се с балон!)',
+    flower_vase: "Ваза с цветя (4 цветя)",
   },
   tools: {
     hand: 'Ръка (действие)',
@@ -57,6 +58,7 @@ const bg: TranslationDict = {
     sleeping_bag: 'Изплети спален чувал',
     balloon: 'Построй балон',
     fountain: 'Оформи фонтан',
+    woodcutter: "Събиране на дърво и засаждане",
   },
   categories: {
     blocks: 'Блокчета',

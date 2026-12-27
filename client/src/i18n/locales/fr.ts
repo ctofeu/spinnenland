@@ -29,6 +29,7 @@ const fr: TranslationDict = {
     boomerang: 'Boomerang (lancer pour éclater les ballons !)',
     sapling: 'Jeune pousse (planter sur herbe/terre pour un arbre !)',
     cloud: 'Nuage (marchable — vole jusqu’en haut en ballon !)',
+    flower_vase: "Vase de fleurs (se sépare en 4 fleurs)",
   },
   tools: {
     hand: 'Main (interagir)',
@@ -57,6 +58,7 @@ const fr: TranslationDict = {
     sleeping_bag: 'Tisser un sac de couchage',
     balloon: 'Fabriquer un ballon',
     fountain: 'Modeler une fontaine',
+    woodcutter: "Collecter du bois et replanter",
   },
   categories: {
     blocks: 'Blocs de construction',

@@ -29,6 +29,7 @@ const id: TranslationDict = {
     boomerang: 'Bumerang (lempar untuk pecahkan balon!)',
     sapling: 'Bibit pohon (tanam di rumput/tanah!)',
     cloud: 'Awan (bisa diinjak — naik dengan balon!)',
+    flower_vase: "Vas bunga (4 bunga)",
   },
   tools: {
     hand: 'Tangan (interaksi)',
@@ -57,6 +58,7 @@ const id: TranslationDict = {
     sleeping_bag: 'Menenun kantong tidur',
     balloon: 'Membuat balon',
     fountain: 'Membentuk air mancur',
+    woodcutter: "Kumpulkan kayu & tanam",
   },
   categories: {
     blocks: 'Balok',

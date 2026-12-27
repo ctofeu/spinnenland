@@ -75,6 +75,9 @@ export const SPIDER_WALK_SPEED = 2.0;
 export const SPIDER_CLIMB_SPEED = 2.6;
 export const SPIDER_RAPPEL_SPEED = 2.2;
 export const SPIDER_BRIEF_DURATION_MS = 850;
+export const SPIDER_LURE_DURATION_MS = 2200;
+export const SPIDER_LOOP_COOLDOWN_MS = 1800;
+export const BOUQUET_IDLE_DELAY_MS = 45000;
 
 export const BALLOON_SPECS: Record<
   BalloonKind,
@@ -126,6 +129,7 @@ export const SPIDER_ROLE_ORDER: SpiderRole[] = [
   'sleeping_bag',
   'balloon',
   'fountain',
+  'woodcutter',
 ];
 export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
   trampoline: 'none',
@@ -135,6 +139,7 @@ export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
   sleeping_bag: 'nightcap',
   balloon: 'goggles',
   fountain: 'droplet',
+  woodcutter: 'hardhat',
 };
 
 export const SPIDER_WORK_SPECS: Record<
@@ -196,6 +201,13 @@ export const SPIDER_WORK_SPECS: Record<
     preferredBlocks: ['stone', 'sand'],
     label: 'Sprudelquelle formen',
   },
+  woodcutter: {
+    durationMs: 7000,
+    outputItem: 'wood',
+    outputCount: 3,
+    preferredBlocks: ['wood'],
+    label: 'Holz sammeln',
+  },
 };
 
 export const BLOCK_PALETTE: BlockType[] = [
@@ -222,6 +234,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'wood_stairs',
   'sapling',
   'cloud',
+  'flower_vase',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -248,6 +261,7 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   wood_stairs: 20,
   sapling: 21,
   cloud: 22,
+  flower_vase: 23,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -270,6 +284,7 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'wood_stairs',
   'sapling',
   'cloud',
+  'flower_vase',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -379,6 +394,7 @@ export const INVENTORY_CATEGORIES: {
       'flower_yellow',
       'flower_blue',
       'flower_purple',
+      'flower_vase',
       'paint_base',
       'paint_red',
       'paint_yellow',
@@ -503,6 +519,7 @@ export function preservesGrassBelow(block: BlockType): boolean {
     block === 'ladder' ||
     block === 'rope' ||
     block === 'sapling' ||
+    block === 'flower_vase' ||
     isFlowerBlock(block)
   );
 }

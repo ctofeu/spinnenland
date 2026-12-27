@@ -29,6 +29,7 @@ const ro: TranslationDict = {
     boomerang: 'Bumerang (aruncă pentru a sparge baloane!)',
     sapling: 'Puiet de copac (plantează pe iarbă/pământ!)',
     cloud: 'Nor (poți merge pe el — urcă cu balonul!)',
+    flower_vase: "Vază cu flori (4 flori)",
   },
   tools: {
     hand: 'Mână (interacțiune)',
@@ -57,6 +58,7 @@ const ro: TranslationDict = {
     sleeping_bag: 'Țese sac de dormit',
     balloon: 'Construiește balon',
     fountain: 'Modelează fântână',
+    woodcutter: "Strânge lemn și plantează",
   },
   categories: {
     blocks: 'Blocuri',

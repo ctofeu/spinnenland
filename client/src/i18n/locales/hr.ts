@@ -29,6 +29,7 @@ const hr: TranslationDict = {
     boomerang: 'Bumerang (baci da pukneš balone!)',
     sapling: 'Sadnica drveta (posadi na travu/zemlju!)',
     cloud: 'Oblak (može se hodati — doleti balonom!)',
+    flower_vase: "Vaza s cvijećem (4 cvijeta)",
   },
   tools: {
     hand: 'Ruka (interakcija)',
@@ -57,6 +58,7 @@ const hr: TranslationDict = {
     sleeping_bag: 'Ispleti vreću za spavanje',
     balloon: 'Napravi balon',
     fountain: 'Oblikuj fontanu',
+    woodcutter: "Skupljati drvo i saditi",
   },
   categories: {
     blocks: 'Kocke',

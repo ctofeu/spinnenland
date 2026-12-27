@@ -162,6 +162,8 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="14" y="16" width="4" height="12" rx="1" fill="#8d5b32"/><path d="M16 18q-9-2-9-9 7-1 9 5 2-6 9-5 0 7-9 9z" fill="#66bb6a" stroke="#2e7d32" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
     case 'cloud':
       return `<svg viewBox="0 0 32 32"><path d="M8 23h16a5 5 0 0 0 .5-10A7 7 0 0 0 11 11a5.5 5.5 0 0 0-3 12z" fill="#ffffff" stroke="#90caf9" stroke-width="2" stroke-linejoin="round"/></svg>`;
+    case 'flower_vase':
+      return `<svg viewBox="0 0 32 32"><path d="M11 16h10l1 11H10z" fill="#d7ccc8" stroke="#6d4c41" stroke-width="1.6" stroke-linejoin="round"/><rect x="11" y="16" width="10" height="3" fill="#4fc3f7"/><line x1="16" y1="16" x2="16" y2="9" stroke="#43a047" stroke-width="2"/><circle cx="11" cy="10" r="3.4" fill="#ef5350"/><circle cx="21" cy="10" r="3.4" fill="#ffca28"/><circle cx="14" cy="6.5" r="3.2" fill="#42a5f5"/><circle cx="19" cy="7.5" r="3.2" fill="#ab47bc"/></svg>`;
   }
 }
 
@@ -216,6 +218,7 @@ export interface HudCallbacks {
   onPetSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
   onCommandSpiderWork(): void;
+  onSetSpiderLoop(loop: boolean): void;
   onReleaseSpider(): void;
   onToggleMute(): void;
   onCraft(recipeId: RecipeId): void;
@@ -250,6 +253,7 @@ export interface HudRenderState {
   spiderRole?: SpiderRole;
   spiderWorkState?: SpiderWorkState;
   spiderWorkProgress?: number;
+  spiderLoopWork?: boolean;
   hasSilkFan: boolean;
   autoTool: ToolType;
   muted: boolean;
@@ -339,6 +343,8 @@ export class HudUI {
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
   private spiderModeToggleBtn!: HTMLButtonElement;
   private spiderWorkBtn!: HTMLButtonElement;
+  private spiderLoopBtn!: HTMLButtonElement;
+  private spiderLoopCurrent = false;
   private spiderModeCurrent: SpiderMode = 'follow';
   private activeArrowHeldCount = 0;
   private arrowScreenX: number | null = null;
@@ -1255,7 +1261,13 @@ export class HudUI {
       () => this.cb.onCommandSpiderWork(),
       'craft-ready'
     );
-    actionRow.append(this.spiderWorkBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
+    this.spiderLoopBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M9 12a7 7 0 0 1 12-4l2 2M23 20a7 7 0 0 1-12 4l-2-2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M23 6v4h-4M9 26v-4h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onSetSpiderLoop(!this.spiderLoopCurrent),
+      '',
+      'Repeat task loop'
+    );
+    actionRow.append(this.spiderWorkBtn, this.spiderLoopBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
 
     this.spiderPopover.append(this.spiderRoleBadge, actionRow);
     this.root.appendChild(this.spiderPopover);
@@ -1452,9 +1464,11 @@ export class HudUI {
     this.spiderRoleBadge.innerHTML = `<span class="evo-dot unlocked" style="background:${dotHex}"></span><span class="cat-icon">${itemSvg(workSpec.outputItem)}</span>`;
     this.setTooltip(this.spiderRoleBadge, t('spiderTalent', { role: roleLabel }));
 
-    this.spiderWorkBtn.innerHTML = itemSvg(workSpec.outputItem);
+    this.spiderWorkBtn.innerHTML = itemSvg(workState === 'bouquet_gathering' ? 'flower_vase' : workSpec.outputItem);
     this.spiderWorkBtn.classList.toggle('craft-ready', !isBusy);
     this.spiderWorkBtn.classList.toggle('active', isBusy);
+    this.spiderLoopCurrent = Boolean(state.spiderLoopWork);
+    this.spiderLoopBtn.classList.toggle('active', this.spiderLoopCurrent);
     const secs = Math.round(workSpec.durationMs / 1000);
     this.setTooltip(
       this.spiderWorkBtn,
@@ -1464,7 +1478,7 @@ export class HudUI {
         ? t('spiderGoingToWork', { role: roleLabel })
         : workState === 'working'
         ? t('spiderWorking', { pct: Math.round((state.spiderWorkProgress ?? 0) * 100) })
-        : workState === 'delivering'
+        : workState === 'delivering' || workState === 'bouquet_gathering'
         ? t('spiderDelivering')
         : t('spiderWorkOrder', { role: roleLabel, secs })
     );

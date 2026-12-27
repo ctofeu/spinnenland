@@ -29,6 +29,7 @@ const uk: TranslationDict = {
     boomerang: 'Бумеранг (кинь, щоб лускати кулі!)',
     sapling: 'Саджанець дерева (сади на траву/землю!)',
     cloud: 'Хмара (можна ходити — лети на кулі!)',
+    flower_vase: "Ваза з квітами (4 квіти)",
   },
   tools: {
     hand: 'Рука (взаємодія)',
@@ -57,6 +58,7 @@ const uk: TranslationDict = {
     sleeping_bag: 'Сплести спальник',
     balloon: 'Збудувати кулю',
     fountain: 'Сформувати фонтан',
+    woodcutter: "Збирати дерево та садити",
   },
   categories: {
     blocks: 'Блоки',

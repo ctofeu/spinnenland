@@ -29,6 +29,7 @@ const nl: TranslationDict = {
     boomerang: 'Boemerang (gooi om ballonnen te laten knappen!)',
     sapling: 'Boompje (plant op gras/aarde voor een boom!)',
     cloud: 'Wolk (begaanbaar — vlieg erheen met een ballon!)',
+    flower_vase: "Bloemenvaas (4 bloemen)",
   },
   tools: {
     hand: 'Hand (gebruiken)',
@@ -57,6 +58,7 @@ const nl: TranslationDict = {
     sleeping_bag: 'Slaapzak weven',
     balloon: 'Ballon bouwen',
     fountain: 'Fontein vormen',
+    woodcutter: "Hout verzamelen en planten",
   },
   categories: {
     blocks: 'Bouwblokken',

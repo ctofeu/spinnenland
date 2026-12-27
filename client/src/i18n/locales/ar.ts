@@ -29,6 +29,7 @@ const ar: TranslationDict = {
     boomerang: 'بوميرانغ (ارمِهِ لتفجير البالونات!)',
     sapling: 'شتلة شجرة (ازرعها على العشب أو التراب!)',
     cloud: 'سحابة (يمكن المشي عليها — اصعد بالمنطاد!)',
+    flower_vase: "مزهرية زهور (تنقسم إلى 4 زهور)",
   },
   tools: {
     hand: 'يد (تفاعل)',
@@ -57,6 +58,7 @@ const ar: TranslationDict = {
     sleeping_bag: 'نسج كيس نوم',
     balloon: 'صنع منطاد',
     fountain: 'تشكيل نافورة',
+    woodcutter: "جمع الخشب وزراعة شتلة",
   },
   categories: {
     blocks: 'مكعبات البناء',

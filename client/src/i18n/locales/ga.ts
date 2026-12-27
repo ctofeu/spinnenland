@@ -29,6 +29,7 @@ const ga: TranslationDict = {
     boomerang: 'Búmarang (caith chun balúin a phléascadh!)',
     sapling: 'Crannóg óg (cuir ar fhéar nó ar chré!)',
     cloud: 'Scamall (is féidir siúl air — eitil suas le balún!)',
+    flower_vase: "Vása bláthanna (4 bláth)",
   },
   tools: {
     hand: 'Lámh (gníomh)',
@@ -57,6 +58,7 @@ const ga: TranslationDict = {
     sleeping_bag: 'Mála codlata a fhí',
     balloon: 'Balún a thógáil',
     fountain: 'Scairdeán a mhúnlú',
+    woodcutter: "Adhmad a bhailiú",
   },
   categories: {
     blocks: 'Bloic thógála',

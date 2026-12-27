@@ -29,6 +29,7 @@ const hu: TranslationDict = {
     boomerang: 'Bumeráng (dobd el, hogy lufit pukkasztson!)',
     sapling: 'Facsemete (ültesd fűre vagy földre!)',
     cloud: 'Felhő (ráléphető — repülj fel lufival!)',
+    flower_vase: "Virágváza (4 virágra bontható)",
   },
   tools: {
     hand: 'Kéz (használat)',
@@ -57,6 +58,7 @@ const hu: TranslationDict = {
     sleeping_bag: 'Hálózsákot szőni',
     balloon: 'Lufit készíteni',
     fountain: 'Szökőkutat formázni',
+    woodcutter: "Fát gyűjteni és ültetni",
   },
   categories: {
     blocks: 'Építőkockák',

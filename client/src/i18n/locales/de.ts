@@ -29,6 +29,7 @@ const de: TranslationDict = {
     boomerang: 'Boomerang (werfen — lässt Ballons zerplatzen!)',
     sapling: 'Baum-Setzling (auf Gras/Erde pflanzen — wächst zum Baum!)',
     cloud: 'Wolke (begehbar — flieg mit dem Ballon hinauf!)',
+    flower_vase: "Blumenvase (lässt sich in 4 Blumen zerlegen)",
   },
   tools: {
     hand: 'Hand (Interagieren)',
@@ -57,6 +58,7 @@ const de: TranslationDict = {
     sleeping_bag: 'Schlafsack weben',
     balloon: 'Ballon bauen',
     fountain: 'Sprudelquelle formen',
+    woodcutter: "Holz sammeln & Setzling pflanzen",
   },
   categories: {
     blocks: 'Bausteine',

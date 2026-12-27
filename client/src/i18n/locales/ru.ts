@@ -29,6 +29,7 @@ const ru: TranslationDict = {
     boomerang: 'Бумеранг (брось, чтобы лопать шары!)',
     sapling: 'Саженец дерева (посади на траву/землю!)',
     cloud: 'Облако (можно ходить — лети на шаре!)',
+    flower_vase: "Ваза с цветами (4 цветка)",
   },
   tools: {
     hand: 'Рука (действие)',
@@ -57,6 +58,7 @@ const ru: TranslationDict = {
     sleeping_bag: 'Сплести спальник',
     balloon: 'Сделать шар',
     fountain: 'Создать фонтан',
+    woodcutter: "Собирать дерево и сажать",
   },
   categories: {
     blocks: 'Блоки',

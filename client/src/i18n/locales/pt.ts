@@ -29,6 +29,7 @@ const pt: TranslationDict = {
     boomerang: 'Bumerangue (lança para rebentar balões!)',
     sapling: 'Rebento de árvore (planta em relva ou terra!)',
     cloud: 'Nuvem (dá para andar — sobe de balão!)',
+    flower_vase: "Jarra de flores (4 flores)",
   },
   tools: {
     hand: 'Mão (interagir)',
@@ -57,6 +58,7 @@ const pt: TranslationDict = {
     sleeping_bag: 'Tecer saco-cama',
     balloon: 'Construir balão',
     fountain: 'Moldar fonte',
+    woodcutter: "Recolher madeira e replantar",
   },
   categories: {
     blocks: 'Blocos',

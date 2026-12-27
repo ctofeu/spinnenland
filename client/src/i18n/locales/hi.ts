@@ -29,6 +29,7 @@ const hi: TranslationDict = {
     boomerang: 'बूमरैंग (गुब्बारे फोड़ने के लिए फेंकें!)',
     sapling: 'पौधा (घास/मिट्टी पर लगाएँ!)',
     cloud: 'बादल (चलने योग्य — गुब्बारे से ऊपर उड़ें!)',
+    flower_vase: "फूलदान (4 फूलों में टूटता है)",
   },
   tools: {
     hand: 'हाथ (इस्तेमाल)',
@@ -57,6 +58,7 @@ const hi: TranslationDict = {
     sleeping_bag: 'स्लीपिंग बैग बुनना',
     balloon: 'गुब्बारा बनाना',
     fountain: 'फव्वारा बनाना',
+    woodcutter: "लकड़ी इकट्ठा करना और पौधा लगाना",
   },
   categories: {
     blocks: 'ब्लॉक्स',

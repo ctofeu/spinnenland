@@ -29,6 +29,7 @@ const lv: TranslationDict = {
     boomerang: 'Bumerangs (met, lai spridzinātu balonus!)',
     sapling: 'Koka stāds (stādi zālē/zemē!)',
     cloud: 'Mākonis (staigājams — uzlido ar balonu!)',
+    flower_vase: "Ziedu vāze (4 ziedi)",
   },
   tools: {
     hand: 'Roka (darbība)',
@@ -57,6 +58,7 @@ const lv: TranslationDict = {
     sleeping_bag: 'Noaust guļammaisu',
     balloon: 'Uzbūvēt balonu',
     fountain: 'Izveidot strūklaku',
+    woodcutter: "Vākt koku un stādīt",
   },
   categories: {
     blocks: 'Kluči',

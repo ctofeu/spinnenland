@@ -29,6 +29,7 @@ const tr: TranslationDict = {
     boomerang: 'Bumerang (balonları patlatmak için fırlat!)',
     sapling: 'Ağaç fidanı (çimene/toprağa dik!)',
     cloud: 'Bulut (yürünür — balonla çık!)',
+    flower_vase: "Çiçek vazosu (4 çiçeğe ayrılır)",
   },
   tools: {
     hand: 'El (etkileşim)',
@@ -57,6 +58,7 @@ const tr: TranslationDict = {
     sleeping_bag: 'Uyku tulumu ör',
     balloon: 'Balon yap',
     fountain: 'Çeşme şekillendir',
+    woodcutter: "Odun topla ve fidan dik",
   },
   categories: {
     blocks: 'Yapı blokları',

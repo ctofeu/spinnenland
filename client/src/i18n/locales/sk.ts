@@ -29,6 +29,7 @@ const sk: TranslationDict = {
     boomerang: 'Bumerang (hoď a praskni balón!)',
     sapling: 'Sadenica stromu (zasaď na trávu/hlinu!)',
     cloud: 'Oblak (dá sa po ňom chodiť — vyleť balónom!)',
+    flower_vase: "Váza s kvetmi (4 kvety)",
   },
   tools: {
     hand: 'Ruka (interakcia)',
@@ -57,6 +58,7 @@ const sk: TranslationDict = {
     sleeping_bag: 'Utkať spacák',
     balloon: 'Postaviť balón',
     fountain: 'Vytvarovať fontánu',
+    woodcutter: "Zbierať drevo a sadiť",
   },
   categories: {
     blocks: 'Kocky',

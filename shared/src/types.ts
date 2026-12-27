@@ -21,7 +21,8 @@ export type BlockType =
   | 'wood_door'
   | 'wood_stairs'
   | 'sapling'
-  | 'cloud';
+  | 'cloud'
+  | 'flower_vase';
 
 export type ItemType =
   | 'dirt'
@@ -50,7 +51,8 @@ export type ItemType =
   | 'wood_stairs'
   | 'boomerang'
   | 'sapling'
-  | 'cloud';
+  | 'cloud'
+  | 'flower_vase';
 
 export interface WorldGenOptions {
   sizeChunks?: number;
@@ -61,7 +63,13 @@ export type BlockRotation = 0 | 1 | 2 | 3;
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
-export type SpiderWorkState = 'idle' | 'briefing' | 'going_to_work' | 'working' | 'delivering';
+export type SpiderWorkState =
+  | 'idle'
+  | 'briefing'
+  | 'going_to_work'
+  | 'working'
+  | 'delivering'
+  | 'bouquet_gathering';
 export type SpiderRole =
   | 'trampoline'
   | 'paint_base'
@@ -69,8 +77,18 @@ export type SpiderRole =
   | 'fan'
   | 'sleeping_bag'
   | 'balloon'
-  | 'fountain';
-export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet';
+  | 'fountain'
+  | 'woodcutter';
+export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet' | 'hardhat';
+
+export interface PlayerLureState {
+  spiderId: string;
+  flower: ItemType;
+  flowerColor: SpiderColor;
+  stage: 'approach' | 'sniff' | 'eat' | 'joy';
+  stageMs: number;
+  totalMs: number;
+}
 
 export type ToolType = 'hand' | 'pickaxe' | 'shovel' | 'axe';
 
@@ -131,6 +149,7 @@ export interface PlayerState {
   onTrampolineJump?: boolean;
   airTrick?: AirTrick | null;
   airTrickSeq?: number;
+  lure?: PlayerLureState | null;
   connected: boolean;
   frozen: boolean;
   look: PlayerLook;
@@ -172,6 +191,12 @@ export interface PersonalSpider extends SpiderBase {
   workProgress?: number;
   briefTimerMs?: number;
   carryingItem?: ItemType | null;
+  loopWork?: boolean;
+  loopCooldownMs?: number;
+  petCount?: number;
+  idleSinceMs?: number;
+  bouquetStage?: 'flower_red' | 'flower_yellow' | 'flower_blue' | 'flower_purple' | 'vase' | 'deliver' | null;
+  chopBase?: { x: number; y: number; z: number; remaining: number } | null;
 }
 
 export interface WorldSpider extends SpiderBase {
@@ -325,7 +350,8 @@ export type ClientCommand =
   | { type: 'callSpider' }
   | { type: 'petSpider' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
-  | { type: 'commandSpiderWork' }
+  | { type: 'commandSpiderWork'; loop?: boolean }
+  | { type: 'setSpiderLoop'; loop: boolean }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'releaseSpider' }
   | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }

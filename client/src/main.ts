@@ -374,6 +374,11 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({ type: 'commandSpiderWork' });
       sound.playSpider();
     },
+    onSetSpiderLoop(loop) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'setSpiderLoop', loop });
+      sound.playSpider();
+    },
     onReleaseSpider() {
       sound.unlock();
       adapter.sendCommand({ type: 'releaseSpider' });
@@ -530,6 +535,7 @@ async function bootstrap(): Promise<void> {
       spiderRole: mySpider?.role,
       spiderWorkState: mySpider?.workState,
       spiderWorkProgress: mySpider?.workProgress,
+      spiderLoopWork: Boolean(mySpider?.loopWork),
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       autoTool: getAutoTool(targetBlock, canMineHover ? 'mine' : 'interact'),
       muted: sound.muted,

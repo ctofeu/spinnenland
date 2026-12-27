@@ -29,6 +29,7 @@ const mt: TranslationDict = {
     boomerang: 'Boomerang (itfagħu biex tfakka bżieżaq!)',
     sapling: 'Żerriegħa ta’ siġra (ħawwel fuq ħaxix/ħamrija!)',
     cloud: 'Sħaba (timxi fuqha — itla’ bil-bużżieqa!)',
+    flower_vase: "Vażun bil-fjuri (4 fjuri)",
   },
   tools: {
     hand: 'Id (interaġixxi)',
@@ -57,6 +58,7 @@ const mt: TranslationDict = {
     sleeping_bag: 'Inseġ sleeping bag',
     balloon: 'Ibni bużżieqa',
     fountain: 'Ifforma funtana',
+    woodcutter: "Iġbor injam u ħawwel",
   },
   categories: {
     blocks: 'Blokki',

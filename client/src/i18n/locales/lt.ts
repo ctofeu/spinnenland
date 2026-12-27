@@ -29,6 +29,7 @@ const lt: TranslationDict = {
     boomerang: 'Bumerangas (mesk, kad susprogdintum balionus!)',
     sapling: 'Medžio daigas (sodink ant žolės/žemės!)',
     cloud: 'Debesis (vaikštomas — pakilk balionu!)',
+    flower_vase: "Gėlių vaza (4 gėlės)",
   },
   tools: {
     hand: 'Ranka (veiksmas)',
@@ -57,6 +58,7 @@ const lt: TranslationDict = {
     sleeping_bag: 'Nuausti miegmaišį',
     balloon: 'Pastatyti balioną',
     fountain: 'Suformuoti fontaną',
+    woodcutter: "Rinkti medį ir sodinti",
   },
   categories: {
     blocks: 'Kaladėlės',

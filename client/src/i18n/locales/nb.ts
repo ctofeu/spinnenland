@@ -29,6 +29,7 @@ const nb: TranslationDict = {
     boomerang: 'Bumerang (kast for å sprekke ballonger!)',
     sapling: 'Treskudd (plant på gress/jord!)',
     cloud: 'Sky (kan gå på — fly opp med ballong!)',
+    flower_vase: "Blomstervase (4 blomster)",
   },
   tools: {
     hand: 'Hånd (samhandle)',
@@ -57,6 +58,7 @@ const nb: TranslationDict = {
     sleeping_bag: 'Vev sovepose',
     balloon: 'Bygg ballong',
     fountain: 'Form fontene',
+    woodcutter: "Samle ved og plante",
   },
   categories: {
     blocks: 'Byggeklosser',

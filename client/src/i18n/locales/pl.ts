@@ -29,6 +29,7 @@ const pl: TranslationDict = {
     boomerang: 'Bumerang (rzuć, aby przebić balony!)',
     sapling: 'Sadzonka drzewa (posadź na trawie lub ziemi!)',
     cloud: 'Chmura (można po niej chodzić — wleć balonem!)',
+    flower_vase: "Wazon z kwiatami (4 kwiaty)",
   },
   tools: {
     hand: 'Ręka (interakcja)',
@@ -57,6 +58,7 @@ const pl: TranslationDict = {
     sleeping_bag: 'Utkać śpiwór',
     balloon: 'Zbudować balon',
     fountain: 'Uformować fontannę',
+    woodcutter: "Zbierać drewno i sadzić",
   },
   categories: {
     blocks: 'Klocki',

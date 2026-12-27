@@ -29,6 +29,7 @@ const vi: TranslationDict = {
     boomerang: 'Boomerang (ném để làm nổ bóng bay!)',
     sapling: 'Cây non (trồng lên cỏ hoặc đất!)',
     cloud: 'Mây (đi được — bay lên bằng bóng!)',
+    flower_vase: "Lọ hoa (tách thành 4 hoa)",
   },
   tools: {
     hand: 'Tay (tương tác)',
@@ -57,6 +58,7 @@ const vi: TranslationDict = {
     sleeping_bag: 'Dệt túi ngủ',
     balloon: 'Làm bóng bay',
     fountain: 'Tạo đài phun nước',
+    woodcutter: "Thu gom gỗ và trồng cây",
   },
   categories: {
     blocks: 'Khối xây dựng',

@@ -29,6 +29,7 @@ const et: TranslationDict = {
     boomerang: 'Bumerang (viska õhupalle lõhkuma!)',
     sapling: 'Puuistik (istuta murule/mullale!)',
     cloud: 'Pilv (kõnnitav — lenda õhupalliga üles!)',
+    flower_vase: "Lillevaas (4 lille)",
   },
   tools: {
     hand: 'Käsi (kasuta)',
@@ -57,6 +58,7 @@ const et: TranslationDict = {
     sleeping_bag: 'Koo magamiskott',
     balloon: 'Ehita õhupall',
     fountain: 'Vormi purskkaev',
+    woodcutter: "Puitu koguda ja istutada",
   },
   categories: {
     blocks: 'Klotsid',

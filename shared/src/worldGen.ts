@@ -445,7 +445,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     }
   }
 
-  // Place 7 free-roaming spiders spread comfortably around the meadow — 1 for each character role & hat!
+  // Place 8 free-roaming spiders spread comfortably around the meadow — 1 for each role & hat, randomized flower color!
   const spiderSpots: [number, number][] = [
     [-5, -8],
     [8, 0],
@@ -454,6 +454,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     [8, -5],
     [-2, 8],
     [6, 7],
+    [-9, -3],
   ];
   const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((role, idx) => {
     const [slx, slz] = spiderSpots[idx % spiderSpots.length];
@@ -462,7 +463,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     const clampedZ = Math.max(2, Math.min(worldWidthZ - 3, sz));
     const groundY = findSurfaceY(clampedX, clampedZ);
     const wy = groundY + 1;
-    const spiderColor = SPIDER_COLORS[idx % SPIDER_COLORS.length];
+    const spiderColor = SPIDER_COLORS[Math.floor(rng() * SPIDER_COLORS.length)];
     return {
       id: `world-spider-${idx + 1}`,
       x: clampedX + 0.5,

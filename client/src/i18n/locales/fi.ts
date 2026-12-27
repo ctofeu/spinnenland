@@ -29,6 +29,7 @@ const fi: TranslationDict = {
     boomerang: 'Bumerangi (heitä puhkaistaksesi palloja!)',
     sapling: 'Puuntaimi (istuta ruoholle tai mullalle!)',
     cloud: 'Pilvi (käveltävä — lennä ylös pallolla!)',
+    flower_vase: "Kukkamaljakko (4 kukkaa)",
   },
   tools: {
     hand: 'Käsi (toiminto)',
@@ -57,6 +58,7 @@ const fi: TranslationDict = {
     sleeping_bag: 'Kudo makuupussi',
     balloon: 'Rakenna ilmapallo',
     fountain: 'Muotoile suihkulähde',
+    woodcutter: "Kerää puuta ja istuta",
   },
   categories: {
     blocks: 'Palikat',

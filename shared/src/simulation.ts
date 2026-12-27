@@ -2,6 +2,7 @@ import {
   BALLOON_SPECS,
   BLOCK_PALETTE,
   BLOCK_TO_ID,
+  BOUQUET_IDLE_DELAY_MS,
   CHUNK_SIZE,
   CLIMB_SPEED,
   CRAFTING_RECIPES,
@@ -29,6 +30,8 @@ import {
   SPIDER_CLIMB_SPEED,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
+  SPIDER_LOOP_COOLDOWN_MS,
+  SPIDER_LURE_DURATION_MS,
   SPIDER_RAPPEL_SPEED,
   SPIDER_ROLE_HATS,
   SPIDER_WALK_SPEED,
@@ -672,6 +675,7 @@ export class WorldSimulation {
     player.frozen = true;
     player.moveTarget = null;
     player.moving = false;
+    player.lure = null;
     player.vy = 0;
     this.moveDirByPlayer.delete(playerId);
     this.jumpDirByPlayer.delete(playerId);
@@ -762,9 +766,10 @@ export class WorldSimulation {
       this.executeCommand(item.playerId, item.command);
     }
 
-    // 2. Step players (movement, auto-step, chasm edge stop, jump, ladder, balloon riding)
+    // 2. Step players (movement, auto-step, chasm edge stop, jump, ladder, balloon riding, luring)
     for (const player of this.players.values()) {
       if (player.frozen) continue;
+      this.updatePlayerLure(player, dtMs, dtSec);
       this.updatePlayerPhysics(player, dtSec);
     }
 
@@ -874,6 +879,7 @@ export class WorldSimulation {
           return;
         }
         player.sleeping = false;
+        player.lure = null;
         if (command.forward !== undefined || command.turn !== undefined) {
           const fwd = command.forward ?? 0;
           const turn = command.turn ?? 0;
@@ -930,6 +936,7 @@ export class WorldSimulation {
           return;
         }
         player.sleeping = false;
+        player.lure = null;
         player.onGround = false;
         player.onLadder = false;
         player.atChasmEdge = false;
@@ -1245,6 +1252,23 @@ export class WorldSimulation {
           }
           return;
         }
+        if (block === 'flower_vase') {
+          // Breaking a decorative flower vase splits it back into all 4 flowers!
+          this.addInventory(player, 'flower_red', 1);
+          this.addInventory(player, 'flower_yellow', 1);
+          this.addInventory(player, 'flower_blue', 1);
+          this.addInventory(player, 'flower_purple', 1);
+          this.pendingEvents.push({
+            type: 'mined',
+            playerId,
+            x: ix,
+            y: iy,
+            z: iz,
+            block,
+            dropped: 'flower_red',
+          });
+          return;
+        }
         // Mining grass drops dirt (exposed dirt regrows grass automatically!)
         const dropped: ItemType = block === 'grass' ? 'dirt' : (block as ItemType);
         this.addInventory(player, dropped, 1);
@@ -1393,35 +1417,23 @@ export class WorldSimulation {
       case 'commandSpiderWork': {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
-        if (sp.workState && sp.workState !== 'idle') return;
-        const role = sp.role ?? 'trampoline';
-        const spec = SPIDER_WORK_SPECS[role];
-        if (role === 'fan' && (player.inventory.silk_fan ?? 0) >= 1) {
-          this.pendingEvents.push({
-            type: 'rejected',
-            playerId,
-            action: 'commandSpiderWork',
-            reason: 'invalid_item',
-          });
-          return;
+        if (command.loop !== undefined) {
+          sp.loopWork = command.loop;
         }
-        const spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
-        // Face each other briefly for a sweet briefing animation before walking off
-        player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
-        sp.yaw = Math.atan2(player.x - sp.x, player.z - sp.z);
-        sp.mode = 'follow';
-        sp.workState = 'briefing';
-        sp.briefTimerMs = SPIDER_BRIEF_DURATION_MS;
-        sp.workTarget = spot;
-        sp.workProgress = 0;
-        sp.carryingItem = null;
-        sp.happyTimerMs = SPIDER_BRIEF_DURATION_MS + 300;
-        this.pendingEvents.push({
-          type: 'spiderOrdered',
-          playerId,
-          spiderId: sp.id,
-          item: spec.outputItem,
-        });
+        if (sp.workState && sp.workState !== 'idle' && sp.workState !== 'bouquet_gathering') return;
+        this.startSpiderWork(player, sp);
+        return;
+      }
+
+      case 'setSpiderLoop': {
+        const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
+        if (!sp) return;
+        sp.loopWork = command.loop;
+        if (!command.loop) {
+          sp.loopCooldownMs = 0;
+        } else if (!sp.workState || sp.workState === 'idle') {
+          this.startSpiderWork(player, sp);
+        }
         return;
       }
 
@@ -1429,6 +1441,7 @@ export class WorldSimulation {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
         sp.happyTimerMs = 1800;
+        sp.petCount = (sp.petCount ?? 0) + 1;
         this.pendingEvents.push({
           type: 'spiderPetted',
           playerId,
@@ -1586,6 +1599,7 @@ export class WorldSimulation {
     const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, y));
     const tz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, z));
     player.sleeping = false;
+    player.lure = null;
     player.moveTarget = { x: tx, y: ty, z: tz };
     player.atChasmEdge = false;
     this.moveDirByPlayer.delete(player.id);
@@ -2671,6 +2685,60 @@ export class WorldSimulation {
     return { x: fx, y: this.findSurfaceY(fx, fz), z: fz };
   }
 
+  private startSpiderWork(player: PlayerState, sp: PersonalSpider): boolean {
+    const role = sp.role ?? 'trampoline';
+    const spec = SPIDER_WORK_SPECS[role];
+    if (role === 'fan' && (player.inventory.silk_fan ?? 0) >= 1) {
+      sp.loopWork = false;
+      this.pendingEvents.push({
+        type: 'rejected',
+        playerId: player.id,
+        action: 'commandSpiderWork',
+        reason: 'invalid_item',
+      });
+      return false;
+    }
+    const spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
+    sp.chopBase = null;
+    if (role === 'woodcutter') {
+      const ix = Math.floor(spot.x);
+      const iz = Math.floor(spot.z);
+      let baseY = -1;
+      for (let y = 1; y < WORLD_HEIGHT; y++) {
+        if (this.getBlock(ix, y, iz) === 'wood') {
+          baseY = y;
+          break;
+        }
+      }
+      if (baseY > 0) {
+        let count = 0;
+        while (baseY + count < WORLD_HEIGHT && this.getBlock(ix, baseY + count, iz) === 'wood') {
+          count++;
+        }
+        sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count };
+      }
+    }
+    player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
+    sp.yaw = Math.atan2(player.x - sp.x, player.z - sp.z);
+    sp.mode = 'follow';
+    sp.workState = 'briefing';
+    sp.briefTimerMs = SPIDER_BRIEF_DURATION_MS;
+    sp.workTarget = spot;
+    sp.workProgress = 0;
+    sp.carryingItem = null;
+    sp.bouquetStage = null;
+    sp.loopCooldownMs = 0;
+    sp.idleSinceMs = this.simTimeMs;
+    sp.happyTimerMs = SPIDER_BRIEF_DURATION_MS + 300;
+    this.pendingEvents.push({
+      type: 'spiderOrdered',
+      playerId: player.id,
+      spiderId: sp.id,
+      item: spec.outputItem,
+    });
+    return true;
+  }
+
   private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {
     if (this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
       this.pendingEvents.push({
@@ -2681,6 +2749,7 @@ export class WorldSimulation {
       });
       return;
     }
+    if (player.lure) return;
     const wantedColor = ws.spiderColor ?? 'purple';
     const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
     if (flower !== neededFlower || (player.inventory[neededFlower] ?? 0) <= 0) {
@@ -2688,38 +2757,87 @@ export class WorldSimulation {
       return;
     }
     this.addInventory(player, neededFlower, -1);
-    this.worldSpiders.delete(ws.id);
-    const role = ws.role ?? 'trampoline';
-    // Turn player and spider to face each other lovingly
+    player.moveTarget = null;
+    player.moving = false;
+    player.sleeping = false;
     player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
-    const psYaw = Math.atan2(player.x - ws.x, player.z - ws.z);
-    const ps: PersonalSpider = {
-      id: ws.id,
-      ownerId: player.id,
-      x: ws.x,
-      y: ws.y,
-      z: ws.z,
-      yaw: psYaw,
-      color: ws.color ?? SPIDER_COLOR_HEX[wantedColor],
-      spiderColor: wantedColor,
-      role,
-      hat: ws.hat ?? SPIDER_ROLE_HATS[role],
-      locomotion: 'walk',
-      rappelAnchor: null,
-      happyTimerMs: 2200,
-      level: 0,
-      xp: 0,
-      mode: 'follow',
-      workState: 'idle',
-    };
-    this.personalSpiders.set(ps.id, ps);
-    player.personalSpiderId = ps.id;
-    this.pendingEvents.push({
-      type: 'spiderAdopted',
-      playerId: player.id,
-      spiderId: ps.id,
+    ws.wanderTarget = null;
+    ws.wanderPauseMs = SPIDER_LURE_DURATION_MS + 500;
+    ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
+    player.lure = {
+      spiderId: ws.id,
+      flower: neededFlower,
       flowerColor: wantedColor,
-    });
+      stage: 'approach',
+      stageMs: 0,
+      totalMs: 0,
+    };
+  }
+
+  private updatePlayerLure(player: PlayerState, dtMs: number, dtSec: number): void {
+    const lure = player.lure;
+    if (!lure) return;
+    const ws = this.worldSpiders.get(lure.spiderId);
+    if (!ws || this.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
+      player.lure = null;
+      return;
+    }
+    lure.totalMs += dtMs;
+    lure.stageMs += dtMs;
+    player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
+    ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
+    ws.wanderTarget = null;
+    ws.wanderPauseMs = 1500;
+
+    if (lure.totalMs < 900) {
+      lure.stage = 'approach';
+      const dist = Math.hypot(player.x - ws.x, player.z - ws.z);
+      if (dist > 0.95) {
+        this.stepSpiderTowards(ws, player.x, player.z, 1.4, dtSec);
+      }
+    } else if (lure.totalMs < 1500) {
+      lure.stage = 'sniff';
+    } else if (lure.totalMs < 1900) {
+      lure.stage = 'eat';
+    } else if (lure.totalMs < SPIDER_LURE_DURATION_MS) {
+      lure.stage = 'joy';
+    } else {
+      // Complete adoption warmly!
+      player.lure = null;
+      this.worldSpiders.delete(ws.id);
+      const role = ws.role ?? 'trampoline';
+      const ps: PersonalSpider = {
+        id: ws.id,
+        ownerId: player.id,
+        x: ws.x,
+        y: ws.y,
+        z: ws.z,
+        yaw: Math.atan2(player.x - ws.x, player.z - ws.z),
+        color: ws.color ?? SPIDER_COLOR_HEX[lure.flowerColor],
+        spiderColor: lure.flowerColor,
+        role,
+        hat: ws.hat ?? SPIDER_ROLE_HATS[role],
+        locomotion: 'walk',
+        rappelAnchor: null,
+        happyTimerMs: 2400,
+        level: 0,
+        xp: 0,
+        mode: 'follow',
+        workState: 'idle',
+        petCount: 0,
+        idleSinceMs: this.simTimeMs,
+        bouquetStage: null,
+        loopWork: false,
+      };
+      this.personalSpiders.set(ps.id, ps);
+      player.personalSpiderId = ps.id;
+      this.pendingEvents.push({
+        type: 'spiderAdopted',
+        playerId: player.id,
+        spiderId: ps.id,
+        flowerColor: lure.flowerColor,
+      });
+    }
   }
 
   /** Deterministically regrows a picked flower of the exact same color elsewhere on a sunny grass spot. */
@@ -2948,10 +3066,86 @@ export class WorldSimulation {
       spider.workProgress = nextProgress;
       spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
       spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
+
+      // Woodcutter spider fells tree trunk piece by piece and plants a sapling!
+      if (role === 'woodcutter' && spider.chopBase && spider.chopBase.remaining > 0) {
+        const cb = spider.chopBase;
+        const targetRemaining = Math.max(0, Math.ceil((1 - nextProgress) * 4));
+        if (cb.remaining > targetRemaining || nextProgress >= 1) {
+          const topY = cb.y + cb.remaining - 1;
+          if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+            this.setBlock(cb.x, topY, cb.z, 'air');
+            this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
+          }
+          cb.remaining--;
+          if (cb.remaining <= 0) {
+            const ground = cb.y > 0 ? this.getBlock(cb.x, cb.y - 1, cb.z) : 'air';
+            if ((ground === 'grass' || ground === 'dirt') && this.getBlock(cb.x, cb.y, cb.z) === 'air') {
+              this.setBlock(cb.x, cb.y, cb.z, 'sapling');
+            }
+          }
+        }
+      }
+
       if (nextProgress >= 1) {
         spider.workState = 'delivering';
         spider.carryingItem = spec.outputItem;
         spider.happyTimerMs = 1000;
+      }
+      return;
+    }
+
+    // Autonomous 4-flower bouquet & water-vase surprise gift for loved idle pet spiders!
+    if (workState === 'bouquet_gathering') {
+      spider.tethered = false;
+      const stage = spider.bouquetStage ?? 'flower_red';
+      if (stage === 'deliver') {
+        const dist = Math.hypot(owner.x - spider.x, owner.z - spider.z);
+        if (
+          (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
+          owner.ridingBalloonId
+        ) {
+          this.addInventory(owner, 'flower_vase', 1);
+          spider.workState = 'idle';
+          spider.bouquetStage = null;
+          spider.workTarget = null;
+          spider.carryingItem = null;
+          spider.idleSinceMs = this.simTimeMs;
+          spider.happyTimerMs = 2400;
+          this.pendingEvents.push({
+            type: 'spiderWorkDone',
+            playerId: owner.id,
+            spiderId: spider.id,
+            item: 'flower_vase',
+            count: 1,
+          });
+        } else {
+          this.stepSpiderTowards(spider, owner.x, owner.z, 4.2, dtSec);
+        }
+        return;
+      }
+      if (!spider.workTarget) {
+        const blocks: BlockType[] =
+          stage === 'vase' ? ['water', 'stone'] : [stage];
+        spider.workTarget = this.findNearbyMaterialSpot(spider.x, spider.z, blocks);
+      }
+      const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
+      if (dist <= 0.75 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+        spider.workTarget = null;
+        spider.happyTimerMs = 500;
+        const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
+          'flower_red',
+          'flower_yellow',
+          'flower_blue',
+          'flower_purple',
+          'vase',
+          'deliver',
+        ];
+        const nextStage = order[order.indexOf(stage) + 1] ?? 'deliver';
+        spider.bouquetStage = nextStage;
+        spider.carryingItem = nextStage === 'deliver' ? 'flower_vase' : stage === 'vase' ? 'flower_vase' : stage;
+      } else {
+        this.stepSpiderTowards(spider, spider.workTarget.x, spider.workTarget.z, 2.9, dtSec);
       }
       return;
     }
@@ -2969,8 +3163,11 @@ export class WorldSimulation {
         spider.workTarget = null;
         spider.workProgress = 0;
         spider.carryingItem = null;
+        spider.chopBase = null;
         spider.locomotion = 'walk';
         spider.rappelAnchor = null;
+        spider.idleSinceMs = this.simTimeMs;
+        spider.loopCooldownMs = spider.loopWork ? SPIDER_LOOP_COOLDOWN_MS : 0;
         spider.happyTimerMs = 1800;
         this.pendingEvents.push({
           type: 'spiderWorkDone',
@@ -2985,11 +3182,34 @@ export class WorldSimulation {
       return;
     }
 
+    // Looped task auto-restart after short happy pause
+    if (spider.loopWork && (spider.loopCooldownMs ?? 0) > 0 && !owner.ridingBalloonId) {
+      spider.loopCooldownMs = Math.max(0, (spider.loopCooldownMs ?? 0) - dtMs);
+      if (spider.loopCooldownMs <= 0) {
+        this.startSpiderWork(owner, spider);
+        return;
+      }
+    }
+
     const mode = spider.mode ?? 'follow';
     if (mode === 'stay') {
       spider.tethered = false;
       spider.locomotion = 'walk';
       spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
+      return;
+    }
+
+    // Start autonomous 4-flower bouquet surprise if petted & idle for a while!
+    if (
+      !spider.loopWork &&
+      !owner.ridingBalloonId &&
+      (spider.petCount ?? 0) >= 1 &&
+      this.simTimeMs - (spider.idleSinceMs ?? 0) >= BOUQUET_IDLE_DELAY_MS
+    ) {
+      spider.workState = 'bouquet_gathering';
+      spider.bouquetStage = 'flower_red';
+      spider.workTarget = this.findNearbyMaterialSpot(spider.x, spider.z, ['flower_red']);
+      spider.happyTimerMs = 800;
       return;
     }
 

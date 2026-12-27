@@ -29,6 +29,7 @@ const ko: TranslationDict = {
     boomerang: '부메랑 (던져서 풍선을 터뜨려요!)',
     sapling: '나무 묘목 (풀이나 흙에 심어보세요!)',
     cloud: '구름 (걸을 수 있어요 — 풍선 타고 올라가요!)',
+    flower_vase: "꽃병 (꽃 4송이로 나뉘어요)",
   },
   tools: {
     hand: '손 (상호작용)',
@@ -57,6 +58,7 @@ const ko: TranslationDict = {
     sleeping_bag: '침낭 짜기',
     balloon: '풍선 만들기',
     fountain: '분수 만들기',
+    woodcutter: "나무를 모으고 묘목 심기",
   },
   categories: {
     blocks: '블록',

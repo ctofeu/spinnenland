@@ -29,6 +29,7 @@ const zhTW: TranslationDict = {
     boomerang: '迴力鏢（丟出可以戳破氣球！）',
     sapling: '樹苗（種在草地/泥土上會長成大樹！）',
     cloud: '雲朵（可以站上去 — 搭氣球飛上去！）',
+    flower_vase: "花瓶（拆開可得4朵花）",
   },
   tools: {
     hand: '手（互動）',
@@ -57,6 +58,7 @@ const zhTW: TranslationDict = {
     sleeping_bag: '織睡袋',
     balloon: '做氣球',
     fountain: '塑噴泉',
+    woodcutter: "收集木頭並補種樹苗",
   },
   categories: {
     blocks: '積木',

@@ -25,6 +25,8 @@ interface PlayerRig {
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   silkFan: THREE.Group;
+  lureFlower: THREE.Group;
+  lureFlowerPetalMat: THREE.MeshBasicMaterial;
   sleepMotes?: THREE.Group;
   frozenHalo: THREE.Mesh;
   hatStyle: HatStyle;
@@ -33,6 +35,7 @@ interface PlayerRig {
   waveUntilSec?: number;
   lastTrickSeq?: number;
   trickStartSec?: number;
+  lastLureStage?: string;
 }
 
 interface InteractionCue {
@@ -418,6 +421,27 @@ export class EntitiesRenderer {
     silkFan.visible = false;
     rightArm.add(silkFan);
 
+    // Held flower presented during kneeling spider luring animation
+    const lureFlower = new THREE.Group();
+    const lStem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6),
+      new THREE.MeshBasicMaterial({ color: 0x43a047 })
+    );
+    lStem.position.set(0, 0.1, 0);
+    const lureFlowerPetalMat = new THREE.MeshBasicMaterial({ color: 0xef5350 });
+    const lPetal = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), lureFlowerPetalMat);
+    lPetal.position.set(0, 0.23, 0);
+    const lCenter = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffeb3b })
+    );
+    lCenter.position.set(0, 0.24, 0.04);
+    lureFlower.add(lStem, lPetal, lCenter);
+    lureFlower.position.set(0, -0.18, 0.14);
+    lureFlower.rotation.x = Math.PI * 0.42;
+    lureFlower.visible = false;
+    rightArm.add(lureFlower);
+
     group.add(leftArm, rightArm);
 
     // Ice halo ring shown only when disconnected & frozen
@@ -441,6 +465,8 @@ export class EntitiesRenderer {
       leftArm,
       rightArm,
       silkFan,
+      lureFlower,
+      lureFlowerPetalMat,
       frozenHalo,
       hatStyle,
       faceStyle,
@@ -512,6 +538,20 @@ export class EntitiesRenderer {
       const base = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat);
       base.position.set(0, 0.46, 0.18);
       g.add(drop, base);
+    } else if (hat === 'hardhat') {
+      // Bright yellow construction helmet (woodcutter / material spider!)
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffd54f });
+      const ridgeMat = new THREE.MeshLambertMaterial({ color: 0xffb300 });
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        mat
+      );
+      dome.position.set(0, 0.42, 0.16);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 12), ridgeMat);
+      brim.position.set(0, 0.42, 0.18);
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.32), ridgeMat);
+      ridge.position.set(0, 0.61, 0.16);
+      g.add(dome, brim, ridge);
     }
     return g;
   }
@@ -1044,7 +1084,32 @@ export class EntitiesRenderer {
         rig.leftLeg.rotation.z = -0.35;
         rig.rightLeg.rotation.z = 0.35;
         rig.silkFan.visible = false;
+        rig.lureFlower.visible = false;
+      } else if (p.lure) {
+        // Kneeling gently & presenting flower during spider luring animation!
+        rig.group.position.y -= 0.22;
+        rig.leftLeg.rotation.x = -0.95;
+        rig.rightLeg.rotation.x = 0.72;
+        rig.leftLeg.rotation.z = 0;
+        rig.rightLeg.rotation.z = 0;
+        rig.leftArm.rotation.x = -0.25;
+        rig.leftArm.rotation.z = 0.12;
+        rig.rightArm.rotation.x = -1.18 + Math.sin(timeSec * 4) * 0.04;
+        rig.rightArm.rotation.z = -0.06;
+        rig.silkFan.visible = false;
+        rig.lureFlowerPetalMat.color.set(SPIDER_COLOR_HEX[p.lure.flowerColor]);
+        rig.lureFlower.visible = p.lure.stage === 'approach' || p.lure.stage === 'sniff';
+        if (p.lure.stage !== rig.lastLureStage) {
+          rig.lastLureStage = p.lure.stage;
+          if (p.lure.stage === 'eat') {
+            this.triggerSpiderInteraction('feed', p.id, p.lure.spiderId, SPIDER_COLOR_HEX[p.lure.flowerColor]);
+          } else if (p.lure.stage === 'joy') {
+            this.triggerSpiderInteraction('release', p.id, p.lure.spiderId, '#ff4081');
+          }
+        }
       } else {
+        rig.lastLureStage = undefined;
+        rig.lureFlower.visible = false;
         const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
@@ -1229,12 +1294,26 @@ export class EntitiesRenderer {
       }
 
       const isWorking = ps?.workState === 'working';
-      const isDelivering = ps?.workState === 'delivering';
+      const isDelivering = ps?.workState === 'delivering' || (ps?.workState === 'bouquet_gathering' && ps?.bouquetStage === 'deliver');
+      const isGathering = ps?.workState === 'bouquet_gathering';
       rig.bodyMat.color.set(hex);
       rig.bodyMat.emissive.set(
-        isWorking || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
+        isWorking || isGathering || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
       );
-      rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+      rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : isGathering ? 0.22 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+
+      // Extra cautious sniffing / eating / joyful bounce when being lured!
+      const activeLure = players.find((pl) => pl.lure?.spiderId === sp.id)?.lure;
+      if (activeLure) {
+        if (activeLure.stage === 'sniff') {
+          rig.group.rotation.x = Math.sin(timeSec * 18) * 0.14;
+        } else if (activeLure.stage === 'eat') {
+          rig.group.rotation.x = 0.16 + Math.sin(timeSec * 24) * 0.12;
+        } else if (activeLure.stage === 'joy') {
+          rig.group.position.y += Math.abs(Math.sin(timeSec * 16)) * 0.22;
+          rig.group.rotation.z = Math.sin(timeSec * 18) * 0.22;
+        }
+      }
 
       if (isWorking || isDelivering) {
         if (!rig.workOrb) {

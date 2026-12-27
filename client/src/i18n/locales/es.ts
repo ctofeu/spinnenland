@@ -29,6 +29,7 @@ const es: TranslationDict = {
     boomerang: 'Bumerán (¡lánzalo para explotar globos!)',
     sapling: 'Brote de árbol (¡plántalo en hierba o tierra!)',
     cloud: 'Nube (se camina encima — ¡sube en globo!)',
+    flower_vase: "Jarrón de flores (se divide en 4 flores)",
   },
   tools: {
     hand: 'Mano (interactuar)',
@@ -57,6 +58,7 @@ const es: TranslationDict = {
     sleeping_bag: 'Tejer saco de dormir',
     balloon: 'Construir globo',
     fountain: 'Moldear fuente',
+    woodcutter: "Recoger madera y plantar",
   },
   categories: {
     blocks: 'Bloques',

@@ -29,6 +29,7 @@ const ja: TranslationDict = {
     boomerang: 'ブーメラン（なげて気球をわろう！）',
     sapling: '木のなえ（草や土にうえると育つよ！）',
     cloud: '雲（あるけるよ — 気球でのぼろう！）',
+    flower_vase: "かびん（4つの花にもどせるよ）",
   },
   tools: {
     hand: '手（さわる）',
@@ -57,6 +58,7 @@ const ja: TranslationDict = {
     sleeping_bag: 'ねぶくろをあむ',
     balloon: '気球を作る',
     fountain: 'ふん水を作る',
+    woodcutter: "木をあつめてなえをうえる",
   },
   categories: {
     blocks: 'ブロック',

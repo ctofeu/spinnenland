@@ -425,6 +425,19 @@ export class ChunkMesher {
             pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, t);
           };
 
+          if (block === 'flower_vase') {
+            // Charming ceramic vase filled with blue water + 4 colorful miniature flowers!
+            pushBox('cloud', 0.3, 0, 0.3, 0.7, 0.36, 0.7, '#d7ccc8');
+            pushBox('cloud', 0.34, 0.36, 0.34, 0.66, 0.48, 0.66, '#b0bec5');
+            pushBox('cloud', 0.36, 0.46, 0.36, 0.64, 0.5, 0.64, '#4fc3f7');
+            pushBox('cloud', 0.46, 0.5, 0.46, 0.54, 0.74, 0.54, '#43a047');
+            pushBox('cloud', 0.32, 0.72, 0.38, 0.46, 0.86, 0.52, '#ef5350');
+            pushBox('cloud', 0.54, 0.74, 0.36, 0.68, 0.88, 0.5, '#ffca28');
+            pushBox('cloud', 0.38, 0.78, 0.54, 0.52, 0.92, 0.68, '#42a5f5');
+            pushBox('cloud', 0.52, 0.7, 0.52, 0.66, 0.84, 0.66, '#ab47bc');
+            continue;
+          }
+
           if (block === 'web_trampoline') {
             const bucket = getBucket('web');
             // 2×2 unified radial cobweb mapped across quadrants using corner code in blockRotations
