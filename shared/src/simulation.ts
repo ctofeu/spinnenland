@@ -7,12 +7,9 @@ import {
   CLIMB_SPEED,
   CLOUD_DRIFT_INTERVAL_MS,
   CRAFTING_RECIPES,
-  DAY_NIGHT_CYCLE_MS,
   DAY_PHASE_DAWN_START,
   DAY_PHASE_DUSK_START,
-  DAY_PHASE_NIGHT_START,
   DEFAULT_FOUNTAIN_STRENGTH,
-  FOUNTAIN_STRENGTH_BUDGETS,
   GLOW_MUSHROOM_DURATION_MS,
   GRASS_GROW_DELAY_MS,
   GRAVITY,
@@ -22,7 +19,6 @@ import {
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
-  MAX_WILD_GLOW_MUSHROOMS,
   MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
   PLAYER_HEIGHT,
@@ -54,6 +50,17 @@ import {
   preservesGrassBelow,
 } from './constants';
 import { deserializeSave, serializeChunks, serializeSave } from './saveFormat';
+import { advanceCloudDrift } from './systems/cloudSystem';
+import {
+  advanceDayNightCycle,
+  clearWildGlowMushrooms,
+  spawnNightFireflies as spawnFirefliesForNight,
+  spawnWildGlowMushroom as spawnGlowMushroomBlock,
+  stepFireflies as updateWorldFireflies,
+  updateGlowLights as refreshPlayerGlowLights,
+  type DayNightContext,
+} from './systems/dayNightSystem';
+import { solveWaterFlow } from './systems/waterSystem';
 import type {
   AirTrick,
   Balloon,
@@ -2044,142 +2051,20 @@ export class WorldSimulation {
    */
   stepWaterPhysics(): void {
     if (!this.waterDirty) return;
-
-    const layer = this.worldWidthX * this.worldWidthZ;
-    const sources: [number, number, number][] = [];
-    const waterId = BLOCK_TO_ID.water;
-    const flowId = BLOCK_TO_ID.water_flow;
-
-    for (const chunk of this.chunks.values()) {
-      const baseX = chunk.cx * CHUNK_SIZE;
-      const baseZ = chunk.cz * CHUNK_SIZE;
-      const blocks = chunk.blocks;
-      for (let i = 0; i < blocks.length; i++) {
-        const id = blocks[i];
-        if (id === waterId) {
-          const y = Math.floor(i / (CHUNK_SIZE * CHUNK_SIZE));
-          const rem = i - y * CHUNK_SIZE * CHUNK_SIZE;
-          const lz = Math.floor(rem / CHUNK_SIZE);
-          const lx = rem - lz * CHUNK_SIZE;
-          sources.push([baseX + lx, y, baseZ + lz]);
-        } else if (id === flowId) {
-          const y = Math.floor(i / (CHUNK_SIZE * CHUNK_SIZE));
-          const rem = i - y * CHUNK_SIZE * CHUNK_SIZE;
-          const lz = Math.floor(rem / CHUNK_SIZE);
-          const lx = rem - lz * CHUNK_SIZE;
-          this.activeFlowCells.add(this.packWaterIdx(baseX + lx, y, baseZ + lz));
-        }
-      }
-    }
-
-    const desiredFlow = new Set<number>();
-    const dirs: [number, number][] = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-
-    for (let s = 0; s < sources.length; s++) {
-      const [sx, sy, sz] = sources[s];
-      const strength = this.fountainStrengths.get(`${sx},${sy},${sz}`) ?? DEFAULT_FOUNTAIN_STRENGTH;
-      let remaining = FOUNTAIN_STRENGTH_BUDGETS[strength];
-      const visited = new Set<number>([this.packWaterIdx(sx, sy, sz)]);
-      const fallQueue: number[] = [];
-      let fallHead = 0;
-      const spreadQueue: number[] = [];
-      let spreadHead = 0;
-
-      const tryClaim = (x: number, y: number, z: number, isFall: boolean): void => {
-        if (remaining <= 0 || y < 1 || !this.inBounds(x, y, z)) return;
-        const b = this.getBlock(x, y, z);
-        if (b !== 'air' && b !== 'water_flow') return;
-        const idx = this.packWaterIdx(x, y, z);
-        if (visited.has(idx)) return;
-        visited.add(idx);
-        desiredFlow.add(idx);
-        remaining--;
-        if (isFall) fallQueue.push(idx);
-        else spreadQueue.push(idx);
-      };
-
-      // If open underneath the spring, fill directly below so no dry pocket floats under it
-      if (sy > 1) {
-        const underSpring = this.getBlock(sx, sy - 1, sz);
-        if (underSpring === 'air' || underSpring === 'water_flow') {
-          tryClaim(sx, sy - 1, sz, true);
-        }
-      }
-
-      // Seed fountain landing on the 4 orthogonal cells around the spring
-      for (let d = 0; d < 4; d++) {
-        const nx = sx + dirs[d][0];
-        const nz = sz + dirs[d][1];
-        const below = sy > 1 ? this.getBlock(nx, sy - 1, nz) : 'stone';
-        const drops = below === 'air' || below === 'water_flow';
-        tryClaim(nx, sy, nz, drops);
-      }
-
-      // Gravity-first BFS expansion along ditches/canals and down drops
-      while (remaining > 0 && (fallHead < fallQueue.length || spreadHead < spreadQueue.length)) {
-        const idx =
-          fallHead < fallQueue.length ? fallQueue[fallHead++] : spreadQueue[spreadHead++];
-        const y = Math.floor(idx / layer);
-        const rem = idx - y * layer;
-        const z = Math.floor(rem / this.worldWidthX);
-        const x = rem - z * this.worldWidthX;
-
-        const below = y > 1 ? this.getBlock(x, y - 1, z) : 'stone';
-        if (below === 'air' || below === 'water_flow') {
-          tryClaim(x, y - 1, z, true);
-          continue;
-        }
-
-        for (let d = 0; d < 4; d++) {
-          const nx = x + dirs[d][0];
-          const nz = z + dirs[d][1];
-          const nbBelow = y > 1 ? this.getBlock(nx, y - 1, nz) : 'stone';
-          tryClaim(nx, y, nz, nbBelow === 'air' || nbBelow === 'water_flow');
-        }
-      }
-    }
-
-    let changed = false;
-
-    // Remove water_flow cells no longer supported by any spring budget
-    for (const idx of this.activeFlowCells) {
-      if (desiredFlow.has(idx)) continue;
-      const y = Math.floor(idx / layer);
-      const rem = idx - y * layer;
-      const z = Math.floor(rem / this.worldWidthX);
-      const x = rem - z * this.worldWidthX;
-      if (this.getBlock(x, y, z) === 'water_flow') {
-        this.setBlock(x, y, z, 'air');
-        changed = true;
-      }
-    }
-
-    // Fill newly claimed air cells with uniform canal water_flow
-    for (const idx of desiredFlow) {
-      const y = Math.floor(idx / layer);
-      const rem = idx - y * layer;
-      const z = Math.floor(rem / this.worldWidthX);
-      const x = rem - z * this.worldWidthX;
-      if (this.getBlock(x, y, z) === 'air') {
-        this.setBlock(x, y, z, 'water_flow');
-        changed = true;
-      }
-    }
-
-    this.activeFlowCells = desiredFlow;
-    this.waterLevels.clear();
-    for (const [sx, sy, sz] of sources) {
-      this.waterLevels.set(this.packWaterIdx(sx, sy, sz), 1);
-    }
-    for (const idx of desiredFlow) {
-      this.waterLevels.set(idx, 1);
-    }
-
+    const ctx = {
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      chunks: this.chunks,
+      fountainStrengths: this.fountainStrengths,
+      waterLevels: this.waterLevels,
+      activeFlowCells: this.activeFlowCells,
+      packWaterIdx: (x: number, y: number, z: number) => this.packWaterIdx(x, y, z),
+      inBounds: (x: number, y: number, z: number) => this.inBounds(x, y, z),
+      getBlock: (x: number, y: number, z: number) => this.getBlock(x, y, z),
+      setBlock: (x: number, y: number, z: number, block: BlockType) => this.setBlock(x, y, z, block),
+    };
+    const changed = solveWaterFlow(ctx);
+    this.activeFlowCells = ctx.activeFlowCells;
     if (changed) {
       this.waterChangedThisTick = true;
     }
@@ -2278,147 +2163,19 @@ export class WorldSimulation {
   }
 
   private stepCloudDrift(): void {
-    const dirs6: [number, number, number][] = [
-      [1, 0, 0],
-      [-1, 0, 0],
-      [0, 1, 0],
-      [0, -1, 0],
-      [0, 0, 1],
-      [0, 0, -1],
-    ];
-    const allClouds = new Map<string, { x: number; y: number; z: number; color: string | null }>();
-    const anchorSeeds: { x: number; y: number; z: number }[] = [];
-
-    for (let y = 12; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < this.worldWidthZ; z++) {
-        for (let x = 0; x < this.worldWidthX; x++) {
-          if (this.getBlock(x, y, z) !== 'cloud') continue;
-          const k = `${x},${y},${z}`;
-          allClouds.set(k, { x, y, z, color: this.blockColors.get(k) ?? null });
-
-          let isAnchor = false;
-          for (const [dx, dy, dz] of dirs6) {
-            const nx = x + dx;
-            const ny = y + dy;
-            const nz = z + dz;
-            if (!this.inBounds(nx, ny, nz)) continue;
-            const nb = this.getBlock(nx, ny, nz);
-            if (nb !== 'air' && nb !== 'cloud') {
-              isAnchor = true;
-              break;
-            }
-          }
-          if (!isAnchor) {
-            for (const p of this.players.values()) {
-              if (Math.floor(p.x) === x && Math.floor(p.z) === z && Math.abs(p.y - (y + 1)) < 1.3) {
-                isAnchor = true;
-                break;
-              }
-            }
-          }
-          if (!isAnchor) {
-            for (const b of this.balloons.values()) {
-              if (Math.floor(b.anchorX) === x && Math.floor(b.anchorZ) === z && Math.abs(b.anchorY - (y + 1)) < 1.6) {
-                isAnchor = true;
-                break;
-              }
-            }
-          }
-          if (isAnchor) {
-            anchorSeeds.push({ x, y, z });
-          }
-        }
-      }
-    }
-
-    // Multi-source BFS: cloud voxels within <= 5 blocks of an anchor stay stuck; beyond 5 detach & drift!
-    const anchoredSet = new Set<string>();
-    const queue: { x: number; y: number; z: number; dist: number }[] = [];
-    for (const seed of anchorSeeds) {
-      const k = `${seed.x},${seed.y},${seed.z}`;
-      if (!anchoredSet.has(k)) {
-        anchoredSet.add(k);
-        queue.push({ x: seed.x, y: seed.y, z: seed.z, dist: 0 });
-      }
-    }
-    let head = 0;
-    while (head < queue.length) {
-      const cur = queue[head++];
-      if (cur.dist >= 5) continue;
-      for (const [dx, dy, dz] of dirs6) {
-        const nx = cur.x + dx;
-        const ny = cur.y + dy;
-        const nz = cur.z + dz;
-        const nk = `${nx},${ny},${nz}`;
-        if (allClouds.has(nk) && !anchoredSet.has(nk)) {
-          anchoredSet.add(nk);
-          queue.push({ x: nx, y: ny, z: nz, dist: cur.dist + 1 });
-        }
-      }
-    }
-
-    const movingCells: { x: number; y: number; z: number; color: string | null }[] = [];
-    for (const [k, cell] of allClouds.entries()) {
-      if (!anchoredSet.has(k)) movingCells.push(cell);
-    }
-
-    // Count connected cloud islands for respawning
-    const seen = new Set<string>();
-    let totalClusters = 0;
-    for (const cell of allClouds.values()) {
-      const sk = `${cell.x},${cell.y},${cell.z}`;
-      if (seen.has(sk)) continue;
-      totalClusters++;
-      const cq: [number, number, number][] = [[cell.x, cell.y, cell.z]];
-      seen.add(sk);
-      while (cq.length > 0) {
-        const [cx, cy, cz] = cq.pop()!;
-        for (const [dx, dy, dz] of dirs6) {
-          const nk = `${cx + dx},${cy + dy},${cz + dz}`;
-          if (allClouds.has(nk) && !seen.has(nk)) {
-            seen.add(nk);
-            cq.push([cx + dx, cy + dy, cz + dz]);
-          }
-        }
-      }
-    }
-
-    // Atomically shift detached cells +1 X; colliding with an existing cloud cleanly fuses (absorbs one part)!
-    for (const c of movingCells) {
-      this.setBlock(c.x, c.y, c.z, 'air');
-    }
-    for (const c of movingCells) {
-      const nx = c.x + 1;
-      if (nx < this.worldWidthX - 1 && this.getBlock(nx, c.y, c.z) === 'air') {
-        this.setBlock(nx, c.y, c.z, 'cloud');
-        if (c.color) {
-          this.blockColors.set(`${nx},${c.y},${c.z}`, c.color);
-        }
-      }
-    }
-
-    // Spawn a fresh random puffy cloud island entering from x = 1..3 if count dropped
-    const targetClusters = Math.max(2, Math.floor(this.worldChunksX * 0.7));
-    if (totalClusters < targetClusters) {
-      let s = (this.seed + this.tickCount * 1664525) >>> 0;
-      const rand = () => {
-        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-        return s / 4294967296;
-      };
-      const cz = 6 + Math.floor(rand() * Math.max(4, this.worldWidthZ - 12));
-      const cy = 15 + Math.floor(rand() * 3);
-      for (let dz = -2; dz <= 2; dz++) {
-        for (let dx = -1; dx <= 2; dx++) {
-          const norm = (dx * dx) / 4.5 + (dz * dz) / 4.5;
-          if (norm <= 1.0 && this.inBounds(2 + dx, cy, cz + dz) && this.getBlock(2 + dx, cy, cz + dz) === 'air') {
-            this.setBlock(2 + dx, cy, cz + dz, 'cloud');
-            if (norm <= 0.35 && this.inBounds(2 + dx, cy + 1, cz + dz)) {
-              this.setBlock(2 + dx, cy + 1, cz + dz, 'cloud');
-            }
-          }
-        }
-      }
-    }
+    advanceCloudDrift({
+      seed: this.seed,
+      tickCount: this.tickCount,
+      worldChunksX: this.worldChunksX,
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      blockColors: this.blockColors,
+      players: this.players,
+      balloons: this.balloons,
+      inBounds: (x: number, y: number, z: number) => this.inBounds(x, y, z),
+      getBlock: (x: number, y: number, z: number) => this.getBlock(x, y, z),
+      setBlock: (x: number, y: number, z: number, block: BlockType) => this.setBlock(x, y, z, block),
+    });
   }
 
   private stepSaplingGrowth(): void {
@@ -3226,54 +2983,55 @@ export class WorldSimulation {
     return { cx: ix + 1, cz: iz + 1 };
   }
 
-  private isPlayerInDarkness(p: PlayerState): boolean {
-    if (this.nightMode && (this.dayTime >= DAY_PHASE_DUSK_START || this.dayTime < 0.04)) {
-      return true;
-    }
-    const px = Math.floor(p.x);
-    const pz = Math.floor(p.z);
-    const startY = Math.max(1, Math.floor(p.y) + 2);
-    for (let y = startY; y < WORLD_HEIGHT; y++) {
-      const b = this.getBlock(px, y, pz);
-      if (
-        isSolidBlock(b) &&
-        b !== 'leaves' &&
-        b !== 'cloud' &&
-        b !== 'wood_window' &&
-        b !== 'wood_door' &&
-        b !== 'wood_stairs' &&
-        b !== 'wood_wall' &&
-        b !== 'sapling' &&
-        b !== 'web_trampoline' &&
-        b !== 'sleeping_bag' &&
-        b !== 'flower_vase' &&
-        b !== 'glow_mushroom' &&
-        b !== 'firefly_lamp'
-      ) {
-        return true;
-      }
-    }
-    return false;
+  private createDayNightContext(): DayNightContext {
+    const sim = this;
+    return {
+      seed: this.seed,
+      tickCount: this.tickCount,
+      simTimeMs: this.simTimeMs,
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      nightMode: this.nightMode,
+      bedtime: this.bedtime,
+      players: this.players,
+      personalSpiders: this.personalSpiders,
+      fireflies: this.fireflies,
+      get dayTime() {
+        return sim.dayTime;
+      },
+      set dayTime(v: number) {
+        sim.dayTime = v;
+      },
+      dayCount: this.dayCount,
+      get glowMushroomSpawnTimerMs() {
+        return sim.glowMushroomSpawnTimerMs;
+      },
+      set glowMushroomSpawnTimerMs(v: number) {
+        sim.glowMushroomSpawnTimerMs = v;
+      },
+      get glowCocoon() {
+        return sim.glowCocoon;
+      },
+      set glowCocoon(v: GlowCocoonState | null) {
+        sim.glowCocoon = v;
+      },
+      get nightBalloon() {
+        return sim.nightBalloon;
+      },
+      set nightBalloon(v: NightBalloonState | null) {
+        sim.nightBalloon = v;
+      },
+      getBlock: (x, y, z) => this.getBlock(x, y, z),
+      setBlock: (x, y, z, block) => this.setBlock(x, y, z, block),
+      findSurfaceY: (x, z) => this.findSurfaceY(x, z),
+      findFloorBelow: (x, z, maxY) => this.findFloorBelow(x, z, maxY),
+      onDuskEntered: () => this.onDuskEntered(),
+      onDawnEntered: () => this.onDawnEntered(),
+    };
   }
 
   private updateGlowLights(_dtMs: number): void {
-    for (const p of this.players.values()) {
-      if (p.glowMushroomExpiresAt && p.glowMushroomExpiresAt.length > 0) {
-        let expired = 0;
-        const kept: number[] = [];
-        for (const exp of p.glowMushroomExpiresAt) {
-          if (this.simTimeMs >= exp) expired++;
-          else kept.push(exp);
-        }
-        p.glowMushroomExpiresAt = kept;
-        if (expired > 0) {
-          p.inventory.glow_mushroom = Math.max(0, (p.inventory.glow_mushroom ?? 0) - expired);
-        }
-      }
-      const hasLamp = (p.inventory.firefly_lamp ?? 0) > 0;
-      const hasMush = (p.glowMushroomExpiresAt?.length ?? 0) > 0;
-      p.hasGlowLight = (hasLamp && this.isPlayerInDarkness(p)) || hasMush;
-    }
+    refreshPlayerGlowLights(this.createDayNightContext());
   }
 
   protected findTreeCocoonSpot(): { x: number; y: number; z: number } {
@@ -3369,82 +3127,19 @@ export class WorldSimulation {
   }
 
   private spawnNightFireflies(): void {
-    this.fireflies.clear();
-    let s = (this.seed ^ Math.imul(this.dayCount + 17, 2246822519)) >>> 0;
-    const rand = () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
-    for (let i = 0; i < 24; i++) {
-      const fx = 5 + rand() * Math.max(4, this.worldWidthX - 10);
-      const fz = 5 + rand() * Math.max(4, this.worldWidthZ - 10);
-      const fy = this.findSurfaceY(fx, fz) + 1.0 + rand() * 1.6;
-      const id = `firefly-${this.dayCount}-${i}`;
-      this.fireflies.set(id, { id, x: fx, y: fy, z: fz, homeX: fx, homeY: fy, homeZ: fz, caughtBySpiderId: null });
-    }
+    spawnFirefliesForNight(this.createDayNightContext());
   }
 
   private stepFireflies(_dtSec: number): void {
-    if (this.fireflies.size === 0) return;
-    const t = this.simTimeMs * 0.001;
-    for (const ff of this.fireflies.values()) {
-      if (ff.caughtBySpiderId) {
-        const sp = this.personalSpiders.get(ff.caughtBySpiderId);
-        if (!sp) {
-          ff.caughtBySpiderId = null;
-          continue;
-        }
-        const phase = ff.homeX * 1.3;
-        ff.x = sp.x + Math.cos(t * 7 + phase) * 0.36;
-        ff.y = sp.y + 0.65 + Math.sin(t * 9 + phase) * 0.1;
-        ff.z = sp.z + Math.sin(t * 7 + phase) * 0.36;
-        continue;
-      }
-      // Drift freely in a gentle figure-8 around a FIXED world home spot (never follows players!)
-      const phase = ff.homeX * 0.71 + ff.homeZ * 0.43;
-      ff.x = ff.homeX + Math.sin(t * 0.85 + phase) * 2.1;
-      ff.z = ff.homeZ + Math.sin(t * 1.7 + phase) * 1.2;
-      ff.y = ff.homeY + Math.sin(t * 2.1 + phase * 1.3) * 0.38;
-    }
+    updateWorldFireflies(this.createDayNightContext());
   }
 
   private spawnWildGlowMushroom(): void {
-    let count = 0;
-    for (let y = 1; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < this.worldWidthZ; z++) {
-        for (let x = 0; x < this.worldWidthX; x++) {
-          if (this.getBlock(x, y, z) === 'glow_mushroom') count++;
-        }
-      }
-    }
-    if (count >= MAX_WILD_GLOW_MUSHROOMS) return;
-    let s = (this.seed ^ Math.imul(this.tickCount + 1, 2654435761)) >>> 0;
-    const rand = () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
-    for (let attempt = 0; attempt < 36; attempt++) {
-      const mx = 4 + Math.floor(rand() * (this.worldWidthX - 8));
-      const mz = 4 + Math.floor(rand() * (this.worldWidthZ - 8));
-      const gy = this.findSurfaceY(mx, mz);
-      if (gy < 2 || gy >= WORLD_HEIGHT - 1) continue;
-      if (this.getBlock(mx, gy - 1, mz) === 'grass' && this.getBlock(mx, gy, mz) === 'air') {
-        this.setBlock(mx, gy, mz, 'glow_mushroom');
-        return;
-      }
-    }
+    spawnGlowMushroomBlock(this.createDayNightContext());
   }
 
   private clearWildGlowMushrooms(): void {
-    for (let y = 1; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < this.worldWidthZ; z++) {
-        for (let x = 0; x < this.worldWidthX; x++) {
-          if (this.getBlock(x, y, z) === 'glow_mushroom') {
-            this.setBlock(x, y, z, 'air');
-          }
-        }
-      }
-    }
+    clearWildGlowMushrooms(this.createDayNightContext());
   }
 
   protected onDuskEntered(): void {
@@ -3562,96 +3257,7 @@ export class WorldSimulation {
   }
 
   private stepDayNightCycle(dtMs: number): void {
-    if (this.bedtime?.triggered) {
-      return;
-    }
-    // Check if daytime Glow Cocoon's supporting tree leaf was chopped -> fall gently with gravity!
-    if (this.glowCocoon && this.glowCocoon.active && !this.glowCocoon.onGround) {
-      if (!this.glowCocoon.falling) {
-        const cx = Math.floor(this.glowCocoon.x);
-        const cy = Math.floor(this.glowCocoon.y + 0.25);
-        const cz = Math.floor(this.glowCocoon.z);
-        if (
-          this.getBlock(cx, cy, cz) !== 'leaves' &&
-          this.getBlock(cx, cy, cz) !== 'tree_trunk' &&
-          this.getBlock(cx, cy, cz) !== 'wood'
-        ) {
-          this.glowCocoon.falling = true;
-          this.glowCocoon.vy = 0;
-        }
-      }
-      if (this.glowCocoon.falling) {
-        const dtSec = Math.min(0.1, dtMs / 1000);
-        this.glowCocoon.vy = Math.max(-10, (this.glowCocoon.vy ?? 0) - GRAVITY * 0.55 * dtSec);
-        this.glowCocoon.y += this.glowCocoon.vy * dtSec;
-        const gy = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y + 0.5);
-        if (this.glowCocoon.y <= gy) {
-          this.glowCocoon.y = gy;
-          this.glowCocoon.vy = 0;
-          this.glowCocoon.falling = false;
-          this.glowCocoon.onGround = true;
-        }
-      }
-    }
-
-    // Fast-forward night (18×) when ALL connected players are sleeping in dusk/night!
-    const connected = Array.from(this.players.values()).filter((p) => p.connected && !p.frozen);
-    const allSleeping = connected.length > 0 && connected.every((p) => Boolean(p.sleeping));
-    const speedMult =
-      allSleeping && this.dayTime >= DAY_PHASE_DUSK_START && this.dayTime < 0.96 ? 18 : 1;
-    const prev = this.dayTime;
-    const rawNext = prev + (dtMs * speedMult) / DAY_NIGHT_CYCLE_MS;
-    const next = rawNext % 1;
-    this.dayTime = next;
-
-    // Dusk transition (including single-tick wrap-around)
-    const crossedDusk =
-      (prev < DAY_PHASE_DUSK_START && rawNext >= DAY_PHASE_DUSK_START) ||
-      (rawNext >= 1 && next >= DAY_PHASE_DUSK_START);
-    // Dawn transition (including single-tick wrap-around)
-    const crossedDawn =
-      (prev < DAY_PHASE_DAWN_START && rawNext >= DAY_PHASE_DAWN_START) ||
-      (rawNext >= 1 && next >= DAY_PHASE_DAWN_START);
-
-    if (prev < DAY_PHASE_DUSK_START && crossedDusk) {
-      this.onDuskEntered();
-    }
-    // Night transition & periodic mushroom sprouts
-    if (next >= DAY_PHASE_NIGHT_START && next < DAY_PHASE_DAWN_START) {
-      this.glowMushroomSpawnTimerMs += dtMs * speedMult;
-      if (this.glowMushroomSpawnTimerMs >= 15000) {
-        this.glowMushroomSpawnTimerMs = 0;
-        this.spawnWildGlowMushroom();
-      }
-    }
-    if (crossedDawn) {
-      this.onDawnEntered();
-    }
-    if (prev >= DAY_PHASE_DUSK_START && rawNext >= 1 && next >= DAY_PHASE_DUSK_START) {
-      this.onDuskEntered();
-    }
-
-    // Update big knitted spider night balloon
-    if (this.nightBalloon) {
-      const nb = this.nightBalloon;
-      if (nb.phase === 'knitting') {
-        nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 14000);
-        if (nb.progress >= 1) {
-          nb.phase = 'floating';
-          nb.progress = 0;
-        }
-      } else if (nb.phase === 'floating') {
-        const groundY = this.findSurfaceY(nb.x, nb.z);
-        const targetY = Math.min(WORLD_HEIGHT - 2.2, groundY + 5.6);
-        nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2500);
-      } else if (nb.phase === 'departing') {
-        nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 10000);
-        nb.y += (dtMs * speedMult) * 0.0012;
-        if (nb.progress >= 1 || nb.y > WORLD_HEIGHT + 6) {
-          this.nightBalloon = null;
-        }
-      }
-    }
+    advanceDayNightCycle(this.createDayNightContext(), dtMs);
   }
 
   private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {

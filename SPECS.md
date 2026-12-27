@@ -12,7 +12,9 @@
 - **Client (Browser, WebGL/Three.js + TypeScript):**
   - Läuft auf Desktop, Android und iPhone/iPad.
   - Auslieferung wahlweise über GitHub Pages (Einzelspieler **oder** Zero-Install-Browser-P2P-Multiplayer per QR-Code) oder direkt über den lokalen Webserver des LAN-Hosts (100 % Offline-Multiplayer).
-  - **Browser-P2P-Host & -Client (`?p2p=XXXX`):** Ein Klick auf das QR-/Einladen-Icon im Einzelspieler startet on-demand einen WebRTC-P2P-Raum über **`trystero`** (Nostr-Signaling-Relays für den kurzen Handshake, danach direkte verschlüsselte Browser-zu-Browser-DataChannels) samt clientseitigem SVG-QR-Code (`qrcode`). Funktioniert auf **allen** Geräten (Desktop, Android, iPad/iPhone) ohne Installation. Öffnet ein anderes Gerät `?p2p=XXXX`, verbindet es sich direkt mit dem Host-Browser (gelber pulsierender Punkt während des Verbindungsaufbaus, grüner Punkt bei aktiver Verbindung). Replikationsspeicher (`RemoteWorldStore`) wird zwischen `LanGameAdapter` und `P2pClientAdapter` geteilt; auch P2P-Clients können `.spinnenland.json` exportieren.
+  - **Browser-P2P-Host & -Client (`?p2p=XXXX`):** Ein Klick auf das QR-/Einladen-Icon im Einzelspieler lädt **`trystero`** und **`qrcode`** lazy nach und startet on-demand einen WebRTC-P2P-Raum samt clientseitigem SVG-QR-Code. Funktioniert auf **allen** Geräten (Desktop, Android, iPad/iPhone) ohne Installation. Öffnet ein anderes Gerät `?p2p=XXXX`, verbindet es sich direkt mit dem Host-Browser (gelber pulsierender Punkt während des Verbindungsaufbaus, grüner Punkt bei aktiver Verbindung). Replikationsspeicher (`RemoteWorldStore`) wird zwischen `LanGameAdapter` und `P2pClientAdapter` geteilt; auch P2P-Clients können `.spinnenland.json` verlustfrei (inkl. Tag-/Nacht-Zustand) exportieren.
+  - **Code-Splitting, Offline-PWA & WebGL-Resilienz:** `three` wird in einen separaten Vendor-Chunk ausgelagert (`~295 kB` initiales `index.js`), PNG-App-Icons (`180/192/512 px`) und ein schlanker Service Worker (`sw.js`) ermöglichen echten Offline-Start auf GitHub Pages/iPad/Android. Ein `webglcontextlost`/`webglcontextrestored`-Handler sowie ein Fehler-Fallback schützen vor schwarzen Bildschirmen.
+  - **Modulare Simulation:** Die Simulation ist in fokussierte Module unter `shared/src/systems/` (`waterSystem.ts`, `cloudSystem.ts`, `dayNightSystem.ts`) sowie `shared/src/validation.ts` aufgeteilt; HUD-SVG-Icons liegen in `client/src/hudIcons.ts`.
   - Spielerfigur: ca. 1,2 Blockhöhen, sichtbar im Default, halbtransparentes Ausblenden bei blockierter Sichtlinie.
   - **Höhlen-/Sichtlinien-Cutaway:** Blöcke zwischen Kamera und Figur (z. B. Höhlendächer/-wände) werden halbtransparent und für Klicks durchlässig dargestellt.
   - Figuren blockieren **keinen** Bauplatz.
@@ -23,7 +25,7 @@
   - Mitspieler (Desktop, Android, iPhone/iPad) öffnen diesen Link bzw. QR-Code direkt vom lokalen Host, sodass HTTP und WebSocket über dieselbe lokale Origin laufen (keine Mixed-Content-Blockade wie bei `https://` → `ws://`).
   - **iOS/iPhone ist strikt nur Client** (kein verlässlicher LAN-Host).
   - Autoritative Server-Ticks (`15 Hz`): „wer zuerst am Server ankommt, gewinnt“ bei Konflikten.
-  - **Reconnect:** Disconnectete Spielerfigur bleibt bis zum Reconnect eingefroren (optionales Aufräumen nur nach explizitem Host-Eingriff/Session-Ende).
+  - **Reconnect & Admin-Schutz:** Disconnectete Spielerfigur bleibt bis zum Reconnect eingefroren. Eingehende Befehle werden zur Laufzeit validiert (`isValidClientCommand`). Destruktive Host-Endpunkte (`/api/host/*`) sowie `setBedtimeMode` sind im LAN-Host auf **Loopback (`localhost`)** beschränkt, sodass Gastgeräte die gemeinsame Welt nicht versehentlich zurücksetzen können.
 
 ## 3. Steuerung & Modi
 - **Grundprinzip:** Alle Aktionen sind direkt mit Single-Click/Hold möglich (kein extra Modus-Umschalter nötig).
@@ -116,6 +118,7 @@
 ## 6. Speicher- & Ladeformat (`spinnenland-save`)
 - **Format:** JSON (`.spinnenland.json`) mit `format: "spinnenland-save"`, `version: 1` und Palette-Mapping für Chunk-RLE-Daten.
 - **Inhalt:** Welt-Seed, Chunk-Größe, Palette, RLE-Chunks, optionale `waterLevels`, `fountainStrengths` (`1..3`), `blockColors`, `blockRotations` (feste Ausrichtung von Türen/Fenstern/Leitern/Treppen) und `openDoors` (offene Holz-Türen; abwärtskompatibel; entferntes `rubber_tree` wird auf `wood` migriert), Spieler-Looks & Positionen, persönliche/freie Spinnen (inkl. Farbe, Rolle, Hut), Ballons.
+- **Browser-Einzelspieler-Autosave:** Ohne explizite URL-Weltparameter speichert der Browser-Einzelspieler die Welt still in **`IndexedDB`** (`spinnenland-local`, alle `15 s` sowie bei `pagehide`, `visibilitychange`, Schlafenszeit-Ende, Import & Neuerstellung) und stellt sie beim nächsten Öffnen automatisch wieder her.
 - **Host-Save-Verhalten:**
   - Periodisches Autosave in Temp-Datei (`.tmp`).
   - Sauberes Ende schreibt finalen Snapshot und räumt Temp-Datei auf.

@@ -6,11 +6,50 @@ const DB_VERSION = 1;
 const STORE_NAME = 'worlds';
 const AUTOSAVE_KEY = 'autosave';
 
-function openDb(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+interface MinimalObjectStore {
+  get(key: string): { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null };
+  put(value: unknown, key: string): unknown;
+  delete(key: string): unknown;
+}
+
+interface MinimalTransaction {
+  objectStore(name: string): MinimalObjectStore;
+  oncomplete: (() => void) | null;
+  onerror: (() => void) | null;
+  onabort: (() => void) | null;
+}
+
+interface MinimalDatabase {
+  objectStoreNames: { contains(name: string): boolean };
+  createObjectStore(name: string): unknown;
+  transaction(name: string, mode: 'readonly' | 'readwrite'): MinimalTransaction;
+  close(): void;
+}
+
+interface MinimalIndexedDb {
+  open(
+    name: string,
+    version: number
+  ): {
+    result: MinimalDatabase;
+    onupgradeneeded: (() => void) | null;
+    onsuccess: (() => void) | null;
+    onerror: (() => void) | null;
+    onblocked: (() => void) | null;
+  };
+}
+
+function getIndexedDb(): MinimalIndexedDb | null {
+  const g = globalThis as typeof globalThis & { indexedDB?: MinimalIndexedDb };
+  return g.indexedDB ?? null;
+}
+
+function openDb(): Promise<MinimalDatabase | null> {
+  const idb = getIndexedDb();
+  if (!idb) return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = idb.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_NAME)) {

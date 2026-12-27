@@ -1,0 +1,710 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOUQUET_IDLE_DELAY_MS,
+  BALLOON_SPECS,
+  MAX_PERSONAL_SPIDERS_PER_PLAYER,
+  SPIDER_COLOR_FLOWER,
+  SPIDER_LOOP_COOLDOWN_MS,
+  SPIDER_ROLE_ORDER,
+  SPIDER_WORK_SPECS,
+  TICK_INTERVAL_MS,
+} from '@shared/constants';
+import { WorldSimulation } from '@shared/simulation';
+
+function tickLureComplete(sim: WorldSimulation) {
+  const events = [];
+  for (let i = 0; i < 25; i++) {
+    events.push(...sim.tick(100));
+  }
+  return events;
+}
+
+describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
+  it('spawns 7 free-roaming spiders with unique hats/roles, enforces flower feeding, max 1 pet, and releasing', () => {
+    const sim = new WorldSimulation(42);
+    const roles = Array.from(sim.worldSpiders.values()).map((s) => s.role);
+    expect(sim.worldSpiders.size).toBe(SPIDER_ROLE_ORDER.length);
+    expect(new Set(roles).size).toBe(SPIDER_ROLE_ORDER.length);
+
+    const p = sim.connectPlayer('p1');
+    const sp1 = Array.from(sim.worldSpiders.values())[0];
+    const sp2 = Array.from(sim.worldSpiders.values())[1];
+    const rightFlower = SPIDER_COLOR_FLOWER[sp1.spiderColor!];
+    const wrongFlower = rightFlower === 'flower_red' ? 'flower_blue' : 'flower_red';
+
+    // Pick a starter flower right off the meadow
+    const rf = sim.landmarks.redFlower;
+    expect(sim.getBlock(rf.x, rf.y, rf.z)).toBe('flower_red');
+    p.x = rf.x + 0.5;
+    p.y = rf.y;
+    p.z = rf.z + 0.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: rf.x + 0.5, y: rf.y, z: rf.z + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(rf.x, rf.y, rf.z)).toBe('air');
+    expect(p.inventory.flower_red).toBeGreaterThanOrEqual(1);
+
+    // Move next to first free-roaming spider
+    p.x = sp1.x;
+    p.y = sp1.y;
+    p.z = sp1.z;
+    p.inventory[wrongFlower] = 1;
+    p.inventory[rightFlower] = 1;
+
+    // Wrong flower shows wanted flower bubble instead of adopting
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp1.id, flower: wrongFlower });
+    const wrongEv = sim.tick(TICK_INTERVAL_MS);
+    expect(wrongEv.some((e) => e.type === 'spiderWantedFlower' && e.color === sp1.spiderColor)).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
+
+    // Right flower starts kneeling luring sequence and adopts it into personalSpiders
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp1.id, flower: rightFlower });
+    tickLureComplete(sim);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(MAX_PERSONAL_SPIDERS_PER_PLAYER);
+    expect(sim.worldSpiders.has(sp1.id)).toBe(false);
+
+    // Cannot adopt a second spider while already owning one
+    const sp2Flower = SPIDER_COLOR_FLOWER[sp2.spiderColor!];
+    p.x = sp2.x;
+    p.z = sp2.z;
+    p.inventory[sp2Flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp2.id, flower: sp2Flower });
+    const maxEv = sim.tick(TICK_INTERVAL_MS);
+    expect(maxEv.some((e) => e.type === 'rejected' && e.reason === 'already_has_spider')).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // Release returns the spider back to the wild with role & color preserved
+    sim.enqueueCommand(p.id, { type: 'releaseSpider' });
+    const relEv = sim.tick(TICK_INTERVAL_MS);
+    expect(relEv.some((e) => e.type === 'spiderReleased')).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(0);
+    expect(sim.worldSpiders.get(sp1.id)?.role).toBe(sp1.role);
+    expect(sim.worldSpiders.get(sp1.id)?.spiderColor).toBe(sp1.spiderColor);
+  });
+
+  it('free-roaming spiders wander smoothly over time without throwing silk spam', () => {
+    const sim = new WorldSimulation(42);
+    const sp = Array.from(sim.worldSpiders.values())[0];
+    const startX = sp.x;
+    const startZ = sp.z;
+    for (let i = 0; i < 60; i++) sim.tick(100);
+    expect(Math.hypot(sp.x - startX, sp.z - startZ)).toBeGreaterThan(0.2);
+    expect(sim.silkBalls.size).toBe(0);
+  });
+
+  it('runs visible spider work lifecycle at material locations with role-specific durations', () => {
+    expect(SPIDER_WORK_SPECS.trampoline.durationMs).toBeLessThan(SPIDER_WORK_SPECS.sleeping_bag.durationMs);
+    expect(SPIDER_WORK_SPECS.sleeping_bag.durationMs).toBeLessThan(SPIDER_WORK_SPECS.fountain.durationMs);
+
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const trampolineSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'trampoline')!;
+    const flower = SPIDER_COLOR_FLOWER[trampolineSp.spiderColor!];
+    p.x = trampolineSp.x;
+    p.y = trampolineSp.y;
+    p.z = trampolineSp.z;
+    p.inventory[flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: trampolineSp.id, flower });
+    tickLureComplete(sim);
+
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    const orderEv = sim.tick(TICK_INTERVAL_MS);
+    expect(orderEv.some((e) => e.type === 'spiderOrdered')).toBe(true);
+    expect(pet.workState).toBe('briefing');
+    expect(pet.workTarget).not.toBeNull();
+
+    // Advance past briefing pause -> transitions cleanly into going_to_work
+    for (let i = 0; i < 12; i++) sim.tick(100);
+    expect(['going_to_work', 'working', 'delivering']).toContain(pet.workState);
+
+    let sawWorking = false;
+    let sawDelivering = false;
+    let done = false;
+    for (let i = 0; i < 160; i++) {
+      const ev = sim.tick(100);
+      if (pet.workState === 'working') sawWorking = true;
+      if (pet.workState === 'delivering') sawDelivering = true;
+      if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'web_trampoline')) {
+        done = true;
+        break;
+      }
+    }
+    expect(sawWorking).toBe(true);
+    expect(sawDelivering).toBe(true);
+    expect(done).toBe(true);
+    expect(p.inventory.web_trampoline).toBe(1);
+    expect(pet.workState).toBe('idle');
+  });
+
+  it('launches and floats silk balloon smoothly on interaction', () => {
+    expect(BALLOON_SPECS.silk.maxPayload).toBeGreaterThanOrEqual(1);
+    expect(BALLOON_SPECS.silk.lift).toBeGreaterThan(0);
+
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (placed && placed.type === 'balloonPlaced') {
+      sim.enqueueCommand(p.id, {
+        type: 'interact',
+        x: p.x + 1,
+        y: p.y + 1,
+        z: p.z,
+        targetType: 'balloon',
+        targetId: placed.balloonId,
+      });
+      const baseBalloonY = sim.balloons.get(placed.balloonId)!.y;
+      for (let i = 0; i < 40; i++) sim.tick(TICK_INTERVAL_MS);
+      expect(sim.balloons.get(placed.balloonId)!.y).toBeGreaterThan(baseBalloonY + 1.5);
+    }
+  });
+
+  it('allows full 3D balloon flight with spider-woven silk fan, fixed yaw, tethered spider, and safe landing', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (!placed || placed.type !== 'balloonPlaced') return;
+
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: p.x + 1,
+      y: p.y + 1,
+      z: p.z,
+      targetType: 'balloon',
+      targetId: placed.balloonId,
+    });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.ridingBalloonId).toBe(placed.balloonId);
+
+    const startX = p.x;
+    const startY = p.y;
+
+    // Without silk_fan: vertical ascent WORKS, horizontal flight is BLOCKED
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 1, dz: 0 });
+    let blockedNoFan = false;
+    for (let i = 0; i < 15; i++) {
+      const evFly = sim.tick(TICK_INTERVAL_MS);
+      if (evFly.some((e) => e.type === 'rejected' && e.reason === 'no_fan')) {
+        blockedNoFan = true;
+      }
+    }
+    expect(blockedNoFan).toBe(true);
+    expect(p.y).toBeGreaterThan(startY + 1.0);
+    expect(p.x).toBeCloseTo(startX, 3);
+
+    // Dismount, feed the fan-weaving spider, wait for it to weave & deliver the Silk Fan, then remount!
+    sim.enqueueCommand(p.id, { type: 'dismountBalloon' });
+    const fanSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'fan')!;
+    const fanFlower = SPIDER_COLOR_FLOWER[fanSp.spiderColor!];
+    p.inventory[fanFlower] = 1;
+    p.x = fanSp.x;
+    p.y = fanSp.y;
+    p.z = fanSp.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: fanSp.id, flower: fanFlower });
+    tickLureComplete(sim);
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    for (let i = 0; i < 160; i++) {
+      sim.tick(100);
+      if ((p.inventory.silk_fan ?? 0) >= 1) break;
+    }
+    expect(p.inventory.silk_fan).toBe(1);
+    // Remount balloon for horizontal flight test
+    const balloonObj = sim.balloons.get(placed.balloonId)!;
+    p.x = balloonObj.x;
+    p.y = startY + 1.5;
+    p.z = balloonObj.z;
+    p.ridingBalloonId = placed.balloonId;
+    balloonObj.riderId = p.id;
+    balloonObj.active = false;
+
+    // Spider flies along tethered beneath the rider
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
+    expect(spider.tethered).toBe(true);
+    expect(spider.y).toBeLessThan(p.y);
+
+    // With silk_fan: horizontal flight works while keeping body orientation (yaw) fixed
+    const flightYaw = p.yaw;
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 0, dz: 0 });
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeLessThan(startX - 1.5);
+    expect(p.yaw).toBe(flightYaw);
+
+    // Descend cleanly to land, auto-dismount, and untether spider
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 60; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.ridingBalloonId).toBeNull();
+    expect(p.onGround).toBe(true);
+    expect(spider.tethered).toBe(false);
+  });
+
+  it('supports pet spider stay/follow mode and petting without changing flower color', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sp0 = Array.from(sim.worldSpiders.values())[0];
+    const f0 = SPIDER_COLOR_FLOWER[sp0.spiderColor!];
+    p.x = sp0.x;
+    p.y = sp0.y;
+    p.z = sp0.z;
+    p.inventory[f0] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: sp0.id, flower: f0 });
+    tickLureComplete(sim);
+    const spider = sim.personalSpiders.get(p.personalSpiderId!)!;
+    const startColor = spider.color;
+
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    const petEv = sim.tick(TICK_INTERVAL_MS);
+    expect(petEv.some((e) => e.type === 'spiderPetted')).toBe(true);
+    expect(spider.color).toBe(startColor);
+
+    const stayX = spider.x;
+    sim.enqueueCommand(p.id, { type: 'setSpiderMode', mode: 'stay' });
+    p.x += 4;
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(spider.x).toBe(stayX);
+  });
+
+  it('supports rich avatar customization and balloon collection', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    sim.enqueueCommand(p.id, {
+      type: 'setLook',
+      bodyColor: '#26a69a',
+      accentColor: '#f8bbd0',
+      skinColor: '#c68642',
+      hatStyle: 'crown',
+      faceStyle: 'glasses',
+    });
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: p.x + 1, y: p.y, z: p.z, kind: 'silk' });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    expect(p.look.hatStyle).toBe('crown');
+    expect(p.look.faceStyle).toBe('glasses');
+    expect(p.look.skinColor).toBe('#c68642');
+
+    const placed = ev.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (placed && placed.type === 'balloonPlaced') {
+      sim.enqueueCommand(p.id, { type: 'collectBalloon', balloonId: placed.balloonId });
+      sim.tick(TICK_INTERVAL_MS);
+      expect(sim.balloons.size).toBe(0);
+      expect(p.inventory.silk_balloon).toBe(1);
+    }
+  });
+
+  it('regrows picked flowers elsewhere, auto-feeds spiders via click, and climbs/rappels vertically without jumping', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+
+    // 1. Flower regrowth: count red flowers before & after picking
+    const countFlower = (f: string) => {
+      let c = 0;
+      for (let y = 0; y < 24; y++) {
+        for (let z = 0; z < sim.worldWidthZ; z++) {
+          for (let x = 0; x < sim.worldWidthX; x++) {
+            if (sim.getBlock(x, y, z) === f) c++;
+          }
+        }
+      }
+      return c;
+    };
+    const redBefore = countFlower('flower_red');
+    const rf = sim.landmarks.redFlower;
+    expect(sim.getBlock(rf.x, rf.y, rf.z)).toBe('flower_red');
+    p.x = rf.x + 0.5;
+    p.y = rf.y;
+    p.z = rf.z + 0.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: rf.x + 0.5, y: rf.y, z: rf.z + 0.5, targetType: 'block' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(rf.x, rf.y, rf.z)).toBe('air');
+    expect(countFlower('flower_red')).toBe(redBefore);
+
+    // 2. Auto-feed wild spider by clicking it when matching flower is in inventory (not selected!)
+    const wild = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[wild.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = wild.x + 0.5;
+    p.y = wild.y;
+    p.z = wild.z;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: wild.x,
+      y: wild.y,
+      z: wild.z,
+      targetType: 'world_spider',
+      targetId: wild.id,
+    });
+    const adoptEv = tickLureComplete(sim);
+    expect(adoptEv.some((e) => e.type === 'spiderAdopted' && e.flowerColor === wild.spiderColor)).toBe(true);
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // 3. Spider climbs straight UP a 3-block vertical wall (never jumps/teleports), oriented flat against the wall
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    const cx0 = Math.floor(sim.spawnPoint.x) - 2;
+    const cz0 = Math.floor(sim.spawnPoint.z);
+    pet.x = cx0 + 0.5;
+    pet.y = 6;
+    pet.z = cz0 + 0.5;
+    pet.locomotion = 'walk';
+    for (let y = 6; y <= 8; y++) {
+      sim.setBlock(cx0 + 1, y, cz0, 'stone');
+      sim.setBlock(cx0 + 2, y, cz0, 'stone');
+    }
+    p.x = cx0 + 2.5;
+    p.y = 9;
+    p.z = cz0 + 0.5;
+    pet.mode = 'follow';
+    let sawClimb = false;
+    let climbYaw = 0;
+    for (let i = 0; i < 40; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'climb_up') {
+        sawClimb = true;
+        climbYaw = pet.yaw ?? 0;
+      }
+      if (pet.y >= 8.99) break;
+    }
+    expect(sawClimb).toBe(true);
+    expect(climbYaw).toBeCloseTo(Math.PI / 2, 2);
+    expect(pet.y).toBeCloseTo(9, 1);
+
+    // 4. Spider rappels straight DOWN on a silk thread over a drop
+    p.x = cx0 - 1.5;
+    p.y = 6;
+    p.z = cz0 + 0.5;
+    p.yaw = 0;
+    let sawRappel = false;
+    let sawAnchor = false;
+    for (let i = 0; i < 50; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'rappel_down') {
+        sawRappel = true;
+        if (pet.rappelAnchor) sawAnchor = true;
+      }
+      if (pet.y <= 6.05 && sawRappel) break;
+    }
+    expect(sawRappel).toBe(true);
+    expect(sawAnchor).toBe(true);
+    expect(pet.y).toBeCloseTo(6, 1);
+  });
+
+  it('crafts a boomerang that flies in a returning arc, pops balloons safely, and is never consumed', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.wood = 2;
+
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'boomerang' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.boomerang).toBe(1);
+
+    // Place a balloon directly ahead and have a second player ride it
+    const p2 = sim.connectPlayer('p2');
+    p2.inventory.silk_balloon = 1;
+    const bx = p.x;
+    const by = p.y;
+    const bz = p.z + 5;
+    sim.enqueueCommand(p2.id, { type: 'placeBalloon', x: bx, y: by, z: bz, kind: 'silk' });
+    const placedEv = sim.tick(TICK_INTERVAL_MS);
+    const placed = placedEv.find((e) => e.type === 'balloonPlaced');
+    expect(placed).toBeDefined();
+    if (!placed || placed.type !== 'balloonPlaced') return;
+    const balloon = sim.balloons.get(placed.balloonId)!;
+    balloon.x = bx;
+    balloon.y = p.y + 0.85;
+    balloon.z = bz;
+    balloon.riderId = p2.id;
+    p2.ridingBalloonId = placed.balloonId;
+
+    // Throw boomerang toward the balloon
+    sim.enqueueCommand(p.id, { type: 'throwBoomerang', dirX: 0, dirY: 0, dirZ: 1 });
+    let threw = false;
+    let popped = false;
+    let maxZ = p.z;
+    for (let i = 0; i < 40; i++) {
+      const evs = sim.tick(TICK_INTERVAL_MS);
+      if (evs.some((e) => e.type === 'boomerangThrown')) threw = true;
+      if (evs.some((e) => e.type === 'balloonPopped' && e.balloonId === placed.balloonId)) popped = true;
+      for (const bm of sim.boomerangs.values()) {
+        if (bm.z > maxZ) maxZ = bm.z;
+      }
+    }
+    expect(threw).toBe(true);
+    expect(maxZ).toBeGreaterThan(p.z + 4);
+    expect(popped).toBe(true);
+    expect(sim.balloons.has(placed.balloonId)).toBe(false);
+    expect(p2.ridingBalloonId).toBeNull();
+    expect(sim.boomerangs.size).toBe(0);
+    expect(p.inventory.boomerang).toBe(1);
+  });
+
+  it('prevents spiders from climbing clouds or floating leaves, allows climbing trunks into canopies and moving freely on clouds', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 5, walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    const wild = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[wild.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = wild.x;
+    p.y = wild.y;
+    p.z = wild.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: wild.id, flower: needed });
+    tickLureComplete(sim);
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    pet.mode = 'follow';
+    pet.locomotion = 'walk';
+    pet.rappelAnchor = null;
+
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+
+    // 1. Spider on ground walking directly beneath a floating cloud stays on the ground (y=6)
+    sim.setBlock(sx + 1, 15, sz, 'cloud');
+    sim.setBlock(sx + 2, 15, sz, 'cloud');
+    pet.x = sx + 0.5;
+    pet.y = 6;
+    pet.z = sz + 0.5;
+    p.x = sx + 2.5;
+    p.y = 6;
+    p.z = sz + 0.5;
+    for (let i = 0; i < 20; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+
+    // 2. Spider on ground cannot climb onto an adjacent ground-level cloud block
+    sim.setBlock(sx + 1, 6, sz + 4, 'cloud');
+    pet.x = sx + 0.5;
+    pet.y = 6;
+    pet.z = sz + 4.5;
+    pet.locomotion = 'walk';
+    p.x = sx + 2.5;
+    p.y = 6;
+    p.z = sz + 4.5;
+    for (let i = 0; i < 15; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+    expect(pet.x).toBeLessThan(sx + 1.0);
+
+    // 3. Once ON a cloud, spider walks freely across flat and +1 puffy cloud blocks, and rappels off the edge
+    const cx = sx - 6;
+    const cz = sz + 6;
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(cx, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 1, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 2, 15, cz + dz, 'cloud');
+      sim.setBlock(cx + 3, 15, cz + dz, 'cloud');
+    }
+    sim.setBlock(cx + 2, 16, cz, 'cloud');
+    sim.setBlock(cx + 3, 16, cz, 'cloud');
+    pet.x = cx + 0.5;
+    pet.y = 16;
+    pet.z = cz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = cx + 3.5;
+    p.y = 17;
+    p.z = cz + 0.5;
+    p.yaw = Math.PI / 2;
+    for (let i = 0; i < 20; i++) sim.tick(100);
+    expect(pet.x).toBeGreaterThan(cx + 2.0);
+    expect(pet.y).toBe(17);
+
+    // Stepping off cloud edge rappels straight down on a silk thread
+    p.x = cx + 6.5;
+    p.y = 6;
+    p.z = cz + 0.5;
+    let sawCloudRappel = false;
+    for (let i = 0; i < 40; i++) {
+      sim.tick(100);
+      if ((pet.locomotion as string) === 'rappel_down') sawCloudRappel = true;
+    }
+    expect(sawCloudRappel).toBe(true);
+
+    // 4. Spider on ground CANNOT climb directly into floating leaves, CAN climb a wood trunk into leaves, and moves freely in canopy
+    const lx = sx - 10;
+    const lz = sz - 6;
+    for (let dx = 0; dx <= 3; dx++) {
+      for (let y = 6; y <= 10; y++) sim.setBlock(lx + dx, y, lz, 'air');
+    }
+    sim.setBlock(lx + 1, 8, lz, 'leaves');
+    pet.x = lx + 0.5;
+    pet.y = 6;
+    pet.z = lz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = lx + 1.5;
+    p.y = 9;
+    p.z = lz + 0.5;
+    for (let i = 0; i < 15; i++) sim.tick(100);
+    expect(pet.y).toBe(6);
+
+    // Add real wood trunk at lx+1 (y=6..8) leading into leaves crown at lx+2 (y=9) and lx+3 (y=9)
+    sim.setBlock(lx + 1, 6, lz, 'wood');
+    sim.setBlock(lx + 1, 7, lz, 'wood');
+    sim.setBlock(lx + 1, 8, lz, 'wood');
+    sim.setBlock(lx + 2, 9, lz, 'leaves');
+    sim.setBlock(lx + 3, 9, lz, 'leaves');
+    pet.x = lx + 0.5;
+    pet.y = 6;
+    pet.z = lz + 0.5;
+    pet.locomotion = 'walk';
+    p.x = lx + 3.5;
+    p.y = 9;
+    p.z = lz + 0.5;
+    for (let i = 0; i < 50; i++) sim.tick(100);
+    expect(pet.y).toBe(9);
+    expect(pet.x).toBeGreaterThan(lx + 1.8);
+  });
+
+  it('shows wanted-flower thought bubble reaction on in-range and out-of-range wild spider interaction without matching flower', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const ws = Array.from(sim.worldSpiders.values())[0];
+    const wantedColor = ws.spiderColor!;
+    const neededFlower = SPIDER_COLOR_FLOWER[wantedColor];
+    p.inventory[neededFlower] = 0;
+
+    // 1. In-range interact without matching flower turns spider toward player, pauses wandering, and emits spiderWantedFlower
+    ws.wanderTarget = { x: ws.x + 2, z: ws.z + 2 };
+    ws.wanderPauseMs = 0;
+    ws.yaw = 0;
+    p.x = ws.x + 2.0;
+    p.y = ws.y;
+    p.z = ws.z;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: ws.x,
+      y: ws.y,
+      z: ws.z,
+      targetType: 'world_spider',
+      targetId: ws.id,
+    });
+    const nearEv = sim.tick(TICK_INTERVAL_MS);
+    expect(
+      nearEv.some(
+        (e) => e.type === 'spiderWantedFlower' && e.spiderId === ws.id && e.color === wantedColor
+      )
+    ).toBe(true);
+    expect(ws.wanderTarget).toBeNull();
+    expect(ws.wanderPauseMs).toBeGreaterThanOrEqual(2000);
+    expect(ws.yaw).toBeCloseTo(Math.PI / 2, 2);
+
+    // 2. Out-of-range interact without matching flower BOTH moves player toward spider AND emits spiderWantedFlower
+    p.x = ws.x + 12.0;
+    p.y = ws.y;
+    p.z = ws.z;
+    p.moveTarget = null;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: ws.x,
+      y: ws.y,
+      z: ws.z,
+      targetType: 'world_spider',
+      targetId: ws.id,
+    });
+    const farEv = sim.tick(TICK_INTERVAL_MS);
+    expect(p.moveTarget).not.toBeNull();
+    expect(p.moveTarget!.x).toBeCloseTo(ws.x, 2);
+    expect(
+      farEv.some(
+        (e) => e.type === 'spiderWantedFlower' && e.spiderId === ws.id && e.color === wantedColor
+      )
+    ).toBe(true);
+  });
+
+  it('supports kneeling lure stages, autonomous flower-vase bouquet gift, hardhat woodcutter replanting, and looped tasks', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const woodSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'woodcutter')!;
+    expect(woodSp).toBeDefined();
+    expect(woodSp.hat).toBe('hardhat');
+
+    // 1. Kneeling lure sequence progresses approach -> sniff -> eat -> joy -> adopted
+    const flower = SPIDER_COLOR_FLOWER[woodSp.spiderColor!];
+    p.x = woodSp.x + 1.4;
+    p.y = woodSp.y;
+    p.z = woodSp.z;
+    p.inventory[flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: woodSp.id, flower });
+    sim.tick(100);
+    expect(p.lure?.stage).toBe('approach');
+    for (let i = 0; i < 10; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('sniff');
+    for (let i = 0; i < 6; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('eat');
+    for (let i = 0; i < 4; i++) sim.tick(100);
+    expect(p.lure?.stage).toBe('joy');
+    for (let i = 0; i < 5; i++) sim.tick(100);
+    expect(p.lure).toBeNull();
+    expect(sim.getPersonalSpiderCount(p.id)).toBe(1);
+
+    // 2. Hardhat woodcutter spider chops a tree trunk piece by piece and replants a sapling!
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+    const tx = Math.floor(p.x) + 3;
+    const tz = Math.floor(p.z);
+    const gy = sim.findSurfaceY(tx, tz);
+    sim.setBlock(tx, gy - 1, tz, 'grass');
+    sim.setBlock(tx, gy, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 1, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 2, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 3, tz, 'leaves');
+    // Nearby player-placed wood block must NOT be targeted by woodcutter
+    sim.setBlock(tx - 1, gy, tz, 'wood');
+    pet.x = tx - 1.5;
+    pet.y = gy;
+    pet.z = tz + 0.5;
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', loop: true });
+    let sawPause = false;
+    let sawPlant = false;
+    let sawSaplingEvent = false;
+    let sawWoodDelivery = false;
+    for (let i = 0; i < 140; i++) {
+      const ev = sim.tick(100);
+      if (pet.plantingPhase === 'pause') sawPause = true;
+      if (pet.plantingPhase === 'plant') sawPlant = true;
+      if (ev.some((e) => e.type === 'spiderPlantedSapling')) sawSaplingEvent = true;
+      if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'wood')) {
+        sawWoodDelivery = true;
+        break;
+      }
+    }
+    expect(sawPause).toBe(true);
+    expect(sawPlant).toBe(true);
+    expect(sawSaplingEvent).toBe(true);
+    expect(sawWoodDelivery).toBe(true);
+    expect(sim.getBlock(tx, gy, tz)).toBe('sapling');
+    expect(sim.getBlock(tx - 1, gy, tz)).toBe('wood');
+    expect(p.inventory.wood).toBeGreaterThanOrEqual(3);
+
+    // 3. Looped task automatically restarts after SPIDER_LOOP_COOLDOWN_MS
+    expect(pet.loopWork).toBe(true);
+    for (let i = 0; i < Math.ceil((SPIDER_LOOP_COOLDOWN_MS + 500) / 100); i++) sim.tick(100);
+    expect(['briefing', 'going_to_work', 'working']).toContain(pet.workState);
+
+    // Disable loop and verify autonomous 4-flower bouquet vase gift after petting + idle delay
+    sim.enqueueCommand(p.id, { type: 'setSpiderLoop', loop: false });
+    pet.workState = 'idle';
+    pet.workTarget = null;
+    pet.idleSinceMs = -BOUQUET_IDLE_DELAY_MS;
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    sim.tick(100);
+    expect(pet.workState).toBe('bouquet_gathering');
+
+    // Place & mine flower_vase -> splits cleanly into 1 of each of the 4 flowers!
+    const vx = Math.floor(p.x) + 1;
+    const vy = Math.floor(p.y);
+    const vz = Math.floor(p.z);
+    sim.setBlock(vx, vy, vz, 'flower_vase');
+    p.inventory.flower_red = 0;
+    p.inventory.flower_yellow = 0;
+    p.inventory.flower_blue = 0;
+    p.inventory.flower_purple = 0;
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: vx, y: vy, z: vz });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.flower_red).toBe(1);
+    expect(p.inventory.flower_yellow).toBe(1);
+    expect(p.inventory.flower_blue).toBe(1);
+    expect(p.inventory.flower_purple).toBe(1);
+  });
+});
