@@ -32,11 +32,12 @@ Weitere hilfreiche Skripte:
 
 ## GitHub Pages & LAN-Bereitstellung
 
-### GitHub Pages (Einzelspieler / direkter Browser-Start)
+### GitHub Pages (Einzelspieler & Zero-Install Browser-P2P)
 
 Der Browser-Client wird automatisch über [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) veröffentlicht:
 
 - **Ziel-URL:** `https://ctofeu.github.io/spinnenland/`
+- **Browser-P2P-Multiplayer (`?p2p=XXXX`):** Ein Klick auf das QR-/Einladen-Icon startet direkt im Browser einen WebRTC-Raum (über `trystero`) samt QR-Code — ohne Installation auf Desktop, Android und iPad/iPhone.
 - **Trigger:** Push auf `main` bei Änderungen unter `client/**`, `shared/**` oder der Workflow-Datei selbst (sowie manuell via `workflow_dispatch`).
 - Solange `client/package.json` noch nicht existiert, überspringt der Workflow Build und Deployment fehlerfrei.
 - **Basis-Pfad:** Der Workflow übergibt `VITE_BASE` und `BASE_PATH` (`/spinnenland/`) an den Build; der lokale Build für den LAN-Host nutzt standardmäßig `/`.
@@ -50,3 +51,8 @@ Der Browser-Client wird automatisch über [`.github/workflows/deploy-pages.yml`]
 
 - Der lokale Host (`host/`) liefert den gebauten Browser-Client direkt über seinen eingebauten lokalen HTTP-Webserver aus und teilt die Beitritts-URL (LAN-IP, Port, Raum-Code) per Link und QR-Code.
 - Mitspieler (Desktop, Android, iPhone/iPad) öffnen das Spiel direkt über diesen Link bzw. QR-Code, sodass HTTP und WebSocket über dieselbe lokale Origin laufen und keine Mixed-Content-Blockade (`https://` → `ws://`) entsteht.
+
+## Lizenz & Rechtliches
+
+- **Lizenz:** Dieses Projekt steht unter der **MIT-Lizenz** — siehe [`LICENSE`](LICENSE).
+- **Impressum & Datenschutz:** Statisch unter [`client/public/impressum.html`](client/public/impressum.html) und [`client/public/datenschutz.html`](client/public/datenschutz.html) (beide mit `noindex` versehen) und im Spiel unauffällig über das **`ⓘ`**-Icon oben rechts erreichbar.

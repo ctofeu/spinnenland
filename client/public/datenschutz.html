@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <title>Datenschutzerklärung — Spinnenland</title>
+    <style>
+      :root {
+        --bg: #eef7fb;
+        --card: #fffcf4;
+        --text: #3a2d22;
+        --muted: #6d5b4b;
+        --border: rgba(58, 45, 34, 0.14);
+        --link: #1e88e5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+        padding: 24px 16px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+      }
+      main {
+        width: min(680px, 100%);
+        background: var(--card);
+        border: 2px solid var(--border);
+        border-radius: 24px;
+        padding: 28px 30px;
+        box-shadow: 0 12px 32px rgba(28, 22, 16, 0.08);
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+      }
+      .subtitle {
+        margin: 0 0 22px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      h2 {
+        margin: 22px 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 6px 0;
+      }
+      a {
+        color: var(--link);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      code {
+        background: rgba(58, 45, 34, 0.07);
+        padding: 1px 6px;
+        border-radius: 6px;
+        font-size: 0.92em;
+      }
+      .nav {
+        margin-top: 28px;
+        padding-top: 16px;
+        border-top: 2px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Datenschutzerklärung</h1>
+      <p class="subtitle">Stand: 2026 &mdash; kompakt, transparent und kinderfreundlich</p>
+
+      <section>
+        <h2>1. Verantwortlicher</h2>
+        <p>
+          <strong>Christof Spanring</strong><br />
+          Untere Augartenstrasse 34/5-6<br />
+          1020 Wien, Österreich<br />
+          E-Mail: <a href="mailto:code@ctof.eu">code@ctof.eu</a>
+        </p>
+      </section>
+
+      <section>
+        <h2>2. Kurzüberblick (kinderfreundlich &amp; datensparsam)</h2>
+        <p>
+          Spinnenland kommt ohne Benutzerkonten, ohne Spielernamen, ohne Chat, ohne Werbung,
+          ohne Tracking-Cookies, ohne Analyse-Tools, ohne externe Schriftarten/CDNs und ohne
+          Zugriff auf Kamera oder Mikrofon aus.
+        </p>
+      </section>
+
+      <section>
+        <h2>3. Bereitstellung über GitHub Pages</h2>
+        <p>
+          Beim Aufruf der statischen Website über GitHub Pages verarbeitet GitHub Inc. (USA)
+          technisch erforderliche Verbindungsdaten (insbesondere IP-Adresse und Zugriffs-Logs),
+          um die Seite sicher auszuliefern (Art. 6 Abs. 1 lit. f DSGVO).
+        </p>
+      </section>
+
+      <section>
+        <h2>4. Lokaler Browser-Speicher (<code>localStorage</code>)</h2>
+        <p>
+          Das Spiel speichert im Browser ausschließlich eine zufällige, anonyme Spieler-ID
+          (<code>spinnenland_player_id</code>), damit eine getrennte Multiplayer-Verbindung
+          dieselbe Spielfigur wiedererkennen kann. Dies ist technisch erforderlich und dient
+          keinerlei Tracking.
+        </p>
+      </section>
+
+      <section>
+        <h2>5. Optionaler Browser-P2P-Multiplayer (WebRTC / Trystero)</h2>
+        <p>
+          Im normalen Einzelspieler werden <strong>keinerlei externe Server</strong> kontaktiert.
+          Erst nach aktivem Klick auf das QR-/Einladen-Symbol oder beim Öffnen eines
+          <code>?p2p=...</code>-Links werden für den kurzen Verbindungsaufbau öffentliche
+          Nostr-Signaling-Relays sowie STUN-Server kontaktiert. Dabei sind IP-Adressen technisch
+          für diese Relays und die verbundenen Mitspieler sichtbar (Art. 6 Abs. 1 lit. b bzw.
+          lit. a DSGVO). Nach dem Aufbau fließen die Spieldaten direkt verschlüsselt
+          Browser-zu-Browser.
+        </p>
+      </section>
+
+      <section>
+        <h2>6. Lokaler LAN-Host &amp; Spielstände</h2>
+        <p>
+          Exportierte Spielstände (<code>.spinnenland.json</code>) werden ausschließlich lokal auf
+          dem eigenen Gerät bzw. auf einem selbst gestarteten lokalen LAN-Host gespeichert.
+        </p>
+      </section>
+
+      <section>
+        <h2>7. Ihre Rechte (DSGVO)</h2>
+        <p>
+          Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung
+          sowie Widerspruch gegen die Verarbeitung personenbezogener Daten. Zudem besteht ein
+          Beschwerderecht bei der Österreichischen Datenschutzbehörde
+          (<a href="https://www.dsb.gv.at/" target="_blank" rel="noopener">dsb.gv.at</a>).
+        </p>
+      </section>
+
+      <nav class="nav">
+        <a href="./">&larr; Zurück zum Spiel</a>
+        <a href="./impressum.html" rel="nofollow">Impressum</a>
+      </nav>
+    </main>
+  </body>
+</html>

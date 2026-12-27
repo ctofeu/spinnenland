@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <title>Impressum — Spinnenland</title>
+    <style>
+      :root {
+        --bg: #eef7fb;
+        --card: #fffcf4;
+        --text: #3a2d22;
+        --muted: #6d5b4b;
+        --border: rgba(58, 45, 34, 0.14);
+        --accent: #7e57c2;
+        --link: #1e88e5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+        padding: 24px 16px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+      }
+      main {
+        width: min(680px, 100%);
+        background: var(--card);
+        border: 2px solid var(--border);
+        border-radius: 24px;
+        padding: 28px 30px;
+        box-shadow: 0 12px 32px rgba(28, 22, 16, 0.08);
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+      }
+      .subtitle {
+        margin: 0 0 22px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      h2 {
+        margin: 22px 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 6px 0;
+      }
+      a {
+        color: var(--link);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .badge {
+        display: inline-block;
+        background: #ede7f6;
+        color: var(--accent);
+        border: 1px solid #d1c4e9;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 2px 10px;
+        margin-left: 8px;
+        vertical-align: middle;
+      }
+      .nav {
+        margin-top: 28px;
+        padding-top: 16px;
+        border-top: 2px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Impressum <span class="badge">MIT-Lizenz</span></h1>
+      <p class="subtitle">Angaben gemäß § 5 ECG / § 25 MedienG (Österreich)</p>
+
+      <section>
+        <p>
+          <strong>Christof Spanring</strong><br />
+          Untere Augartenstrasse 34/5-6<br />
+          1020 Wien, Österreich
+        </p>
+        <p>
+          E-Mail: <a href="mailto:code@ctof.eu">code@ctof.eu</a>
+        </p>
+      </section>
+
+      <section>
+        <h2>Projekt &amp; Dienste</h2>
+        <p>
+          Spinnenland ist ein freies Open-Source-Browser-Projekt (MIT-Lizenz, Quellcode auf
+          <a href="https://github.com/ctofeu/spinnenland" target="_blank" rel="noopener">GitHub</a>).
+          Bei Interesse an individueller Software-, Web- oder KI-Entwicklung gerne per E-Mail an
+          <a href="mailto:code@ctof.eu">code@ctof.eu</a> melden.
+        </p>
+      </section>
+
+      <section>
+        <h2>Lizenz &amp; Open Source</h2>
+        <p>
+          Der Quellcode von Spinnenland steht unter der <strong>MIT-Lizenz</strong>
+          (Copyright &copy; 2026 Christof Spanring / ctofeu).
+          Verwendete Open-Source-Bibliotheken (alle unter MIT-Lizenz):
+          <code>Three.js</code>, <code>Trystero</code>, <code>qrcode</code> und <code>ws</code>.
+        </p>
+      </section>
+
+      <nav class="nav">
+        <a href="./">&larr; Zurück zum Spiel</a>
+        <a href="./datenschutz.html" rel="nofollow">Datenschutzerklärung</a>
+        <a href="https://github.com/ctofeu/spinnenland" target="_blank" rel="noopener">Quellcode (GitHub)</a>
+      </nav>
+    </main>
+  </body>
+</html>

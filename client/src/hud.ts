@@ -235,6 +235,7 @@ const ICONS = {
   arrowLeft: `<svg viewBox="0 0 32 32"><path d="M24 16H8M15 9l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   arrowRight: `<svg viewBox="0 0 32 32"><path d="M8 16h16M17 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   noSelect: `<svg viewBox="0 0 32 32"><path d="M9 6l14 10-6 1 3 8-3 1-3-8-5 4z" fill="currentColor"/></svg>`,
+  info: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="11" r="1.8" fill="currentColor"/><path d="M16 15.5v7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`,
 };
 
 export interface HudCallbacks {
@@ -368,6 +369,7 @@ export class HudUI {
   private qrFrame!: HTMLDivElement;
   private roomCodePill!: HTMLDivElement;
   private qrLink!: HTMLAnchorElement;
+  private infoModal!: HTMLDivElement;
   private fileInput!: HTMLInputElement;
 
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
@@ -518,7 +520,21 @@ export class HudUI {
     this.cleanupBadge.className = 'count-badge';
     this.cleanupBtn.appendChild(this.cleanupBadge);
 
-    topRight.append(this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, this.fileInput);
+    const infoBtn = this.makeBtn(
+      ICONS.info,
+      () => {
+        this.customizerPopover.classList.add('hidden');
+        this.spiderPopover.classList.add('hidden');
+        this.brushPopover.classList.add('hidden');
+        this.inventoryModal.classList.add('hidden');
+        this.qrModal.classList.add('hidden');
+        this.infoModal.classList.toggle('hidden');
+      },
+      '',
+      'Info, Lizenz (MIT), Impressum & Datenschutz'
+    );
+
+    topRight.append(this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
     topRow.append(topLeft, topRight);
 
     // Chasm edge jump indicator (double-click icon)
@@ -882,10 +898,59 @@ export class HudUI {
     this.qrLink.style.color = '#1e88e5';
     this.qrLink.style.fontWeight = '700';
     this.qrLink.style.fontSize = '14px';
+    const qrPrivacyLink = document.createElement('a');
+    qrPrivacyLink.href = './datenschutz.html';
+    qrPrivacyLink.target = '_blank';
+    qrPrivacyLink.rel = 'noopener nofollow';
+    qrPrivacyLink.className = 'qr-privacy-link';
+    qrPrivacyLink.textContent = 'Datenschutz-Hinweis (WebRTC P2P)';
     const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'), '', 'Schließen');
-    card.append(this.qrFrame, this.roomCodePill, this.qrLink, closeBtn);
+    card.append(this.qrFrame, this.roomCodePill, this.qrLink, qrPrivacyLink, closeBtn);
     this.qrModal.appendChild(card);
     this.root.appendChild(this.qrModal);
+
+    // Unobtrusive Info / License / Legal modal for parents & visitors
+    this.infoModal = document.createElement('div');
+    this.infoModal.className = 'modal-backdrop hidden';
+    this.infoModal.addEventListener('click', () => this.infoModal.classList.add('hidden'));
+    const infoCard = document.createElement('div');
+    infoCard.className = 'modal-card info-card';
+    infoCard.addEventListener('click', (e) => e.stopPropagation());
+
+    const infoTitleRow = document.createElement('div');
+    infoTitleRow.className = 'info-title-row';
+    const infoHeading = document.createElement('strong');
+    infoHeading.textContent = 'Spinnenland';
+    const licensePill = document.createElement('span');
+    licensePill.className = 'license-pill';
+    licensePill.textContent = 'MIT-Lizenz';
+    infoTitleRow.append(infoHeading, licensePill);
+
+    const infoCredit = document.createElement('div');
+    infoCredit.className = 'info-credit';
+    infoCredit.innerHTML =
+      'Entwickelt von Christof Spanring &middot; <a href="mailto:code@ctof.eu">code@ctof.eu</a>';
+
+    const infoLinks = document.createElement('div');
+    infoLinks.className = 'info-links';
+    const makeInfoLink = (label: string, href: string, rel: string): HTMLAnchorElement => {
+      const a = document.createElement('a');
+      a.textContent = label;
+      a.href = href;
+      a.target = '_blank';
+      a.rel = rel;
+      return a;
+    };
+    infoLinks.append(
+      makeInfoLink('Impressum', './impressum.html', 'noopener nofollow'),
+      makeInfoLink('Datenschutz', './datenschutz.html', 'noopener nofollow'),
+      makeInfoLink('GitHub (MIT)', 'https://github.com/ctofeu/spinnenland', 'noopener')
+    );
+
+    const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '', 'Schließen');
+    infoCard.append(infoTitleRow, infoCredit, infoLinks, infoCloseBtn);
+    this.infoModal.appendChild(infoCard);
+    this.root.appendChild(this.infoModal);
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
     this.crosshairEl = document.createElement('div');
@@ -1041,6 +1106,7 @@ export class HudUI {
     this.spiderPopover.classList.add('hidden');
     this.brushPopover.classList.add('hidden');
     this.qrModal.classList.add('hidden');
+    this.infoModal.classList.add('hidden');
     this.inventoryModal.classList.toggle('hidden');
   }
 
@@ -1082,6 +1148,7 @@ export class HudUI {
 
   closeModals(): void {
     this.qrModal.classList.add('hidden');
+    this.infoModal.classList.add('hidden');
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
     this.brushPopover.classList.add('hidden');

@@ -2,6 +2,7 @@
   "name": "spinnenland",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Kleines Voxel-/Bau-Spiel im Browser fuer 5-Jaehrige mit lokalem LAN-Host",
   "scripts": {
     "dev:client": "npm --prefix client run dev",

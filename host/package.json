@@ -2,6 +2,7 @@
   "name": "spinnenland-host",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "esbuild src/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.mjs && node dist/server.mjs",
