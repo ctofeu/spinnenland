@@ -367,6 +367,7 @@ export class WorldSimulation {
     string,
     { dx: number; dz: number; preserveYaw: boolean; forward?: number; turn?: number }
   >();
+  private movePathByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
@@ -747,6 +748,7 @@ export class WorldSimulation {
     player.lure = null;
     player.vy = 0;
     this.moveDirByPlayer.delete(playerId);
+    this.movePathByPlayer.delete(playerId);
     this.jumpDirByPlayer.delete(playerId);
     this.pendingEvents.push({ type: 'playerFrozen', playerId });
     return true;
@@ -769,6 +771,7 @@ export class WorldSimulation {
         }
         this.players.delete(id);
         this.moveDirByPlayer.delete(id);
+        this.movePathByPlayer.delete(id);
         this.jumpDirByPlayer.delete(id);
         removed.push(id);
       }
@@ -935,6 +938,7 @@ export class WorldSimulation {
         player.moveTarget = null;
         player.moving = false;
         this.moveDirByPlayer.delete(playerId);
+    this.movePathByPlayer.delete(playerId);
         this.move3dByPlayer.delete(playerId);
         return;
       }
@@ -945,6 +949,7 @@ export class WorldSimulation {
           return;
         }
         player.moveTarget = null;
+        this.movePathByPlayer.delete(playerId);
         this.move3dByPlayer.set(playerId, {
           dx: command.dx,
           dy: command.dy,
@@ -966,6 +971,7 @@ export class WorldSimulation {
           const turn = command.turn ?? 0;
           if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01 && Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
             this.moveDirByPlayer.delete(playerId);
+    this.movePathByPlayer.delete(playerId);
             return;
           }
           if (command.forward !== undefined || command.turn !== undefined) {
@@ -990,6 +996,7 @@ export class WorldSimulation {
           const turn = command.turn ?? 0;
           if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01) {
             this.moveDirByPlayer.delete(playerId);
+    this.movePathByPlayer.delete(playerId);
             player.moving = false;
             return;
           }
@@ -1008,6 +1015,7 @@ export class WorldSimulation {
         }
         if (Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
           this.moveDirByPlayer.delete(playerId);
+    this.movePathByPlayer.delete(playerId);
           player.moving = false;
           return;
         }
@@ -1779,6 +1787,7 @@ export class WorldSimulation {
     player.moveTarget = { x: tx, y: ty, z: tz };
     player.atChasmEdge = false;
     this.moveDirByPlayer.delete(player.id);
+    this.movePathByPlayer.delete(player.id);
     this.move3dByPlayer.delete(player.id);
   }
 
@@ -2254,6 +2263,7 @@ export class WorldSimulation {
       boomerangs: this.boomerangs,
       blockRotations: this.blockRotations,
       moveDirByPlayer: this.moveDirByPlayer,
+      movePathByPlayer: this.movePathByPlayer,
       move3dByPlayer: this.move3dByPlayer,
       flightVelByPlayer: this.flightVelByPlayer,
       jumpDirByPlayer: this.jumpDirByPlayer,
@@ -2463,6 +2473,7 @@ export class WorldSimulation {
         this.bedtime.dusksRemaining = 0;
         this.bedtime.triggered = true;
         this.moveDirByPlayer.clear();
+        this.movePathByPlayer.clear();
         this.move3dByPlayer.clear();
         this.jumpDirByPlayer.clear();
         for (const p of this.players.values()) {

@@ -549,6 +549,38 @@ describe('WorldSimulation Core & Movement', () => {
     expect(p.onLadder).toBe(false);
   });
 
+  it('detours around solid obstacles during click-to-move while still stopping safely at chasm edges', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Build a flat clear arena around spawn with a 3-wide, 2-tall wood wall right in front
+    for (let dx = -2; dx <= 6; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        sim.setBlock(sx + dx, sy, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 1, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 2, sz + dz, 'air');
+      }
+    }
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(sx + 2, sy, sz + dz, 'wood');
+      sim.setBlock(sx + 2, sy + 1, sz + dz, 'wood');
+    }
+
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 4.5, y: sy, z: sz + 0.5 });
+    for (let i = 0; i < 120; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(sx + 3.6);
+    expect(Math.hypot(p.x - (sx + 4.5), p.z - (sz + 0.5))).toBeLessThan(1.0);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

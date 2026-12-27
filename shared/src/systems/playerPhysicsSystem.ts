@@ -34,6 +34,7 @@ export interface PlayerPhysicsContext {
   boomerangs: Map<string, BoomerangProjectile>;
   blockRotations: Map<string, number>;
   moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }>;
+  movePathByPlayer: Map<string, { x: number; y: number; z: number }[]>;
   move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>;
   flightVelByPlayer: Map<string, { vx: number; vy: number; vz: number }>;
   jumpDirByPlayer: Map<string, { x: number; z: number }>;
@@ -61,6 +62,171 @@ export function getTrampolineCenter(
   if (corner === 2) return { cx: ix, cz: iz };
   if (corner === 3) return { cx: ix + 1, cz: iz };
   return { cx: ix + 1, cz: iz + 1 };
+}
+
+/**
+ * Bounded local grid A* pathfinder for click-to-move obstacle detours.
+ * Strictly avoids chasm drops (only allows Δy ∈ {-1, 0, +1}), never clips diagonal wall corners,
+ * and adds a modest penalty for wading through water so dry paths around pools are preferred.
+ */
+function findLocalPlayerPath(
+  ctx: PlayerPhysicsContext,
+  startX: number,
+  startY: number,
+  startZ: number,
+  goalX: number,
+  goalZ: number
+): { x: number; y: number; z: number }[] | null {
+  const sx = Math.floor(startX);
+  const sy = Math.max(1, Math.floor(startY + 0.05));
+  const sz = Math.floor(startZ);
+  const gx = Math.floor(goalX);
+  const gz = Math.floor(goalZ);
+
+  const maxRadius = 14;
+  const maxExpansions = 180;
+  const keyOf = (x: number, z: number) => `${x},${z}`;
+
+  const resolveWalkableY = (nx: number, fromY: number, nz: number): number | null => {
+    if (nx < 0 || nx >= ctx.worldWidthX || nz < 0 || nz >= ctx.worldWidthZ) return null;
+    const cx = nx + 0.5;
+    const cz = nz + 0.5;
+    // Try same level, then step up (+1), then step down (-1)
+    if (!ctx.isColumnBlocked(cx, fromY, cz) && (ctx.hasFloorAt(cx, fromY, cz) || ctx.isWaterAt(cx, fromY, cz))) {
+      return fromY;
+    }
+    const upY = fromY + 1;
+    if (
+      upY < WORLD_HEIGHT - 1 &&
+      !ctx.isColumnBlocked(cx, upY, cz) &&
+      (ctx.hasFloorAt(cx, upY, cz) || ctx.isWaterAt(cx, upY, cz)) &&
+      !isSolidBlock(ctx.getBlock(nx, fromY + 2, nz))
+    ) {
+      return upY;
+    }
+    const downY = fromY - 1;
+    if (
+      downY >= 1 &&
+      !ctx.isColumnBlocked(cx, downY, cz) &&
+      (ctx.hasFloorAt(cx, downY, cz) || ctx.isWaterAt(cx, downY, cz))
+    ) {
+      return downY;
+    }
+    return null;
+  };
+
+  interface Node {
+    x: number;
+    y: number;
+    z: number;
+    g: number;
+    f: number;
+    parent: string | null;
+  }
+
+  const startKey = keyOf(sx, sz);
+  const open = new Map<string, Node>();
+  const closed = new Map<string, Node>();
+  const startNode: Node = {
+    x: sx,
+    y: sy,
+    z: sz,
+    g: 0,
+    f: Math.hypot(gx - sx, gz - sz),
+    parent: null,
+  };
+  open.set(startKey, startNode);
+
+  let bestFallback: Node | null = null;
+  let bestFallbackDist = Math.hypot(gx - sx, gz - sz);
+
+  const dirs: [number, number, number][] = [
+    [1, 0, 1.0],
+    [-1, 0, 1.0],
+    [0, 1, 1.0],
+    [0, -1, 1.0],
+    [1, 1, 1.414],
+    [1, -1, 1.414],
+    [-1, 1, 1.414],
+    [-1, -1, 1.414],
+  ];
+
+  let expansions = 0;
+  let goalNode: Node | null = null;
+
+  while (open.size > 0 && expansions < maxExpansions) {
+    let curKey = '';
+    let cur: Node | null = null;
+    for (const [k, n] of open.entries()) {
+      if (!cur || n.f < cur.f) {
+        cur = n;
+        curKey = k;
+      }
+    }
+    if (!cur) break;
+    open.delete(curKey);
+    closed.set(curKey, cur);
+    expansions++;
+
+    const distGoal = Math.hypot(gx - cur.x, gz - cur.z);
+    if (cur.x === gx && cur.z === gz) {
+      goalNode = cur;
+      break;
+    }
+    if (curKey !== startKey && distGoal < bestFallbackDist && distGoal <= 1.6) {
+      bestFallbackDist = distGoal;
+      bestFallback = cur;
+    }
+
+    for (const [dx, dz, stepCost] of dirs) {
+      const nx = cur.x + dx;
+      const nz = cur.z + dz;
+      if (Math.abs(nx - sx) > maxRadius || Math.abs(nz - sz) > maxRadius) continue;
+      const nk = keyOf(nx, nz);
+      if (closed.has(nk)) continue;
+
+      const ny = resolveWalkableY(nx, cur.y, nz);
+      if (ny === null) continue;
+
+      // Prevent diagonal corner clipping through solid walls
+      if (dx !== 0 && dz !== 0) {
+        if (resolveWalkableY(cur.x + dx, cur.y, cur.z) === null || resolveWalkableY(cur.x, cur.y, cur.z + dz) === null) {
+          continue;
+        }
+      }
+
+      const waterPenalty = ctx.isWaterAt(nx + 0.5, ny, nz + 0.5) ? 1.6 : 0;
+      const elevPenalty = ny !== cur.y ? 0.35 : 0;
+      const g = cur.g + stepCost + waterPenalty + elevPenalty;
+      const existing = open.get(nk);
+      if (!existing || g < existing.g) {
+        open.set(nk, {
+          x: nx,
+          y: ny,
+          z: nz,
+          g,
+          f: g + Math.hypot(gx - nx, gz - nz),
+          parent: curKey,
+        });
+      }
+    }
+  }
+
+  const endNode = goalNode ?? bestFallback;
+  if (!endNode) return null;
+
+  const out: { x: number; y: number; z: number }[] = [];
+  let trace: Node | undefined = endNode;
+  while (trace && trace.parent !== null) {
+    out.push({ x: trace.x + 0.5, y: trace.y, z: trace.z + 0.5 });
+    trace = closed.get(trace.parent);
+  }
+  out.reverse();
+  if (out.length === 0) return null;
+  if (goalNode) {
+    out[out.length - 1] = { x: goalX, y: endNode.y, z: goalZ };
+  }
+  return out;
 }
 
 export function triggerAirTrickNow(
@@ -555,18 +721,32 @@ export function updatePlayerPhysics(
       dirZ = heldDir.dz;
     }
   } else if (player.moveTarget) {
-    const dx = player.moveTarget.x - player.x;
-    const dz = player.moveTarget.z - player.z;
+    const path = ctx.movePathByPlayer.get(player.id);
+    if (path && path.length > 0) {
+      while (path.length > 0 && Math.hypot(path[0].x - player.x, path[0].z - player.z) <= 0.42) {
+        path.shift();
+      }
+      if (path.length === 0) {
+        ctx.movePathByPlayer.delete(player.id);
+      }
+    }
+    const activeGoal = path && path.length > 0 ? path[0] : player.moveTarget;
+    const dx = activeGoal.x - player.x;
+    const dz = activeGoal.z - player.z;
     const dist = Math.hypot(dx, dz);
     if (dist <= 0.12) {
-      player.moveTarget = null;
-      player.moving = false;
+      if (!path || path.length === 0) {
+        player.moveTarget = null;
+        player.moving = false;
+        ctx.movePathByPlayer.delete(player.id);
+      }
       return;
     }
     dirX = dx / dist;
     dirZ = dz / dist;
     stepDist = Math.min(stepDist, dist);
   } else {
+    ctx.movePathByPlayer.delete(player.id);
     player.moving = false;
     if (
       !ctx.hasFloorAt(player.x, player.y, player.z) &&
@@ -629,8 +809,45 @@ export function updatePlayerPhysics(
       player.moving = true;
       return;
     }
+    // Bounded A* detour ONLY for click-to-move hitting a solid obstacle (never on held WASD or closed doors)
+    const blockedBlock = ctx.getBlock(Math.floor(nx), Math.floor(player.y + 0.1), Math.floor(nz));
+    if (!heldDir && player.moveTarget && blockedBlock !== 'wood_door') {
+      const existingPath = ctx.movePathByPlayer.get(player.id);
+      if (!existingPath || existingPath.length === 0) {
+        const detour = findLocalPlayerPath(
+          ctx,
+          player.x,
+          player.y,
+          player.z,
+          player.moveTarget.x,
+          player.moveTarget.z
+        );
+        if (detour && detour.length > 0) {
+          ctx.movePathByPlayer.set(player.id, detour);
+          player.moving = true;
+          return;
+        }
+      } else {
+        // Current detour waypoint became blocked -> recompute once cleanly
+        const recomputed = findLocalPlayerPath(
+          ctx,
+          player.x,
+          player.y,
+          player.z,
+          player.moveTarget.x,
+          player.moveTarget.z
+        );
+        if (recomputed && recomputed.length > 0) {
+          ctx.movePathByPlayer.set(player.id, recomputed);
+          player.moving = true;
+          return;
+        }
+        ctx.movePathByPlayer.delete(player.id);
+      }
+    }
     player.moveTarget = null;
     player.moving = false;
+    ctx.movePathByPlayer.delete(player.id);
     return;
   }
 
@@ -649,6 +866,7 @@ export function updatePlayerPhysics(
     player.moving = true;
   } else {
     player.moveTarget = null;
+    ctx.movePathByPlayer.delete(player.id);
     player.moving = false;
     player.atChasmEdge = true;
     ctx.pendingEvents.push({ type: 'chasmStop', playerId: player.id });
