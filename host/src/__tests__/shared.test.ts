@@ -1946,12 +1946,21 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.glowCocoon).not.toBeNull();
     expect(sim.glowCocoon!.active).toBe(true);
 
-    // 1. Chopping the tree leaf supporting the daytime glow cocoon drops it to the ground
+    // 1. Chopping the tree leaf supporting the daytime glow cocoon makes it fall smoothly (no instant teleport!)
     const cocoon = sim.glowCocoon!;
     if (!cocoon.onGround) {
+      const startY = cocoon.y;
       sim.setBlock(Math.floor(cocoon.x), Math.floor(cocoon.y + 0.25), Math.floor(cocoon.z), 'air');
       sim.tick(TICK_INTERVAL_MS);
+      expect(cocoon.falling).toBe(true);
+      expect(cocoon.onGround).toBe(false);
+      for (let i = 0; i < 30; i++) {
+        sim.tick(TICK_INTERVAL_MS);
+        if (cocoon.onGround) break;
+      }
+      expect(cocoon.falling).toBe(false);
       expect(cocoon.onGround).toBe(true);
+      expect(cocoon.y).toBeLessThan(startY);
     }
 
     // 2. Adopt a daytime pet spider before dusk

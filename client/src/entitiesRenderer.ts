@@ -87,6 +87,9 @@ export class EntitiesRenderer {
   private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
   private nightBalloonGroup: THREE.Group | null = null;
   private glowCocoonGroup: THREE.Group | null = null;
+  private glowCocoonWasOnGround = false;
+  private glowCocoonLandedAtSec = -10;
+  private glowCocoonInit = false;
   private activeCues: InteractionCue[] = [];
   private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
   private cueOrbGeo = new THREE.SphereGeometry(0.14, 10, 8);
@@ -1859,16 +1862,54 @@ export class EntitiesRenderer {
       this.nightBalloonGroup.visible = false;
     }
 
-    // 9. Nocturnal Glow Spider daytime tree/ground cocoon
+    // 9. Nocturnal Glow Spider daytime tree/ground cocoon (smooth gravity fall + soft bounce settle!)
     if (glowCocoon && glowCocoon.active) {
       const grp = this.ensureGlowCocoonMesh();
       grp.visible = true;
-      grp.position.set(glowCocoon.x, glowCocoon.y + (glowCocoon.onGround ? 0.35 : 0.1), glowCocoon.z);
-      grp.rotation.z = glowCocoon.onGround ? Math.PI * 0.48 : Math.sin(timeSec * 1.8) * 0.08;
+      const targetY = glowCocoon.y + (glowCocoon.onGround ? 0.28 : 0.1);
+      const horizJump = Math.hypot(glowCocoon.x - grp.position.x, glowCocoon.z - grp.position.z);
+      if (!this.glowCocoonInit || horizJump > 2) {
+        grp.position.set(glowCocoon.x, targetY, glowCocoon.z);
+        this.glowCocoonInit = true;
+        this.glowCocoonWasOnGround = glowCocoon.onGround;
+      } else {
+        const alpha = Math.min(1, dtSec * 18);
+        grp.position.x += (glowCocoon.x - grp.position.x) * alpha;
+        grp.position.y += (targetY - grp.position.y) * alpha;
+        grp.position.z += (glowCocoon.z - grp.position.z) * alpha;
+      }
+
+      if (glowCocoon.onGround && !this.glowCocoonWasOnGround) {
+        this.glowCocoonLandedAtSec = timeSec;
+      }
+      this.glowCocoonWasOnGround = glowCocoon.onGround;
+
+      if (glowCocoon.falling) {
+        const targetRot = 0.9 + Math.sin(timeSec * 12) * 0.25;
+        grp.rotation.z += (targetRot - grp.rotation.z) * Math.min(1, dtSec * 8);
+        grp.scale.set(1, 1, 1);
+      } else if (glowCocoon.onGround) {
+        const targetRot = Math.PI * 0.48;
+        grp.rotation.z += (targetRot - grp.rotation.z) * Math.min(1, dtSec * 10);
+        const sinceLand = timeSec - this.glowCocoonLandedAtSec;
+        if (sinceLand >= 0 && sinceLand < 0.35) {
+          const p = sinceLand / 0.35;
+          const squash = Math.sin(p * Math.PI * 2) * (1 - p) * 0.18;
+          grp.scale.set(1 + squash, 1 - squash, 1 + squash);
+          grp.position.y += Math.max(0, Math.sin(p * Math.PI) * (1 - p) * 0.14);
+        } else {
+          grp.scale.set(1, 1, 1);
+        }
+      } else {
+        grp.rotation.z = Math.sin(timeSec * 1.8) * 0.08;
+        grp.scale.set(1, 1, 1);
+      }
+
       const thread = grp.children[1];
-      if (thread) thread.visible = !glowCocoon.onGround;
+      if (thread) thread.visible = !glowCocoon.onGround && !glowCocoon.falling;
     } else if (this.glowCocoonGroup) {
       this.glowCocoonGroup.visible = false;
+      this.glowCocoonInit = false;
     }
   }
 }

@@ -105,6 +105,8 @@ export interface GlowCocoonState {
   y: number;
   z: number;
   onGround: boolean;
+  falling?: boolean;
+  vy?: number;
   active: boolean;
 }
 

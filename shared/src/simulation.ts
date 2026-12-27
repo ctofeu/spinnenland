@@ -3420,15 +3420,28 @@ export class WorldSimulation {
     if (this.bedtime?.triggered) {
       return;
     }
-    // Check if daytime Glow Cocoon's supporting tree leaf was chopped -> drop cocoon gently to ground!
+    // Check if daytime Glow Cocoon's supporting tree leaf was chopped -> fall gently with gravity!
     if (this.glowCocoon && this.glowCocoon.active && !this.glowCocoon.onGround) {
-      const cx = Math.floor(this.glowCocoon.x);
-      const cy = Math.floor(this.glowCocoon.y + 0.25);
-      const cz = Math.floor(this.glowCocoon.z);
-      if (this.getBlock(cx, cy, cz) !== 'leaves' && this.getBlock(cx, cy, cz) !== 'wood') {
-        const gy = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y);
-        this.glowCocoon.y = gy;
-        this.glowCocoon.onGround = true;
+      if (!this.glowCocoon.falling) {
+        const cx = Math.floor(this.glowCocoon.x);
+        const cy = Math.floor(this.glowCocoon.y + 0.25);
+        const cz = Math.floor(this.glowCocoon.z);
+        if (this.getBlock(cx, cy, cz) !== 'leaves' && this.getBlock(cx, cy, cz) !== 'wood') {
+          this.glowCocoon.falling = true;
+          this.glowCocoon.vy = 0;
+        }
+      }
+      if (this.glowCocoon.falling) {
+        const dtSec = Math.min(0.1, dtMs / 1000);
+        this.glowCocoon.vy = Math.max(-10, (this.glowCocoon.vy ?? 0) - GRAVITY * 0.55 * dtSec);
+        this.glowCocoon.y += this.glowCocoon.vy * dtSec;
+        const gy = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y + 0.5);
+        if (this.glowCocoon.y <= gy) {
+          this.glowCocoon.y = gy;
+          this.glowCocoon.vy = 0;
+          this.glowCocoon.falling = false;
+          this.glowCocoon.onGround = true;
+        }
       }
     }
 
