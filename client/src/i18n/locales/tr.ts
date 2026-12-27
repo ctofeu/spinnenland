@@ -66,8 +66,6 @@ const tr: TranslationDict = {
   ui: {
     recipeReady: 'Üret: {out} ({needs})',
     recipeNeeds: 'Gerekli: {needs} → {out}',
-    controlOneBtnTooltip: 'Basit mod (dokunmatik oklar için tıkla)',
-    controlMultiBtnTooltip: 'Dokunmatik oklar açık (basit için tıkla)',
     mouseLookStartTooltip: 'Bakış modu (Luanti: fare kamerayı çevirir, WASD yürür)',
     mouseLookActiveTooltip: 'Bakış modu (fare) açık — çıkmak için Esc',
     camFollowTooltip: 'Kamera karakteri izler (serbest için tıkla)',
@@ -104,13 +102,6 @@ const tr: TranslationDict = {
     craftOpenReadyOne: 'Üretim: {count} tarif hazır (I)',
     craftOpenReadyMany: 'Üretim: {count} tarif hazır (I)',
     craftSectionTooltip: 'Üretim',
-    jumpTooltip: 'Zıpla (Boşluk)',
-    callSpiderBtnTooltip: 'Örümceği çağır',
-    clearSelectionTooltip: 'Seçimi temizle',
-    walkForward: 'İleri yürü (W / ↑)',
-    walkBack: 'Geri yürü (S / ↓)',
-    walkLeft: 'Sola dön (A / ←)',
-    walkRight: 'Sağa dön (D / →)',
     privacyP2pLink: 'Gizlilik bildirimi (WebRTC P2P)',
     close: 'Kapat',
     licensePill: 'MIT Lisansı',
@@ -157,6 +148,10 @@ const tr: TranslationDict = {
     fullscreenEnter: "Tam ekran",
     fullscreenExit: "Tam ekrandan çık",
     paintModeExit: "Boya modundan çık",
+    dayNightDialTooltip: "Gündüz/gece saati (gündüz / akşam / gece / şafak)",
+    volumeSfx: "Eylem sesleri",
+    volumeMusic: "Örümcek müziği",
+    volumeAmbience: "Su ve ortam",
   },
 };
 

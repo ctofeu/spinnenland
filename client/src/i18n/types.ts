@@ -91,8 +91,6 @@ export const LOCALE_LIST: readonly LocaleMeta[] = [
 export interface TranslationUi {
   recipeReady: string;
   recipeNeeds: string;
-  controlOneBtnTooltip: string;
-  controlMultiBtnTooltip: string;
   mouseLookStartTooltip: string;
   mouseLookActiveTooltip: string;
   camFollowTooltip: string;
@@ -129,13 +127,6 @@ export interface TranslationUi {
   craftOpenReadyOne: string;
   craftOpenReadyMany: string;
   craftSectionTooltip: string;
-  jumpTooltip: string;
-  callSpiderBtnTooltip: string;
-  clearSelectionTooltip: string;
-  walkForward: string;
-  walkBack: string;
-  walkLeft: string;
-  walkRight: string;
   privacyP2pLink: string;
   close: string;
   licensePill: string;
@@ -182,6 +173,10 @@ export interface TranslationUi {
   fullscreenEnter: string;
   fullscreenExit: string;
   paintModeExit: string;
+  dayNightDialTooltip: string;
+  volumeSfx: string;
+  volumeMusic: string;
+  volumeAmbience: string;
 }
 
 export interface TranslationDict {

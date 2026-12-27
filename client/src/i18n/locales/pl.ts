@@ -66,8 +66,6 @@ const pl: TranslationDict = {
   ui: {
     recipeReady: 'Stwórz: {out} ({needs})',
     recipeNeeds: 'Potrzeba {needs} → {out}',
-    controlOneBtnTooltip: 'Prosty tryb (kliknij dla strzałek dotykowych)',
-    controlMultiBtnTooltip: 'Strzałki dotykowe aktywne (kliknij dla prostego)',
     mouseLookStartTooltip: 'Tryb rozglądania (styl Luanti: mysz obraca kamerę, WASD chodzi)',
     mouseLookActiveTooltip: 'Tryb rozglądania (mysz) aktywny — Esc aby wyjść',
     camFollowTooltip: 'Kamera podąża za postacią (kliknij dla wolnej)',
@@ -104,13 +102,6 @@ const pl: TranslationDict = {
     craftOpenReadyOne: 'Tworzenie: {count} przepis gotowy (I)',
     craftOpenReadyMany: 'Tworzenie: {count} przepisy gotowe (I)',
     craftSectionTooltip: 'Tworzenie',
-    jumpTooltip: 'Skocz (Spacja)',
-    callSpiderBtnTooltip: 'Zawołaj pająka',
-    clearSelectionTooltip: 'Wyczyść wybór',
-    walkForward: 'Idź do przodu (W / ↑)',
-    walkBack: 'Idź do tyłu (S / ↓)',
-    walkLeft: 'Skręć w lewo (A / ←)',
-    walkRight: 'Skręć w prawo (D / →)',
     privacyP2pLink: 'Informacja o prywatności (WebRTC P2P)',
     close: 'Zamknij',
     licensePill: 'Licencja MIT',
@@ -157,6 +148,10 @@ const pl: TranslationDict = {
     fullscreenEnter: "Pełny ekran",
     fullscreenExit: "Wyjdź z pełnego ekranu",
     paintModeExit: "Wyjdź z malowania",
+    dayNightDialTooltip: "Zegar dzień/noc (dzień / zmierzch / noc / świt)",
+    volumeSfx: "Dźwięki akcji",
+    volumeMusic: "Muzyka pająków",
+    volumeAmbience: "Woda i atmosfera",
   },
 };
 

@@ -66,8 +66,6 @@ const ja: TranslationDict = {
   ui: {
     recipeReady: '作る：{out}（{needs}）',
     recipeNeeds: 'ひつよう：{needs} → {out}',
-    controlOneBtnTooltip: 'かんたんモード（タッチ矢印を表示）',
-    controlMultiBtnTooltip: 'タッチ矢印オン（かんたんに戻す）',
     mouseLookStartTooltip: 'みわたすモード（Luanti風：マウスで回転、WASDで移動）',
     mouseLookActiveTooltip: 'みわたすモード中 — Escで終了',
     camFollowTooltip: 'カメラ追従（クリックで自由カメラ）',
@@ -104,13 +102,6 @@ const ja: TranslationDict = {
     craftOpenReadyOne: 'クラフト：{count}こ作れるよ (I)',
     craftOpenReadyMany: 'クラフト：{count}こ作れるよ (I)',
     craftSectionTooltip: 'クラフト',
-    jumpTooltip: 'ジャンプ (Space)',
-    callSpiderBtnTooltip: 'クモをよぶ',
-    clearSelectionTooltip: 'えらびをはずす',
-    walkForward: 'まえに (W / ↑)',
-    walkBack: 'うしろに (S / ↓)',
-    walkLeft: 'ひだり (A / ←)',
-    walkRight: 'みぎ (D / →)',
     privacyP2pLink: 'プライバシー（WebRTC P2P）',
     close: 'とじる',
     licensePill: 'MITライセンス',
@@ -157,6 +148,10 @@ const ja: TranslationDict = {
     fullscreenEnter: "全画面表示",
     fullscreenExit: "全画面を終了",
     paintModeExit: "ペイント終了",
+    dayNightDialTooltip: "昼夜ダイヤル（昼／夕暮れ／夜／夜明け）",
+    volumeSfx: "効果音",
+    volumeMusic: "クモの音楽",
+    volumeAmbience: "水・環境音",
   },
 };
 

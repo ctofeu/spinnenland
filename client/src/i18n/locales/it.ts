@@ -66,8 +66,6 @@ const it: TranslationDict = {
   ui: {
     recipeReady: 'Crea: {out} ({needs})',
     recipeNeeds: 'Serve {needs} → {out}',
-    controlOneBtnTooltip: 'Modalità semplice (clic per frecce touch)',
-    controlMultiBtnTooltip: 'Frecce touch attive (clic per semplice)',
     mouseLookStartTooltip: 'Modalità visuale (stile Luanti: mouse gira camera, WASD cammina)',
     mouseLookActiveTooltip: 'Modalità visuale (mouse) attiva — Esc per uscire',
     camFollowTooltip: 'Camera segue la figura (clic per camera libera)',
@@ -104,13 +102,6 @@ const it: TranslationDict = {
     craftOpenReadyOne: 'Creazione: {count} ricetta pronta (I)',
     craftOpenReadyMany: 'Creazione: {count} ricette pronte (I)',
     craftSectionTooltip: 'Creazione',
-    jumpTooltip: 'Salta (Spazio)',
-    callSpiderBtnTooltip: 'Chiama ragno',
-    clearSelectionTooltip: 'Togli selezione',
-    walkForward: 'Avanti (W / ↑)',
-    walkBack: 'Indietro (S / ↓)',
-    walkLeft: 'Sinistra (A / ←)',
-    walkRight: 'Destra (D / →)',
     privacyP2pLink: 'Informativa privacy (WebRTC P2P)',
     close: 'Chiudi',
     licensePill: 'Licenza MIT',
@@ -157,6 +148,10 @@ const it: TranslationDict = {
     fullscreenEnter: "Schermo intero",
     fullscreenExit: "Esci da schermo intero",
     paintModeExit: "Esci dalla pittura",
+    dayNightDialTooltip: "Orologio giorno/notte (giorno / tramonto / notte / alba)",
+    volumeSfx: "Suoni delle azioni",
+    volumeMusic: "Musica dei ragni",
+    volumeAmbience: "Acqua e atmosfera",
   },
 };
 

@@ -66,8 +66,6 @@ const de: TranslationDict = {
   ui: {
     recipeReady: 'Basteln: {out} ({needs})',
     recipeNeeds: 'Braucht {needs} → {out}',
-    controlOneBtnTooltip: 'Einfacher Modus (klicken für Touch-Steuerkreuz)',
-    controlMultiBtnTooltip: 'Touch-Steuerkreuz aktiv (klicken für einfach)',
     mouseLookStartTooltip: 'Blick-Modus starten (Luanti-Stil: Maus dreht Kamera, WASD läuft in Blickrichtung)',
     mouseLookActiveTooltip: 'Blick-Modus (Maus) aktiv — Esc zum Beenden',
     camFollowTooltip: 'Kamera folgt Figur (klicken für freie Kamera)',
@@ -104,13 +102,6 @@ const de: TranslationDict = {
     craftOpenReadyOne: 'Basteln öffnen: {count} Rezept bereit (I)',
     craftOpenReadyMany: 'Basteln öffnen: {count} Rezepte bereit (I)',
     craftSectionTooltip: 'Basteln',
-    jumpTooltip: 'Springen (Leertaste)',
-    callSpiderBtnTooltip: 'Spinne holen / rufen',
-    clearSelectionTooltip: 'Auswahl aufheben',
-    walkForward: 'Vorwärts gehen (W / ↑)',
-    walkBack: 'Rückwärts gehen (S / ↓)',
-    walkLeft: 'Nach links gehen (A / ←)',
-    walkRight: 'Nach rechts gehen (D / →)',
     privacyP2pLink: 'Datenschutz-Hinweis (WebRTC P2P)',
     close: 'Schließen',
     licensePill: 'MIT-Lizenz',
@@ -157,6 +148,10 @@ const de: TranslationDict = {
     fullscreenEnter: "Vollbild",
     fullscreenExit: "Vollbild beenden",
     paintModeExit: "Malmodus beenden",
+    dayNightDialTooltip: "Tag/Nacht-Uhr (Tag / Abenddämmerung / Nacht / Morgengrauen)",
+    volumeSfx: "Aktionssounds",
+    volumeMusic: "Spinnen-Musik",
+    volumeAmbience: "Wasser & Ambience",
   },
 };
 

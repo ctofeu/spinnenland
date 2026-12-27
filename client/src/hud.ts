@@ -37,7 +37,6 @@ function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
 }
 import type {
   CameraMode,
-  ControlMode,
   DaySpiderColor,
   FaceStyle,
   HatStyle,
@@ -49,6 +48,7 @@ import type {
   SpiderRole,
   SpiderWorkState,
 } from '@shared/types';
+import type { AudioChannel, VolumeSettings } from './audio';
 
 import { ICONS, faceIconSvg, hatIconSvg, itemSvg, renderMiniAvatarSvg } from './hudIcons';
 
@@ -72,6 +72,8 @@ export interface HudCallbacks {
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
   onImportSave(file: File): void;
+  getVolumes(): VolumeSettings;
+  onSetVolume(channel: AudioChannel, value: number): void;
   onOpenQr(): void;
   onCleanupDisconnected(): void;
   onNewWorld(opts: {
@@ -81,8 +83,6 @@ export interface HudCallbacks {
     nightMode?: boolean;
   }): void;
   onSetBedtimeMode(dusks: 0 | 1 | 2): void;
-  onJump(): void;
-  onMoveDir(dx: number, dz: number): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
   onDismountBalloon(): void;
   onPerformAirTrick(trick: 'frontflip' | 'spin' | 'star' | 'exit'): void;
@@ -94,7 +94,6 @@ export interface HudRenderState {
   paintModeActive: boolean;
   inventory: Partial<Record<ItemType, number>>;
   availableRecipes: RecipeId[];
-  controlMode: ControlMode;
   buildDownMode: boolean;
   cameraMode: CameraMode;
   isTouchDevice: boolean;
@@ -124,6 +123,7 @@ export interface HudRenderState {
   worldSizeChunks: number;
   walkableClouds: boolean;
   nightMode?: boolean;
+  dayTime?: number;
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
@@ -168,8 +168,8 @@ export class HudUI {
   private lastInventory: Partial<Record<ItemType, number>> = {};
   private hasSeenInventory = false;
 
-  private multiPad!: HTMLDivElement;
-  private dpadLeft!: HTMLDivElement;
+  private dayNightDialEl!: HTMLDivElement;
+  private dayNightHandEl!: SVGLineElement;
   private chasmChip!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
@@ -320,7 +320,7 @@ export class HudUI {
     topLeft.className = 'hud-group';
 
     this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '');
-    this.bindTooltip(this.modeBtn, () => t('controlOneBtnTooltip'));
+    this.bindTooltip(this.modeBtn, () => t('mouseLookStartTooltip'));
     this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '');
     this.bindTooltip(this.camBtn, () => t('camFollowTooltip'));
     const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '');
@@ -357,8 +357,6 @@ export class HudUI {
 
     this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute(), '');
     this.bindTooltip(this.muteBtn, () => t('muteOff'));
-    const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave(), '');
-    this.bindTooltip(saveBtn, () => t('saveWorld'));
 
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
@@ -369,8 +367,6 @@ export class HudUI {
       if (f) this.cb.onImportSave(f);
       this.fileInput.value = '';
     });
-    const loadBtn = this.makeBtn(ICONS.load, () => this.fileInput.click(), '');
-    this.bindTooltip(loadBtn, () => t('loadWorld'));
 
     this.qrBtn = this.makeBtn(
       ICONS.qr,
@@ -429,8 +425,41 @@ export class HudUI {
     this.bedtimeBadgeCount.className = 'count-badge';
     this.bedtimeBadgeBtn.appendChild(this.bedtimeBadgeCount);
 
-    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.fullscreenBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
-    topRow.append(topLeft, topRight);
+    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.fullscreenBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
+
+    // Minimalist icon-only analog Day/Night dial (single hand + day/dusk/night/dawn sectors)
+    this.dayNightDialEl = document.createElement('div');
+    this.dayNightDialEl.className = 'hud-group day-night-dial hidden';
+    const sectorPath = (startFrac: number, endFrac: number): string => {
+      const r = 18;
+      const cx = 22;
+      const cy = 22;
+      const a0 = startFrac * Math.PI * 2 - Math.PI / 2;
+      const a1 = endFrac * Math.PI * 2 - Math.PI / 2;
+      const x0 = cx + Math.cos(a0) * r;
+      const y0 = cy + Math.sin(a0) * r;
+      const x1 = cx + Math.cos(a1) * r;
+      const y1 = cy + Math.sin(a1) * r;
+      const large = endFrac - startFrac > 0.5 ? 1 : 0;
+      return `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+    };
+    const sunPtA = 0.3125 * Math.PI * 2 - Math.PI / 2;
+    const moonPtA = 0.8125 * Math.PI * 2 - Math.PI / 2;
+    this.dayNightDialEl.innerHTML = `<svg viewBox="0 0 44 44" aria-hidden="true">
+      <path d="${sectorPath(0, 0.625)}" fill="#64b5f6"/>
+      <path d="${sectorPath(0.625, 0.6875)}" fill="#ff8a65"/>
+      <path d="${sectorPath(0.6875, 0.9375)}" fill="#3949ab"/>
+      <path d="${sectorPath(0.9375, 1)}" fill="#ffb74d"/>
+      <circle cx="${(22 + Math.cos(sunPtA) * 11.5).toFixed(2)}" cy="${(22 + Math.sin(sunPtA) * 11.5).toFixed(2)}" r="3.1" fill="#ffeb3b"/>
+      <circle cx="${(22 + Math.cos(moonPtA) * 11.5).toFixed(2)}" cy="${(22 + Math.sin(moonPtA) * 11.5).toFixed(2)}" r="2.6" fill="#fff59d"/>
+      <circle cx="22" cy="22" r="18" fill="none" stroke="#3a2d22" stroke-opacity="0.3" stroke-width="2"/>
+      <line class="day-night-hand" x1="22" y1="22" x2="22" y2="6" stroke="#2a2018" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="22" cy="22" r="2.8" fill="#2a2018" stroke="#fff" stroke-width="1"/>
+    </svg>`;
+    this.dayNightHandEl = this.dayNightDialEl.querySelector('.day-night-hand') as SVGLineElement;
+    this.bindTooltip(this.dayNightDialEl, () => t('dayNightDialTooltip'));
+
+    topRow.append(topLeft, this.dayNightDialEl, topRight);
 
     // Chasm edge jump indicator (double-click icon)
     this.chasmChip = document.createElement('div');
@@ -753,59 +782,6 @@ export class HudUI {
     this.inventoryModal.appendChild(invCard);
     this.root.appendChild(this.inventoryModal);
 
-    // Multi-Button touch controls (ONLY shown on mobile/touch devices)
-    this.multiPad = document.createElement('div');
-    this.multiPad.className = 'multi-pad hidden';
-    const mpJump = this.makeBtn(ICONS.jump, () => this.cb.onJump(), '');
-    this.bindTooltip(mpJump, () => t('jumpTooltip'));
-    const mpSpider = this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '');
-    this.bindTooltip(mpSpider, () => t('callSpiderBtnTooltip'));
-    const mpClear = this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null), '');
-    this.bindTooltip(mpClear, () => t('clearSelectionTooltip'));
-    this.multiPad.append(mpJump, mpSpider, mpClear);
-    this.root.appendChild(this.multiPad);
-
-    this.dpadLeft = document.createElement('div');
-    this.dpadLeft.className = 'dpad-left hidden';
-    const makePad = (
-      svg: string,
-      dx: number,
-      dz: number,
-      tooltipKey: keyof TranslationUi
-    ): HTMLButtonElement => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'dpad-btn';
-      b.innerHTML = svg;
-      this.bindTooltip(b, () => t(tooltipKey));
-      const start = (e: PointerEvent) => {
-        e.stopPropagation();
-        this.cb.onMoveDir(dx, dz);
-      };
-      const stop = (e: PointerEvent) => {
-        e.stopPropagation();
-        this.cb.onMoveDir(0, 0);
-      };
-      b.addEventListener('pointerdown', start);
-      b.addEventListener('pointerup', stop);
-      b.addEventListener('pointerleave', stop);
-      b.addEventListener('pointercancel', stop);
-      return b;
-    };
-    const spacer = () => document.createElement('div');
-    this.dpadLeft.append(
-      spacer(),
-      makePad(ICONS.arrowUp, 0, -1, 'walkForward'),
-      spacer(),
-      makePad(ICONS.arrowLeft, -1, 0, 'walkLeft'),
-      spacer(),
-      makePad(ICONS.arrowRight, 1, 0, 'walkRight'),
-      spacer(),
-      makePad(ICONS.arrowDown, 0, 1, 'walkBack'),
-      spacer()
-    );
-    this.root.appendChild(this.dpadLeft);
-
     // Radial hold-to-mine ring
     const ns = 'http://www.w3.org/2000/svg';
     this.mineRing = document.createElementNS(ns, 'svg');
@@ -838,6 +814,9 @@ export class HudUI {
       onNewWorld: (opts) => this.cb.onNewWorld(opts),
       onSetBedtimeMode: (dusks) => this.cb.onSetBedtimeMode(dusks),
       onExportSave: () => this.cb.onExportSave(),
+      onImportSaveClick: () => this.fileInput.click(),
+      getVolumes: () => this.cb.getVolumes(),
+      onSetVolume: (channel, value) => this.cb.onSetVolume(channel, value),
     });
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
@@ -1061,10 +1040,9 @@ export class HudUI {
     this.inventoryModal.classList.add('hidden');
   }
 
-  pulseFallback(): void {
-    this.modeBtn.classList.remove('pulse-fallback');
-    void this.modeBtn.offsetWidth;
-    this.modeBtn.classList.add('pulse-fallback');
+  setDayTime(dayTime: number): void {
+    const wrapped = ((dayTime % 1) + 1) % 1;
+    this.dayNightHandEl.setAttribute('transform', `rotate(${(wrapped * 360).toFixed(1)} 22 22)`);
   }
 
   pulseSpiderHint(): void {
@@ -1089,28 +1067,23 @@ export class HudUI {
     this.lastState = state;
     const dict = getDict();
 
-    // Control mode: desktop toggles Luanti Mouse-Look; mobile/touch toggles touch D-pad & action buttons
-    const showMobilePads = state.isTouchDevice && state.controlMode === 'multi-button';
-    this.multiPad.classList.toggle('hidden', !showMobilePads);
-    this.dpadLeft.classList.toggle('hidden', !showMobilePads);
+    // Control mode: desktop Mouse-Look toggle (touch devices rely on 1-click + 2-finger gestures)
     this.crosshairEl.classList.toggle('hidden', !state.mouseLookActive);
-
-    if (state.isTouchDevice) {
-      this.modeBtn.innerHTML = state.controlMode === 'one-button' ? ICONS.oneBtn : ICONS.multiBtn;
-      this.modeBtn.classList.toggle('active', state.controlMode === 'multi-button');
-      this.setTooltip(
-        this.modeBtn,
-        state.controlMode === 'one-button'
-          ? t('controlOneBtnTooltip')
-          : t('controlMultiBtnTooltip')
-      );
-    } else {
+    this.modeBtn.classList.toggle('hidden', state.isTouchDevice);
+    if (!state.isTouchDevice) {
       this.modeBtn.innerHTML = state.mouseLookActive ? ICONS.camFree : ICONS.oneBtn;
       this.modeBtn.classList.toggle('active', state.mouseLookActive);
       this.setTooltip(
         this.modeBtn,
         state.mouseLookActive ? t('mouseLookActiveTooltip') : t('mouseLookStartTooltip')
       );
+    }
+
+    // Minimalist analog Day/Night clock dial (visible only in Day/Night mode)
+    const showDial = Boolean(state.nightMode);
+    this.dayNightDialEl.classList.toggle('hidden', !showDial);
+    if (showDial && state.dayTime !== undefined) {
+      this.setDayTime(state.dayTime);
     }
 
     // Camera mode

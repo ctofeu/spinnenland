@@ -66,8 +66,6 @@ const ro: TranslationDict = {
   ui: {
     recipeReady: 'Creează: {out} ({needs})',
     recipeNeeds: 'Are nevoie de {needs} → {out}',
-    controlOneBtnTooltip: 'Mod simplu (clic pentru săgeți tactile)',
-    controlMultiBtnTooltip: 'Săgeți tactile active (clic pentru simplu)',
     mouseLookStartTooltip: 'Mod privire (Luanti: mouse-ul rotește camera, WASD merge)',
     mouseLookActiveTooltip: 'Mod privire (mouse) activ — Esc pentru ieșire',
     camFollowTooltip: 'Camera urmărește (clic pentru cameră liberă)',
@@ -104,13 +102,6 @@ const ro: TranslationDict = {
     craftOpenReadyOne: 'Atelier: {count} rețetă gata (I)',
     craftOpenReadyMany: 'Atelier: {count} rețete gata (I)',
     craftSectionTooltip: 'Atelier',
-    jumpTooltip: 'Sari (Spațiu)',
-    callSpiderBtnTooltip: 'Cheamă păianjenul',
-    clearSelectionTooltip: 'Șterge selecția',
-    walkForward: 'Înainte (W / ↑)',
-    walkBack: 'Înapoi (S / ↓)',
-    walkLeft: 'La stânga (A / ←)',
-    walkRight: 'La dreapta (D / →)',
     privacyP2pLink: 'Confidențialitate (WebRTC P2P)',
     close: 'Închide',
     licensePill: 'Licență MIT',
@@ -157,6 +148,10 @@ const ro: TranslationDict = {
     fullscreenEnter: "Ecran complet",
     fullscreenExit: "Ieși din ecran complet",
     paintModeExit: "Ieși din pictură",
+    dayNightDialTooltip: "Ceas zi/noapte (zi / amurg / noapte / zori)",
+    volumeSfx: "Sunete de acțiune",
+    volumeMusic: "Muzica păianjenilor",
+    volumeAmbience: "Apă și ambianță",
   },
 };
 

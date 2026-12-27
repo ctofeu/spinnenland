@@ -1,4 +1,5 @@
 import { ALLOWED_WORLD_SIZES, randomWorldSeed } from '@shared/constants';
+import type { AudioChannel, VolumeSettings } from '../audio';
 import { ICONS, itemSvg } from '../hudIcons';
 import {
   LOCALE_LIST,
@@ -19,6 +20,9 @@ export interface InfoModalCallbacks {
   }): void;
   onSetBedtimeMode(dusks: 0 | 1 | 2): void;
   onExportSave(): void;
+  onImportSaveClick(): void;
+  getVolumes(): VolumeSettings;
+  onSetVolume(channel: AudioChannel, value: number): void;
 }
 
 export interface InfoModalState {
@@ -227,6 +231,90 @@ export class InfoModalController {
     }
     this.bedtimeSection.append(bedtimeLabelRow, bedtimeBtnRow);
 
+    // Save / Load row moved cleanly out of top-right HUD into ⓘ-Modal
+    const saveRow = document.createElement('div');
+    saveRow.className = 'info-save-row';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'info-action-btn';
+    const saveIcon = document.createElement('span');
+    saveIcon.className = 'world-inline-icon';
+    saveIcon.innerHTML = ICONS.save;
+    const saveLabel = document.createElement('span');
+    h.bindText(saveLabel, () => t('saveWorld'));
+    saveBtn.append(saveIcon, saveLabel);
+    h.bindTooltip(saveBtn, () => t('saveWorld'));
+    saveBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cb.onExportSave();
+    });
+
+    const loadBtn = document.createElement('button');
+    loadBtn.type = 'button';
+    loadBtn.className = 'info-action-btn';
+    const loadIcon = document.createElement('span');
+    loadIcon.className = 'world-inline-icon';
+    loadIcon.innerHTML = ICONS.load;
+    const loadLabel = document.createElement('span');
+    h.bindText(loadLabel, () => t('loadWorld'));
+    loadBtn.append(loadIcon, loadLabel);
+    h.bindTooltip(loadBtn, () => t('loadWorld'));
+    loadBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cb.onImportSaveClick();
+    });
+    saveRow.append(saveBtn, loadBtn);
+
+    // 3-Channel Volume Mixer (Action SFX, Spider Music, Water/Ambience)
+    const mixerSection = document.createElement('div');
+    mixerSection.className = 'volume-mixer-section';
+    const initialVols = cb.getVolumes();
+    const channelSpecs: {
+      channel: AudioChannel;
+      iconSvg: string;
+      labelKey: keyof TranslationUi;
+    }[] = [
+      {
+        channel: 'sfx',
+        labelKey: 'volumeSfx',
+        iconSvg: `<svg viewBox="0 0 24 24"><path d="M5 19L15 9" stroke="#8d6e63" stroke-width="2.8" stroke-linecap="round"/><path d="M11 5l8 8-3 3-3-3-2-2-3-3z" fill="#607d8b" stroke="#37474f" stroke-width="1.3" stroke-linejoin="round"/></svg>`,
+      },
+      {
+        channel: 'music',
+        labelKey: 'volumeMusic',
+        iconSvg: `<svg viewBox="0 0 24 24"><path d="M9 17V6l10-2v11" fill="none" stroke="#7e57c2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="17.5" r="2.6" fill="#7e57c2"/><circle cx="17" cy="15.5" r="2.6" fill="#7e57c2"/></svg>`,
+      },
+      {
+        channel: 'ambience',
+        labelKey: 'volumeAmbience',
+        iconSvg: `<svg viewBox="0 0 24 24"><path d="M12 3.5C12 3.5 6.5 10 6.5 14a5.5 5.5 0 0 0 11 0C17.5 10 12 3.5 12 3.5z" fill="#4fc3f7" stroke="#0288d1" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.6 14.5a2.6 2.6 0 0 0 2.4 2.4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+      },
+    ];
+    for (const spec of channelSpecs) {
+      const row = document.createElement('label');
+      row.className = 'volume-row';
+      const icon = document.createElement('span');
+      icon.className = 'world-inline-icon';
+      icon.innerHTML = spec.iconSvg;
+      h.bindTooltip(icon, () => t(spec.labelKey));
+      const slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = '0';
+      slider.max = '100';
+      slider.value = `${Math.round(initialVols[spec.channel] * 100)}`;
+      slider.className = 'volume-slider';
+      h.bindTooltip(slider, () => t(spec.labelKey));
+      slider.addEventListener('pointerdown', (e) => e.stopPropagation());
+      slider.addEventListener('keydown', (e) => e.stopPropagation());
+      slider.addEventListener('input', (e) => {
+        e.stopPropagation();
+        const val = Number(slider.value) / 100;
+        cb.onSetVolume(spec.channel, val);
+      });
+      row.append(icon, slider);
+      mixerSection.appendChild(row);
+    }
+
     const infoLinks = document.createElement('div');
     infoLinks.className = 'info-links';
     const makeInfoLink = (getLabel: () => string, href: string, rel: string): HTMLAnchorElement => {
@@ -249,6 +337,8 @@ export class InfoModalController {
       infoTitleRow,
       infoCredit,
       langRow,
+      saveRow,
+      mixerSection,
       this.worldMetaEl,
       this.worldGenSection,
       this.bedtimeSection,

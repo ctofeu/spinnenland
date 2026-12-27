@@ -66,8 +66,6 @@ const nb: TranslationDict = {
   ui: {
     recipeReady: 'Lag: {out} ({needs})',
     recipeNeeds: 'Trenger {needs} → {out}',
-    controlOneBtnTooltip: 'Enkel modus (klikk for touch-piler)',
-    controlMultiBtnTooltip: 'Touch-piler aktive (klikk for enkel)',
     mouseLookStartTooltip: 'Tittemodus (Luanti: mus snur kamera, WASD går)',
     mouseLookActiveTooltip: 'Tittemodus (mus) aktiv — Esc for å avslutte',
     camFollowTooltip: 'Kamera følger figuren (klikk for fritt)',
@@ -104,13 +102,6 @@ const nb: TranslationDict = {
     craftOpenReadyOne: 'Håndverk: {count} oppskrift klar (I)',
     craftOpenReadyMany: 'Håndverk: {count} oppskrifter klare (I)',
     craftSectionTooltip: 'Håndverk',
-    jumpTooltip: 'Hopp (Mellomrom)',
-    callSpiderBtnTooltip: 'Kall edderkopp',
-    clearSelectionTooltip: 'Fjern valg',
-    walkForward: 'Gå framover (W / ↑)',
-    walkBack: 'Gå bakover (S / ↓)',
-    walkLeft: 'Sving til venstre (A / ←)',
-    walkRight: 'Sving til høyre (D / →)',
     privacyP2pLink: 'Personvern (WebRTC P2P)',
     close: 'Lukk',
     licensePill: 'MIT-lisens',
@@ -157,6 +148,10 @@ const nb: TranslationDict = {
     fullscreenEnter: "Fullskjerm",
     fullscreenExit: "Avslutt fullskjerm",
     paintModeExit: "Avslutt maling",
+    dayNightDialTooltip: "Dag/natt-klokke (dag / skumring / natt / daggry)",
+    volumeSfx: "Handlingslyder",
+    volumeMusic: "Edderkoppmusikk",
+    volumeAmbience: "Vann og atmosfære",
   },
 };
 

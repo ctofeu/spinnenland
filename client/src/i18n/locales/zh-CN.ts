@@ -66,8 +66,6 @@ const zhCN: TranslationDict = {
   ui: {
     recipeReady: '制作：{out}（{needs}）',
     recipeNeeds: '需要 {needs} → {out}',
-    controlOneBtnTooltip: '简单模式（点击显示触控方向键）',
-    controlMultiBtnTooltip: '触控方向键已开启（点击切换简单模式）',
     mouseLookStartTooltip: '视角模式（Luanti风格：鼠标转镜头，WASD行走）',
     mouseLookActiveTooltip: '视角模式（鼠标）已开启 — 按 Esc 退出',
     camFollowTooltip: '镜头跟随人物（点击切换自由镜头）',
@@ -104,13 +102,6 @@ const zhCN: TranslationDict = {
     craftOpenReadyOne: '制作：{count} 个配方可用（I）',
     craftOpenReadyMany: '制作：{count} 个配方可用（I）',
     craftSectionTooltip: '制作',
-    jumpTooltip: '跳跃（空格）',
-    callSpiderBtnTooltip: '呼唤蜘蛛',
-    clearSelectionTooltip: '取消选择',
-    walkForward: '向前走（W / ↑）',
-    walkBack: '向后走（S / ↓）',
-    walkLeft: '向左转（A / ←）',
-    walkRight: '向右转（D / →）',
     privacyP2pLink: '隐私说明（WebRTC P2P）',
     close: '关闭',
     licensePill: 'MIT 许可证',
@@ -157,6 +148,10 @@ const zhCN: TranslationDict = {
     fullscreenEnter: "全屏",
     fullscreenExit: "退出全屏",
     paintModeExit: "退出涂色模式",
+    dayNightDialTooltip: "昼夜表盘（白天／黄昏／夜晚／黎明）",
+    volumeSfx: "操作音效",
+    volumeMusic: "蜘蛛音乐",
+    volumeAmbience: "水流与环境音",
   },
 };
 

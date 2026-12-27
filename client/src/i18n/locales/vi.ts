@@ -66,8 +66,6 @@ const vi: TranslationDict = {
   ui: {
     recipeReady: 'Chế tạo: {out} ({needs})',
     recipeNeeds: 'Cần {needs} → {out}',
-    controlOneBtnTooltip: 'Chế độ đơn giản (nhấn để hiện phím cảm ứng)',
-    controlMultiBtnTooltip: 'Phím cảm ứng đang bật (nhấn về đơn giản)',
     mouseLookStartTooltip: 'Chế độ nhìn (Luanti: chuột xoay camera, WASD đi)',
     mouseLookActiveTooltip: 'Chế độ nhìn (chuột) bật — Esc để thoát',
     camFollowTooltip: 'Camera đi theo (nhấn cho camera tự do)',
@@ -104,13 +102,6 @@ const vi: TranslationDict = {
     craftOpenReadyOne: 'Chế tạo: {count} công thức sẵn sàng (I)',
     craftOpenReadyMany: 'Chế tạo: {count} công thức sẵn sàng (I)',
     craftSectionTooltip: 'Chế tạo',
-    jumpTooltip: 'Nhảy (Space)',
-    callSpiderBtnTooltip: 'Gọi nhện',
-    clearSelectionTooltip: 'Bỏ chọn',
-    walkForward: 'Đi tới (W / ↑)',
-    walkBack: 'Đi lùi (S / ↓)',
-    walkLeft: 'Rẽ trái (A / ←)',
-    walkRight: 'Rẽ phải (D / →)',
     privacyP2pLink: 'Quyền riêng tư (WebRTC P2P)',
     close: 'Đóng',
     licensePill: 'Giấy phép MIT',
@@ -157,6 +148,10 @@ const vi: TranslationDict = {
     fullscreenEnter: "Toàn màn hình",
     fullscreenExit: "Thoát toàn màn hình",
     paintModeExit: "Thoát chế độ tô màu",
+    dayNightDialTooltip: "Đồng hồ ngày/đêm (ngày / hoàng hôn / đêm / bình minh)",
+    volumeSfx: "Âm thanh hành động",
+    volumeMusic: "Nhạc nhện",
+    volumeAmbience: "Nước & môi trường",
   },
 };
 

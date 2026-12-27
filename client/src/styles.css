@@ -233,66 +233,74 @@ body {
   display: none;
 }
 
-.multi-pad {
-  position: fixed;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: 92px;
-  display: grid;
-  grid-template-columns: repeat(2, 54px);
-  gap: 8px;
-  padding: 8px;
-  background: var(--bg-glass);
-  border: 2px solid var(--border-soft);
-  border-radius: 20px;
-  box-shadow: var(--shadow-soft);
-  pointer-events: auto;
+.day-night-dial {
+  padding: 4px;
+  border-radius: 50%;
+  width: 54px;
+  height: 54px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.multi-pad.hidden {
-  display: none;
+.day-night-dial svg {
+  width: 44px;
+  height: 44px;
+  display: block;
 }
 
-.dpad-left {
-  position: fixed;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: 92px;
-  display: grid;
-  grid-template-columns: repeat(3, 46px);
-  grid-template-rows: repeat(3, 46px);
-  gap: 4px;
-  padding: 6px;
-  background: var(--bg-glass);
-  border: 2px solid var(--border-soft);
-  border-radius: 20px;
-  box-shadow: var(--shadow-soft);
-  pointer-events: auto;
-}
-
-.dpad-left.hidden {
-  display: none;
-}
-
-.dpad-btn {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  border: 2px solid var(--border-soft);
-  background: #fff;
+.info-save-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 8px;
+}
+
+.info-action-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 7px 10px;
+  background: #fff;
+  color: #3a2d22;
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.dpad-btn:active {
-  background: var(--bg-active);
-  transform: scale(0.92);
+.info-action-btn:hover {
+  background: #fff8e1;
+  border-color: #fbc02d;
 }
 
-.dpad-btn svg {
-  width: 24px;
-  height: 24px;
+.volume-mixer-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(58, 45, 34, 0.05);
+  border: 1px solid rgba(58, 45, 34, 0.12);
+}
+
+.volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.volume-slider {
+  flex: 1;
+  accent-color: #7e57c2;
+  cursor: pointer;
+  height: 6px;
 }
 
 .mine-ring {
@@ -945,8 +953,6 @@ body {
 .hud-row,
 .hud-bottom-wrap,
 .figure-arrows,
-.dpad-left,
-.multi-pad,
 .inventory-card,
 .hud-popover {
   direction: ltr;

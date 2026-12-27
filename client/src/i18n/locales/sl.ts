@@ -66,8 +66,6 @@ const sl: TranslationDict = {
   ui: {
     recipeReady: 'Izdelaj: {out} ({needs})',
     recipeNeeds: 'Potrebuje {needs} → {out}',
-    controlOneBtnTooltip: 'Preprost način (klik za puščice na dotik)',
-    controlMultiBtnTooltip: 'Puščice na dotik aktivne (klik za preprost)',
     mouseLookStartTooltip: 'Način pogleda (Luanti: miška obrača kamero, WASD hodi)',
     mouseLookActiveTooltip: 'Način pogleda (miška) aktiven — Esc za izhod',
     camFollowTooltip: 'Kamera sledi figuri (klik za prosto)',
@@ -104,13 +102,6 @@ const sl: TranslationDict = {
     craftOpenReadyOne: 'Izdelava: {count} recept pripravljen (I)',
     craftOpenReadyMany: 'Izdelava: {count} recepti pripravljeni (I)',
     craftSectionTooltip: 'Izdelava',
-    jumpTooltip: 'Skoči (Preslednica)',
-    callSpiderBtnTooltip: 'Pokliči pajka',
-    clearSelectionTooltip: 'Počisti izbiro',
-    walkForward: 'Naprej (W / ↑)',
-    walkBack: 'Nazaj (S / ↓)',
-    walkLeft: 'Levo (A / ←)',
-    walkRight: 'Desno (D / →)',
     privacyP2pLink: 'Zasebnost (WebRTC P2P)',
     close: 'Zapri',
     licensePill: 'Licenca MIT',
@@ -157,6 +148,10 @@ const sl: TranslationDict = {
     fullscreenEnter: "Celoten zaslon",
     fullscreenExit: "Izhod iz celotnega zaslona",
     paintModeExit: "Izhod iz barvanja",
+    dayNightDialTooltip: "Ura dan/noč (dan / mrak / noč / zora)",
+    volumeSfx: "Zvoki dejanj",
+    volumeMusic: "Glasba pajkov",
+    volumeAmbience: "Voda in vzdušje",
   },
 };
 

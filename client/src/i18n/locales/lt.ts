@@ -66,8 +66,6 @@ const lt: TranslationDict = {
   ui: {
     recipeReady: 'Pagaminti: {out} ({needs})',
     recipeNeeds: 'Reikia {needs} → {out}',
-    controlOneBtnTooltip: 'Paprastas režimas (spausk liečiamoms rodyklėms)',
-    controlMultiBtnTooltip: 'Liečiamos rodyklės įjungtos (spausk paprastam)',
     mouseLookStartTooltip: 'Žvalgymosi režimas (Luanti: pelė suka kamerą, WASD eina)',
     mouseLookActiveTooltip: 'Žvalgymosi režimas (pelė) aktyvus — Esc išeiti',
     camFollowTooltip: 'Kamera seka (spausk laisvai kamerai)',
@@ -104,13 +102,6 @@ const lt: TranslationDict = {
     craftOpenReadyOne: 'Dirbtuvės: {count} receptas paruoštas (I)',
     craftOpenReadyMany: 'Dirbtuvės: {count} receptai paruošti (I)',
     craftSectionTooltip: 'Dirbtuvės',
-    jumpTooltip: 'Šokti (Tarpas)',
-    callSpiderBtnTooltip: 'Pašaukti vorą',
-    clearSelectionTooltip: 'Išvalyti pasirinkimą',
-    walkForward: 'Pirmyn (W / ↑)',
-    walkBack: 'Atgal (S / ↓)',
-    walkLeft: 'Kairėn (A / ←)',
-    walkRight: 'Dešinėn (D / →)',
     privacyP2pLink: 'Privatumas (WebRTC P2P)',
     close: 'Uždaryti',
     licensePill: 'MIT licencija',
@@ -157,6 +148,10 @@ const lt: TranslationDict = {
     fullscreenEnter: "Visas ekranas",
     fullscreenExit: "Išeiti iš viso ekrano",
     paintModeExit: "Baigti dažymą",
+    dayNightDialTooltip: "Dienos/nakties laikrodis (diena / sutemos / naktis / aušra)",
+    volumeSfx: "Veiksmų garsai",
+    volumeMusic: "Vorų muzika",
+    volumeAmbience: "Vanduo ir atmosfera",
   },
 };
 

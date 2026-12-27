@@ -66,8 +66,6 @@ const zhTW: TranslationDict = {
   ui: {
     recipeReady: '製作：{out}（{needs}）',
     recipeNeeds: '需要 {needs} → {out}',
-    controlOneBtnTooltip: '簡單模式（點擊顯示觸控方向鍵）',
-    controlMultiBtnTooltip: '觸控方向鍵已開啟（點擊切換簡單模式）',
     mouseLookStartTooltip: '視角模式（Luanti風格：滑鼠轉鏡頭，WASD行走）',
     mouseLookActiveTooltip: '視角模式（滑鼠）已開啟 — 按 Esc 結束',
     camFollowTooltip: '鏡頭跟隨角色（點擊切換自由鏡頭）',
@@ -104,13 +102,6 @@ const zhTW: TranslationDict = {
     craftOpenReadyOne: '製作：{count} 個配方可用（I）',
     craftOpenReadyMany: '製作：{count} 個配方可用（I）',
     craftSectionTooltip: '製作',
-    jumpTooltip: '跳躍（空白鍵）',
-    callSpiderBtnTooltip: '呼喚蜘蛛',
-    clearSelectionTooltip: '取消選擇',
-    walkForward: '向前走（W / ↑）',
-    walkBack: '向後走（S / ↓）',
-    walkLeft: '向左轉（A / ←）',
-    walkRight: '向右轉（D / →）',
     privacyP2pLink: '隱私說明（WebRTC P2P）',
     close: '關閉',
     licensePill: 'MIT 授權',
@@ -157,6 +148,10 @@ const zhTW: TranslationDict = {
     fullscreenEnter: "全螢幕",
     fullscreenExit: "退出全螢幕",
     paintModeExit: "退出塗色模式",
+    dayNightDialTooltip: "晝夜錶盤（白天／黃昏／夜晚／黎明）",
+    volumeSfx: "操作音效",
+    volumeMusic: "蜘蛛音樂",
+    volumeAmbience: "水流與環境音",
   },
 };
 

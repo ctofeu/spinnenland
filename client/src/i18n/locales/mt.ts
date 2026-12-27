@@ -66,8 +66,6 @@ const mt: TranslationDict = {
   ui: {
     recipeReady: 'Agħmel: {out} ({needs})',
     recipeNeeds: 'Jeħtieġ {needs} → {out}',
-    controlOneBtnTooltip: 'Mod sempliċi (klikk għall-vleġeġ touch)',
-    controlMultiBtnTooltip: 'Vleġeġ touch attivi (klikk għal sempliċi)',
     mouseLookStartTooltip: 'Mod ħarsa (Luanti: il-maws idur, WASD jimxi)',
     mouseLookActiveTooltip: 'Mod ħarsa (maws) attiv — Esc biex toħroġ',
     camFollowTooltip: 'Il-kamera ssegwi (klikk għal ħielsa)',
@@ -104,13 +102,6 @@ const mt: TranslationDict = {
     craftOpenReadyOne: 'Sengħa: {count} riċetta lesta (I)',
     craftOpenReadyMany: 'Sengħa: {count} riċetti lesti (I)',
     craftSectionTooltip: 'Sengħa',
-    jumpTooltip: 'Aqbeż (Space)',
-    callSpiderBtnTooltip: 'Sejjaħ brimba',
-    clearSelectionTooltip: 'Neħħi l-għażla',
-    walkForward: '’Il quddiem (W / ↑)',
-    walkBack: 'Lura (S / ↓)',
-    walkLeft: 'Xellug (A / ←)',
-    walkRight: 'Lemin (D / →)',
     privacyP2pLink: 'Privatezza (WebRTC P2P)',
     close: 'Agħlaq',
     licensePill: 'Liċenzja MIT',
@@ -157,6 +148,10 @@ const mt: TranslationDict = {
     fullscreenEnter: "Skern sħiħ",
     fullscreenExit: "Oħroġ mill-iskern sħiħ",
     paintModeExit: "Oħroġ mill-żebgħa",
+    dayNightDialTooltip: "Arloġġ lejl/nhar (nhar / inżul ix-xemx / lejl / sebħ)",
+    volumeSfx: "Ħsejjes tal-azzjonijiet",
+    volumeMusic: "Mużika tal-brimb",
+    volumeAmbience: "Ilma u atmosfera",
   },
 };
 

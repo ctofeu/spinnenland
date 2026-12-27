@@ -66,8 +66,6 @@ const cs: TranslationDict = {
   ui: {
     recipeReady: 'Vyrobit: {out} ({needs})',
     recipeNeeds: 'Potřebuje {needs} → {out}',
-    controlOneBtnTooltip: 'Jednoduchý režim (klikni pro dotykové šipky)',
-    controlMultiBtnTooltip: 'Dotykové šipky aktivní (klikni pro jednoduchý)',
     mouseLookStartTooltip: 'Režim rozhlížení (Luanti: myš otáčí kameru, WASD chodí)',
     mouseLookActiveTooltip: 'Režim rozhlížení (myš) aktivní — Esc pro konec',
     camFollowTooltip: 'Kamera sleduje postavu (klikni pro volnou)',
@@ -104,13 +102,6 @@ const cs: TranslationDict = {
     craftOpenReadyOne: 'Tvoření: {count} recept připraven (I)',
     craftOpenReadyMany: 'Tvoření: {count} recepty připraveny (I)',
     craftSectionTooltip: 'Tvoření',
-    jumpTooltip: 'Skok (Mezerník)',
-    callSpiderBtnTooltip: 'Zavolat pavouka',
-    clearSelectionTooltip: 'Zrušit výběr',
-    walkForward: 'Jít vpřed (W / ↑)',
-    walkBack: 'Jít vzad (S / ↓)',
-    walkLeft: 'Zahnout vlevo (A / ←)',
-    walkRight: 'Zahnout vpravo (D / →)',
     privacyP2pLink: 'Soukromí (WebRTC P2P)',
     close: 'Zavřít',
     licensePill: 'Licence MIT',
@@ -157,6 +148,10 @@ const cs: TranslationDict = {
     fullscreenEnter: "Celá obrazovka",
     fullscreenExit: "Ukončit celou obrazovku",
     paintModeExit: "Ukončit malování",
+    dayNightDialTooltip: "Hodiny den/noc (den / soumrak / noc / úsvit)",
+    volumeSfx: "Zvuky akcí",
+    volumeMusic: "Hudba pavouků",
+    volumeAmbience: "Voda a atmosféra",
   },
 };
 

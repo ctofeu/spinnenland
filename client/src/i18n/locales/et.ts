@@ -66,8 +66,6 @@ const et: TranslationDict = {
   ui: {
     recipeReady: 'Meisterda: {out} ({needs})',
     recipeNeeds: 'Vaja: {needs} → {out}',
-    controlOneBtnTooltip: 'Lihtne režiim (klõpsa puutenoolteks)',
-    controlMultiBtnTooltip: 'Puutenooled aktiivsed (klõpsa lihtsaks)',
     mouseLookStartTooltip: 'Vaaterežiim (Luanti: hiir pöörab kaamerat, WASD kõnnib)',
     mouseLookActiveTooltip: 'Vaaterežiim (hiir) aktiivne — Esc väljumiseks',
     camFollowTooltip: 'Kaamera järgib (klõpsa vabaks kaameraks)',
@@ -104,13 +102,6 @@ const et: TranslationDict = {
     craftOpenReadyOne: 'Meisterdamine: {count} retsept valmis (I)',
     craftOpenReadyMany: 'Meisterdamine: {count} retsepti valmis (I)',
     craftSectionTooltip: 'Meisterdamine',
-    jumpTooltip: 'Hüppa (Tühik)',
-    callSpiderBtnTooltip: 'Kutsu ämblik',
-    clearSelectionTooltip: 'Tühista valik',
-    walkForward: 'Edasi (W / ↑)',
-    walkBack: 'Tagasi (S / ↓)',
-    walkLeft: 'Vasakule (A / ←)',
-    walkRight: 'Paremale (D / →)',
     privacyP2pLink: 'Privaatsus (WebRTC P2P)',
     close: 'Sulge',
     licensePill: 'MIT litsents',
@@ -157,6 +148,10 @@ const et: TranslationDict = {
     fullscreenEnter: "Täisekraan",
     fullscreenExit: "Välju täisekraanist",
     paintModeExit: "Lõpeta värvimine",
+    dayNightDialTooltip: "Päeva/öö kell (päev / hämarik / öö / koit)",
+    volumeSfx: "Tegevushelid",
+    volumeMusic: "Ämblike muusika",
+    volumeAmbience: "Vesi ja meeleolu",
   },
 };
 

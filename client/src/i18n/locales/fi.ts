@@ -66,8 +66,6 @@ const fi: TranslationDict = {
   ui: {
     recipeReady: 'Rakenna: {out} ({needs})',
     recipeNeeds: 'Tarvitsee {needs} → {out}',
-    controlOneBtnTooltip: 'Helppo tila (klikkaa kosketusnuolille)',
-    controlMultiBtnTooltip: 'Kosketusnuolet päällä (klikkaa helpolle)',
     mouseLookStartTooltip: 'Katsetila (Luanti: hiiri kääntää kameraa, WASD kävelee)',
     mouseLookActiveTooltip: 'Katsetila (hiiri) päällä — Esc lopettaa',
     camFollowTooltip: 'Kamera seuraa (klikkaa vapaalle)',
@@ -104,13 +102,6 @@ const fi: TranslationDict = {
     craftOpenReadyOne: 'Rakentelu: {count} resepti valmis (I)',
     craftOpenReadyMany: 'Rakentelu: {count} reseptiä valmiina (I)',
     craftSectionTooltip: 'Rakentelu',
-    jumpTooltip: 'Hyppää (Välilyönti)',
-    callSpiderBtnTooltip: 'Kutsu hämähäkki',
-    clearSelectionTooltip: 'Tyhjennä valinta',
-    walkForward: 'Eteenpäin (W / ↑)',
-    walkBack: 'Taaksepäin (S / ↓)',
-    walkLeft: 'Vasemmalle (A / ←)',
-    walkRight: 'Oikealle (D / →)',
     privacyP2pLink: 'Tietosuoja (WebRTC P2P)',
     close: 'Sulje',
     licensePill: 'MIT-lisenssi',
@@ -157,6 +148,10 @@ const fi: TranslationDict = {
     fullscreenEnter: "Koko näyttö",
     fullscreenExit: "Poistu koko näytöstä",
     paintModeExit: "Poistu maalaustilasta",
+    dayNightDialTooltip: "Päivä/yö-kello (päivä / iltahämärä / yö / aamunkoitto)",
+    volumeSfx: "Toimintoäänet",
+    volumeMusic: "Hämähäkkimusiikki",
+    volumeAmbience: "Vesi ja tunnelma",
   },
 };
 

@@ -66,8 +66,6 @@ const bg: TranslationDict = {
   ui: {
     recipeReady: 'Изработи: {out} ({needs})',
     recipeNeeds: 'Трябва {needs} → {out}',
-    controlOneBtnTooltip: 'Лесен режим (кликни за сензорни стрелки)',
-    controlMultiBtnTooltip: 'Сензорни стрелки (кликни за лесен режим)',
     mouseLookStartTooltip: 'Режим поглед (Luanti: мишката върти, WASD ходи)',
     mouseLookActiveTooltip: 'Режим поглед активен — Esc за изход',
     camFollowTooltip: 'Камерата следва (кликни за свободна)',
@@ -104,13 +102,6 @@ const bg: TranslationDict = {
     craftOpenReadyOne: 'Изработка: {count} готова рецепта (I)',
     craftOpenReadyMany: 'Изработка: {count} готови рецепти (I)',
     craftSectionTooltip: 'Изработка',
-    jumpTooltip: 'Скочи (Интервал)',
-    callSpiderBtnTooltip: 'Извикай паяк',
-    clearSelectionTooltip: 'Изчисти избора',
-    walkForward: 'Напред (W / ↑)',
-    walkBack: 'Назад (S / ↓)',
-    walkLeft: 'Наляво (A / ←)',
-    walkRight: 'Надясно (D / →)',
     privacyP2pLink: 'Поверителност (WebRTC P2P)',
     close: 'Затвори',
     licensePill: 'MIT лиценз',
@@ -157,6 +148,10 @@ const bg: TranslationDict = {
     fullscreenEnter: "Цял екран",
     fullscreenExit: "Изход от цял екран",
     paintModeExit: "Край на боядисването",
+    dayNightDialTooltip: "Часовник ден/нощ (ден / здрач / нощ / зора)",
+    volumeSfx: "Звуци на действията",
+    volumeMusic: "Музика на паяците",
+    volumeAmbience: "Вода и атмосфера",
   },
 };
 

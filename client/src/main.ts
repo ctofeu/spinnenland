@@ -20,7 +20,6 @@ import type {
   BlockRotation,
   BlockType,
   CameraMode,
-  ControlMode,
   ItemType,
   PlayerState,
   RecipeId,
@@ -34,7 +33,6 @@ import { ChunkMesher } from './chunkMesher';
 import { EntitiesRenderer } from './entitiesRenderer';
 import { HudUI } from './hud';
 import { initI18n } from './i18n';
-import { AutoFallbackDetector } from './input';
 import { createGameAdapter, type GameAdapter } from './network';
 import {
   checkPlacementPreview as evalPlacementPreview,
@@ -59,7 +57,6 @@ async function bootstrap(): Promise<void> {
   const materials = createVoxelMaterials();
   const entities = new EntitiesRenderer(gameScene.scene, materials);
   const sound = new SoundFX();
-  const fallback = new AutoFallbackDetector();
   const adapter: GameAdapter = await createGameAdapter();
 
   const mesher = new ChunkMesher(
@@ -82,7 +79,6 @@ async function bootstrap(): Promise<void> {
   let activeBrushColor: SpiderColor | null = null;
   let paintModeActive = false;
   let paintTargetVoxel: { x: number; y: number; z: number } | null = null;
-  let controlMode: ControlMode = 'one-button';
 
   const exitPaintMode = (): void => {
     paintModeActive = false;
@@ -190,18 +186,6 @@ async function bootstrap(): Promise<void> {
     voxel: { x: number; y: number; z: number }
   ): boolean => checkVoxelInMineRange((x, y, z) => adapter.getBlock(x, y, z), p, voxel);
 
-  const triggerFallbackIfNeeded = (reason: 'blocked' | 'inactivity'): void => {
-    const shouldSwitch =
-      reason === 'blocked'
-        ? fallback.recordBlocked(controlMode)
-        : fallback.checkInactivity(controlMode);
-    if (shouldSwitch) {
-      controlMode = 'one-button';
-      hud.pulseFallback();
-      syncHud();
-    }
-  };
-
   const resolvePlacementRotation = (
     target: { x: number; y: number; z: number },
     p: PlayerState,
@@ -265,11 +249,7 @@ async function bootstrap(): Promise<void> {
     },
     onToggleControlMode() {
       sound.unlock();
-      if (isTouchDevice) {
-        controlMode = controlMode === 'one-button' ? 'multi-button' : 'one-button';
-        fallback.reset();
-        syncHud();
-      } else {
+      if (!isTouchDevice) {
         if (document.pointerLockElement === canvas) {
           document.exitPointerLock?.();
         } else {
@@ -382,6 +362,13 @@ async function bootstrap(): Promise<void> {
         sound.playReject();
       }
     },
+    getVolumes() {
+      return sound.getVolumes();
+    },
+    onSetVolume(channel, value) {
+      sound.unlock();
+      sound.setVolume(channel, value);
+    },
     async onOpenQr() {
       await adapter.refreshSession();
       syncHud();
@@ -404,15 +391,6 @@ async function bootstrap(): Promise<void> {
     onSetBedtimeMode(dusks) {
       sound.unlock();
       adapter.sendCommand({ type: 'setBedtimeMode', dusks });
-    },
-    onJump() {
-      sound.unlock();
-      const fwd = gameScene.getCameraForwardFlat();
-      adapter.sendCommand({ type: 'doubleClickJump', dirX: fwd.x, dirZ: fwd.z });
-    },
-    onMoveDir(dx, dz) {
-      sound.unlock();
-      adapter.sendCommand({ type: 'moveDir', dx, dz });
     },
     onMove3d(dx, dy, dz, step) {
       sound.unlock();
@@ -498,7 +476,6 @@ async function bootstrap(): Promise<void> {
       paintModeActive,
       inventory: inv,
       availableRecipes: getAvailableRecipes(inv),
-      controlMode,
       buildDownMode,
       cameraMode,
       isTouchDevice,
@@ -528,6 +505,7 @@ async function bootstrap(): Promise<void> {
       worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? true,
+      dayTime: latestSnapshot?.dayTime ?? 0.15,
       bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
@@ -570,26 +548,22 @@ async function bootstrap(): Promise<void> {
       if (ev.type === 'placed') {
         const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
         if (vol > 0.03) sound.playBlockSound('place', ev.block, vol);
-        if (isLocal) fallback.recordSuccess();
         continue;
       }
       if (ev.type === 'mined') {
         const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
         if (vol > 0.03) sound.playBlockSound('mine', ev.block, vol);
-        if (isLocal) fallback.recordSuccess();
         continue;
       }
       if (ev.type === 'doorToggled') {
         const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
         if (vol > 0.03) sound.playBlockSound('place', 'wood_door', vol);
-        if (isLocal) fallback.recordSuccess();
         continue;
       }
       if (ev.type === 'fountainToggled') {
         const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
         if (vol > 0.03) sound.playSplash(vol);
         refreshFountains();
-        if (isLocal) fallback.recordSuccess();
         continue;
       }
       if (ev.type === 'balloonPopped') {
@@ -598,7 +572,6 @@ async function bootstrap(): Promise<void> {
           sound.playPop(vol);
           entities.triggerBalloonPop(ev.x, ev.y, ev.z, ev.color);
         }
-        if (isLocal) fallback.recordSuccess();
         continue;
       }
 
@@ -606,32 +579,25 @@ async function bootstrap(): Promise<void> {
       switch (ev.type) {
         case 'balloonPlaced':
           sound.playPlace();
-          fallback.recordSuccess();
           break;
         case 'balloonCollected':
           sound.playMine();
-          fallback.recordSuccess();
           break;
         case 'jumped':
           sound.playJump();
-          fallback.recordSuccess();
           break;
         case 'bounced':
           sound.playBounce();
-          fallback.recordSuccess();
           break;
         case 'trickPerformed':
           sound.playTrick();
-          fallback.recordSuccess();
           break;
         case 'crafted':
           sound.playCraft();
-          fallback.recordSuccess();
           break;
         case 'spiderWorkDone':
           entities.triggerSpiderInteraction('deliver', ev.playerId, ev.spiderId, '#ffca28', ev.item);
           sound.playCraft();
-          fallback.recordSuccess();
           break;
         case 'spiderAdopted':
           entities.triggerSpiderInteraction(
@@ -641,22 +607,18 @@ async function bootstrap(): Promise<void> {
             SPIDER_COLOR_HEX[ev.flowerColor ?? 'purple']
           );
           sound.playSpider();
-          fallback.recordSuccess();
           break;
         case 'spiderOrdered':
           entities.triggerSpiderInteraction('order', ev.playerId, ev.spiderId, '#ce93d8', ev.item);
           sound.playSpider();
-          fallback.recordSuccess();
           break;
         case 'spiderReleased':
           entities.triggerSpiderInteraction('release', ev.playerId, ev.spiderId, '#f48fb1');
           sound.playSpider();
-          fallback.recordSuccess();
           break;
         case 'spiderPetted':
           entities.triggerSpiderInteraction('release', ev.playerId, ev.spiderId, '#ff80ab');
           sound.playSpider();
-          fallback.recordSuccess();
           break;
         case 'spiderWantedFlower':
           entities.showSpiderWantedFlower(ev.spiderId, ev.color);
@@ -668,11 +630,9 @@ async function bootstrap(): Promise<void> {
           break;
         case 'painted':
           sound.playPlace();
-          fallback.recordSuccess();
           break;
         case 'boomerangThrown':
           sound.playWhoosh();
-          fallback.recordSuccess();
           break;
         case 'saplingDropped':
           sound.playPickup();
@@ -681,12 +641,9 @@ async function bootstrap(): Promise<void> {
           sound.playReject();
           if (ev.reason === 'no_fan') {
             hud.pulseSpiderHint();
-          } else {
-            triggerFallbackIfNeeded('blocked');
           }
           break;
         case 'chasmStop':
-          triggerFallbackIfNeeded('blocked');
           break;
       }
     }
@@ -1480,10 +1437,10 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Periodic fallback inactivity check
-    triggerFallbackIfNeeded('inactivity');
-
     if (latestSnapshot) {
+      if (latestSnapshot.nightMode) {
+        hud.setDayTime(latestSnapshot.dayTime ?? 0.15);
+      }
       const me = getLocalPlayer();
       if (me) {
         const smoothed = entities.getSmoothedPlayerPos(me.id) ?? { x: me.x, y: me.y, z: me.z };

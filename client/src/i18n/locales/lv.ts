@@ -66,8 +66,6 @@ const lv: TranslationDict = {
   ui: {
     recipeReady: 'Izgatavot: {out} ({needs})',
     recipeNeeds: 'Vajag {needs} → {out}',
-    controlOneBtnTooltip: 'Vienkāršais režīms (skārienbultām klikšķini)',
-    controlMultiBtnTooltip: 'Skārienbultas aktīvas (vienkāršajam klikšķini)',
     mouseLookStartTooltip: 'Skata režīms (Luanti: pele griež kameru, WASD iet)',
     mouseLookActiveTooltip: 'Skata režīms (pele) aktīvs — Esc, lai izietu',
     camFollowTooltip: 'Kamera seko (klikšķini brīvai kamerai)',
@@ -104,13 +102,6 @@ const lv: TranslationDict = {
     craftOpenReadyOne: 'Meistarotava: {count} recepte gatava (I)',
     craftOpenReadyMany: 'Meistarotava: {count} receptes gatavas (I)',
     craftSectionTooltip: 'Meistarot',
-    jumpTooltip: 'Lēkt (Atstarpe)',
-    callSpiderBtnTooltip: 'Piesaukt zirnekli',
-    clearSelectionTooltip: 'Notīrīt izvēli',
-    walkForward: 'Uz priekšu (W / ↑)',
-    walkBack: 'Atpakaļ (S / ↓)',
-    walkLeft: 'Pa kreisi (A / ←)',
-    walkRight: 'Pa labi (D / →)',
     privacyP2pLink: 'Privātums (WebRTC P2P)',
     close: 'Aizvērt',
     licensePill: 'MIT licence',
@@ -157,6 +148,10 @@ const lv: TranslationDict = {
     fullscreenEnter: "Pilnekrāns",
     fullscreenExit: "Iziet no pilnekrāna",
     paintModeExit: "Beigt krāsošanu",
+    dayNightDialTooltip: "Dienas/nakts pulkstenis (diena / krēsla / nakts / rītausma)",
+    volumeSfx: "Darbību skaņas",
+    volumeMusic: "Zirnekļu mūzika",
+    volumeAmbience: "Ūdens un atmosfēra",
   },
 };
 

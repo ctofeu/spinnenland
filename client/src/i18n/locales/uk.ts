@@ -66,8 +66,6 @@ const uk: TranslationDict = {
   ui: {
     recipeReady: 'Створити: {out} ({needs})',
     recipeNeeds: 'Потрібно {needs} → {out}',
-    controlOneBtnTooltip: 'Простий режим (клік для сенсорних стрілок)',
-    controlMultiBtnTooltip: 'Сенсорні стрілки активні (клік для простого)',
     mouseLookStartTooltip: 'Режим огляду (Luanti: миша крутить камеру, WASD ходить)',
     mouseLookActiveTooltip: 'Режим огляду (миша) активний — Esc для виходу',
     camFollowTooltip: 'Камера слідує (клік для вільної)',
@@ -104,13 +102,6 @@ const uk: TranslationDict = {
     craftOpenReadyOne: 'Крафт: {count} рецепт готовий (I)',
     craftOpenReadyMany: 'Крафт: {count} рецепти готові (I)',
     craftSectionTooltip: 'Крафт',
-    jumpTooltip: 'Стрибок (Пробіл)',
-    callSpiderBtnTooltip: 'Покликати павука',
-    clearSelectionTooltip: 'Очистити вибір',
-    walkForward: 'Вперед (W / ↑)',
-    walkBack: 'Назад (S / ↓)',
-    walkLeft: 'Ліворуч (A / ←)',
-    walkRight: 'Праворуч (D / →)',
     privacyP2pLink: 'Приватність (WebRTC P2P)',
     close: 'Закрити',
     licensePill: 'Ліцензія MIT',
@@ -157,6 +148,10 @@ const uk: TranslationDict = {
     fullscreenEnter: "На весь екран",
     fullscreenExit: "Вийти з повного екрана",
     paintModeExit: "Вийти з фарбування",
+    dayNightDialTooltip: "Годинник дня/ночі (день / сутінки / ніч / світанок)",
+    volumeSfx: "Звуки дій",
+    volumeMusic: "Музика павуків",
+    volumeAmbience: "Вода й атмосфера",
   },
 };
 

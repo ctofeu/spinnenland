@@ -66,8 +66,6 @@ const en: TranslationDict = {
   ui: {
     recipeReady: 'Craft: {out} ({needs})',
     recipeNeeds: 'Needs {needs} → {out}',
-    controlOneBtnTooltip: 'Simple mode (click for touch D-pad)',
-    controlMultiBtnTooltip: 'Touch D-pad active (click for simple)',
     mouseLookStartTooltip: 'Look mode (Luanti style: mouse turns camera, WASD walks where you look)',
     mouseLookActiveTooltip: 'Look mode (mouse) active — Esc to exit',
     camFollowTooltip: 'Camera follows figure (click for free camera)',
@@ -104,13 +102,6 @@ const en: TranslationDict = {
     craftOpenReadyOne: 'Open crafting: {count} recipe ready (I)',
     craftOpenReadyMany: 'Open crafting: {count} recipes ready (I)',
     craftSectionTooltip: 'Crafting',
-    jumpTooltip: 'Jump (Space)',
-    callSpiderBtnTooltip: 'Call spider',
-    clearSelectionTooltip: 'Clear selection',
-    walkForward: 'Walk forward (W / ↑)',
-    walkBack: 'Walk backward (S / ↓)',
-    walkLeft: 'Walk left (A / ←)',
-    walkRight: 'Walk right (D / →)',
     privacyP2pLink: 'Privacy notice (WebRTC P2P)',
     close: 'Close',
     licensePill: 'MIT License',
@@ -157,6 +148,10 @@ const en: TranslationDict = {
     fullscreenEnter: "Fullscreen",
     fullscreenExit: "Exit fullscreen",
     paintModeExit: "Exit paint mode",
+    dayNightDialTooltip: "Day/night dial (day / dusk / night / dawn)",
+    volumeSfx: "Action sounds",
+    volumeMusic: "Spider music",
+    volumeAmbience: "Water & ambience",
   },
 };
 

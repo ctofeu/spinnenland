@@ -66,8 +66,6 @@ const ko: TranslationDict = {
   ui: {
     recipeReady: '만들기: {out} ({needs})',
     recipeNeeds: '필요: {needs} → {out}',
-    controlOneBtnTooltip: '간단 모드 (터치 방향키 보기)',
-    controlMultiBtnTooltip: '터치 방향키 켜짐 (간단 모드로)',
     mouseLookStartTooltip: '둘러보기 모드 (Luanti: 마우스 회전, WASD 이동)',
     mouseLookActiveTooltip: '둘러보기 모드 켜짐 — Esc로 종료',
     camFollowTooltip: '카메라 따라가기 (자유 카메라로)',
@@ -104,13 +102,6 @@ const ko: TranslationDict = {
     craftOpenReadyOne: '만들기: {count}개 가능 (I)',
     craftOpenReadyMany: '만들기: {count}개 가능 (I)',
     craftSectionTooltip: '만들기',
-    jumpTooltip: '점프 (Space)',
-    callSpiderBtnTooltip: '거미 부르기',
-    clearSelectionTooltip: '선택 해제',
-    walkForward: '앞으로 (W / ↑)',
-    walkBack: '뒤로 (S / ↓)',
-    walkLeft: '왼쪽 (A / ←)',
-    walkRight: '오른쪽 (D / →)',
     privacyP2pLink: '개인정보 안내 (WebRTC P2P)',
     close: '닫기',
     licensePill: 'MIT 라이선스',
@@ -157,6 +148,10 @@ const ko: TranslationDict = {
     fullscreenEnter: "전체 화면",
     fullscreenExit: "전체 화면 종료",
     paintModeExit: "색칠 모드 종료",
+    dayNightDialTooltip: "낮/밤 시계 (낮 / 해질녘 / 밤 / 새벽)",
+    volumeSfx: "효과음",
+    volumeMusic: "거미 음악",
+    volumeAmbience: "물 및 환경음",
   },
 };
 

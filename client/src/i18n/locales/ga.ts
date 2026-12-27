@@ -66,8 +66,6 @@ const ga: TranslationDict = {
   ui: {
     recipeReady: 'Déan: {out} ({needs})',
     recipeNeeds: 'Teastaíonn {needs} → {out}',
-    controlOneBtnTooltip: 'Mód simplí (clic le haghaidh saigheada tadhaill)',
-    controlMultiBtnTooltip: 'Saigheada tadhaill gníomhach (clic don mhód simplí)',
     mouseLookStartTooltip: 'Mód féachana (Luanti: bogann luch an ceamara, siúlann WASD)',
     mouseLookActiveTooltip: 'Mód féachana (luch) gníomhach — Esc chun éalú',
     camFollowTooltip: 'Leanann an ceamara (clic do cheamara saor)',
@@ -104,13 +102,6 @@ const ga: TranslationDict = {
     craftOpenReadyOne: 'Ceardaíocht: {count} oideas réidh (I)',
     craftOpenReadyMany: 'Ceardaíocht: {count} oideas réidh (I)',
     craftSectionTooltip: 'Ceardaíocht',
-    jumpTooltip: 'Léim (Spás)',
-    callSpiderBtnTooltip: 'Glaoigh damhán alla',
-    clearSelectionTooltip: 'Glan an rogha',
-    walkForward: 'Ar aghaidh (W / ↑)',
-    walkBack: 'Siar (S / ↓)',
-    walkLeft: 'Ar chlé (A / ←)',
-    walkRight: 'Ar dheis (D / →)',
     privacyP2pLink: 'Príobháideachas (WebRTC P2P)',
     close: 'Dún',
     licensePill: 'Ceadúnas MIT',
@@ -157,6 +148,10 @@ const ga: TranslationDict = {
     fullscreenEnter: "Lánscáileán",
     fullscreenExit: "Fág an lánscáileán",
     paintModeExit: "Fág an modh péinte",
+    dayNightDialTooltip: "Clog lae/oíche (lá / luí na gréine / oíche / breacadh)",
+    volumeSfx: "Fuaimeanna gnímh",
+    volumeMusic: "Ceol na ndamhán alla",
+    volumeAmbience: "Uisce agus atmaisféar",
   },
 };
 

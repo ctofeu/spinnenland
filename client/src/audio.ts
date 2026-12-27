@@ -1,5 +1,36 @@
 import type { BlockType, SpiderColor, SpiderRole } from '@shared/types';
 
+export type AudioChannel = 'sfx' | 'music' | 'ambience';
+
+export interface VolumeSettings {
+  sfx: number;
+  music: number;
+  ambience: number;
+}
+
+const VOLUMES_STORAGE_KEY = 'spinnenland_volumes';
+
+function clampVolume(v: number): number {
+  if (!Number.isFinite(v)) return 1;
+  return Math.max(0, Math.min(1, v));
+}
+
+function loadStoredVolumes(): VolumeSettings {
+  try {
+    if (typeof localStorage === 'undefined') return { sfx: 1, music: 1, ambience: 1 };
+    const raw = localStorage.getItem(VOLUMES_STORAGE_KEY);
+    if (!raw) return { sfx: 1, music: 1, ambience: 1 };
+    const parsed = JSON.parse(raw) as Partial<VolumeSettings>;
+    return {
+      sfx: clampVolume(parsed.sfx ?? 1),
+      music: clampVolume(parsed.music ?? 1),
+      ambience: clampVolume(parsed.ambience ?? 1),
+    };
+  } catch {
+    return { sfx: 1, music: 1, ambience: 1 };
+  }
+}
+
 export interface AmbientSpiderInfo {
   id: string;
   x: number;
@@ -67,7 +98,26 @@ export class SoundFX {
   private spiderGridAccumSec = 0;
   private globalBeatStep = 0;
   private spiderVoices = new Map<string, SpiderVoiceState>();
+  private volumes: VolumeSettings = loadStoredVolumes();
   muted = false;
+
+  getVolumes(): VolumeSettings {
+    return { ...this.volumes };
+  }
+
+  setVolume(channel: AudioChannel, value: number): void {
+    this.volumes[channel] = clampVolume(value);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(VOLUMES_STORAGE_KEY, JSON.stringify(this.volumes));
+      }
+    } catch {
+      // Ignore blocked storage
+    }
+    if (channel === 'ambience' && this.fountainGain && this.ctx && this.volumes.ambience <= 0.001) {
+      this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    }
+  }
 
   unlock(): void {
     if (this.muted) return;
@@ -181,8 +231,8 @@ export class SoundFX {
   }
 
   playBlockSound(kind: 'mine' | 'place', block: BlockType, volume = 1): void {
-    if (volume <= 0.02 || this.muted || !this.ctx) return;
-    const v = Math.max(0, Math.min(1, volume));
+    const v = Math.max(0, Math.min(1, volume)) * this.volumes.sfx;
+    if (v <= 0.02 || this.muted || !this.ctx) return;
     const isPlace = kind === 'place';
 
     if (block === 'stone' || block === 'water') {
@@ -236,7 +286,8 @@ export class SoundFX {
     this.ensureAmbientNodes();
     if (!this.fountainGain || !this.fountainFilter) return;
 
-    if (this.muted || !listenerPos || fountains.length === 0) {
+    const ambVol = this.volumes.ambience;
+    if (this.muted || ambVol <= 0.001 || !listenerPos || fountains.length === 0) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.16);
       return;
     }
@@ -258,14 +309,14 @@ export class SoundFX {
     }
 
     this.fountainFilter.frequency.setTargetAtTime(760 + bestLevel * 220, this.ctx.currentTime, 0.2);
-    this.fountainGain.gain.setTargetAtTime(Math.min(0.028, 0.028 * bestLevel), this.ctx.currentTime, 0.18);
+    this.fountainGain.gain.setTargetAtTime(Math.min(0.028, 0.028 * bestLevel) * ambVol, this.ctx.currentTime, 0.18);
 
     if (bestLevel > 0.06) {
       this.nextDropCooldownSec -= dtSec;
       if (this.nextDropCooldownSec <= 0) {
         this.nextDropCooldownSec = 0.25 + Math.random() * 0.3;
         const fStart = 580 + Math.random() * 400;
-        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel));
+        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel) * ambVol);
       }
     }
   }
@@ -572,7 +623,8 @@ export class SoundFX {
     spiders: AmbientSpiderInfo[],
     dtSec: number
   ): void {
-    if (!this.ctx || this.ctx.state !== 'running' || this.muted || !listenerPos) return;
+    const musicVol = this.volumes.music;
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted || musicVol <= 0.001 || !listenerPos) return;
     if (spiders.length === 0) return;
 
     this.spiderGridAccumSec += Math.min(0.25, dtSec);
@@ -616,7 +668,7 @@ export class SoundFX {
       if (gState.restSteps > 0) {
         gState.restSteps--;
       } else {
-        this.glowCooChirp(Math.min(0.014, 0.014 * glowBest.vol));
+        this.glowCooChirp(Math.min(0.014, 0.014 * glowBest.vol) * musicVol);
         gState.restSteps = 9 + Math.floor(Math.random() * 11);
       }
     }
@@ -656,7 +708,7 @@ export class SoundFX {
         if (hit && !isDownbeat && Math.random() < (ensemble ? 0.12 : 0.22)) hit = null;
         else if (!hit && Math.random() < (ensemble ? 0.18 : 0.1)) hit = 'hat';
         if (hit) {
-          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol), Boolean(sp.grumpy));
+          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol) * musicVol, Boolean(sp.grumpy));
         }
         st.phraseLeft--;
         if (st.phraseLeft <= 0) {
@@ -667,7 +719,7 @@ export class SoundFX {
 
       const isGrumpy = Boolean(sp.grumpy);
       const scale = getSpiderScale(color, isGrumpy);
-      const baseGain = color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032;
+      const baseGain = (color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032) * musicVol;
       const durMult = isGrumpy ? 1.15 : 1.0;
 
       if (style === 'drone') {
@@ -738,57 +790,64 @@ export class SoundFX {
   }
 
   playPlace(volume = 1): void {
-    this.tone(360, 520, 0.09, 'triangle', 0.1 * volume);
+    this.tone(360, 520, 0.09, 'triangle', 0.1 * volume * this.volumes.sfx);
   }
 
   playMine(volume = 1): void {
-    this.tone(240, 120, 0.1, 'sine', 0.09 * volume);
+    this.tone(240, 120, 0.1, 'sine', 0.09 * volume * this.volumes.sfx);
   }
 
   playJump(): void {
-    this.tone(260, 540, 0.16, 'sine', 0.09);
+    this.tone(260, 540, 0.16, 'sine', 0.09 * this.volumes.sfx);
   }
 
   playCraft(): void {
-    this.tone(523, 784, 0.12, 'triangle', 0.1);
-    setTimeout(() => this.tone(659, 1046, 0.18, 'triangle', 0.09), 90);
+    const v = this.volumes.sfx;
+    this.tone(523, 784, 0.12, 'triangle', 0.1 * v);
+    setTimeout(() => this.tone(659, 1046, 0.18, 'triangle', 0.09 * v), 90);
   }
 
   playSpider(): void {
-    this.tone(680, 960, 0.09, 'sine', 0.07);
-    setTimeout(() => this.tone(760, 1120, 0.09, 'sine', 0.06), 75);
+    const v = this.volumes.sfx;
+    this.tone(680, 960, 0.09, 'sine', 0.07 * v);
+    setTimeout(() => this.tone(760, 1120, 0.09, 'sine', 0.06 * v), 75);
   }
 
   playReject(): void {
-    this.tone(180, 120, 0.12, 'square', 0.04);
+    this.tone(180, 120, 0.12, 'square', 0.04 * this.volumes.sfx);
   }
 
   playPickup(): void {
-    this.tone(600, 900, 0.11, 'sine', 0.07);
+    this.tone(600, 900, 0.11, 'sine', 0.07 * this.volumes.sfx);
   }
 
   playSplash(volume = 1): void {
-    this.tone(320, 560, 0.09, 'sine', 0.06 * volume);
-    setTimeout(() => this.tone(420, 260, 0.11, 'triangle', 0.05 * volume), 55);
+    const v = volume * this.volumes.sfx;
+    this.tone(320, 560, 0.09, 'sine', 0.06 * v);
+    setTimeout(() => this.tone(420, 260, 0.11, 'triangle', 0.05 * v), 55);
   }
 
   playBounce(): void {
-    this.tone(200, 620, 0.18, 'sine', 0.12);
-    setTimeout(() => this.tone(420, 740, 0.1, 'triangle', 0.06), 80);
+    const v = this.volumes.sfx;
+    this.tone(200, 620, 0.18, 'sine', 0.12 * v);
+    setTimeout(() => this.tone(420, 740, 0.1, 'triangle', 0.06 * v), 80);
   }
 
   playTrick(): void {
-    this.tone(520, 880, 0.1, 'triangle', 0.09);
-    setTimeout(() => this.tone(720, 1180, 0.14, 'sine', 0.08), 65);
+    const v = this.volumes.sfx;
+    this.tone(520, 880, 0.1, 'triangle', 0.09 * v);
+    setTimeout(() => this.tone(720, 1180, 0.14, 'sine', 0.08 * v), 65);
   }
 
   playWhoosh(): void {
-    this.tone(420, 190, 0.16, 'sine', 0.08);
-    setTimeout(() => this.tone(240, 380, 0.12, 'triangle', 0.05), 80);
+    const v = this.volumes.sfx;
+    this.tone(420, 190, 0.16, 'sine', 0.08 * v);
+    setTimeout(() => this.tone(240, 380, 0.12, 'triangle', 0.05 * v), 80);
   }
 
   playPop(volume = 1): void {
-    this.tone(680, 180, 0.07, 'square', 0.11 * volume);
-    setTimeout(() => this.tone(920, 1280, 0.09, 'sine', 0.08 * volume), 40);
+    const v = volume * this.volumes.sfx;
+    this.tone(680, 180, 0.07, 'square', 0.11 * v);
+    setTimeout(() => this.tone(920, 1280, 0.09, 'sine', 0.08 * v), 40);
   }
 }

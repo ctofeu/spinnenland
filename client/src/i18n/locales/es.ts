@@ -66,8 +66,6 @@ const es: TranslationDict = {
   ui: {
     recipeReady: 'Fabricar: {out} ({needs})',
     recipeNeeds: 'Necesita {needs} → {out}',
-    controlOneBtnTooltip: 'Modo simple (clic para controles táctiles)',
-    controlMultiBtnTooltip: 'Controles táctiles activos (clic para simple)',
     mouseLookStartTooltip: 'Modo vista (estilo Luanti: ratón gira cámara, WASD camina)',
     mouseLookActiveTooltip: 'Modo vista (ratón) activo — Esc para salir',
     camFollowTooltip: 'La cámara sigue (clic para cámara libre)',
@@ -104,13 +102,6 @@ const es: TranslationDict = {
     craftOpenReadyOne: 'Fabricar: {count} receta lista (I)',
     craftOpenReadyMany: 'Fabricar: {count} recetas listas (I)',
     craftSectionTooltip: 'Fabricar',
-    jumpTooltip: 'Saltar (Espacio)',
-    callSpiderBtnTooltip: 'Llamar araña',
-    clearSelectionTooltip: 'Quitar selección',
-    walkForward: 'Avanzar (W / ↑)',
-    walkBack: 'Retroceder (S / ↓)',
-    walkLeft: 'Ir a la izquierda (A / ←)',
-    walkRight: 'Ir a la derecha (D / →)',
     privacyP2pLink: 'Aviso de privacidad (WebRTC P2P)',
     close: 'Cerrar',
     licensePill: 'Licencia MIT',
@@ -157,6 +148,10 @@ const es: TranslationDict = {
     fullscreenEnter: "Pantalla completa",
     fullscreenExit: "Salir de pantalla completa",
     paintModeExit: "Salir del modo pintura",
+    dayNightDialTooltip: "Reloj día/noche (día / anochecer / noche / amanecer)",
+    volumeSfx: "Sonidos de acción",
+    volumeMusic: "Música de arañas",
+    volumeAmbience: "Agua y ambiente",
   },
 };
 

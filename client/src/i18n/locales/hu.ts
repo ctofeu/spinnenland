@@ -66,8 +66,6 @@ const hu: TranslationDict = {
   ui: {
     recipeReady: 'Készít: {out} ({needs})',
     recipeNeeds: 'Kell: {needs} → {out}',
-    controlOneBtnTooltip: 'Egyszerű mód (érintős nyilakhoz kattints)',
-    controlMultiBtnTooltip: 'Érintős nyilak aktívak (egyszerűhöz kattints)',
     mouseLookStartTooltip: 'Nézelődő mód (Luanti: egér forgatja a kamerát, WASD sétál)',
     mouseLookActiveTooltip: 'Nézelődő mód (egér) aktív — Esc a kilépéshez',
     camFollowTooltip: 'Kamera követi a figurát (szabadhoz kattints)',
@@ -104,13 +102,6 @@ const hu: TranslationDict = {
     craftOpenReadyOne: 'Barkács: {count} recept kész (I)',
     craftOpenReadyMany: 'Barkács: {count} recept kész (I)',
     craftSectionTooltip: 'Barkácsolás',
-    jumpTooltip: 'Ugrás (Szóköz)',
-    callSpiderBtnTooltip: 'Pók hívása',
-    clearSelectionTooltip: 'Kijelölés törlése',
-    walkForward: 'Előre (W / ↑)',
-    walkBack: 'Hátra (S / ↓)',
-    walkLeft: 'Balra fordulás (A / ←)',
-    walkRight: 'Jobbra fordulás (D / →)',
     privacyP2pLink: 'Adatvédelem (WebRTC P2P)',
     close: 'Bezárás',
     licensePill: 'MIT-licenc',
@@ -157,6 +148,10 @@ const hu: TranslationDict = {
     fullscreenEnter: "Teljes képernyő",
     fullscreenExit: "Kilépés a teljes képernyőből",
     paintModeExit: "Kilépés a festésből",
+    dayNightDialTooltip: "Nappal/éjszaka óra (nappal / alkony / éjszaka / hajnal)",
+    volumeSfx: "Művelethangok",
+    volumeMusic: "Pókzene",
+    volumeAmbience: "Víz és hangulat",
   },
 };
 

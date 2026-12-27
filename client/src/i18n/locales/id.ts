@@ -66,8 +66,6 @@ const id: TranslationDict = {
   ui: {
     recipeReady: 'Buat: {out} ({needs})',
     recipeNeeds: 'Butuh {needs} → {out}',
-    controlOneBtnTooltip: 'Mode sederhana (klik untuk panah sentuh)',
-    controlMultiBtnTooltip: 'Panah sentuh aktif (klik untuk sederhana)',
     mouseLookStartTooltip: 'Mode lihat (Luanti: mouse putar kamera, WASD jalan)',
     mouseLookActiveTooltip: 'Mode lihat (mouse) aktif — Esc untuk keluar',
     camFollowTooltip: 'Kamera mengikuti (klik untuk kamera bebas)',
@@ -104,13 +102,6 @@ const id: TranslationDict = {
     craftOpenReadyOne: 'Kerajinan: {count} resep siap (I)',
     craftOpenReadyMany: 'Kerajinan: {count} resep siap (I)',
     craftSectionTooltip: 'Kerajinan',
-    jumpTooltip: 'Lompat (Spasi)',
-    callSpiderBtnTooltip: 'Panggil laba-laba',
-    clearSelectionTooltip: 'Hapus pilihan',
-    walkForward: 'Maju (W / ↑)',
-    walkBack: 'Mundur (S / ↓)',
-    walkLeft: 'Kiri (A / ←)',
-    walkRight: 'Kanan (D / →)',
     privacyP2pLink: 'Pemberitahuan privasi (WebRTC P2P)',
     close: 'Tutup',
     licensePill: 'Lisensi MIT',
@@ -157,6 +148,10 @@ const id: TranslationDict = {
     fullscreenEnter: "Layar penuh",
     fullscreenExit: "Keluar layar penuh",
     paintModeExit: "Keluar mode cat",
+    dayNightDialTooltip: "Jam siang/malam (siang / senja / malam / fajar)",
+    volumeSfx: "Suara aksi",
+    volumeMusic: "Musik laba-laba",
+    volumeAmbience: "Air & suasana",
   },
 };
 

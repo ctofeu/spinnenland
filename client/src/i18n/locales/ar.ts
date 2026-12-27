@@ -66,8 +66,6 @@ const ar: TranslationDict = {
   ui: {
     recipeReady: 'اصنع: {out} ({needs})',
     recipeNeeds: 'يحتاج {needs} ← {out}',
-    controlOneBtnTooltip: 'الوضع البسيط (انقر لأسهم اللمس)',
-    controlMultiBtnTooltip: 'أسهم اللمس نشطة (انقر للبسيط)',
     mouseLookStartTooltip: 'وضع النظر (Luanti: الفأرة تدير الكاميرا، WASD للمشي)',
     mouseLookActiveTooltip: 'وضع النظر (الفأرة) نشط — Esc للخروج',
     camFollowTooltip: 'الكاميرا تتبع الشخصية (انقر للحرة)',
@@ -104,13 +102,6 @@ const ar: TranslationDict = {
     craftOpenReadyOne: 'الصناعة: {count} وصفة جاهزة (I)',
     craftOpenReadyMany: 'الصناعة: {count} وصفات جاهزة (I)',
     craftSectionTooltip: 'الصناعة',
-    jumpTooltip: 'اقفز (مسافة)',
-    callSpiderBtnTooltip: 'نادِ العنكبوت',
-    clearSelectionTooltip: 'إلغاء التحديد',
-    walkForward: 'تقدم (W / ↑)',
-    walkBack: 'تراجع (S / ↓)',
-    walkLeft: 'يسار (A / ←)',
-    walkRight: 'يمين (D / →)',
     privacyP2pLink: 'إشعار الخصوصية (WebRTC P2P)',
     close: 'إغلاق',
     licensePill: 'رخصة MIT',
@@ -157,6 +148,10 @@ const ar: TranslationDict = {
     fullscreenEnter: "ملء الشاشة",
     fullscreenExit: "إنهاء ملء الشاشة",
     paintModeExit: "إنهاء التلوين",
+    dayNightDialTooltip: "ساعة النهار والليل (نهار / غسق / ليل / فجر)",
+    volumeSfx: "أصوات الأفعال",
+    volumeMusic: "موسيقى العناكب",
+    volumeAmbience: "الماء والأجواء",
   },
 };
 

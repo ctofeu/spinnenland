@@ -66,8 +66,6 @@ const nl: TranslationDict = {
   ui: {
     recipeReady: 'Maken: {out} ({needs})',
     recipeNeeds: 'Nodig: {needs} → {out}',
-    controlOneBtnTooltip: 'Eenvoudige modus (klik voor touch-pijlen)',
-    controlMultiBtnTooltip: 'Touch-pijlen actief (klik voor eenvoudig)',
     mouseLookStartTooltip: 'Kijkmodus (Luanti-stijl: muis draait camera, WASD loopt)',
     mouseLookActiveTooltip: 'Kijkmodus (muis) actief — Esc om te stoppen',
     camFollowTooltip: 'Camera volgt figuur (klik voor vrij)',
@@ -104,13 +102,6 @@ const nl: TranslationDict = {
     craftOpenReadyOne: 'Maken: {count} recept klaar (I)',
     craftOpenReadyMany: 'Maken: {count} recepten klaar (I)',
     craftSectionTooltip: 'Maken',
-    jumpTooltip: 'Springen (Spatie)',
-    callSpiderBtnTooltip: 'Spin roepen',
-    clearSelectionTooltip: 'Selectie wissen',
-    walkForward: 'Vooruit lopen (W / ↑)',
-    walkBack: 'Achteruit lopen (S / ↓)',
-    walkLeft: 'Linksom lopen (A / ←)',
-    walkRight: 'Rechtsom lopen (D / →)',
     privacyP2pLink: 'Privacyverklaring (WebRTC P2P)',
     close: 'Sluiten',
     licensePill: 'MIT-licentie',
@@ -157,6 +148,10 @@ const nl: TranslationDict = {
     fullscreenEnter: "Volledig scherm",
     fullscreenExit: "Volledig scherm sluiten",
     paintModeExit: "Schildermodus sluiten",
+    dayNightDialTooltip: "Dag/nacht-wijzerplaat (dag / schemer / nacht / dageraad)",
+    volumeSfx: "Actiegeluiden",
+    volumeMusic: "Spinnenmuziek",
+    volumeAmbience: "Water & sfeer",
   },
 };
 

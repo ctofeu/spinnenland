@@ -66,8 +66,6 @@ const el: TranslationDict = {
   ui: {
     recipeReady: 'Φτιάξε: {out} ({needs})',
     recipeNeeds: 'Χρειάζεται {needs} → {out}',
-    controlOneBtnTooltip: 'Απλή λειτουργία (κλικ για βέλη αφής)',
-    controlMultiBtnTooltip: 'Βέλη αφής ενεργά (κλικ για απλή)',
     mouseLookStartTooltip: 'Λειτουργία ματιάς (Luanti: ποντίκι στρίβει, WASD περπατά)',
     mouseLookActiveTooltip: 'Λειτουργία ματιάς ενεργή — Esc για έξοδο',
     camFollowTooltip: 'Η κάμερα ακολουθεί (κλικ για ελεύθερη)',
@@ -104,13 +102,6 @@ const el: TranslationDict = {
     craftOpenReadyOne: 'Κατασκευές: {count} έτοιμη συνταγή (I)',
     craftOpenReadyMany: 'Κατασκευές: {count} έτοιμες συνταγές (I)',
     craftSectionTooltip: 'Κατασκευές',
-    jumpTooltip: 'Άλμα (Διάστημα)',
-    callSpiderBtnTooltip: 'Κάλεσε αράχνη',
-    clearSelectionTooltip: 'Καθαρισμός επιλογής',
-    walkForward: 'Μπροστά (W / ↑)',
-    walkBack: 'Πίσω (S / ↓)',
-    walkLeft: 'Αριστερά (A / ←)',
-    walkRight: 'Δεξιά (D / →)',
     privacyP2pLink: 'Απόρρητο (WebRTC P2P)',
     close: 'Κλείσιμο',
     licensePill: 'Άδεια MIT',
@@ -157,6 +148,10 @@ const el: TranslationDict = {
     fullscreenEnter: "Πλήρης οθόνη",
     fullscreenExit: "Έξοδος από πλήρη οθόνη",
     paintModeExit: "Έξοδος από βαφή",
+    dayNightDialTooltip: "Ρολόι μέρας/νύχτας (μέρα / σούρουπο / νύχτα / αυγή)",
+    volumeSfx: "Ήχοι δράσεων",
+    volumeMusic: "Μουσική αραχνών",
+    volumeAmbience: "Νερό & ατμόσφαιρα",
   },
 };
 

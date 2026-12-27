@@ -66,8 +66,6 @@ const sv: TranslationDict = {
   ui: {
     recipeReady: 'Tillverka: {out} ({needs})',
     recipeNeeds: 'Behöver {needs} → {out}',
-    controlOneBtnTooltip: 'Enkelt läge (klicka för touch-pilar)',
-    controlMultiBtnTooltip: 'Touch-pilar aktiva (klicka för enkelt)',
     mouseLookStartTooltip: 'Tittläge (Luanti-stil: musen vrider kameran, WASD går)',
     mouseLookActiveTooltip: 'Tittläge (mus) aktivt — Esc för att avsluta',
     camFollowTooltip: 'Kameran följer figuren (klicka för fri)',
@@ -104,13 +102,6 @@ const sv: TranslationDict = {
     craftOpenReadyOne: 'Hantverk: {count} recept redo (I)',
     craftOpenReadyMany: 'Hantverk: {count} recept redo (I)',
     craftSectionTooltip: 'Hantverk',
-    jumpTooltip: 'Hoppa (Mellanslag)',
-    callSpiderBtnTooltip: 'Kalla spindel',
-    clearSelectionTooltip: 'Rensa val',
-    walkForward: 'Gå framåt (W / ↑)',
-    walkBack: 'Gå bakåt (S / ↓)',
-    walkLeft: 'Sväng vänster (A / ←)',
-    walkRight: 'Sväng höger (D / →)',
     privacyP2pLink: 'Integritet (WebRTC P2P)',
     close: 'Stäng',
     licensePill: 'MIT-licens',
@@ -157,6 +148,10 @@ const sv: TranslationDict = {
     fullscreenEnter: "Helskärm",
     fullscreenExit: "Avsluta helskärm",
     paintModeExit: "Avsluta målning",
+    dayNightDialTooltip: "Dag/natt-ur (dag / skymning / natt / gryning)",
+    volumeSfx: "Handlingsljud",
+    volumeMusic: "Spindelmusik",
+    volumeAmbience: "Vatten och stämning",
   },
 };
 

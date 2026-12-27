@@ -66,8 +66,6 @@ const pt: TranslationDict = {
   ui: {
     recipeReady: 'Criar: {out} ({needs})',
     recipeNeeds: 'Precisa de {needs} → {out}',
-    controlOneBtnTooltip: 'Modo simples (clicar para setas táteis)',
-    controlMultiBtnTooltip: 'Setas táteis ativas (clicar para simples)',
     mouseLookStartTooltip: 'Modo olhar (estilo Luanti: rato roda câmara, WASD anda)',
     mouseLookActiveTooltip: 'Modo olhar (rato) ativo — Esc para sair',
     camFollowTooltip: 'Câmara segue a figura (clicar para livre)',
@@ -104,13 +102,6 @@ const pt: TranslationDict = {
     craftOpenReadyOne: 'Criação: {count} receita pronta (I)',
     craftOpenReadyMany: 'Criação: {count} receitas prontas (I)',
     craftSectionTooltip: 'Criação',
-    jumpTooltip: 'Saltar (Espaço)',
-    callSpiderBtnTooltip: 'Chamar aranha',
-    clearSelectionTooltip: 'Limpar seleção',
-    walkForward: 'Andar para a frente (W / ↑)',
-    walkBack: 'Andar para trás (S / ↓)',
-    walkLeft: 'Virar à esquerda (A / ←)',
-    walkRight: 'Virar à direita (D / →)',
     privacyP2pLink: 'Aviso de privacidade (WebRTC P2P)',
     close: 'Fechar',
     licensePill: 'Licença MIT',
@@ -157,6 +148,10 @@ const pt: TranslationDict = {
     fullscreenEnter: "Ecrã inteiro",
     fullscreenExit: "Sair do ecrã inteiro",
     paintModeExit: "Sair do modo pintura",
+    dayNightDialTooltip: "Relógio dia/noite (dia / entardecer / noite / amanhecer)",
+    volumeSfx: "Sons de ação",
+    volumeMusic: "Música das aranhas",
+    volumeAmbience: "Água e ambiente",
   },
 };
 

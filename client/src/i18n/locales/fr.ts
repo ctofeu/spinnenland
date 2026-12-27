@@ -66,8 +66,6 @@ const fr: TranslationDict = {
   ui: {
     recipeReady: 'Fabriquer : {out} ({needs})',
     recipeNeeds: 'Il faut {needs} → {out}',
-    controlOneBtnTooltip: 'Mode simple (cliquer pour la croix tactile)',
-    controlMultiBtnTooltip: 'Croix tactile active (cliquer pour le mode simple)',
     mouseLookStartTooltip: 'Mode regard (style Luanti : la souris tourne la caméra, WASD avance)',
     mouseLookActiveTooltip: 'Mode regard (souris) actif — Échap pour quitter',
     camFollowTooltip: 'Caméra suit le personnage (cliquer pour caméra libre)',
@@ -104,13 +102,6 @@ const fr: TranslationDict = {
     craftOpenReadyOne: 'Artisanat : {count} recette prête (I)',
     craftOpenReadyMany: 'Artisanat : {count} recettes prêtes (I)',
     craftSectionTooltip: 'Artisanat',
-    jumpTooltip: 'Sauter (Espace)',
-    callSpiderBtnTooltip: 'Appeler l’araignée',
-    clearSelectionTooltip: 'Effacer la sélection',
-    walkForward: 'Avancer (W / ↑)',
-    walkBack: 'Reculer (S / ↓)',
-    walkLeft: 'Tourner à gauche (A / ←)',
-    walkRight: 'Tourner à droite (D / →)',
     privacyP2pLink: 'Confidentialité (WebRTC P2P)',
     close: 'Fermer',
     licensePill: 'Licence MIT',
@@ -157,6 +148,10 @@ const fr: TranslationDict = {
     fullscreenEnter: "Plein écran",
     fullscreenExit: "Quitter le plein écran",
     paintModeExit: "Quitter le mode peinture",
+    dayNightDialTooltip: "Cadran jour/nuit (jour / crépuscule / nuit / aube)",
+    volumeSfx: "Sons d'action",
+    volumeMusic: "Musique des araignées",
+    volumeAmbience: "Eau et ambiance",
   },
 };
 

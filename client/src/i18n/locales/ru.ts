@@ -66,8 +66,6 @@ const ru: TranslationDict = {
   ui: {
     recipeReady: 'Создать: {out} ({needs})',
     recipeNeeds: 'Нужно {needs} → {out}',
-    controlOneBtnTooltip: 'Простой режим (клик для сенсорных стрелок)',
-    controlMultiBtnTooltip: 'Сенсорные стрелки активны (клик для простого)',
     mouseLookStartTooltip: 'Режим обзора (Luanti: мышь поворачивает, WASD ходит)',
     mouseLookActiveTooltip: 'Режим обзора (мышь) активен — Esc для выхода',
     camFollowTooltip: 'Камера следует (клик для свободной)',
@@ -104,13 +102,6 @@ const ru: TranslationDict = {
     craftOpenReadyOne: 'Крафт: {count} рецепт готов (I)',
     craftOpenReadyMany: 'Крафт: {count} рецепта готовы (I)',
     craftSectionTooltip: 'Крафт',
-    jumpTooltip: 'Прыжок (Пробел)',
-    callSpiderBtnTooltip: 'Позвать паука',
-    clearSelectionTooltip: 'Снять выбор',
-    walkForward: 'Вперёд (W / ↑)',
-    walkBack: 'Назад (S / ↓)',
-    walkLeft: 'Влево (A / ←)',
-    walkRight: 'Вправо (D / →)',
     privacyP2pLink: 'Конфиденциальность (WebRTC P2P)',
     close: 'Закрыть',
     licensePill: 'Лицензия MIT',
@@ -157,6 +148,10 @@ const ru: TranslationDict = {
     fullscreenEnter: "Полный экран",
     fullscreenExit: "Выйти из полного экрана",
     paintModeExit: "Выйти из покраски",
+    dayNightDialTooltip: "Часы дня и ночи (день / сумерки / ночь / рассвет)",
+    volumeSfx: "Звуки действий",
+    volumeMusic: "Музыка пауков",
+    volumeAmbience: "Вода и атмосфера",
   },
 };
 

@@ -66,8 +66,6 @@ const hi: TranslationDict = {
   ui: {
     recipeReady: 'बनाएँ: {out} ({needs})',
     recipeNeeds: 'चाहिए {needs} → {out}',
-    controlOneBtnTooltip: 'सरल मोड (टच तीरों के लिए क्लिक करें)',
-    controlMultiBtnTooltip: 'टच तीर चालू (सरल मोड के लिए क्लिक करें)',
     mouseLookStartTooltip: 'लुक मोड (Luanti: माउस से देखें, WASD से चलें)',
     mouseLookActiveTooltip: 'लुक मोड चालू — बाहर निकलने के लिए Esc',
     camFollowTooltip: 'कैमरा साथ चलता है (मुक्त के लिए क्लिक करें)',
@@ -104,13 +102,6 @@ const hi: TranslationDict = {
     craftOpenReadyOne: 'निर्माण: {count} रेसिपी तैयार (I)',
     craftOpenReadyMany: 'निर्माण: {count} रेसिपी तैयार (I)',
     craftSectionTooltip: 'निर्माण',
-    jumpTooltip: 'कूदें (Space)',
-    callSpiderBtnTooltip: 'मकड़ी बुलाएँ',
-    clearSelectionTooltip: 'चयन हटाएँ',
-    walkForward: 'आगे चलें (W / ↑)',
-    walkBack: 'पीछे चलें (S / ↓)',
-    walkLeft: 'बाएँ मुड़ें (A / ←)',
-    walkRight: 'दाएँ मुड़ें (D / →)',
     privacyP2pLink: 'गोपनीयता सूचना (WebRTC P2P)',
     close: 'बंद करें',
     licensePill: 'MIT लाइसेंस',
@@ -157,6 +148,10 @@ const hi: TranslationDict = {
     fullscreenEnter: "पूर्ण स्क्रीन",
     fullscreenExit: "पूर्ण स्क्रीन बंद करें",
     paintModeExit: "रंगना बंद करें",
+    dayNightDialTooltip: "दिन/रात घड़ी (दिन / गोधूलि / रात / भोर)",
+    volumeSfx: "क्रिया ध्वनियाँ",
+    volumeMusic: "मकड़ी संगीत",
+    volumeAmbience: "पानी और वातावरण",
   },
 };
 
