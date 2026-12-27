@@ -584,6 +584,12 @@ async function bootstrap(): Promise<void> {
         sound.playSpider();
         continue;
       }
+      if (ev.type === 'spiderPlantedSapling') {
+        const vol = spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
+        if (vol > 0.03) sound.playBlockSound('place', 'sapling', vol);
+        entities.triggerSaplingPlanted(ev.x, ev.y, ev.z);
+        continue;
+      }
 
       const isLocal = ev.playerId === adapter.playerId;
 

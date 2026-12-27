@@ -228,7 +228,8 @@ export interface PersonalSpider extends SpiderBase {
   petCount?: number;
   idleSinceMs?: number;
   bouquetStage?: 'flower_red' | 'flower_yellow' | 'flower_blue' | 'flower_purple' | 'vase' | 'deliver' | null;
-  chopBase?: { x: number; y: number; z: number; remaining: number } | null;
+  chopBase?: { x: number; y: number; z: number; remaining: number; initialCount?: number; planted?: boolean } | null;
+  plantingPhase?: 'pause' | 'plant' | null;
 }
 
 export interface WorldSpider extends SpiderBase {
@@ -423,6 +424,7 @@ export type SimEvent =
   | { type: 'boomerangThrown'; playerId: string }
   | { type: 'balloonPopped'; playerId: string; balloonId: string; x: number; y: number; z: number; color: string }
   | { type: 'saplingDropped'; playerId: string; x: number; y: number; z: number }
+  | { type: 'spiderPlantedSapling'; spiderId: string; x: number; y: number; z: number }
   | { type: 'playerFrozen'; playerId: string }
   | { type: 'playerReconnected'; playerId: string }
   | { type: 'bedtimeReached' };

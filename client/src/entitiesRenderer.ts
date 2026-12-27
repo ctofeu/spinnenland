@@ -64,6 +64,7 @@ interface SpiderRig {
   wantedBubbleColor?: SpiderColor;
   grumpyBubble?: THREE.Sprite;
   workOrb?: THREE.Group;
+  cocoonShell?: THREE.Mesh;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
 }
@@ -930,7 +931,7 @@ export class EntitiesRenderer {
     );
     knot.position.y = -1.78;
 
-    // Knitted silk band ribbons wrapping the big night balloon
+    // Knitted silk band ribbons wrapping the big night balloon (real spiders hang in their own cocoons below!)
     const bandMat = new THREE.MeshBasicMaterial({ color: 0xf3e5f5, transparent: true, opacity: 0.72 });
     for (const rotY of [0, Math.PI / 3, (Math.PI * 2) / 3]) {
       const band = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.045, 6, 28), bandMat);
@@ -939,27 +940,7 @@ export class EntitiesRenderer {
       grp.add(band);
     }
 
-    // Hanging silk cocoon pods underneath
-    const cocoonMat = new THREE.MeshLambertMaterial({
-      color: 0xf3e5f5,
-      emissive: 0x9575cd,
-      emissiveIntensity: 0.25,
-    });
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
-    const cocoons = new THREE.Group();
-    cocoons.name = 'cocoons';
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const sx = Math.cos(a) * 0.85;
-      const sz = Math.sin(a) * 0.85;
-      const string = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.25, 6), lineMat);
-      string.position.set(sx, -1.9, sz);
-      const pod = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), cocoonMat);
-      pod.scale.set(0.85, 1.4, 0.85);
-      pod.position.set(sx, -2.55, sz);
-      cocoons.add(string, pod);
-    }
-    grp.add(orb, knot, cocoons);
+    grp.add(orb, knot);
     this.scene.add(grp);
     this.nightBalloonGroup = grp;
     return grp;
@@ -1088,6 +1069,31 @@ export class EntitiesRenderer {
           1.2
         );
       }
+    }
+  }
+
+  triggerSaplingPlanted(x: number, y: number, z: number): void {
+    const center = new THREE.Vector3(x + 0.5, y + 0.35, z + 0.5);
+    const colors = ['#66bb6a', '#a5d6a7', '#ffeb3b', '#81c784'];
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length],
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.cueHeartGeo, mat);
+      mesh.position.copy(center);
+      this.scene.add(mesh);
+      const a = (i / 6) * Math.PI * 2;
+      this.activeCues.push({
+        mesh,
+        kind: 'float_up',
+        startPos: center.clone(),
+        endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.65, 1.0, Math.sin(a) * 0.65)),
+        startSec: this.lastTimeSec,
+        durationSec: 0.9,
+        angle: a,
+      });
     }
   }
 
@@ -1531,14 +1537,27 @@ export class EntitiesRenderer {
         rig.group.position.y += (sp.y + climbLiftY - rig.group.position.y) * Math.min(1, dtSec * 18);
       }
 
-      // Expressive poses: vertical wall climb UP (head straight up, underside flat against wall), silk rappel DOWN, happy wiggle
+      // Expressive poses: vertical wall climb UP (head straight up, underside flat against wall), silk rappel DOWN, happy wiggle, woodcutter planting
+      const isNightCocoon = Boolean(
+        !isPersonal &&
+        nightBalloon &&
+        nightBalloon.phase === 'floating' &&
+        nightBalloon.spiderIds.includes(sp.id)
+      );
+      const plantingPhase = ps?.plantingPhase ?? null;
       rig.group.rotation.y = sp.yaw ?? 0;
       if (isClimbingUp) {
         rig.group.rotation.x = -Math.PI * 0.5;
         rig.group.rotation.z = Math.sin(timeSec * 16) * 0.06;
-      } else if (isTethered || isRappelling) {
+      } else if (isTethered || isRappelling || isNightCocoon) {
         rig.group.rotation.x = -swayZ * 1.1;
         rig.group.rotation.z = swayX * 1.4;
+      } else if (plantingPhase === 'plant') {
+        rig.group.rotation.x = 0.22 + Math.sin(timeSec * 12) * 0.14;
+        rig.group.rotation.z = 0;
+      } else if (plantingPhase === 'pause') {
+        rig.group.rotation.x = Math.sin(timeSec * 2.4) * 0.04;
+        rig.group.rotation.z = 0;
       } else if (isHappy) {
         rig.group.rotation.x = 0;
         rig.group.rotation.z = Math.sin(timeSec * 14) * 0.18;
@@ -1547,8 +1566,53 @@ export class EntitiesRenderer {
         rig.group.rotation.z = 0;
       }
 
+      // Wrap real spider visibly INSIDE a translucent silk cocoon hanging beneath the big night balloon!
+      if (isNightCocoon && nightBalloon) {
+        if (!rig.cocoonShell) {
+          rig.cocoonShell = new THREE.Mesh(
+            new THREE.SphereGeometry(0.42, 12, 10),
+            new THREE.MeshLambertMaterial({
+              color: 0xf3e5f5,
+              emissive: 0x9575cd,
+              emissiveIntensity: 0.22,
+              transparent: true,
+              opacity: 0.58,
+              depthWrite: false,
+            })
+          );
+          rig.cocoonShell.scale.set(0.95, 1.35, 0.95);
+          rig.cocoonShell.position.set(0, 0.25, 0);
+          rig.group.add(rig.cocoonShell);
+        }
+        rig.cocoonShell.visible = true;
+      } else if (rig.cocoonShell) {
+        rig.cocoonShell.visible = false;
+      }
+
       if (rig.threadMesh) {
-        if (isRappelling && sp.rappelAnchor) {
+        if (isNightCocoon && nightBalloon) {
+          const nIdx = nightBalloon.spiderIds.indexOf(sp.id);
+          const nCount = Math.max(1, nightBalloon.spiderIds.length);
+          const nAngle = (nIdx / nCount) * Math.PI * 2;
+          const bob = Math.sin(timeSec * 1.4) * 0.25;
+          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.65, rig.group.position.z);
+          this.tmpThreadEnd.set(
+            nightBalloon.x + Math.cos(nAngle) * 0.55,
+            nightBalloon.y + bob - 1.55,
+            nightBalloon.z + Math.sin(nAngle) * 0.55
+          );
+          this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
+          const len = this.tmpThreadDelta.length();
+          if (len > 0.06) {
+            rig.threadMesh.visible = true;
+            rig.threadMesh.position.addVectors(this.tmpThreadStart, this.tmpThreadEnd).multiplyScalar(0.5);
+            rig.threadMesh.scale.set(1, len, 1);
+            this.tmpThreadDelta.divideScalar(len);
+            rig.threadMesh.quaternion.setFromUnitVectors(this.upVec, this.tmpThreadDelta);
+          } else {
+            rig.threadMesh.visible = false;
+          }
+        } else if (isRappelling && sp.rappelAnchor) {
           this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.3, rig.group.position.z);
           this.tmpThreadEnd.set(sp.rappelAnchor.x, sp.rappelAnchor.y, sp.rappelAnchor.z);
           this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
@@ -1586,8 +1650,8 @@ export class EntitiesRenderer {
         }
       }
 
-      const legSpeed = isClimbingUp ? 20 : distSp > 0.04 ? 12 : isHappy ? 15 : 3;
-      const legAmp = isClimbingUp ? 0.3 : isRappelling ? 0.06 : distSp > 0.04 ? 0.18 : isHappy ? 0.24 : 0.05;
+      const legSpeed = isClimbingUp ? 20 : plantingPhase === 'pause' || isNightCocoon ? 1.5 : distSp > 0.04 ? 12 : isHappy ? 15 : 3;
+      const legAmp = isClimbingUp ? 0.3 : isRappelling || isNightCocoon || plantingPhase === 'pause' ? 0.04 : distSp > 0.04 ? 0.18 : isHappy ? 0.24 : 0.05;
       for (let i = 0; i < rig.legs.length; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         rig.legs[i].rotation.z = side * (-0.45 + Math.sin(timeSec * legSpeed + i) * legAmp);
@@ -1868,8 +1932,6 @@ export class EntitiesRenderer {
       const bob = nightBalloon.phase === 'floating' ? Math.sin(timeSec * 1.4) * 0.25 : 0;
       grp.position.set(nightBalloon.x, nightBalloon.y + bob, nightBalloon.z);
       grp.rotation.y = timeSec * (nightBalloon.phase === 'knitting' ? 0.55 : 0.12);
-      const cocoons = grp.getObjectByName('cocoons');
-      if (cocoons) cocoons.visible = nightBalloon.phase === 'floating' || nightBalloon.phase === 'departing';
     } else if (this.nightBalloonGroup) {
       this.nightBalloonGroup.visible = false;
     }

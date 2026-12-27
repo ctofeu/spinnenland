@@ -3156,7 +3156,7 @@ export class WorldSimulation {
         while (baseY + count < WORLD_HEIGHT && this.getBlock(ix, baseY + count, iz) === 'wood') {
           count++;
         }
-        sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count };
+        sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count, initialCount: count, planted: false };
       }
     }
     player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
@@ -3574,7 +3574,7 @@ export class WorldSimulation {
         }
       } else if (nb.phase === 'floating') {
         const groundY = this.findSurfaceY(nb.x, nb.z);
-        const targetY = Math.min(WORLD_HEIGHT - 2.5, groundY + 4.5);
+        const targetY = Math.min(WORLD_HEIGHT - 2.2, groundY + 5.6);
         nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2500);
       } else if (nb.phase === 'departing') {
         nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 10000);
@@ -3916,29 +3916,66 @@ export class WorldSimulation {
       const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
       spider.workProgress = nextProgress;
       spider.y = this.getSpiderSupportY(spider.x, spider.y, spider.z);
-      spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
 
-      // Woodcutter spider fells tree trunk piece by piece and plants a sapling!
-      if (role === 'woodcutter' && spider.chopBase && spider.chopBase.remaining > 0) {
+      // Woodcutter spider: chop trunk (0..0.64), pause respectfully (0.64..0.82), then gently plant a sapling (0.82..1.0)!
+      if (role === 'woodcutter' && spider.chopBase) {
         const cb = spider.chopBase;
-        const targetRemaining = Math.max(0, Math.ceil((1 - nextProgress) * 4));
-        if (cb.remaining > targetRemaining || nextProgress >= 1) {
-          const topY = cb.y + cb.remaining - 1;
-          if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
-            this.setBlock(cb.x, topY, cb.z, 'air');
-            this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
+        spider.yaw = Math.atan2(cb.x + 0.5 - spider.x, cb.z + 0.5 - spider.z);
+        if (nextProgress < 0.64) {
+          spider.plantingPhase = null;
+          const init = cb.initialCount ?? Math.max(1, cb.remaining);
+          const targetRemaining = Math.max(0, Math.ceil((1 - nextProgress / 0.64) * init));
+          if (cb.remaining > targetRemaining) {
+            const topY = cb.y + cb.remaining - 1;
+            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+              this.setBlock(cb.x, topY, cb.z, 'air');
+              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
+            }
+            cb.remaining--;
           }
-          cb.remaining--;
-          if (cb.remaining <= 0) {
+        } else if (nextProgress < 0.82) {
+          // Ensure trunk is fully felled before pausing
+          while (cb.remaining > 0) {
+            const topY = cb.y + cb.remaining - 1;
+            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+              this.setBlock(cb.x, topY, cb.z, 'air');
+              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
+            }
+            cb.remaining--;
+          }
+          spider.plantingPhase = 'pause';
+        } else {
+          while (cb.remaining > 0) {
+            const topY = cb.y + cb.remaining - 1;
+            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+              this.setBlock(cb.x, topY, cb.z, 'air');
+              this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
+            }
+            cb.remaining--;
+          }
+          spider.plantingPhase = 'plant';
+          if (!cb.planted) {
+            cb.planted = true;
             const ground = cb.y > 0 ? this.getBlock(cb.x, cb.y - 1, cb.z) : 'air';
             if ((ground === 'grass' || ground === 'dirt') && this.getBlock(cb.x, cb.y, cb.z) === 'air') {
               this.setBlock(cb.x, cb.y, cb.z, 'sapling');
+              this.pendingEvents.push({
+                type: 'spiderPlantedSapling',
+                spiderId: spider.id,
+                x: cb.x,
+                y: cb.y,
+                z: cb.z,
+              });
             }
           }
         }
+      } else {
+        spider.plantingPhase = null;
+        spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
       }
 
       if (nextProgress >= 1) {
+        spider.plantingPhase = null;
         spider.workState = 'delivering';
         spider.carryingItem = spec.outputItem;
         spider.happyTimerMs = 1000;
@@ -4115,10 +4152,10 @@ export class WorldSimulation {
             spider.rappelAnchor = null;
           }
         } else {
-          // Floating in cozy silk cocoons suspended beneath the big knitted balloon!
-          const cx = nb.x + Math.cos(angle) * 0.85;
-          const cz = nb.z + Math.sin(angle) * 0.85;
-          const cy = nb.y - 1.35;
+          // Floating in cozy real silk cocoons suspended cleanly BELOW the big knitted balloon!
+          const cx = nb.x + Math.cos(angle) * 1.1;
+          const cz = nb.z + Math.sin(angle) * 1.1;
+          const cy = nb.y - 2.65;
           spider.x += (cx - spider.x) * Math.min(1, dtSec * 6);
           spider.y += (cy - spider.y) * Math.min(1, dtSec * 6);
           spider.z += (cz - spider.z) * Math.min(1, dtSec * 6);

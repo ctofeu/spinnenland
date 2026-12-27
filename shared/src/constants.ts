@@ -51,7 +51,7 @@ export const GRAVITY = 18.0;
 export const MAX_WATER_SOURCES = 8;
 export const WATER_TICK_INTERVAL = 3;
 export const GRASS_GROW_DELAY_MS = 8000;
-export const SAPLING_GROW_DELAY_MS = 10000;
+export const SAPLING_GROW_DELAY_MS = 45000;
 export const CLOUD_DRIFT_INTERVAL_MS = 2200;
 
 export const DAY_NIGHT_CYCLE_MS = 480000; // 8 min total: 5:00 day, 0:30 dusk, 2:00 night, 0:30 dawn

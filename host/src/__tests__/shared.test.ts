@@ -1843,14 +1843,23 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     pet.y = gy;
     pet.z = tz + 0.5;
     sim.enqueueCommand(p.id, { type: 'commandSpiderWork', loop: true });
+    let sawPause = false;
+    let sawPlant = false;
+    let sawSaplingEvent = false;
     let sawWoodDelivery = false;
     for (let i = 0; i < 140; i++) {
       const ev = sim.tick(100);
+      if (pet.plantingPhase === 'pause') sawPause = true;
+      if (pet.plantingPhase === 'plant') sawPlant = true;
+      if (ev.some((e) => e.type === 'spiderPlantedSapling')) sawSaplingEvent = true;
       if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'wood')) {
         sawWoodDelivery = true;
         break;
       }
     }
+    expect(sawPause).toBe(true);
+    expect(sawPlant).toBe(true);
+    expect(sawSaplingEvent).toBe(true);
     expect(sawWoodDelivery).toBe(true);
     expect(sim.getBlock(tx, gy, tz)).toBe('sapling');
     expect(p.inventory.wood).toBeGreaterThanOrEqual(3);
