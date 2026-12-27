@@ -4,7 +4,7 @@
 - **Ziel:** Kleines, spielbares Voxel-/Bau-Spiel im Browser für 5-Jährige, entwickelt mit Google Antigravity (`agy`).
 - **Kein Schaden / kein Tod:** Keine HP, kein Game-Over, kein Frust-Reset.
 - **Keine Text-Menüs:** Bedienung über Icons, Farbkacheln und visuelle Zustände (Ghost, Badges).
-- **Mouse-Over-Tooltips:** Alle Schaltflächen, Kacheln und Symbole zeigen beim Überfahren mit der Maus erklärende Tooltips (für Desktop/Eltern, ohne Text-Menüs einzuführen).
+- **Mouse-Over-Tooltips & Sprachen (i18n):** Alle Schaltflächen, Kacheln und Symbole zeigen beim Überfahren mit der Maus erklärende Tooltips (für Desktop/Eltern, ohne Text-Menüs einzuführen). **36 Sprachen** werden unterstützt (**alle 24 EU-Amtssprachen** plus **12 weitere wichtige Sprachen**: `ar`, `hi`, `id`, `ja`, `ko`, `nb`, `ru`, `tr`, `uk`, `vi`, `zh-CN`, `zh-TW`), automatisch nach Browsersprache gewählt, per `?lang=` überschreibbar und im **`ⓘ`-Modal** umschaltbar (`localStorage`, inkl. Lazy-Loading und RTL für Arabisch bei stabil bleibender LTR-Steuerung).
 - **Kein Mod-System:** Fester, reduzierter Funktionsumfang.
 - **Netzwerk:** Zwei gleichwertige Multiplayer-Wege mit Raum-Code/QR-Code und Save-Export: (1) **Zero-Install Browser-P2P** (WebRTC via `trystero`) direkt auf GitHub Pages (`?p2p=XXXX`) und (2) lokaler **LAN-Host** (`?room=XXXX`) für 100 % Offline-LAN.
 

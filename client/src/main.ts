@@ -40,12 +40,14 @@ import { SoundFX } from './audio';
 import { ChunkMesher } from './chunkMesher';
 import { EntitiesRenderer } from './entitiesRenderer';
 import { HudUI } from './hud';
+import { initI18n } from './i18n';
 import { AutoFallbackDetector } from './input';
 import { createGameAdapter, type GameAdapter } from './network';
 import { GameScene, type RayHitResult } from './scene';
 import { createVoxelMaterials } from './textures';
 
 async function bootstrap(): Promise<void> {
+  await initI18n();
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const hudRoot = document.getElementById('hud-root') as HTMLElement;
 

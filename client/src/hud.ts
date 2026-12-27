@@ -17,50 +17,26 @@ import {
   randomWorldSeed,
 } from '@shared/constants';
 
-const ITEM_LABELS: Record<ItemType, string> = {
-  dirt: 'Erde (bewächst sich von selbst mit Gras)',
-  sand: 'Sand',
-  stone: 'Stein',
-  water: 'Sprudelquelle (Klick = Stärke 1–3)',
-  wood: 'Holz',
-  ladder: 'Leiter',
-  silk_balloon: 'Ballon',
-  silk_fan: 'Seiden-Fächer (für Flug in der Luft)',
-  flower_red: 'Rote Blume (für rote Spinne)',
-  flower_yellow: 'Gelbe Blume (für gelbe Spinne)',
-  flower_blue: 'Blaue Blume (für blaue Spinne)',
-  flower_purple: 'Lila Blume (für lila Spinne)',
-  rope: 'Kletter-Seil',
-  web_trampoline: 'Hüpf-Netz (Trampolin)',
-  sleeping_bag: 'Schlafsack',
-  paint_base: 'Farbbasis (für Farben mischen)',
-  paint_red: 'Rote Farbe',
-  paint_yellow: 'Gelbe Farbe',
-  paint_blue: 'Blaue Farbe',
-  paint_purple: 'Lila Farbe',
-  wood_wall: 'Holz-Wand',
-  wood_window: 'Holz-Fenster',
-  wood_door: 'Holz-Tür (Klick = Auf/Zu)',
-  wood_stairs: 'Holz-Treppe',
-  boomerang: 'Boomerang (werfen — lässt Ballons zerplatzen!)',
-  sapling: 'Baum-Setzling (auf Gras/Erde pflanzen — wächst zum Baum!)',
-  cloud: 'Wolke (begehbar — flieg mit dem Ballon hinauf!)',
-};
-
-const TOOL_LABELS: Record<ToolType, string> = {
-  hand: 'Hand (Interagieren)',
-  pickaxe: 'Spitzhacke (Stein)',
-  shovel: 'Schaufel (Erde/Gras/Sand)',
-  axe: 'Axt (Holz)',
-};
+import {
+  LOCALE_LIST,
+  formatMessage,
+  getDict,
+  getLocale,
+  onLocaleChange,
+  setLocale,
+  t,
+  type LocaleCode,
+  type TranslationUi,
+} from './i18n';
 
 function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
+  const dict = getDict();
   const def = CRAFTING_RECIPES[recipeId];
   const needs = Object.entries(def.inputs)
-    .map(([k, n]) => `${n}× ${ITEM_LABELS[k as ItemType]}`)
+    .map(([k, n]) => `${n}× ${dict.items[k as ItemType]}`)
     .join(' + ');
-  const out = `${def.output.count > 1 ? `${def.output.count}× ` : ''}${ITEM_LABELS[def.output.item]}`;
-  return ready ? `Basteln: ${out} (${needs})` : `Braucht ${needs} → ${out}`;
+  const out = `${def.output.count > 1 ? `${def.output.count}× ` : ''}${dict.items[def.output.item]}`;
+  return formatMessage(ready ? dict.ui.recipeReady : dict.ui.recipeNeeds, { out, needs });
 }
 import type {
   CameraMode,
@@ -101,21 +77,6 @@ function renderMiniAvatarSvg(look: PlayerLook): string {
   }
   return `<svg viewBox="0 0 32 32"><rect x="10" y="25" width="5" height="6" rx="1.5" fill="${look.accentColor}"/><rect x="17" y="25" width="5" height="6" rx="1.5" fill="${look.accentColor}"/><rect x="6" y="19" width="20" height="8" rx="3" fill="${look.bodyColor}"/><rect x="9" y="8" width="14" height="12" rx="3" fill="${skin}"/>${hatSvg}${faceSvg}</svg>`;
 }
-
-const HAT_LABELS: Record<HatStyle, string> = {
-  cap: 'Hut: Schirmkappe',
-  crown: 'Hut: Krone',
-  beanie: 'Hut: Bommelmütze',
-  ears: 'Hut: Öhrchen',
-  none: 'Kein Hut',
-};
-
-const FACE_LABELS: Record<FaceStyle, string> = {
-  smile: 'Gesicht: Lächeln',
-  glasses: 'Gesicht: Brille',
-  blush: 'Gesicht: Rote Bäckchen',
-  star: 'Gesicht: Stern',
-};
 
 function hatIconSvg(hat: HatStyle): string {
   switch (hat) {
@@ -348,7 +309,7 @@ export class HudUI {
   private chasmChip!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
-  private horizArrowBtns: { btn: HTMLButtonElement; label: string }[] = [];
+  private horizArrowBtns: { btn: HTMLButtonElement; labelKey: keyof TranslationUi }[] = [];
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -356,6 +317,9 @@ export class HudUI {
   private tooltipEl!: HTMLDivElement;
   private activeTooltipTarget: HTMLElement | null = null;
   private readyRecipes = new Set<RecipeId>();
+  private localizedRefreshers: (() => void)[] = [];
+  private lastState: HudRenderState | null = null;
+  private langSelect!: HTMLSelectElement;
 
   private customizerPopover!: HTMLDivElement;
   private spiderPopover!: HTMLDivElement;
@@ -393,6 +357,33 @@ export class HudUI {
     this.root = root;
     this.cb = callbacks;
     this.buildDom();
+    onLocaleChange(() => this.refreshLanguage());
+  }
+
+  private bindTooltip(el: HTMLElement, getText: () => string): void {
+    const apply = () => this.setTooltip(el, getText());
+    this.localizedRefreshers.push(apply);
+    apply();
+  }
+
+  private bindText(el: HTMLElement, getText: () => string): void {
+    const apply = () => {
+      el.textContent = getText();
+    };
+    this.localizedRefreshers.push(apply);
+    apply();
+  }
+
+  private refreshLanguage(): void {
+    for (const refresh of this.localizedRefreshers) {
+      refresh();
+    }
+    if (this.langSelect) {
+      this.langSelect.value = getLocale();
+    }
+    if (this.lastState) {
+      this.update(this.lastState);
+    }
   }
 
   private makeBtn(html: string, onClick: () => void, cls = '', tooltip = ''): HTMLButtonElement {
@@ -467,18 +458,21 @@ export class HudUI {
     const topLeft = document.createElement('div');
     topLeft.className = 'hud-group';
 
-    this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '', '1-Button-Modus (einfach)');
-    this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '', 'Kamera folgt Figur');
-    const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '', 'Kamera hinter Figur zurücksetzen');
+    this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '');
+    this.bindTooltip(this.modeBtn, () => t('controlOneBtnTooltip'));
+    this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '');
+    this.bindTooltip(this.camBtn, () => t('camFollowTooltip'));
+    const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '');
+    this.bindTooltip(resetBtn, () => t('camResetTooltip'));
     this.colorBtn = this.makeBtn(
       renderMiniAvatarSvg(PLAYER_PALETTE[0]),
       () => {
         this.spiderPopover.classList.add('hidden');
         this.customizerPopover.classList.toggle('hidden');
       },
-      'avatar-mini-btn',
-      'Figur anpassen (Farben, Hut, Gesicht)'
+      'avatar-mini-btn'
     );
+    this.bindTooltip(this.colorBtn, () => t('customizeTooltip'));
 
     this.spiderBtn = this.makeBtn(
       ICONS.spider,
@@ -487,9 +481,9 @@ export class HudUI {
         this.spiderPopover.classList.add('hidden');
         this.cb.onCallSpider();
       },
-      '',
-      'Eigene Spinne herrufen'
+      ''
     );
+    this.bindTooltip(this.spiderBtn, () => t('callSpiderHave'));
     this.spiderBadge = document.createElement('span');
     this.spiderBadge.className = 'count-badge zero';
     this.spiderBadge.textContent = '0/1';
@@ -500,8 +494,10 @@ export class HudUI {
     const topRight = document.createElement('div');
     topRight.className = 'hud-group';
 
-    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute(), '', 'Ton ausschalten');
-    const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave(), '', 'Welt speichern (.spinnenland.json)');
+    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute(), '');
+    this.bindTooltip(this.muteBtn, () => t('muteOff'));
+    const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave(), '');
+    this.bindTooltip(saveBtn, () => t('saveWorld'));
 
     this.fileInput = document.createElement('input');
     this.fileInput.type = 'file';
@@ -512,7 +508,8 @@ export class HudUI {
       if (f) this.cb.onImportSave(f);
       this.fileInput.value = '';
     });
-    const loadBtn = this.makeBtn(ICONS.load, () => this.fileInput.click(), '', 'Welt laden (.spinnenland.json)');
+    const loadBtn = this.makeBtn(ICONS.load, () => this.fileInput.click(), '');
+    this.bindTooltip(loadBtn, () => t('loadWorld'));
 
     this.qrBtn = this.makeBtn(
       ICONS.qr,
@@ -520,9 +517,9 @@ export class HudUI {
         this.cb.onOpenQr();
         this.qrModal.classList.remove('hidden');
       },
-      '',
-      'Mitspieler einladen (QR-Code & LAN-Link)'
+      ''
     );
+    this.bindTooltip(this.qrBtn, () => t('inviteLan'));
     this.netDot = document.createElement('span');
     this.netDot.className = 'status-dot local';
     this.qrBtn.appendChild(this.netDot);
@@ -530,8 +527,7 @@ export class HudUI {
     this.cleanupBtn = this.makeBtn(
       ICONS.cleanup,
       () => this.cb.onCleanupDisconnected(),
-      'hidden',
-      'Eingefrorene Spieler aufräumen'
+      'hidden'
     );
     this.cleanupBadge = document.createElement('span');
     this.cleanupBadge.className = 'count-badge';
@@ -547,9 +543,9 @@ export class HudUI {
         this.qrModal.classList.add('hidden');
         this.infoModal.classList.toggle('hidden');
       },
-      '',
-      'Info, Lizenz (MIT), Impressum & Datenschutz'
+      ''
     );
+    this.bindTooltip(infoBtn, () => t('infoTooltip'));
 
     topRight.append(this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
     topRow.append(topLeft, topRight);
@@ -568,13 +564,13 @@ export class HudUI {
       dx: number,
       dy: number,
       dz: number,
-      tooltip: string
+      tooltipKey: keyof TranslationUi
     ): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `float-arrow-btn ${cls}`;
       b.innerHTML = svg;
-      this.setTooltip(b, tooltip);
+      this.bindTooltip(b, () => t(tooltipKey));
       let held = false;
       let downAt = 0;
       b.addEventListener('pointerdown', (e) => {
@@ -601,24 +597,25 @@ export class HudUI {
       b.addEventListener('pointercancel', release);
       return b;
     };
-    this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land', 'Vom Ballon absteigen');
-    const arrowN = makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1, 'Vorwärts fliegen');
-    const arrowS = makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1, 'Rückwärts fliegen');
-    const arrowW = makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0, 'Nach links fliegen');
-    const arrowE = makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0, 'Nach rechts fliegen');
+    this.landBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), 'float-arrow-btn pos-land');
+    this.bindTooltip(this.landBtn, () => t('dismountBalloon'));
+    const arrowN = makeFloatBtn(ICONS.arrowUp, 'pos-n', 0, 0, -1, 'flyForward');
+    const arrowS = makeFloatBtn(ICONS.arrowDown, 'pos-s', 0, 0, 1, 'flyBack');
+    const arrowW = makeFloatBtn(ICONS.arrowLeft, 'pos-w', -1, 0, 0, 'flyLeft');
+    const arrowE = makeFloatBtn(ICONS.arrowRight, 'pos-e', 1, 0, 0, 'flyRight');
     this.horizArrowBtns = [
-      { btn: arrowN, label: 'Vorwärts fliegen' },
-      { btn: arrowS, label: 'Rückwärts fliegen' },
-      { btn: arrowW, label: 'Nach links fliegen' },
-      { btn: arrowE, label: 'Nach rechts fliegen' },
+      { btn: arrowN, labelKey: 'flyForward' },
+      { btn: arrowS, labelKey: 'flyBack' },
+      { btn: arrowW, labelKey: 'flyLeft' },
+      { btn: arrowE, labelKey: 'flyRight' },
     ];
     this.figureArrows.append(
       arrowN,
       arrowS,
       arrowW,
       arrowE,
-      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'Höher fliegen (E / Leertaste)'),
-      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'Tiefer fliegen / Landen (Q / Shift)'),
+      makeFloatBtn(ICONS.jump, 'pos-up', 0, 1, 0, 'flyUp'),
+      makeFloatBtn(ICONS.arrowDown, 'pos-down', 0, -1, 0, 'flyDown'),
       this.landBtn
     );
     this.root.appendChild(this.figureArrows);
@@ -629,17 +626,18 @@ export class HudUI {
 
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group';
-    this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden', 'Abwärts bauen (Treppen & Leitern)');
+    this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden');
+    this.bindTooltip(this.buildDownBtn, () => t('buildDownOff'));
     this.brushBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M19 6l7 7-11 11-5-1-1-5z" fill="#8d6e63"/><path d="M9 22l-4 6 6-4z" fill="#3a2d22"/><path d="M17 8l7 7" stroke="#ffe082" stroke-width="2"/></svg>`,
       () => this.brushPopover.classList.toggle('hidden'),
-      '',
-      'Pinsel (Blöcke & Ballons anmalen)'
+      ''
     );
+    this.bindTooltip(this.brushBtn, () => t('brushTooltip'));
     this.toolWrap = document.createElement('div');
     this.toolWrap.className = 'tool-badge-wrap';
     this.toolWrap.innerHTML = toolSvg('hand');
-    this.setTooltip(this.toolWrap, `Werkzeug: ${TOOL_LABELS.hand}`);
+    this.setTooltip(this.toolWrap, t('autoToolTooltip', { tool: getDict().tools.hand }));
     modeGroup.append(this.buildDownBtn, this.brushBtn, this.toolWrap);
 
     this.brushPopover = document.createElement('div');
@@ -648,15 +646,16 @@ export class HudUI {
     const brushRow = document.createElement('div');
     brushRow.className = 'popover-row';
     for (const c of SPIDER_COLORS) {
+      const paintItem = `paint_${c}` as ItemType;
       const btn = this.makeBtn(
-        itemSvg(`paint_${c}` as ItemType),
+        itemSvg(paintItem),
         () => {
           this.cb.onSelectBrush(c);
           this.brushPopover.classList.add('hidden');
         },
-        '',
-        ITEM_LABELS[`paint_${c}` as ItemType]
+        ''
       );
+      this.bindTooltip(btn, () => getDict().items[paintItem]);
       const badge = document.createElement('span');
       badge.className = 'count-badge zero';
       badge.textContent = '0';
@@ -673,9 +672,9 @@ export class HudUI {
     this.noneBtn = this.makeBtn(
       ICONS.noSelect,
       () => this.cb.onSelectItem(null),
-      'active',
-      'Laufen, Interagieren & Abbauen (kein Block gewählt)'
+      'active'
     );
+    this.bindTooltip(this.noneBtn, () => t('pointerTooltip'));
     hotbarGroup.appendChild(this.noneBtn);
 
     for (let i = 0; i < this.hotbarSlots.length; i++) {
@@ -697,9 +696,9 @@ export class HudUI {
     this.bagBtn = this.makeBtn(
       bagSvg,
       () => this.toggleInventory(),
-      '',
-      'Inventar & Basteln öffnen (I)'
+      ''
     );
+    this.bindTooltip(this.bagBtn, () => t('invOpenTooltip'));
     this.bagBadge = document.createElement('span');
     this.bagBadge.className = 'count-badge zero';
     this.bagBadge.textContent = '0';
@@ -709,9 +708,9 @@ export class HudUI {
     this.craftOpenBtn = this.makeBtn(
       craftHammerSvg,
       () => this.toggleInventory(),
-      'craft-disabled',
-      'Bastel-Rezepte öffnen (I)'
+      'craft-disabled'
     );
+    this.bindTooltip(this.craftOpenBtn, () => t('craftOpenTooltip'));
     this.craftOpenBadge = document.createElement('span');
     this.craftOpenBadge.className = 'count-badge zero';
     this.craftOpenBadge.textContent = '0';
@@ -740,13 +739,13 @@ export class HudUI {
     const invTitleIcon = document.createElement('div');
     invTitleIcon.className = 'cat-icon';
     invTitleIcon.innerHTML = bagSvg;
-    this.setTooltip(invTitleIcon, 'Inventar & Basteln');
+    this.bindTooltip(invTitleIcon, () => t('invTitleTooltip'));
     const invCloseBtn = this.makeBtn(
       ICONS.close,
       () => this.inventoryModal.classList.add('hidden'),
-      '',
-      'Inventar schließen (Esc / I)'
+      ''
     );
+    this.bindTooltip(invCloseBtn, () => t('invCloseTooltip'));
     invHeader.append(invTitleIcon, invCloseBtn);
     invCard.appendChild(invHeader);
 
@@ -756,12 +755,6 @@ export class HudUI {
       toys: itemSvg('silk_balloon'),
       nature: itemSvg('flower_red'),
     };
-    const catLabels: Record<'blocks' | 'woodwork' | 'toys' | 'nature', string> = {
-      blocks: 'Bausteine',
-      woodwork: 'Holz-Bauteile',
-      toys: 'Spielzeug & Seile',
-      nature: 'Blumen & Farben',
-    };
 
     for (const cat of INVENTORY_CATEGORIES) {
       const row = document.createElement('div');
@@ -769,7 +762,7 @@ export class HudUI {
       const catIcon = document.createElement('div');
       catIcon.className = 'cat-icon';
       catIcon.innerHTML = catSvgs[cat.id];
-      this.setTooltip(catIcon, catLabels[cat.id]);
+      this.bindTooltip(catIcon, () => getDict().categories[cat.id]);
       row.appendChild(catIcon);
       for (const item of cat.items) {
         const btn = this.makeBtn(
@@ -790,9 +783,9 @@ export class HudUI {
             this.cb.onSelectItem(item);
             this.inventoryModal.classList.add('hidden');
           },
-          '',
-          ITEM_LABELS[item]
+          ''
         );
+        this.bindTooltip(btn, () => getDict().items[item]);
         const badge = document.createElement('span');
         badge.className = 'count-badge zero';
         badge.textContent = '0';
@@ -813,7 +806,7 @@ export class HudUI {
     const craftCatIcon = document.createElement('div');
     craftCatIcon.className = 'cat-icon';
     craftCatIcon.innerHTML = craftHammerSvg;
-    this.setTooltip(craftCatIcon, 'Basteln');
+    this.bindTooltip(craftCatIcon, () => t('craftSectionTooltip'));
     craftRow.appendChild(craftCatIcon);
     for (const recipeId of RECIPE_ORDER) {
       const def = CRAFTING_RECIPES[recipeId];
@@ -845,21 +838,28 @@ export class HudUI {
     // Multi-Button touch controls (ONLY shown on mobile/touch devices)
     this.multiPad = document.createElement('div');
     this.multiPad.className = 'multi-pad hidden';
-    this.multiPad.append(
-      this.makeBtn(ICONS.jump, () => this.cb.onJump(), '', 'Springen (Leertaste)'),
-      this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '', 'Spinne holen / rufen'),
-      this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null), '', 'Auswahl aufheben')
-    );
+    const mpJump = this.makeBtn(ICONS.jump, () => this.cb.onJump(), '');
+    this.bindTooltip(mpJump, () => t('jumpTooltip'));
+    const mpSpider = this.makeBtn(ICONS.spider, () => this.cb.onCallSpider(), '');
+    this.bindTooltip(mpSpider, () => t('callSpiderBtnTooltip'));
+    const mpClear = this.makeBtn(ICONS.interact, () => this.cb.onSelectItem(null), '');
+    this.bindTooltip(mpClear, () => t('clearSelectionTooltip'));
+    this.multiPad.append(mpJump, mpSpider, mpClear);
     this.root.appendChild(this.multiPad);
 
     this.dpadLeft = document.createElement('div');
     this.dpadLeft.className = 'dpad-left hidden';
-    const makePad = (svg: string, dx: number, dz: number, tooltip: string): HTMLButtonElement => {
+    const makePad = (
+      svg: string,
+      dx: number,
+      dz: number,
+      tooltipKey: keyof TranslationUi
+    ): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'dpad-btn';
       b.innerHTML = svg;
-      this.setTooltip(b, tooltip);
+      this.bindTooltip(b, () => t(tooltipKey));
       const start = (e: PointerEvent) => {
         e.stopPropagation();
         this.cb.onMoveDir(dx, dz);
@@ -877,13 +877,13 @@ export class HudUI {
     const spacer = () => document.createElement('div');
     this.dpadLeft.append(
       spacer(),
-      makePad(ICONS.arrowUp, 0, -1, 'Vorwärts gehen (W / ↑)'),
+      makePad(ICONS.arrowUp, 0, -1, 'walkForward'),
       spacer(),
-      makePad(ICONS.arrowLeft, -1, 0, 'Nach links gehen (A / ←)'),
+      makePad(ICONS.arrowLeft, -1, 0, 'walkLeft'),
       spacer(),
-      makePad(ICONS.arrowRight, 1, 0, 'Nach rechts gehen (D / →)'),
+      makePad(ICONS.arrowRight, 1, 0, 'walkRight'),
       spacer(),
-      makePad(ICONS.arrowDown, 0, 1, 'Rückwärts gehen (S / ↓)'),
+      makePad(ICONS.arrowDown, 0, 1, 'walkBack'),
       spacer()
     );
     this.root.appendChild(this.dpadLeft);
@@ -931,8 +931,9 @@ export class HudUI {
     qrPrivacyLink.target = '_blank';
     qrPrivacyLink.rel = 'noopener nofollow';
     qrPrivacyLink.className = 'qr-privacy-link';
-    qrPrivacyLink.textContent = 'Datenschutz-Hinweis (WebRTC P2P)';
-    const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'), '', 'Schließen');
+    this.bindText(qrPrivacyLink, () => t('privacyP2pLink'));
+    const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'), '');
+    this.bindTooltip(closeBtn, () => t('close'));
     card.append(this.qrFrame, this.roomCodePill, this.qrLink, qrPrivacyLink, closeBtn);
     this.qrModal.appendChild(card);
     this.root.appendChild(this.qrModal);
@@ -951,13 +952,42 @@ export class HudUI {
     infoHeading.textContent = 'Spinnenland';
     const licensePill = document.createElement('span');
     licensePill.className = 'license-pill';
-    licensePill.textContent = 'MIT-Lizenz';
+    this.bindText(licensePill, () => t('licensePill'));
     infoTitleRow.append(infoHeading, licensePill);
 
     const infoCredit = document.createElement('div');
     infoCredit.className = 'info-credit';
-    infoCredit.innerHTML =
-      'Entwickelt von Christof Spanring &middot; <a href="mailto:code@ctof.eu">code@ctof.eu</a>';
+    const devSpan = document.createElement('span');
+    this.bindText(devSpan, () => t('developedBy'));
+    const mailSep = document.createTextNode(' · ');
+    const mailLink = document.createElement('a');
+    mailLink.href = 'mailto:code@ctof.eu';
+    mailLink.textContent = 'code@ctof.eu';
+    infoCredit.append(devSpan, mailSep, mailLink);
+
+    // Language selector (all 24 EU languages + 12 additional major languages)
+    const langRow = document.createElement('label');
+    langRow.className = 'lang-row';
+    const globeIcon = document.createElement('span');
+    globeIcon.className = 'world-inline-icon';
+    globeIcon.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9h17M3.5 15h17" stroke="currentColor" stroke-width="1.6"/></svg>`;
+    this.bindTooltip(globeIcon, () => t('languageLabel'));
+    this.langSelect = document.createElement('select');
+    this.langSelect.className = 'lang-select';
+    for (const meta of LOCALE_LIST) {
+      const opt = document.createElement('option');
+      opt.value = meta.code;
+      opt.textContent = meta.nativeName;
+      this.langSelect.appendChild(opt);
+    }
+    this.langSelect.value = getLocale();
+    this.bindTooltip(this.langSelect, () => t('languageLabel'));
+    this.langSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.langSelect.addEventListener('keydown', (e) => e.stopPropagation());
+    this.langSelect.addEventListener('change', () => {
+      void setLocale(this.langSelect.value as LocaleCode);
+    });
+    langRow.append(globeIcon, this.langSelect);
 
     // Compact World Generator / Parameters section inside ⓘ-Modal
     this.worldMetaEl = document.createElement('div');
@@ -970,7 +1000,7 @@ export class HudUI {
     seedRow.className = 'world-gen-row';
     const seedLabel = document.createElement('span');
     seedLabel.className = 'world-gen-label';
-    seedLabel.textContent = 'Seed';
+    this.bindText(seedLabel, () => t('seedLabel'));
     this.seedInput = document.createElement('input');
     this.seedInput.type = 'number';
     this.seedInput.className = 'world-seed-input';
@@ -981,9 +1011,9 @@ export class HudUI {
       () => {
         this.seedInput.value = `${randomWorldSeed()}`;
       },
-      'world-dice-btn',
-      'Zufalls-Seed würfeln'
+      'world-dice-btn'
     );
+    this.bindTooltip(diceBtn, () => t('rollSeedTooltip'));
     seedRow.append(seedLabel, this.seedInput, diceBtn);
 
     const sizeRow = document.createElement('div');
@@ -993,7 +1023,7 @@ export class HudUI {
       b.type = 'button';
       b.className = 'world-size-btn';
       b.textContent = `${sz}×${sz}`;
-      this.setTooltip(b, `Weltgröße ${sz * 16}×${sz * 16} Blöcke`);
+      this.bindTooltip(b, () => t('worldSizeTooltip', { size: sz * 16 }));
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this.draftSizeChunks = sz;
@@ -1014,13 +1044,18 @@ export class HudUI {
     cloudsIcon.className = 'world-inline-icon';
     cloudsIcon.innerHTML = itemSvg('cloud');
     const cloudsTxt = document.createElement('span');
-    cloudsTxt.textContent = 'Begehbare Wolken';
+    this.bindText(cloudsTxt, () => t('walkableClouds'));
     cloudsRow.append(this.cloudsCheckbox, cloudsIcon, cloudsTxt);
 
     const newWorldBtn = document.createElement('button');
     newWorldBtn.type = 'button';
     newWorldBtn.className = 'world-create-btn';
-    newWorldBtn.innerHTML = `<span class="world-inline-icon">${ICONS.camReset}</span><span>Neue Welt erstellen</span>`;
+    const newWorldIcon = document.createElement('span');
+    newWorldIcon.className = 'world-inline-icon';
+    newWorldIcon.innerHTML = ICONS.camReset;
+    const newWorldLabel = document.createElement('span');
+    this.bindText(newWorldLabel, () => t('newWorldBtn'));
+    newWorldBtn.append(newWorldIcon, newWorldLabel);
     newWorldBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const parsed = Number.parseInt(this.seedInput.value, 10);
@@ -1037,22 +1072,23 @@ export class HudUI {
 
     const infoLinks = document.createElement('div');
     infoLinks.className = 'info-links';
-    const makeInfoLink = (label: string, href: string, rel: string): HTMLAnchorElement => {
+    const makeInfoLink = (getLabel: () => string, href: string, rel: string): HTMLAnchorElement => {
       const a = document.createElement('a');
-      a.textContent = label;
+      this.bindText(a, getLabel);
       a.href = href;
       a.target = '_blank';
       a.rel = rel;
       return a;
     };
     infoLinks.append(
-      makeInfoLink('Impressum', './impressum.html', 'noopener nofollow'),
-      makeInfoLink('Datenschutz', './datenschutz.html', 'noopener nofollow'),
-      makeInfoLink('GitHub (MIT)', 'https://github.com/ctofeu/spinnenland', 'noopener')
+      makeInfoLink(() => t('imprintLink'), './impressum.html', 'noopener nofollow'),
+      makeInfoLink(() => t('privacyLink'), './datenschutz.html', 'noopener nofollow'),
+      makeInfoLink(() => 'GitHub (MIT)', 'https://github.com/ctofeu/spinnenland', 'noopener')
     );
 
-    const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '', 'Schließen');
-    infoCard.append(infoTitleRow, infoCredit, this.worldMetaEl, this.worldGenSection, infoLinks, infoCloseBtn);
+    const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '');
+    this.bindTooltip(infoCloseBtn, () => t('close'));
+    infoCard.append(infoTitleRow, infoCredit, langRow, this.worldMetaEl, this.worldGenSection, infoLinks, infoCloseBtn);
     this.infoModal.appendChild(infoCard);
     this.root.appendChild(this.infoModal);
 
@@ -1070,14 +1106,14 @@ export class HudUI {
     bodyRow.className = 'popover-row';
     this.bodyCatIcon = document.createElement('div');
     this.bodyCatIcon.className = 'cat-icon';
-    this.setTooltip(this.bodyCatIcon, 'Pullover-Farbe');
+    this.bindTooltip(this.bodyCatIcon, () => t('shirtColor'));
     bodyRow.appendChild(this.bodyCatIcon);
     for (const c of BODY_COLORS) {
       const dot = document.createElement('button');
       dot.type = 'button';
       dot.className = 'swatch-dot';
       dot.style.background = c;
-      this.setTooltip(dot, 'Pullover-Farbe');
+      this.bindTooltip(dot, () => t('shirtColor'));
       dot.addEventListener('click', (e) => {
         e.stopPropagation();
         this.cb.onSetLook({ bodyColor: c });
@@ -1090,14 +1126,14 @@ export class HudUI {
     accentRow.className = 'popover-row';
     this.accentCatIcon = document.createElement('div');
     this.accentCatIcon.className = 'cat-icon';
-    this.setTooltip(this.accentCatIcon, 'Hut- & Hosenfarbe');
+    this.bindTooltip(this.accentCatIcon, () => t('accentColor'));
     accentRow.appendChild(this.accentCatIcon);
     for (const c of ACCENT_COLORS) {
       const dot = document.createElement('button');
       dot.type = 'button';
       dot.className = 'swatch-dot';
       dot.style.background = c;
-      this.setTooltip(dot, 'Hut- & Hosenfarbe');
+      this.bindTooltip(dot, () => t('accentColor'));
       dot.addEventListener('click', (e) => {
         e.stopPropagation();
         this.cb.onSetLook({ accentColor: c });
@@ -1110,14 +1146,14 @@ export class HudUI {
     skinRow.className = 'popover-row';
     this.skinCatIcon = document.createElement('div');
     this.skinCatIcon.className = 'cat-icon';
-    this.setTooltip(this.skinCatIcon, 'Hautton');
+    this.bindTooltip(this.skinCatIcon, () => t('skinColor'));
     skinRow.appendChild(this.skinCatIcon);
     for (const c of SKIN_TONES) {
       const dot = document.createElement('button');
       dot.type = 'button';
       dot.className = 'swatch-dot';
       dot.style.background = c;
-      this.setTooltip(dot, 'Hautton');
+      this.bindTooltip(dot, () => t('skinColor'));
       dot.addEventListener('click', (e) => {
         e.stopPropagation();
         this.cb.onSetLook({ skinColor: c });
@@ -1129,7 +1165,8 @@ export class HudUI {
     const hatRow = document.createElement('div');
     hatRow.className = 'popover-row';
     for (const h of HAT_STYLES) {
-      const btn = this.makeBtn(hatIconSvg(h), () => this.cb.onSetLook({ hatStyle: h }), '', HAT_LABELS[h]);
+      const btn = this.makeBtn(hatIconSvg(h), () => this.cb.onSetLook({ hatStyle: h }), '');
+      this.bindTooltip(btn, () => getDict().hats[h]);
       hatRow.appendChild(btn);
       this.hatBtns.set(h, btn);
     }
@@ -1137,7 +1174,8 @@ export class HudUI {
     const faceRow = document.createElement('div');
     faceRow.className = 'popover-row';
     for (const f of FACE_STYLES) {
-      const btn = this.makeBtn(faceIconSvg(f), () => this.cb.onSetLook({ faceStyle: f }), '', FACE_LABELS[f]);
+      const btn = this.makeBtn(faceIconSvg(f), () => this.cb.onSetLook({ faceStyle: f }), '');
+      this.bindTooltip(btn, () => getDict().faces[f]);
       faceRow.appendChild(btn);
       this.faceBtns.set(f, btn);
     }
@@ -1158,29 +1196,28 @@ export class HudUI {
     const petBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M16 26s-9-5.5-9-12a5.2 5.2 0 0 1 9-3.5A5.2 5.2 0 0 1 25 14c0 6.5-9 12-9 12z" fill="#ec407a"/></svg>`,
       () => this.cb.onPetSpider(),
-      '',
-      'Streicheln & spielen'
+      ''
     );
+    this.bindTooltip(petBtn, () => t('petSpider'));
     this.spiderModeToggleBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => this.cb.onSetSpiderMode(this.spiderModeCurrent === 'follow' ? 'stay' : 'follow'),
-      '',
-      'Folgen / Warten'
+      ''
     );
+    this.bindTooltip(this.spiderModeToggleBtn, () => t('spiderFollow'));
     const releaseBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M10 16h12M18 11l5 5-5 5M14 7H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" fill="none" stroke="#e53935" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => {
         this.cb.onReleaseSpider();
         this.spiderPopover.classList.add('hidden');
       },
-      '',
-      'Spinne wieder freilassen'
+      ''
     );
+    this.bindTooltip(releaseBtn, () => t('releaseSpider'));
     this.spiderWorkBtn = this.makeBtn(
       itemSvg('web_trampoline'),
       () => this.cb.onCommandSpiderWork(),
-      'craft-ready',
-      'Auftrag starten'
+      'craft-ready'
     );
     actionRow.append(this.spiderWorkBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
 
@@ -1284,6 +1321,9 @@ export class HudUI {
   }
 
   update(state: HudRenderState): void {
+    this.lastState = state;
+    const dict = getDict();
+
     // Control mode: desktop toggles Luanti Mouse-Look; mobile/touch toggles touch D-pad & action buttons
     const showMobilePads = state.isTouchDevice && state.controlMode === 'multi-button';
     this.multiPad.classList.toggle('hidden', !showMobilePads);
@@ -1296,17 +1336,15 @@ export class HudUI {
       this.setTooltip(
         this.modeBtn,
         state.controlMode === 'one-button'
-          ? 'Einfacher Modus (klicken für Touch-Steuerkreuz)'
-          : 'Touch-Steuerkreuz aktiv (klicken für einfach)'
+          ? t('controlOneBtnTooltip')
+          : t('controlMultiBtnTooltip')
       );
     } else {
       this.modeBtn.innerHTML = state.mouseLookActive ? ICONS.camFree : ICONS.oneBtn;
       this.modeBtn.classList.toggle('active', state.mouseLookActive);
       this.setTooltip(
         this.modeBtn,
-        state.mouseLookActive
-          ? 'Blick-Modus (Maus) aktiv — Esc zum Beenden'
-          : 'Blick-Modus starten (Luanti-Stil: Maus dreht Kamera, WASD läuft in Blickrichtung)'
+        state.mouseLookActive ? t('mouseLookActiveTooltip') : t('mouseLookStartTooltip')
       );
     }
 
@@ -1315,9 +1353,7 @@ export class HudUI {
     this.camBtn.classList.toggle('active', state.cameraMode === 'free');
     this.setTooltip(
       this.camBtn,
-      state.cameraMode === 'follow'
-        ? 'Kamera folgt Figur (klicken für freie Kamera)'
-        : 'Freie Kamera (klicken für Folgen)'
+      state.cameraMode === 'follow' ? t('camFollowTooltip') : t('camFreeTooltip')
     );
 
     // Live miniature figure button + speaking category icons in customizer
@@ -1352,13 +1388,13 @@ export class HudUI {
       this.spiderBadge.className = 'count-badge zero';
       this.spiderBadge.style.background = '';
       this.spiderBadge.textContent = '0/1';
-      this.setTooltip(this.spiderBtn, 'Keine Spinne — mit passender Blume anklicken!');
+      this.setTooltip(this.spiderBtn, t('callSpiderNone'));
     } else {
       const stageColor = state.spiderColorHex ?? '#ab47bc';
       this.spiderBadge.className = 'count-badge spider-dot';
       this.spiderBadge.style.background = stageColor;
       this.spiderBadge.textContent = '';
-      this.setTooltip(this.spiderBtn, 'Eigene Spinne herrufen (anklicken in 3D für Befehle)');
+      this.setTooltip(this.spiderBtn, t('callSpiderHave'));
     }
 
     this.spiderModeToggleBtn.innerHTML =
@@ -1368,18 +1404,17 @@ export class HudUI {
     this.spiderModeToggleBtn.classList.toggle('active', state.spiderMode === 'stay');
     this.setTooltip(
       this.spiderModeToggleBtn,
-      state.spiderMode === 'follow'
-        ? 'Spinne folgt dir (klicken für Warten)'
-        : 'Spinne wartet hier (klicken für Folgen)'
+      state.spiderMode === 'follow' ? t('spiderFollow') : t('spiderStay')
     );
 
     const role: SpiderRole = state.spiderRole ?? 'trampoline';
     const workSpec = SPIDER_WORK_SPECS[role];
+    const roleLabel = dict.spiderRoles[role];
     const workState: SpiderWorkState = state.spiderWorkState ?? 'idle';
     const isBusy = workState !== 'idle';
     const dotHex = state.spiderColorHex ?? '#ab47bc';
     this.spiderRoleBadge.innerHTML = `<span class="evo-dot unlocked" style="background:${dotHex}"></span><span class="cat-icon">${itemSvg(workSpec.outputItem)}</span>`;
-    this.setTooltip(this.spiderRoleBadge, `Talent: ${workSpec.label}`);
+    this.setTooltip(this.spiderRoleBadge, t('spiderTalent', { role: roleLabel }));
 
     this.spiderWorkBtn.innerHTML = itemSvg(workSpec.outputItem);
     this.spiderWorkBtn.classList.toggle('craft-ready', !isBusy);
@@ -1388,52 +1423,50 @@ export class HudUI {
     this.setTooltip(
       this.spiderWorkBtn,
       workState === 'briefing'
-        ? `Spinne hört dir zu... (${workSpec.label})`
+        ? t('spiderBriefing', { role: roleLabel })
         : workState === 'going_to_work'
-        ? `Spinne läuft zum Material... (${workSpec.label})`
+        ? t('spiderGoingToWork', { role: roleLabel })
         : workState === 'working'
-        ? `Spinne werkt fleißig... ${Math.round((state.spiderWorkProgress ?? 0) * 100)}%`
+        ? t('spiderWorking', { pct: Math.round((state.spiderWorkProgress ?? 0) * 100) })
         : workState === 'delivering'
-        ? 'Spinne bringt dir das fertige Teil!'
-        : `Auftrag: ${workSpec.label} (~${secs} s)`
+        ? t('spiderDelivering')
+        : t('spiderWorkOrder', { role: roleLabel, secs })
     );
 
     for (const entry of this.horizArrowBtns) {
       entry.btn.classList.toggle('arrow-locked', !state.hasSilkFan);
       this.setTooltip(
         entry.btn,
-        state.hasSilkFan
-          ? entry.label
-          : 'Braucht Seiden-Fächer — von der Fächer-Spinne weben lassen!'
+        state.hasSilkFan ? t(entry.labelKey) : t('flyNeedsFan')
       );
     }
 
     // Mute
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
-    this.setTooltip(this.muteBtn, state.muted ? 'Ton einschalten' : 'Ton ausschalten');
+    this.setTooltip(this.muteBtn, state.muted ? t('muteOn') : t('muteOff'));
 
     // Session / Multiplayer indicator (LAN, Browser-P2P-Host, P2P-Client, or Local)
     this.qrBtn.classList.remove('hidden');
     if (state.sessionMode === 'lan') {
       this.netDot.className = 'status-dot online';
-      this.setTooltip(this.qrBtn, 'Mitspieler einladen (QR-Code & LAN-Link)');
+      this.setTooltip(this.qrBtn, t('inviteLan'));
     } else if (state.sessionMode === 'p2p-host') {
       this.netDot.className = 'status-dot online';
       this.setTooltip(
         this.qrBtn,
-        `Browser-Host aktiv (Raum ${state.roomCode}, ${state.peerCount} Mitspieler) — QR-Code zeigen`
+        t('inviteP2pHost', { room: state.roomCode, count: state.peerCount })
       );
     } else if (state.sessionMode === 'p2p-client') {
       this.netDot.className = `status-dot ${state.sessionConnected ? 'online' : 'connecting'}`;
       this.setTooltip(
         this.qrBtn,
         state.sessionConnected
-          ? `Verbunden mit Raum ${state.roomCode} — QR-Code zeigen`
-          : `Verbinde mit Raum ${state.roomCode}...`
+          ? t('inviteP2pClientConnected', { room: state.roomCode })
+          : t('inviteP2pClientConnecting', { room: state.roomCode })
       );
     } else {
       this.netDot.className = 'status-dot local';
-      this.setTooltip(this.qrBtn, 'Mitspieler einladen (Browser-Raum mit QR-Code öffnen)');
+      this.setTooltip(this.qrBtn, t('inviteLocal'));
     }
     if (state.roomCode) {
       this.qrFrame.innerHTML = state.qrSvg;
@@ -1448,7 +1481,7 @@ export class HudUI {
     this.cleanupBtn.classList.toggle('hidden', !showCleanup);
     if (showCleanup) {
       this.cleanupBadge.textContent = `${state.frozenCount}`;
-      this.setTooltip(this.cleanupBtn, `Eingefrorene Spieler aufräumen (${state.frozenCount})`);
+      this.setTooltip(this.cleanupBtn, t('cleanupFrozen', { count: state.frozenCount }));
     }
 
     // Step-down build toggle (visible when a placeable block item is selected)
@@ -1462,12 +1495,12 @@ export class HudUI {
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);
     this.setTooltip(
       this.buildDownBtn,
-      state.buildDownMode ? 'Abwärts bauen: AN (Treppen & Leitern)' : 'Abwärts bauen: AUS'
+      state.buildDownMode ? t('buildDownOn') : t('buildDownOff')
     );
 
     // Auto tool indicator + Brush button & 4 paint pot counts
     this.toolWrap.innerHTML = toolSvg(state.autoTool);
-    this.setTooltip(this.toolWrap, `Automatisches Werkzeug: ${TOOL_LABELS[state.autoTool]}`);
+    this.setTooltip(this.toolWrap, t('autoToolTooltip', { tool: dict.tools[state.autoTool] }));
 
     this.brushBtn.classList.toggle('active', state.activeBrushColor !== null);
     this.brushBtn.style.borderColor = state.activeBrushColor ? SPIDER_COLOR_HEX[state.activeBrushColor] : '';
@@ -1518,7 +1551,7 @@ export class HudUI {
       slotEl.badge.textContent = `${count}`;
       slotEl.badge.classList.toggle('zero', false);
       slotEl.btn.classList.toggle('active', state.selectedItem === item);
-      this.setTooltip(slotEl.btn, `${ITEM_LABELS[item]} (${count}) [${visibleSlotNum}]`);
+      this.setTooltip(slotEl.btn, `${dict.items[item]} (${count}) [${visibleSlotNum}]`);
     }
 
     // Fullscreen inventory category items (hide count 0 items & empty category rows!)
@@ -1535,7 +1568,7 @@ export class HudUI {
         state.activeBrushColor !== null && item === (`paint_${state.activeBrushColor}` as ItemType);
       btn.classList.toggle('active', state.selectedItem === item || isActiveBrush);
       btn.classList.toggle('in-hotbar', hotbarSet.has(item));
-      this.setTooltip(btn, `${ITEM_LABELS[item]} (${count})`);
+      this.setTooltip(btn, `${dict.items[item]} (${count})`);
     }
     for (const { row, items } of this.invCategoryRows.values()) {
       const hasAny = items.some((it) => (state.inventory[it] ?? 0) > 0);
@@ -1554,9 +1587,11 @@ export class HudUI {
     this.craftOpenBadge.classList.toggle('zero', readyCount <= 0);
     this.setTooltip(
       this.craftOpenBtn,
-      readyCount > 0
-        ? `Basteln öffnen: ${readyCount} Rezept${readyCount === 1 ? '' : 'e'} bereit (I)`
-        : 'Bastel-Rezepte öffnen (I)'
+      readyCount === 1
+        ? t('craftOpenReadyOne', { count: readyCount })
+        : readyCount > 1
+        ? t('craftOpenReadyMany', { count: readyCount })
+        : t('craftOpenTooltip')
     );
 
     // Crafting tiles (only valid recipes active; dimmed tiles remain hoverable for tooltips!)
@@ -1575,7 +1610,12 @@ export class HudUI {
       state.sessionMode === 'p2p-host' ||
       state.sessionMode === 'lan';
     this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
-    this.worldMetaEl.textContent = `Welt: ${state.worldSizeChunks}×${state.worldSizeChunks} (${state.worldSizeChunks * 16}×${state.worldSizeChunks * 16}) · Seed: ${state.worldSeed || '—'} · Wolken: ${state.walkableClouds ? 'an' : 'aus'}`;
+    this.worldMetaEl.textContent = t('worldMeta', {
+      chunks: state.worldSizeChunks,
+      blocks: state.worldSizeChunks * 16,
+      seed: state.worldSeed || '—',
+      clouds: state.walkableClouds ? t('cloudsOn') : t('cloudsOff'),
+    });
     if (canGenerateWorld && state.worldSeed && this.lastSyncedWorldSeed !== state.worldSeed) {
       this.lastSyncedWorldSeed = state.worldSeed;
       this.seedInput.value = `${state.worldSeed}`;

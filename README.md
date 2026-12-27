@@ -13,7 +13,7 @@ Die vollständige Spezifikation befindet sich in [`SPECS.md`](SPECS.md).
 
 ## Features
 
-- **Kinderfreundliche Steuerung:** 1-Click-Bewegung, Halten zum Abbauen/Einsammeln (`450 ms`), orientierungsbasierte Kurven-Steuerung (`WASD`/Pfeile), Luanti-Blick-Modus am Desktop, Touch-Steuerkreuz nur auf Mobilgeräten, automatischer Wechsel auf den Zeiger bei ungültigem/rotem Ziel oder leerem Item sowie deutsche Mouse-Over-Tooltips.
+- **Kinderfreundliche Steuerung & 36 Sprachen (i18n):** 1-Click-Bewegung, Halten zum Abbauen/Einsammeln (`450 ms`), orientierungsbasierte Kurven-Steuerung (`WASD`/Pfeile), Luanti-Blick-Modus am Desktop, Touch-Steuerkreuz nur auf Mobilgeräten, automatischer Wechsel auf den Zeiger bei ungültigem/rotem Ziel oder leerem Item sowie Mouse-Over-Tooltips in **allen 24 EU-Amtssprachen + 12 weiteren Weltsprachen** (automatisch nach Browsersprache, `?lang=` oder Sprachwahl im `ⓘ`-Modal, inkl. RTL für Arabisch).
 - **Zufällige `112×112`-Welt (`7×7` Chunks):** Jedes neue Spiel startet mit einem Zufalls-Seed und gedrehten/variierenden Landmarks (Bauwiese, Mini-Schlucht, Aussichtsklippe mit Leiter, Starter-Höhle, 4-farbige Blumenbeete, schlanke Bäume mit **Setzlingen** `sapling` & nachwachsendem Gras). Konfigurierbar per URL (`?seed=`, `?size=3|5|7|9`, `?clouds=0|1`), CLI (`--seed`, `--size`, `--clouds`, `--no-clouds`) oder direkt im **`ⓘ`-Modal**.
 - **Optionale begehbare Wolken:** Luftige weiße Wolkeninseln (`cloud`) am Himmel — per Ballon hinauffliegen, darauf spazieren, bauen oder mit dem 3D-Pinsel anmalen.
 - **Sprudelquellen-Wasser:** Animierte Springbrunnen-Quellen mit einstellbarer Stärke (`1–3`) und deterministischer Budget-Verteilung für Gräben, Kanäle, Dämme und einfache Plansch-Becken (kein Ertrinken, kein Tauchmodus).
