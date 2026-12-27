@@ -50,7 +50,8 @@ async function bootstrap(): Promise<void> {
     gameScene.scene,
     materials,
     (x, y, z) => adapter.getBlock(x, y, z),
-    (x, y, z) => adapter.getBlockColor(x, y, z)
+    (x, y, z) => adapter.getBlockColor(x, y, z),
+    (x, y, z) => adapter.isDoorOpen(x, y, z)
   );
 
   let latestSnapshot: WorldSnapshot | null = null;
@@ -436,6 +437,7 @@ async function bootstrap(): Promise<void> {
       switch (ev.type) {
         case 'placed':
         case 'balloonPlaced':
+        case 'doorToggled':
           sound.playPlace();
           fallback.recordSuccess();
           break;

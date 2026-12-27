@@ -391,14 +391,20 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory = { wood: 1 };
-    expect(sim.getAvailableRecipes(p.id)).toEqual([]);
+    expect(sim.getAvailableRecipes(p.id)).toEqual(['wood_wall', 'wood_window']);
 
     sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
     const ev1 = sim.tick(TICK_INTERVAL_MS);
     expect(ev1.some((e) => e.type === 'rejected' && e.action === 'craft')).toBe(true);
 
     p.inventory = { wood: 2 };
-    expect(sim.getAvailableRecipes(p.id)).toEqual(['ladder']);
+    expect(sim.getAvailableRecipes(p.id)).toEqual([
+      'ladder',
+      'wood_wall',
+      'wood_window',
+      'wood_door',
+      'wood_stairs',
+    ]);
     sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
     const ev2 = sim.tick(TICK_INTERVAL_MS);
     expect(ev2.some((e) => e.type === 'crafted' && e.item === 'ladder')).toBe(true);
@@ -1133,6 +1139,53 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       }
     }
     expect(leafCount).toBeGreaterThan(20);
+  });
+
+  it('crafts wood walls, windows, openable doors, and 3D stairs with persistent door state', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    p.inventory.wood = 8;
+
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_wall' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_window' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_door' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_stairs' });
+    sim.tick(TICK_INTERVAL_MS);
+
+    expect(p.inventory.wood_wall).toBe(2);
+    expect(p.inventory.wood_window).toBe(2);
+    expect(p.inventory.wood_door).toBe(1);
+    expect(p.inventory.wood_stairs).toBe(2);
+
+    // Closed door (with frame/lintel above) blocks movement; clicking opens it and lets player walk through
+    const dx = Math.floor(p.x) + 1;
+    const dy = Math.floor(p.y);
+    const dz = Math.floor(p.z);
+    sim.setBlock(dx, dy, dz, 'wood_door');
+    sim.setBlock(dx, dy + 1, dz, 'wood_door');
+    sim.setBlock(dx, dy + 2, dz, 'wood');
+    sim.setBlock(dx + 1, dy, dz, 'air');
+    sim.setBlock(dx + 1, dy + 1, dz, 'air');
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
+    for (let i = 0; i < 12; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeLessThan(dx);
+
+    // Open both door halves
+    sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy, z: dz + 0.5, targetType: 'block' });
+    sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy + 1, z: dz + 0.5, targetType: 'block' });
+    const openEv = sim.tick(TICK_INTERVAL_MS);
+    expect(openEv.some((e) => e.type === 'doorToggled' && e.open)).toBe(true);
+
+    // Open state persists across save/load
+    const sim2 = new WorldSimulation(1);
+    sim2.loadSave(sim.exportSave());
+    expect(sim2.openDoors.has(`${dx},${dy},${dz}`)).toBe(true);
+
+    // Player walks freely through the open door
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
+    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(dx + 0.5);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

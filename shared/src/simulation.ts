@@ -84,6 +84,10 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
     case 'sand':
       return 'shovel';
     case 'wood':
+    case 'wood_wall':
+    case 'wood_window':
+    case 'wood_door':
+    case 'wood_stairs':
       return 'axe';
     default:
       return 'hand';
@@ -91,7 +95,14 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
 }
 
 export function isDualActionTarget(block: BlockType): boolean {
-  return block === 'ladder' || block === 'rope' || block === 'water' || block === 'sleeping_bag' || isFlowerBlock(block);
+  return (
+    block === 'ladder' ||
+    block === 'rope' ||
+    block === 'water' ||
+    block === 'sleeping_bag' ||
+    block === 'wood_door' ||
+    isFlowerBlock(block)
+  );
 }
 
 /**
@@ -176,6 +187,7 @@ export class WorldSimulation {
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
+  openDoors = new Set<string>();
   private exposedDirt = new Map<string, number>();
   private activeFlowCells = new Set<number>();
   spawnPoint: { x: number; y: number; z: number };
@@ -342,6 +354,9 @@ export class WorldSimulation {
     }
     if (block === 'air') {
       this.blockColors.delete(`${ix},${iy},${iz}`);
+    }
+    if (block !== 'wood_door') {
+      this.openDoors.delete(`${ix},${iy},${iz}`);
     }
     if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
@@ -1324,6 +1339,18 @@ export class WorldSimulation {
       this.pendingEvents.push({ type: 'fountainToggled', playerId: player.id, x: ix, y: iy, z: iz, strength: next });
       return;
     }
+    if (block === 'wood_door') {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      const dKey = `${ix},${iy},${iz}`;
+      const nowOpen = !this.openDoors.has(dKey);
+      if (nowOpen) this.openDoors.add(dKey);
+      else this.openDoors.delete(dKey);
+      this.dirtyChunks.add(chunkIndex(Math.floor(ix / CHUNK_SIZE), Math.floor(iz / CHUNK_SIZE)));
+      this.pendingEvents.push({ type: 'doorToggled', playerId: player.id, x: ix, y: iy, z: iz, open: nowOpen });
+      return;
+    }
     if (block === 'sleeping_bag') {
       const ix = Math.floor(command.x);
       const iy = Math.floor(command.y);
@@ -1380,9 +1407,13 @@ export class WorldSimulation {
     const ix = Math.floor(x);
     const iz = Math.floor(z);
     if (ix < 0 || ix >= WORLD_WIDTH_X || iz < 0 || iz >= WORLD_WIDTH_Z) return true;
-    const b1 = this.getBlock(ix, Math.floor(feetY + 0.1), iz);
-    const b2 = this.getBlock(ix, Math.floor(feetY + PLAYER_HEIGHT - 0.05), iz);
-    return isSolidBlock(b1) || isSolidBlock(b2);
+    const y1 = Math.floor(feetY + 0.1);
+    const y2 = Math.floor(feetY + PLAYER_HEIGHT - 0.05);
+    const b1 = this.getBlock(ix, y1, iz);
+    const b2 = this.getBlock(ix, y2, iz);
+    const solid1 = isSolidBlock(b1) && !(b1 === 'wood_door' && this.openDoors.has(`${ix},${y1},${iz}`));
+    const solid2 = isSolidBlock(b2) && !(b2 === 'wood_door' && this.openDoors.has(`${ix},${y2},${iz}`));
+    return solid1 || solid2;
   }
 
   private hasFloorAt(x: number, feetY: number, z: number): boolean {
@@ -2434,6 +2465,7 @@ export class WorldSimulation {
         includeChunks || this.waterChangedThisTick ? this.serializeWaterLevels() : undefined,
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
       blockColors: Object.fromEntries(this.blockColors.entries()),
+      openDoors: Array.from(this.openDoors),
       events,
     };
   }
@@ -2456,6 +2488,7 @@ export class WorldSimulation {
       waterLevels: this.serializeWaterLevels(),
       fountainStrengths: Object.fromEntries(this.fountainStrengths.entries()),
       blockColors: Object.fromEntries(this.blockColors.entries()),
+      openDoors: Array.from(this.openDoors),
     });
   }
 
@@ -2463,6 +2496,10 @@ export class WorldSimulation {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
     this.chunks = loaded.chunks;
+    this.openDoors.clear();
+    if (loaded.openDoors) {
+      for (const k of loaded.openDoors) this.openDoors.add(k);
+    }
     this.blockColors.clear();
     if (loaded.blockColors) {
       for (const [k, v] of Object.entries(loaded.blockColors)) {

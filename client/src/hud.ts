@@ -35,6 +35,10 @@ const ITEM_LABELS: Record<ItemType, string> = {
   paint_yellow: 'Gelbe Farbe',
   paint_blue: 'Blaue Farbe',
   paint_purple: 'Lila Farbe',
+  wood_wall: 'Holz-Wand',
+  wood_window: 'Holz-Fenster',
+  wood_door: 'Holz-Tür (Klick = Auf/Zu)',
+  wood_stairs: 'Holz-Treppe',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -177,6 +181,14 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#42a5f5" stroke="#0d47a1" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#bbdefb"/><path d="M10 10h12" stroke="#0d47a1" stroke-width="2.5" stroke-linecap="round"/></svg>`;
     case 'paint_purple':
       return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#ab47bc" stroke="#4a148c" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#e1bee7"/><path d="M10 10h12" stroke="#4a148c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+    case 'wood_wall':
+      return `<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#c4925c" stroke="#7c512d" stroke-width="2"/><path d="M5 12h22M5 19h22" stroke="#7c512d" stroke-width="2"/></svg>`;
+    case 'wood_window':
+      return `<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="3" fill="#b3e5fc" stroke="#8d5b32" stroke-width="3.2"/><path d="M16 5v22M5 16h22" stroke="#8d5b32" stroke-width="2.6"/></svg>`;
+    case 'wood_door':
+      return `<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="24" rx="2" fill="#9c6639" stroke="#6f4522" stroke-width="2"/><rect x="11" y="7" width="10" height="7" fill="none" stroke="#6f4522" stroke-width="1.6"/><circle cx="20" cy="17" r="1.8" fill="#ffd54f"/></svg>`;
+    case 'wood_stairs':
+      return `<svg viewBox="0 0 32 32"><path d="M4 27V18h10v-9h14v18z" fill="#ba8550" stroke="#7c512d" stroke-width="2" stroke-linejoin="round"/></svg>`;
   }
 }
 

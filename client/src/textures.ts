@@ -44,6 +44,10 @@ export interface VoxelMaterialSet {
   waterFlow: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
+  woodWall: THREE.MeshLambertMaterial;
+  woodWindow: THREE.MeshLambertMaterial;
+  woodDoor: THREE.MeshLambertMaterial;
+  woodStairs: THREE.MeshLambertMaterial;
   leaves: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
   flowerRed: THREE.MeshLambertMaterial;
@@ -159,6 +163,46 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   wtctx.lineWidth = 2;
   wtctx.strokeRect(4, 4, 24, 24);
   wtctx.strokeRect(10, 10, 12, 12);
+
+  // Wood wall (warm horizontal planks)
+  const [wwc, wwctx] = makeCanvas();
+  wwctx.fillStyle = '#c4925c';
+  wwctx.fillRect(0, 0, 32, 32);
+  addNoise(wwctx, 32, 22, 105);
+  wwctx.fillStyle = '#8d6238';
+  for (let y = 7; y < 32; y += 8) wwctx.fillRect(0, y, 32, 2);
+
+  // Wood window (wooden frame + translucent sky-blue glass pane + muntin cross)
+  const [winc, winctx] = makeCanvas();
+  winctx.fillStyle = 'rgba(179,229,252,0.58)';
+  winctx.fillRect(0, 0, 32, 32);
+  winctx.fillStyle = '#a47142';
+  winctx.fillRect(0, 0, 32, 5);
+  winctx.fillRect(0, 27, 32, 5);
+  winctx.fillRect(0, 0, 5, 32);
+  winctx.fillRect(27, 0, 5, 32);
+  winctx.fillRect(14, 5, 4, 22);
+  winctx.fillRect(5, 14, 22, 4);
+
+  // Wood door (charming paneled wooden door with golden knob)
+  const [drc, drctx] = makeCanvas();
+  drctx.fillStyle = '#9c6639';
+  drctx.fillRect(0, 0, 32, 32);
+  drctx.strokeStyle = '#6f4522';
+  drctx.lineWidth = 2;
+  drctx.strokeRect(2, 2, 28, 28);
+  drctx.strokeRect(6, 5, 20, 9);
+  drctx.strokeRect(6, 17, 20, 10);
+  drctx.fillStyle = '#ffd54f';
+  drctx.fillRect(22, 15, 4, 4);
+
+  // Wood stairs (warm plank steps)
+  const [stwc, stwctx] = makeCanvas();
+  stwctx.fillStyle = '#ba8550';
+  stwctx.fillRect(0, 0, 32, 32);
+  addNoise(stwctx, 32, 20, 108);
+  stwctx.fillStyle = '#8b5e34';
+  stwctx.fillRect(0, 15, 32, 2);
 
   // Airy translucent leaves canopy (dappled green pixel pattern with sky gaps)
   const [lvc, lvctx] = makeCanvas(32);
@@ -287,6 +331,20 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }),
     woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt), vertexColors: true }),
     woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws), vertexColors: true }),
+    woodWall: new THREE.MeshLambertMaterial({ map: toTexture(wwc), vertexColors: true }),
+    woodWindow: new THREE.MeshLambertMaterial({
+      map: toTexture(winc),
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodDoor: new THREE.MeshLambertMaterial({
+      map: toTexture(drc),
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
+    woodStairs: new THREE.MeshLambertMaterial({ map: toTexture(stwc), vertexColors: true }),
     leaves: new THREE.MeshLambertMaterial({
       map: toTexture(lvc),
       transparent: true,

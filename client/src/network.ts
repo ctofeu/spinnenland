@@ -42,6 +42,7 @@ export interface GameAdapter {
   getSession(): SessionInfo;
   getBlock(x: number, y: number, z: number): BlockType;
   getBlockColor(x: number, y: number, z: number): string | null;
+  isDoorOpen(x: number, y: number, z: number): boolean;
   getWaterLevel(x: number, y: number, z: number): number;
   getFountainStrength(x: number, y: number, z: number): 1 | 2 | 3;
   getWaterSourceCount(): number;
@@ -97,6 +98,10 @@ export class LocalGameAdapter implements GameAdapter {
 
   getBlockColor(x: number, y: number, z: number): string | null {
     return this.sim.blockColors.get(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`) ?? null;
+  }
+
+  isDoorOpen(x: number, y: number, z: number): boolean {
+    return this.sim.openDoors.has(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`);
   }
 
   getWaterLevel(x: number, y: number, z: number): number {
@@ -172,6 +177,7 @@ export class LanGameAdapter implements GameAdapter {
   private waterLevels: Record<string, number> = {};
   private fountainStrengths: Record<string, 1 | 2 | 3> = {};
   private blockColors: Record<string, string> = {};
+  private openDoors = new Set<string>();
   private palette: BlockType[] = [...BLOCK_PALETTE];
   private disposed = false;
   private reconnectTimer: number | null = null;
@@ -224,6 +230,10 @@ export class LanGameAdapter implements GameAdapter {
 
   getBlockColor(x: number, y: number, z: number): string | null {
     return this.blockColors[`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`] ?? null;
+  }
+
+  isDoorOpen(x: number, y: number, z: number): boolean {
+    return this.openDoors.has(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`);
   }
 
   getWaterLevel(x: number, y: number, z: number): number {
@@ -310,6 +320,7 @@ export class LanGameAdapter implements GameAdapter {
           if (msg.snapshot.waterLevels) this.waterLevels = msg.snapshot.waterLevels;
           if (msg.snapshot.fountainStrengths) this.fountainStrengths = msg.snapshot.fountainStrengths;
           if (msg.snapshot.blockColors) this.blockColors = msg.snapshot.blockColors;
+          if (msg.snapshot.openDoors) this.openDoors = new Set(msg.snapshot.openDoors);
           this.applySnapshotChunks(msg.snapshot);
           this.pendingDirtyChunks.clear();
           this.listener?.(msg.snapshot, 'all');
@@ -337,6 +348,22 @@ export class LanGameAdapter implements GameAdapter {
               }
             }
             this.blockColors = nextColors;
+          }
+          if (msg.snapshot.openDoors) {
+            const nextDoors = new Set(msg.snapshot.openDoors);
+            for (const k of nextDoors) {
+              if (!this.openDoors.has(k)) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            for (const k of this.openDoors) {
+              if (!nextDoors.has(k)) {
+                const [xs, , zs] = k.split(',');
+                expandBorderChunks(Number(xs), Number(zs), this.pendingDirtyChunks);
+              }
+            }
+            this.openDoors = nextDoors;
           }
           if (msg.snapshot.waterLevels) {
             const nextLevels = msg.snapshot.waterLevels;

@@ -201,6 +201,10 @@ export const BLOCK_PALETTE: BlockType[] = [
   'web_trampoline',
   'sleeping_bag',
   'leaves',
+  'wood_wall',
+  'wood_window',
+  'wood_door',
+  'wood_stairs',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -221,6 +225,10 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   web_trampoline: 14,
   sleeping_bag: 15,
   leaves: 16,
+  wood_wall: 17,
+  wood_window: 18,
+  wood_door: 19,
+  wood_stairs: 20,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -237,6 +245,10 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'rope',
   'web_trampoline',
   'sleeping_bag',
+  'wood_wall',
+  'wood_window',
+  'wood_door',
+  'wood_stairs',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -244,6 +256,26 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
     id: 'ladder',
     inputs: { wood: 2 },
     output: { item: 'ladder', count: 2 },
+  },
+  wood_wall: {
+    id: 'wood_wall',
+    inputs: { wood: 1 },
+    output: { item: 'wood_wall', count: 2 },
+  },
+  wood_window: {
+    id: 'wood_window',
+    inputs: { wood: 1 },
+    output: { item: 'wood_window', count: 2 },
+  },
+  wood_door: {
+    id: 'wood_door',
+    inputs: { wood: 2 },
+    output: { item: 'wood_door', count: 1 },
+  },
+  wood_stairs: {
+    id: 'wood_stairs',
+    inputs: { wood: 2 },
+    output: { item: 'wood_stairs', count: 2 },
   },
   paint_red: {
     id: 'paint_red',
@@ -269,6 +301,10 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
 
 export const RECIPE_ORDER: RecipeId[] = [
   'ladder',
+  'wood_wall',
+  'wood_window',
+  'wood_door',
+  'wood_stairs',
   'paint_red',
   'paint_yellow',
   'paint_blue',
@@ -280,6 +316,10 @@ export const HOTBAR_BUILD_ITEMS: ItemType[] = [
   'sand',
   'stone',
   'wood',
+  'wood_wall',
+  'wood_window',
+  'wood_door',
+  'wood_stairs',
   'ladder',
   'rope',
   'water',

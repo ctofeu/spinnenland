@@ -103,6 +103,14 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'waterFlow';
     case 'wood':
       return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
+    case 'wood_wall':
+      return 'woodWall';
+    case 'wood_window':
+      return 'woodWindow';
+    case 'wood_door':
+      return 'woodDoor';
+    case 'wood_stairs':
+      return 'woodStairs';
     case 'leaves':
       return 'leaves';
     case 'ladder':
@@ -173,18 +181,21 @@ export class ChunkMesher {
   private materials: VoxelMaterialSet;
   private getBlock: (x: number, y: number, z: number) => BlockType;
   private getBlockColor: (x: number, y: number, z: number) => string | null;
+  private isDoorOpen: (x: number, y: number, z: number) => boolean;
   private occludingVoxels = new Set<string>();
 
   constructor(
     scene: THREE.Scene,
     materials: VoxelMaterialSet,
     getBlock: (x: number, y: number, z: number) => BlockType,
-    getBlockColor: (x: number, y: number, z: number) => string | null = () => null
+    getBlockColor: (x: number, y: number, z: number) => string | null = () => null,
+    isDoorOpen: (x: number, y: number, z: number) => boolean = () => false
   ) {
     this.scene = scene;
     this.materials = materials;
     this.getBlock = getBlock;
     this.getBlockColor = getBlockColor;
+    this.isDoorOpen = isDoorOpen;
   }
 
   setOccludingVoxels(next: Set<string>): void {
@@ -446,6 +457,53 @@ export class ChunkMesher {
             continue;
           }
 
+          const pushBox = (
+            mk: MatKey,
+            x0: number,
+            y0: number,
+            z0: number,
+            x1: number,
+            y1: number,
+            z1: number
+          ) => {
+            const bkt = getBucket(mk);
+            pushQuad(bkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, tint);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, tint);
+            pushQuad(bkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, tint);
+            pushQuad(bkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, tint);
+            pushQuad(bkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, tint);
+            pushQuad(bkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, tint);
+          };
+
+          if (block === 'wood_wall') {
+            pushBox('woodWall', 0, 0, 0.32, 1, 1, 0.68);
+            continue;
+          }
+
+          if (block === 'wood_window') {
+            const bkt = getBucket('woodWindow');
+            pushQuad(bkt, x, y, z, [[0, 0, 0.5], [1, 0, 0.5], [1, 1, 0.5], [0, 1, 0.5]], [0, 0, 1], 1, tint);
+            pushQuad(bkt, x, y, z, [[0, 0, 0.42], [1, 0, 0.42], [1, 1, 0.42], [0, 1, 0.42]], [0, 0, -1], 1, tint);
+            continue;
+          }
+
+          if (block === 'wood_door') {
+            if (this.isDoorOpen(x, y, z)) {
+              // Swung open 90 deg against the side hinge
+              pushBox('woodDoor', 0.02, 0, 0.02, 0.18, 1, 0.98);
+            } else {
+              pushBox('woodDoor', 0.02, 0, 0.42, 0.98, 1, 0.58);
+            }
+            continue;
+          }
+
+          if (block === 'wood_stairs') {
+            // 2-step 3D wooden staircase
+            pushBox('woodStairs', 0, 0, 0, 1, 0.5, 1);
+            pushBox('woodStairs', 0, 0.5, 0, 1, 1, 0.5);
+            continue;
+          }
+
           if (block === 'wood') {
             // Render natural living tree trunks sleekly (0.62 wide) when leaves sit above in same column
             let hasLeavesAbove = false;
@@ -504,7 +562,11 @@ export class ChunkMesher {
               neighbor !== 'rope' &&
               neighbor !== 'web_trampoline' &&
               neighbor !== 'sleeping_bag' &&
-              neighbor !== 'leaves';
+              neighbor !== 'leaves' &&
+              neighbor !== 'wood_wall' &&
+              neighbor !== 'wood_window' &&
+              neighbor !== 'wood_door' &&
+              neighbor !== 'wood_stairs';
             if (occluded) continue;
 
             const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
@@ -529,7 +591,8 @@ export class ChunkMesher {
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
-      const isTransparentPass = isWater || mk === 'cutaway' || mk === 'web' || mk === 'leaves';
+      const isTransparentPass =
+        isWater || mk === 'cutaway' || mk === 'web' || mk === 'leaves' || mk === 'woodWindow';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
@@ -540,7 +603,7 @@ export class ChunkMesher {
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'leaves';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'leaves' || mk === 'woodWindow';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

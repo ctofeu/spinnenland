@@ -15,7 +15,11 @@ export type BlockType =
   | 'rope'
   | 'web_trampoline'
   | 'sleeping_bag'
-  | 'leaves';
+  | 'leaves'
+  | 'wood_wall'
+  | 'wood_window'
+  | 'wood_door'
+  | 'wood_stairs';
 
 export type ItemType =
   | 'dirt'
@@ -37,7 +41,11 @@ export type ItemType =
   | 'paint_red'
   | 'paint_yellow'
   | 'paint_blue'
-  | 'paint_purple';
+  | 'paint_purple'
+  | 'wood_wall'
+  | 'wood_window'
+  | 'wood_door'
+  | 'wood_stairs';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
@@ -58,7 +66,16 @@ export type ControlMode = 'one-button' | 'multi-button';
 export type ActionMode = 'interact' | 'mine';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'silk';
-export type RecipeId = 'ladder' | 'paint_red' | 'paint_yellow' | 'paint_blue' | 'paint_purple';
+export type RecipeId =
+  | 'ladder'
+  | 'wood_wall'
+  | 'wood_window'
+  | 'wood_door'
+  | 'wood_stairs'
+  | 'paint_red'
+  | 'paint_yellow'
+  | 'paint_blue'
+  | 'paint_purple';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
@@ -216,6 +233,7 @@ export interface SpinnenlandSaveFile {
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
+  openDoors?: string[];
   savedAt: string;
 }
 
@@ -289,6 +307,7 @@ export type SimEvent =
   | { type: 'spiderOrdered'; playerId: string; spiderId: string; item: ItemType }
   | { type: 'spiderWorkDone'; playerId: string; spiderId: string; item: ItemType; count: number }
   | { type: 'fountainToggled'; playerId: string; x: number; y: number; z: number; strength: 1 | 2 | 3 }
+  | { type: 'doorToggled'; playerId: string; x: number; y: number; z: number; open: boolean }
   | { type: 'painted'; playerId: string; color: SpiderColor }
   | { type: 'balloonPlaced'; playerId: string; balloonId: string; kind: BalloonKind }
   | { type: 'balloonCollected'; playerId: string; kind: BalloonKind }
@@ -313,6 +332,7 @@ export interface WorldSnapshot {
   waterLevels?: Record<string, number>;
   fountainStrengths?: Record<string, 1 | 2 | 3>;
   blockColors?: Record<string, string>;
+  openDoors?: string[];
   events: SimEvent[];
 }
 
