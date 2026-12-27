@@ -1359,12 +1359,13 @@ export class HudUI {
       this.setTooltip(btn, recipeTooltip(recipeId, ready));
     }
 
-    // Info modal world generator & host-only bedtime controls
+    // Info modal world generator & host-only bedtime/demo controls
     const canGenerateWorld =
       state.isHostAdmin !== false &&
       (state.sessionMode === 'local' ||
         state.sessionMode === 'p2p-host' ||
         state.sessionMode === 'lan');
+    this.qrModal.setDemoAllowed(canGenerateWorld);
     this.infoModal.update({
       canGenerateWorld,
       worldSeed: state.worldSeed,

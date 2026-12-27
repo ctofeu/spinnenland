@@ -70,7 +70,11 @@ export type DemoIdeaKind =
   | 'trampoline'
   | 'balloon'
   | 'night'
-  | 'cleanup';
+  | 'cleanup'
+  | 'walk'
+  | 'sunrise'
+  | 'moon'
+  | 'fireflies';
 
 export class ThoughtBubbleFactory {
   private wantedTextures = new Map<SpiderColor, THREE.CanvasTexture>();
@@ -515,6 +519,104 @@ export class ThoughtBubbleFactory {
         ctx.beginPath();
         ctx.arc(156, 114, 12, 0, Math.PI * 2);
         ctx.fill();
+        break;
+      }
+      case 'walk': {
+        // Winding tan meadow path + tiny cozy footprints
+        ctx.strokeStyle = '#66bb6a';
+        ctx.lineWidth = 34;
+        ctx.beginPath();
+        ctx.moveTo(86, 126);
+        ctx.bezierCurveTo(112, 102, 142, 92, 166, 62);
+        ctx.stroke();
+        ctx.strokeStyle = '#e0c097';
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        ctx.moveTo(86, 126);
+        ctx.bezierCurveTo(112, 102, 142, 92, 166, 62);
+        ctx.stroke();
+        ctx.fillStyle = '#6d4c41';
+        for (const [fx, fy] of [[98, 118], [116, 104], [136, 92], [154, 74]]) {
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, 4.5, 6.5, 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'sunrise': {
+        // Warm golden rising/setting sun with soft rays over green horizon hills
+        ctx.strokeStyle = '#ffb300';
+        ctx.lineWidth = 6;
+        for (let i = 0; i < 7; i++) {
+          const a = Math.PI + (i / 6) * Math.PI;
+          ctx.beginPath();
+          ctx.moveTo(128 + Math.cos(a) * 34, 104 + Math.sin(a) * 34);
+          ctx.lineTo(128 + Math.cos(a) * 48, 104 + Math.sin(a) * 48);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ff9800';
+        ctx.beginPath();
+        ctx.arc(128, 104, 28, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffeb3b';
+        ctx.beginPath();
+        ctx.arc(128, 104, 20, Math.PI, 0, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#66bb6a';
+        ctx.beginPath();
+        ctx.moveTo(76, 104);
+        ctx.quadraticCurveTo(106, 94, 128, 106);
+        ctx.quadraticCurveTo(154, 92, 180, 104);
+        ctx.lineTo(180, 126);
+        ctx.quadraticCurveTo(128, 140, 76, 126);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+      case 'moon': {
+        // Ivory crescent moon with twinkling stars inside a soft indigo night circle
+        ctx.fillStyle = '#283593';
+        ctx.beginPath();
+        ctx.arc(128, 96, 44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff59d';
+        ctx.beginPath();
+        ctx.arc(122, 96, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#283593';
+        ctx.beginPath();
+        ctx.arc(134, 88, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffe082';
+        for (const [sx, sy, sr] of [[152, 74, 5.5], [148, 112, 4], [102, 72, 3.5]]) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'fireflies': {
+        // 4 glowing fireflies hovering over dark twilight grass
+        ctx.fillStyle = '#1f3358';
+        ctx.beginPath();
+        ctx.arc(128, 96, 44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2e7d32';
+        ctx.beginPath();
+        ctx.ellipse(128, 128, 36, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const [fx, fy, fr] of [[104, 82, 8], [134, 68, 9], [154, 98, 7.5], [116, 108, 6.5]]) {
+          ctx.fillStyle = 'rgba(255, 238, 88, 0.35)';
+          ctx.beginPath();
+          ctx.arc(fx, fy, fr * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff59d';
+          ctx.beginPath();
+          ctx.arc(fx, fy, fr * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
         break;
       }
     }

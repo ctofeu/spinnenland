@@ -306,10 +306,36 @@ export class GameScene {
     this.manualOrbitCooldownSec = 2.5;
   }
 
-  setDemoCamera(pitch: number, distance: number, yawDelta: number): void {
-    this.pitch = Math.max(-0.28, Math.min(1.3, pitch));
-    this.distance = Math.max(6, Math.min(28, distance));
-    this.yaw += yawDelta;
+  getSunDirection(): { x: number; y: number; z: number } {
+    return { x: this.tmpSunDir.x, y: this.tmpSunDir.y, z: this.tmpSunDir.z };
+  }
+
+  getMoonDirection(): { x: number; y: number; z: number } {
+    return { x: this.tmpMoonDir.x, y: this.tmpMoonDir.y, z: this.tmpMoonDir.z };
+  }
+
+  setDemoCamera(opts: {
+    pitch: number;
+    distance: number;
+    yawDelta?: number;
+    targetYaw?: number;
+    dtSec: number;
+  }): void {
+    const dt = Math.max(0.001, Math.min(0.1, opts.dtSec));
+    const lerpAlpha = Math.min(1, dt * 1.6);
+    const clampedPitch = Math.max(-0.28, Math.min(1.3, opts.pitch));
+    const clampedDist = Math.max(6, Math.min(28, opts.distance));
+    this.pitch += (clampedPitch - this.pitch) * lerpAlpha;
+    this.distance += (clampedDist - this.distance) * lerpAlpha;
+
+    if (opts.targetYaw !== undefined) {
+      let delta = opts.targetYaw - this.yaw;
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      this.yaw += delta * Math.min(1, dt * 1.4);
+    } else if (opts.yawDelta) {
+      this.yaw += opts.yawDelta;
+    }
     this.manualOrbitCooldownSec = 1.0;
   }
 

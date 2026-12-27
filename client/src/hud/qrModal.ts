@@ -19,6 +19,7 @@ export class QrModalController {
   private qrFrame: HTMLDivElement;
   private roomCodePill: HTMLDivElement;
   private qrLink: HTMLAnchorElement;
+  private demoBtn: HTMLButtonElement;
   private cornerQrFrame: HTMLDivElement;
   private cornerCodePill: HTMLDivElement;
 
@@ -45,6 +46,7 @@ export class QrModalController {
     this.qrLink.style.fontSize = '14px';
 
     const demoBtn = document.createElement('button');
+    this.demoBtn = demoBtn;
     demoBtn.type = 'button';
     demoBtn.className = 'world-create-btn demo-start-btn';
     const demoIcon = document.createElement('span');
@@ -101,6 +103,10 @@ export class QrModalController {
 
   setDemoCornerVisible(visible: boolean): void {
     this.cornerBadge.classList.toggle('hidden', !visible);
+  }
+
+  setDemoAllowed(allowed: boolean): void {
+    this.demoBtn.classList.toggle('hidden', !allowed);
   }
 
   update(qrSvg: string, roomCode: string, joinUrl: string): void {
