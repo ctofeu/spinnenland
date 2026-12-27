@@ -43,7 +43,7 @@
   - **Im Sprung:** Klicks haben keinen Effekt (ausgenommen im Wasser/Ballon).
 - **Interaktion vs. Abbauen (vereinheitlicht über Klick vs. Halten):**
   - **Kurzer Klick** auf interagierbare Objekte/Entities (Spinne, Ballon, Leiter, Kletter-Seil, Blume, Schlafsack, Sprudelquelle in Reichweite) → Interaktion.
-  - **Halten** (`450 ms` mit radialem Fortschrittsring) auf beliebige Blöcke oder platzierte Ballons → Abbauen bzw. Ballon einsammeln.
+  - **Halten** (`450 ms` mit radialem Fortschrittsring) auf beliebige Blöcke oder platzierte Ballons in Reichweite → Abbauen bzw. Ballon einsammeln. Ist das Ziel **zu weit entfernt**, läuft die Figur standardmäßig darauf zu (ohne Ablehnung oder irreführenden Abbauring).
   - Kein separater Interagieren/Abbauen-Umschalter mehr nötig; Auto-Tool-Badge zeigt automatisch das passende Werkzeug.
 - **Platzieren & Pinsel (1-Button-Ablauf):**
   - Gegenstand (oder Pinselfarbe) klicken → Platz klicken (im definierten Radius) → platzieren bzw. anmalen.

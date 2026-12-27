@@ -5,7 +5,9 @@ import {
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
   HOLD_MINE_DURATION_MS,
+  MINE_RADIUS,
   PLACE_RADIUS,
+  PLAYER_HEIGHT,
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SPIDER_COLOR_HEX,
@@ -93,6 +95,7 @@ async function bootstrap(): Promise<void> {
   let dragged = false;
   let holdTargetVoxel: { x: number; y: number; z: number } | null = null;
   let holdBalloonId: string | null = null;
+  let holdMoveTarget: { x: number; y: number; z: number } | null = null;
   let holdTriggered = false;
 
   const keysHeld = new Set<string>();
@@ -233,6 +236,22 @@ async function bootstrap(): Promise<void> {
       inWorldBounds,
       adapter.getWaterSourceCount()
     ).ok;
+  };
+
+  const isVoxelInMineRange = (
+    p: PlayerState | null,
+    voxel: { x: number; y: number; z: number }
+  ): boolean => {
+    if (!p || voxel.y <= 0) return false;
+    const block = adapter.getBlock(voxel.x, voxel.y, voxel.z);
+    if (block === 'air' || block === 'water_flow') return false;
+    return (
+      Math.hypot(
+        voxel.x + 0.5 - p.x,
+        voxel.y + 0.5 - (p.y + PLAYER_HEIGHT * 0.5),
+        voxel.z + 0.5 - p.z
+      ) <= MINE_RADIUS
+    );
   };
 
   const triggerFallbackIfNeeded = (reason: 'blocked' | 'inactivity'): void => {
@@ -475,6 +494,10 @@ async function bootstrap(): Promise<void> {
       ? latestSnapshot.personalSpiders.find((s) => s.id === p.personalSpiderId) ?? null
       : null;
 
+    const canMineHover =
+      hoverHit.kind === 'terrain' &&
+      Boolean(hoverHit.voxel) &&
+      isVoxelInMineRange(p, hoverHit.voxel!);
     hud.update({
       selectedItem,
       activeBrushColor,
@@ -495,7 +518,7 @@ async function bootstrap(): Promise<void> {
       spiderWorkState: mySpider?.workState,
       spiderWorkProgress: mySpider?.workProgress,
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
-      autoTool: getAutoTool(targetBlock, targetBlock === 'air' ? 'interact' : 'mine'),
+      autoTool: getAutoTool(targetBlock, canMineHover ? 'mine' : 'interact'),
       muted: sound.muted,
       sessionMode: session.mode,
       sessionConnected: session.connected ?? true,
@@ -681,6 +704,7 @@ async function bootstrap(): Promise<void> {
     holdTriggered = false;
     holdTargetVoxel = null;
     holdBalloonId = null;
+    holdMoveTarget = null;
 
     const hit = gameScene.raycast(
       aim.x,
@@ -691,12 +715,25 @@ async function bootstrap(): Promise<void> {
     );
     hoverHit = hit;
 
-    // Unified click-vs-hold: hold mines ANY block OR collects a placed balloon (auto-selects pointer!)
+    // Unified click-vs-hold: hold mines/collects within reach; out of range defaults to walking toward it
     if (selectedItem !== 'boomerang') {
+      const p = getLocalPlayer();
       if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
-        holdBalloonId = hit.targetId;
+        if (p && Math.hypot(hit.point.x - p.x, hit.point.z - p.z) <= MINE_RADIUS + 1.5) {
+          holdBalloonId = hit.targetId;
+        } else {
+          holdMoveTarget = { x: hit.point.x, y: Math.max(1, hit.point.y), z: hit.point.z };
+        }
       } else if (hit.kind === 'terrain' && hit.voxel) {
-        holdTargetVoxel = hit.voxel;
+        if (isVoxelInMineRange(p, hit.voxel)) {
+          holdTargetVoxel = hit.voxel;
+        } else {
+          holdMoveTarget = {
+            x: hit.voxel.x + 0.5,
+            y: Math.max(1, hit.voxel.y),
+            z: hit.voxel.z + 0.5,
+          };
+        }
       }
     }
   });
@@ -725,6 +762,7 @@ async function bootstrap(): Promise<void> {
         dragged = true;
         holdTargetVoxel = null;
         holdBalloonId = null;
+        holdMoveTarget = null;
         hud.setMineProgress(e.clientX, e.clientY, null);
         gameScene.orbit(e.movementX, e.movementY);
       }
@@ -751,6 +789,7 @@ async function bootstrap(): Promise<void> {
     if (dragged || holdTriggered) {
       holdTargetVoxel = null;
       holdBalloonId = null;
+      holdMoveTarget = null;
       return;
     }
 
@@ -1209,6 +1248,23 @@ async function bootstrap(): Promise<void> {
           });
           holdTargetVoxel = null;
         }
+      }
+    } else if (pointerDown && !dragged && !holdTriggered && holdMoveTarget) {
+      const elapsed = now - downTime;
+      if (elapsed >= HOLD_MINE_DURATION_MS) {
+        holdTriggered = true;
+        if (selectedItem !== null || activeBrushColor !== null) {
+          selectedItem = null;
+          activeBrushColor = null;
+          syncHud();
+        }
+        adapter.sendCommand({
+          type: 'moveTo',
+          x: holdMoveTarget.x,
+          y: holdMoveTarget.y,
+          z: holdMoveTarget.z,
+        });
+        holdMoveTarget = null;
       }
     }
 

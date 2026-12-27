@@ -506,15 +506,18 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.getBlock(ce.x, ce.y, ce.z)).toBe('water_flow');
 
     // Mining water_flow is rejected; mining the Sprudelquelle returns 1x water to inventory
-    p.x = ftn.x + 0.5;
-    p.y = ftn.y + 1;
-    p.z = ftn.z + 0.5;
+    p.x = ce.x + 0.5;
+    p.y = ce.y + 1;
+    p.z = ce.z + 0.5;
     const beforeWater = p.inventory.water ?? 0;
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: ce.x, y: ce.y, z: ce.z });
     const evFlow = sim.tick(TICK_INTERVAL_MS);
     expect(evFlow.some((e) => e.type === 'rejected' && e.action === 'mineBlock')).toBe(true);
     expect(sim.getBlock(ce.x, ce.y, ce.z)).toBe('water_flow');
 
+    p.x = ftn.x + 0.5;
+    p.y = ftn.y + 1;
+    p.z = ftn.z + 0.5;
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: ftn.x, y: ftn.y, z: ftn.z });
     sim.tick(TICK_INTERVAL_MS);
     expect(sim.getBlock(ftn.x, ftn.y, ftn.z)).toBe('air');
@@ -1535,6 +1538,73 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     for (let i = 0; i < 50; i++) sim.tick(100);
     expect(pet.y).toBe(9);
     expect(pet.x).toBeGreaterThan(lx + 1.8);
+  });
+
+  it('moves player toward out-of-range targets instead of rejecting mineBlock, collectBalloon, or interact', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // Build a flat runway so player can advance smoothly toward distant targets
+    for (let dx = 0; dx <= 12; dx++) {
+      sim.setBlock(sx + dx, sy - 1, sz, 'grass');
+      for (let dy = 0; dy <= 3; dy++) {
+        sim.setBlock(sx + dx, sy + dy, sz, 'air');
+      }
+    }
+
+    // 1. Out-of-range mineBlock moves player toward block without rejecting or breaking it
+    const bx = sx + 9;
+    const by = sy;
+    const bz = sz;
+    sim.setBlock(bx, by, bz, 'stone');
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: bx, y: by, z: bz });
+    const mineEv = sim.tick(TICK_INTERVAL_MS);
+    expect(mineEv.some((e) => e.type === 'rejected')).toBe(false);
+    expect(sim.getBlock(bx, by, bz)).toBe('stone');
+    expect(p.moveTarget).not.toBeNull();
+    expect(p.moveTarget!.x).toBeCloseTo(bx + 0.5, 2);
+    const xAfterMineStart = p.x;
+    for (let i = 0; i < 8; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(xAfterMineStart + 0.5);
+
+    // 2. Out-of-range collectBalloon moves player toward balloon without rejecting
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.moveTarget = null;
+    p.inventory.silk_balloon = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBalloon', x: sx + 1.5, y: sy, z: sz + 0.5, kind: 'silk' });
+    const placeEv = sim.tick(TICK_INTERVAL_MS);
+    const placed = placeEv.find((e) => e.type === 'balloonPlaced') as { balloonId: string };
+    const balloon = sim.balloons.get(placed.balloonId)!;
+    balloon.x = sx + 10.5;
+    balloon.anchorX = sx + 10.5;
+    balloon.anchorY = sy;
+    balloon.z = sz + 0.5;
+    balloon.anchorZ = sz + 0.5;
+    sim.enqueueCommand(p.id, { type: 'collectBalloon', balloonId: balloon.id });
+    const colEv = sim.tick(TICK_INTERVAL_MS);
+    expect(colEv.some((e) => e.type === 'rejected')).toBe(false);
+    expect(sim.balloons.has(balloon.id)).toBe(true);
+    expect(p.moveTarget).not.toBeNull();
+    expect(p.moveTarget!.x).toBeCloseTo(balloon.x, 2);
+
+    // 3. Out-of-range interact moves player toward target without rejecting
+    p.moveTarget = null;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: sx + 11.5,
+      y: sy,
+      z: sz + 0.5,
+      targetType: 'block',
+    });
+    const intEv = sim.tick(TICK_INTERVAL_MS);
+    expect(intEv.some((e) => e.type === 'rejected')).toBe(false);
+    expect(p.moveTarget).not.toBeNull();
+    expect(p.moveTarget!.x).toBeCloseTo(sx + 11.5, 2);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

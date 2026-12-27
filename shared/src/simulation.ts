@@ -800,33 +800,7 @@ export class WorldSimulation {
 
     switch (command.type) {
       case 'moveTo': {
-        // While airborne on a trampoline bounce, allow steering cleanly off the trampoline!
-        if (player.onTrampolineJump && !player.onGround && !player.ridingBalloonId) {
-          const tdx = command.x - player.x;
-          const tdz = command.z - player.z;
-          const len = Math.hypot(tdx, tdz);
-          if (len > 0.25) {
-            this.jumpDirByPlayer.set(playerId, { x: tdx / len, z: tdz / len });
-            player.yaw = Math.atan2(tdx, tdz);
-          }
-          return;
-        }
-        // While airborne (and not on ladder or in water), clicks have NO effect per SPECS.md
-        if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
-          return;
-        }
-        // Dismount balloon if clicking somewhere on ground
-        if (player.ridingBalloonId) {
-          this.dismountBalloon(player);
-        }
-        const tx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, command.x));
-        const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, command.y));
-        const tz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, command.z));
-        player.sleeping = false;
-        player.moveTarget = { x: tx, y: ty, z: tz };
-        player.atChasmEdge = false;
-        this.moveDirByPlayer.delete(playerId);
-        this.move3dByPlayer.delete(playerId);
+        this.setMoveTarget(player, command.x, command.y, command.z);
         return;
       }
 
@@ -1108,7 +1082,7 @@ export class WorldSimulation {
         const ix = Math.floor(command.x);
         const iy = Math.floor(command.y);
         const iz = Math.floor(command.z);
-        if (!this.inBounds(ix, iy, iz) || iy === 0) {
+        if (!this.inBounds(ix, iy, iz)) {
           this.pendingEvents.push({
             type: 'rejected',
             playerId,
@@ -1126,11 +1100,15 @@ export class WorldSimulation {
           iz + 0.5 - player.z
         );
         if (dist > MINE_RADIUS) {
+          this.setMoveTarget(player, ix + 0.5, Math.max(1, iy), iz + 0.5);
+          return;
+        }
+        if (iy === 0) {
           this.pendingEvents.push({
             type: 'rejected',
             playerId,
             action: 'mineBlock',
-            reason: 'out_of_range',
+            reason: 'out_of_bounds',
             x: ix,
             y: iy,
             z: iz,
@@ -1279,12 +1257,7 @@ export class WorldSimulation {
         if (!ws) return;
         const dist = Math.hypot(ws.x - player.x, ws.z - player.z);
         if (dist > INTERACT_RADIUS + 1.5) {
-          this.pendingEvents.push({
-            type: 'rejected',
-            playerId,
-            action: 'feedSpider',
-            reason: 'out_of_range',
-          });
+          this.setMoveTarget(player, ws.x, Math.max(1, ws.y), ws.z);
           return;
         }
         this.adoptWorldSpider(player, ws, command.flower);
@@ -1477,12 +1450,7 @@ export class WorldSimulation {
         if (!balloon) return;
         const dist = Math.hypot(balloon.x - player.x, balloon.z - player.z);
         if (dist > MINE_RADIUS + 1.5) {
-          this.pendingEvents.push({
-            type: 'rejected',
-            playerId,
-            action: 'collectBalloon',
-            reason: 'out_of_range',
-          });
+          this.setMoveTarget(player, balloon.x, Math.max(1, balloon.anchorY), balloon.z);
           return;
         }
         if (balloon.riderId) {
@@ -1504,18 +1472,43 @@ export class WorldSimulation {
     }
   }
 
+  private setMoveTarget(player: PlayerState, x: number, y: number, z: number): void {
+    // While airborne on a trampoline bounce, allow steering cleanly off the trampoline!
+    if (player.onTrampolineJump && !player.onGround && !player.ridingBalloonId) {
+      const tdx = x - player.x;
+      const tdz = z - player.z;
+      const len = Math.hypot(tdx, tdz);
+      if (len > 0.25) {
+        this.jumpDirByPlayer.set(player.id, { x: tdx / len, z: tdz / len });
+        player.yaw = Math.atan2(tdx, tdz);
+      }
+      return;
+    }
+    // While airborne (and not on ladder or in water), clicks have NO effect per SPECS.md
+    if (!player.onGround && !player.onLadder && !player.inWater && !player.ridingBalloonId) {
+      return;
+    }
+    // Dismount balloon if clicking somewhere on ground
+    if (player.ridingBalloonId) {
+      this.dismountBalloon(player);
+    }
+    const tx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, x));
+    const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, y));
+    const tz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, z));
+    player.sleeping = false;
+    player.moveTarget = { x: tx, y: ty, z: tz };
+    player.atChasmEdge = false;
+    this.moveDirByPlayer.delete(player.id);
+    this.move3dByPlayer.delete(player.id);
+  }
+
   private handleInteract(
     player: PlayerState,
     command: Extract<ClientCommand, { type: 'interact' }>
   ): void {
     const dist = Math.hypot(command.x - player.x, command.z - player.z);
     if (dist > INTERACT_RADIUS + 1) {
-      this.pendingEvents.push({
-        type: 'rejected',
-        playerId: player.id,
-        action: 'interact',
-        reason: 'out_of_range',
-      });
+      this.setMoveTarget(player, command.x, Math.max(1, command.y), command.z);
       return;
     }
 
