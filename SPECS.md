@@ -32,7 +32,7 @@
 - **Tastatur & Maus:**
   - `W`/`S` (bzw. `↑`/`↓`) gehen vorwärts/rückwärts entlang der **aktuellen Orientierung der Figur**; `A`/`D` (bzw. `←`/`→`) gehen weiche **Links-/Rechts-Kurven** (mit sanftem Wall-Sliding, kein Raster-Zwang). `S`/`↓` läuft rückwärts, ohne Figur oder Kamera umzudrehen.
   - Rechte Maustaste wird abgefangen (kein Browser-Kontextmenü).
-  - **Mausrad** (sowie `+`/`-`) zoomt die Kamera direkt; `1–9` wählen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, `[`/`]` wechseln durchs Inventar.
+  - **Mausrad** (sowie `+`/`-`) zoomt die Kamera direkt; `1–8` wählen die 8 dynamischen Hotbar-Slots, `0`/`` ` ``/`Esc` kehren zum Zeiger zurück, `[`/`]` wechseln durchs Inventar, **`I`** öffnet/schließt das Vollbild-Inventar.
 - **Kamera:** Umschaltbar zwischen Follow-Cam (schwenkt beim Laufen sanft schräg oben hinter die Figur, mit Reset) und freier Kamera.
 - **Click-to-Move:**
   - Klick auf nicht-interagierbare Blöcke oder weiter entfernte Stellen startet Bewegung bis Hindernis.
@@ -47,7 +47,7 @@
 - **Platzieren & Pinsel (1-Button-Ablauf):**
   - Gegenstand (oder Pinselfarbe) klicken → Platz klicken (im definierten Radius) → platzieren bzw. anmalen.
   - **Auto-Zeiger:** Wird ein ausgewähltes Item/eine Farbe leer (`0`) oder wird auf eine zu weit entfernte Stelle geklickt, wechselt das Spiel automatisch auf den Zeiger zurück und läuft zur geklickten Stelle.
-  - **Übersichtliche Hotbar (Beutel-Toggle):** Nicht-bauende Gegenstände (Blumen, Farbbasis, Seiden-Fächer) sind standardmäßig in einem **Rucksack-/Beutel-Button** ausgeblendet und können mit einem Klick eingeblendet werden.
+  - **Luanti-artige 8-Slot-Hotbar & Vollbild-Inventar:** Die untere Leiste zeigt standardmäßig nur den Zeiger, **8 intelligente Hotbar-Slots** (neu erhaltene aktive Items füllen freie Slots automatisch), einen **Rucksack-/Inventar-Button** und einen **Hammer-/Bastel-Button**. Ein Klick darauf (oder Taste **`I`**) klappt ein **halbtransparentes Vollbild-Inventar** über den Bildschirm auf mit 4 Icon-Kategorien (Bausteine, Holz-Bauteile, Spielzeug & Seile, Blumen & Farben) sowie allen Bastel-Rezepten. Das Auswählen eines Items tauscht es automatisch in einen freien Slot der Hotbar ein; wählbare Farben aktivieren direkt den Pinsel.
   - Einheitliche Zielberechnung für Ghost-Vorschau und Klick-Platzierung (kein Umleiten angrenzender Blöcke unter die Figur).
   - Belegte Plätze werden abgelehnt und als roter Ghost dargestellt.
   - **Pillar-Kollision:** Bei „Block exakt im eigenen Fuß-Voxel“ nur bei freier Kopffreiheit direkt unter den Füßen anheben und Figur nach oben schieben, sonst ablehnen.
@@ -67,18 +67,18 @@
 - **HUD-Komfort & Feedback:**
   - Prozedurales Web-Audio mit Stummschalt-Icon.
   - **Miniatur-Figur-Customizer:** Das Design-Icon zeigt die eigene aktuelle Figur in klein; beim Klicken klappt ein Icon-Panel auf mit **sprechenden Kategorie-Symbolen** (T-Shirt, Hose, Gesicht — auch ohne Lesen sofort verständlich) für Pulloverfarbe, Hut-/Hosenfarbe, Hautton, Hut-Stil (`cap`, `crown`, `beanie`, `ears`, `none`) und Gesicht (`smile`, `glasses`, `blush`, `star`).
-  - Spinnen-Icon mit `0/1` (vor Adoption) bzw. farbigem Evolutions-Punkt (nach Adoption) zum Öffnen des Spinnen-Panels.
+  - **Spinnen-Icon:** Das Spinnen-Icon oben links ruft ausschließlich die eigene Spinne her (`0/1` vor Adoption, farbiger Punkt nach Adoption). Das **Befehls-Popover** (Auftrag, Streicheln, Folgen/Warten, Freilassen) öffnet sich per Klick **direkt bei der eigenen Spinne in der 3D-Welt**.
   - **Mouse-Over-Tooltips** für alle Schaltflächen, Hotbar-Kacheln, Crafting-Rezepte, Werkzeuge, Customizer-Optionen, Spinnen-Befehle und Steuerpfeile (nur für Mauszeiger, ohne Text-Menüs).
 
 ## 4. Welt, Ressourcen & Crafting
-- **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras, Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), einfache Bäume/Holz (`wood`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, schleudert fröhlich hoch), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`, gepflückte Blumen wachsen in derselben Farbe woanders wieder nach). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
+- **Block-, Blumen- & Spielobjekt-Typen:** Luft, Gras (nur **Erde** im Inventar — Abbauen von Gras liefert Erde, und offen liegende Erde bewächst sich von selbst wieder mit Gras nach `8 s`), Erde, Sand, Stein, **Sprudelquelle** (`water`), fließendes Wasser (`water_flow`), **schlanke Bäume** aus schmalem Holzstamm (`wood`) mit **durchscheinender Blätterkrone** (`leaves`), **Holz-Bauteile** (**Wand** `wood_wall`, **Fenster** `wood_window`, **auf-/zuklappbare Tür** `wood_door`, **3D-Treppe** `wood_stairs`), Leiter (`ladder`), **Kletter-Seil** (`rope`, hängt frei nach unten und kletterbar ohne Wand), **Hüpf-Netz / Trampolin** (`web_trampoline`, leichtes Verlassen per Richtung/Steuerung + **Kunststücke in der Luft** per Doppelklick/`Space`: `frontflip → spin → star` mit Glitzer), **Schlafsack** (`sleeping_bag`, Klick zum Einkuscheln mit Sternchen & automatischem Aufwachen beim Bewegen), **Boomerang** (`boomerang`, fliegt im Bogen zurück, wird nie verbraucht und lässt **Ballons sicher zerplatzen**) sowie **Blumen in 4 Farben** (`Rot, Gelb, Blau, Lila`, gepflückte Blumen wachsen in derselben Farbe woanders wieder nach). *(Gummibäume und rohe Seide wurden entfernt; alte Saves migrieren `rubber_tree` automatisch auf `wood`.)*
 - **Wasserphysik (Sprudelquellen-Modell mit einstellbarer Stärke):**
   - Wasser kommt **ausschließlich** aus animierten **Sprudelquellen** (`water`, max. `8`) — steingefasste Springbrunnen-Blöcke mit aufsprudelnder Wassersäule und bogenförmigen Tröpfchen.
   - **Kurzer Klick** auf eine Sprudelquelle schaltet die **Stärke in 3 Stufen** um: **Klein (`8`) → Mittel (`20`) → Stark (`36` Wasserblöcke)** — direkt sichtbar an Strahlhöhe und Tröpfchen-Weite.
   - Jede Quelle verteilt ihr festes **Wasser-Budget** per deterministischer Gravity-First-BFS: schmale gebaute Gräben/Kanäle fließen weit und gleichmäßig, tiefe Gruben oder Höhlen überfluten niemals unkontrolliert. Dämme lenken das Budget sofort um, das Entfernen der Quelle trocknet ihren Kanal sauber aus.
   - Einheitliche flache Kanaloberfläche (`0.78` Blockhöhe) ohne hässliche Stufenkanten; Sleep-on-Equilibrium (0 CPU im Ruhezustand).
 - **Starterwelt (`48×48×24`, `3×3` Chunks):** Deterministischer Seed-Generator mit zentraler Bauwiese, **4-farbigen Blumenbeeten**, 1-Block-Terrasse, Mini-Schlucht, Aussichtsklippe mit Leiter, begehbarer Starter-Höhle, **Sprudelquellen-Becken mit sandigem Starter-Kanal** und Plansch-Pfütze (östlich der Wiese), einfachen Holzbäumen und **7 frei herumlaufenden Spinnen** (je 1 pro Charakter-Rolle).
-- **Crafting & Farben mischen:** Inventar-gestützte Rezept-Vorschläge (`2× Holz → 2× Leiter`, **`1× Farbbasis + 1× Blume → 3× Farbe`** in Rot/Gelb/Blau/Lila). Auto-Tool-Auswahl je nach Anwendung.
+- **Crafting & Farben mischen:** Inventar-gestützte Rezept-Vorschläge im Vollbild-Inventar (`2× Holz → 2× Leiter`, `1× Holz → 2× Holz-Wand`, `1× Holz → 2× Holz-Fenster`, `2× Holz → 1× Holz-Tür`, `2× Holz → 2× Holz-Treppe`, **`2× Holz → 1× Boomerang`**, **`1× Farbbasis + 1× Blume → 3× Farbe`** in Rot/Gelb/Blau/Lila). Auto-Tool-Auswahl je nach Anwendung.
 - **Ballon:** Einheitlicher Ballon (`silk_balloon`) mit Auftrieb, sanfter 3D-Steuerung und optionalem Einfärben per Pinsel.
 - **Keine Geysire** im Scope.
 
@@ -101,7 +101,7 @@
 
 ## 6. Speicher- & Ladeformat (`spinnenland-save`)
 - **Format:** JSON (`.spinnenland.json`) mit `format: "spinnenland-save"`, `version: 1` und Palette-Mapping für Chunk-RLE-Daten.
-- **Inhalt:** Welt-Seed, Chunk-Größe, Palette, RLE-Chunks, optionale `waterLevels`, `fountainStrengths` (`1..3`) und `blockColors` (abwärtskompatibel; entferntes `rubber_tree` wird auf `wood` migriert), Spieler-Looks & Positionen, persönliche/freie Spinnen (inkl. Farbe, Rolle, Hut), Ballons.
+- **Inhalt:** Welt-Seed, Chunk-Größe, Palette, RLE-Chunks, optionale `waterLevels`, `fountainStrengths` (`1..3`), `blockColors` und `openDoors` (offene Holz-Türen; abwärtskompatibel; entferntes `rubber_tree` wird auf `wood` migriert), Spieler-Looks & Positionen, persönliche/freie Spinnen (inkl. Farbe, Rolle, Hut), Ballons.
 - **Host-Save-Verhalten:**
   - Periodisches Autosave in Temp-Datei (`.tmp`).
   - Sauberes Ende schreibt finalen Snapshot und räumt Temp-Datei auf.
@@ -113,7 +113,7 @@
   - Aktionsradien: Platzieren/Abbauen/Interagieren `4.5`, Seidenball-Einsammeln `1.2`.
   - Eingabe: Hold-to-Mine `450 ms`, Doppelklick-Fenster `350 ms`, Auto-Fallback nach `5` blockierten Aktionen in `15 s` oder `20 s` Inaktivität nach Fehlschlag.
   - Spinnen/Blumen: max. `1` persönliche Spinne (freilassbar), `7` freie Rollen, `4` Blumen-/Spinnen-/Malfarben (`Rot, Gelb, Blau, Lila`).
-  - Wasser/Autosave: max. `8` Sprudelquellen (`water`), 3 Stärken (`8 / 20 / 36` Blöcke Budget), `WADE_SPEED = 3.2`, Autosave alle `15 s`.
+  - Wasser/Autosave: max. `8` Sprudelquellen (`water`), 3 Stärken (`8 / 20 / 36` Blöcke Budget), `WADE_SPEED = 3.2`, Gras-Nachwuchs nach `GRASS_GROW_DELAY_MS = 8000`, `HOTBAR_SLOT_COUNT = 8`, Autosave alle `15 s`.
 - **Verbleibende Ausbaupunkte (nach v1):**
   - Eigenständiges Single-Executable-Binary für den LAN-Host (Node SEA / Go).
   - Ballon-Traglast als echte Transport-Mechanik für Blöcke/Objekte sowie Einsammeln/Abbauen platzierter Ballons im Abbau-Modus.
