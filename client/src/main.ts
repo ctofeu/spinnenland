@@ -30,6 +30,7 @@ import type {
 } from '@shared/types';
 import { SoundFX } from './audio';
 import { ChunkMesher } from './chunkMesher';
+import { DemoController } from './demoController';
 import { EntitiesRenderer } from './entitiesRenderer';
 import { HudUI } from './hud';
 import { initI18n } from './i18n';
@@ -74,6 +75,21 @@ async function bootstrap(): Promise<void> {
   });
 
   let latestSnapshot: WorldSnapshot | null = null;
+  let demoStartedAtMs = 0;
+  const demo = new DemoController({
+    sendCommand: (cmd) => adapter.sendCommand(cmd),
+    getBlock: (x, y, z) => adapter.getBlock(x, y, z),
+    getSnapshot: () => latestSnapshot,
+    getPlayerId: () => adapter.playerId,
+    setPlayerIdea: (pid, idea) => entities.setPlayerIdeaBubble(pid, idea),
+  });
+  const stopDemoIfActive = (): boolean => {
+    if (!demo.isActive()) return false;
+    if (performance.now() - demoStartedAtMs < 250) return false;
+    demo.stop();
+    syncHud();
+    return true;
+  };
   let selectedItem: ItemType | null = null;
   let ghostRotationOffset: BlockRotation = 0;
   let activeBrushColor: SpiderColor | null = null;
@@ -374,10 +390,19 @@ async function bootstrap(): Promise<void> {
       syncHud();
     },
     onStartDemo() {
+      sound.unlock();
+      selectedItem = null;
+      exitPaintMode();
+      hud.closeModals();
+      demoStartedAtMs = performance.now();
+      demo.start();
       syncHud();
     },
     onExitDemo() {
-      syncHud();
+      if (demo.isActive()) {
+        demo.stop();
+        syncHud();
+      }
     },
     async onCleanupDisconnected() {
       await adapter.cleanupDisconnected();
@@ -512,7 +537,7 @@ async function bootstrap(): Promise<void> {
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? true,
       dayTime: latestSnapshot?.dayTime ?? 0.15,
-      demoMode: false,
+      demoMode: demo.isActive(),
       bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
@@ -734,6 +759,7 @@ async function bootstrap(): Promise<void> {
 
   // Clicking outside popovers on the canvas closes them
   canvas.addEventListener('pointerdown', (e) => {
+    if (stopDemoIfActive()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     hud.closeModals();
     sound.unlock();
@@ -1291,6 +1317,7 @@ async function bootstrap(): Promise<void> {
   };
 
   window.addEventListener('keydown', (e) => {
+    if (stopDemoIfActive()) return;
     // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
     if (e.code === 'Escape') {
       selectedItem = null;
@@ -1460,10 +1487,17 @@ async function bootstrap(): Promise<void> {
         } else {
           trampolineAnchorY = null;
         }
+        const inDemo = demo.isActive();
+        if (inDemo) {
+          const demoCam = demo.update(dtSec, timeSec);
+          if (demoCam.demoCameraActive && !me.onTrampolineJump) {
+            gameScene.setDemoCamera(demoCam.desiredPitch, demoCam.desiredDist, demoCam.yawDelta);
+          }
+        }
         gameScene.updateCamera(
           { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
           dtSec,
-          !backOrStrafe,
+          !backOrStrafe && !inDemo,
           { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y }
         );
         if (!prevInWater && me.inWater) {
@@ -1484,16 +1518,17 @@ async function bootstrap(): Promise<void> {
             gameScene.computeOccludingVoxels(me, (x, y, z) => adapter.getBlock(x, y, z))
           );
         }
-        // Floating near-figure arrow cluster ONLY while flying a balloon,
-        // anchored to the 60 FPS smoothed position so it never jitters!
-        const showArrows = Boolean(me.ridingBalloonId);
+        // Floating near-figure arrow cluster ONLY while flying a balloon (hidden during Demo Mode)
+        const showArrows = Boolean(me.ridingBalloonId) && !inDemo;
         if (showArrows) {
           const sp = gameScene.projectToScreen({ x: smoothed.x, y: smoothed.y + 0.65, z: smoothed.z });
           hud.setFigureArrows(sp.visible, sp.x, sp.y, true);
         } else {
           hud.setFigureArrows(false, 0, 0, false);
         }
-        if (paintModeActive && activeBrushColor && hoverHit.kind === 'terrain' && hoverHit.voxel) {
+        if (inDemo) {
+          entities.setGhost(null, true, timeSec);
+        } else if (paintModeActive && activeBrushColor && hoverHit.kind === 'terrain' && hoverHit.voxel) {
           const dist = Math.hypot(
             hoverHit.voxel.x + 0.5 - me.x,
             hoverHit.voxel.y + 0.5 - (me.y + 0.6),
