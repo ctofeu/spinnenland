@@ -1569,8 +1569,11 @@ export class HudUI {
       this.setTooltip(btn, recipeTooltip(recipeId, ready));
     }
 
-    // Info modal world generator summary & controls (editable on local / browser-P2P host)
-    const canGenerateWorld = state.sessionMode === 'local' || state.sessionMode === 'p2p-host';
+    // Info modal world generator summary & controls (editable on local, browser-P2P host, and LAN host)
+    const canGenerateWorld =
+      state.sessionMode === 'local' ||
+      state.sessionMode === 'p2p-host' ||
+      state.sessionMode === 'lan';
     this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
     this.worldMetaEl.textContent = `Welt: ${state.worldSizeChunks}×${state.worldSizeChunks} (${state.worldSizeChunks * 16}×${state.worldSizeChunks * 16}) · Seed: ${state.worldSeed || '—'} · Wolken: ${state.walkableClouds ? 'an' : 'aus'}`;
     if (canGenerateWorld && state.worldSeed && this.lastSyncedWorldSeed !== state.worldSeed) {

@@ -161,6 +161,39 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
     expect(fs.existsSync(`${savePath}.tmp`)).toBe(false);
   });
 
+  it('supports POST /api/host/new-world to switch seed, size, and clouds live', async () => {
+    const dir = makeTempDir();
+    const clientDir = path.join(dir, 'client-dist');
+    const savePath = path.join(dir, 'world.spinnenland.json');
+    fs.mkdirSync(clientDir, { recursive: true });
+    fs.writeFileSync(path.join(clientDir, 'index.html'), '<!doctype html><html></html>');
+
+    host = await createSpinnenlandHost({
+      port: 0,
+      host: '127.0.0.1',
+      clientDir,
+      savePath,
+      roomCode: 'NW01',
+      seed: 12345,
+      sizeChunks: 5,
+      autosaveIntervalMs: 60000,
+    });
+    expect(host.sim.seed).toBe(12345);
+    expect(host.sim.worldChunksX).toBe(5);
+
+    const res = await fetch(`http://127.0.0.1:${host.port}/api/host/new-world`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seed: 777888, sizeChunks: 3, walkableClouds: false }),
+    });
+    expect(res.ok).toBe(true);
+    const data = (await res.json()) as { ok: boolean; seed: number; sizeChunks: number; walkableClouds: boolean };
+    expect(data).toEqual({ ok: true, seed: 777888, sizeChunks: 3, walkableClouds: false });
+    expect(host.sim.seed).toBe(777888);
+    expect(host.sim.worldChunksX).toBe(3);
+    expect(host.sim.walkableClouds).toBe(false);
+  });
+
   it('renders a clean even-padded console QR code without a trailing stripe', () => {
     const out = renderTerminalQr('http://192.168.10.132:8080/?room=S3DB');
     const lines = out.split('\n');

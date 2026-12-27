@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
-import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS, randomWorldSeed } from '@shared/constants';
+import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS, clampWorldChunks, randomWorldSeed } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
 import type { ClientCommand, ServerMessage } from '@shared/types';
 import { SaveManager, type RecoveryStatus } from './saveManager';
@@ -141,7 +141,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   const autosaveIntervalMs = options.autosaveIntervalMs ?? AUTOSAVE_INTERVAL_MS;
 
   const saveManager = new SaveManager(savePath);
-  const sim = new WorldSimulation(options.seed ?? randomWorldSeed(), {
+  let sim = new WorldSimulation(options.seed ?? randomWorldSeed(), {
     sizeChunks: options.sizeChunks,
     walkableClouds: options.walkableClouds,
   });
@@ -227,6 +227,63 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
       saveManager.discardAutosave();
       recovery = { ...recovery, available: false };
       sendJson(res, 200, { ok: true, discarded: true });
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/host/new-world') {
+      let body = '';
+      req.on('data', (chunk) => {
+        body += String(chunk);
+        if (body.length > 16384) req.destroy();
+      });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(body || '{}') as {
+            seed?: number;
+            sizeChunks?: number;
+            walkableClouds?: boolean;
+          };
+          const nextSeed =
+            typeof parsed.seed === 'number' && Number.isFinite(parsed.seed)
+              ? Math.floor(parsed.seed)
+              : randomWorldSeed();
+          const nextSize =
+            typeof parsed.sizeChunks === 'number' && Number.isFinite(parsed.sizeChunks)
+              ? clampWorldChunks(parsed.sizeChunks)
+              : sim.worldChunksX;
+          const nextClouds =
+            typeof parsed.walkableClouds === 'boolean' ? parsed.walkableClouds : true;
+
+          sim = new WorldSimulation(nextSeed, {
+            sizeChunks: nextSize,
+            walkableClouds: nextClouds,
+          });
+          saveManager.writeFinalAndCleanup(sim.exportSave());
+          recovery = { ...recovery, available: false };
+
+          for (const [playerId, ws] of socketsByPlayer.entries()) {
+            sim.connectPlayer(playerId);
+            if (ws.readyState === WebSocket.OPEN) {
+              const welcome: ServerMessage = {
+                type: 'welcome',
+                playerId,
+                roomCode,
+                snapshot: sim.getSnapshot(true, []),
+              };
+              ws.send(JSON.stringify(welcome));
+            }
+          }
+
+          sendJson(res, 200, {
+            ok: true,
+            seed: sim.seed,
+            sizeChunks: sim.worldChunksX,
+            walkableClouds: sim.walkableClouds,
+          });
+        } catch {
+          sendJson(res, 400, { ok: false, message: 'Invalid new-world payload' });
+        }
+      });
       return;
     }
 
@@ -402,7 +459,9 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
     qrSvg,
     qrTerminal,
     recovery,
-    sim,
+    get sim() {
+      return sim;
+    },
     saveManager,
     close,
   };

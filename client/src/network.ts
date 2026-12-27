@@ -710,6 +710,19 @@ export class LanGameAdapter implements GameAdapter {
     await this.refreshSession();
   }
 
+  async createNewWorld(opts: {
+    seed: number;
+    sizeChunks: number;
+    walkableClouds: boolean;
+  }): Promise<void> {
+    await fetch('/api/host/new-world', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(opts),
+    });
+    await this.refreshSession();
+  }
+
   onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void {
     this.listener = cb;
   }
