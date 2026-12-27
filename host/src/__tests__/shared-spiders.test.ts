@@ -483,9 +483,13 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     p.x = sx + 2.5;
     p.y = 6;
     p.z = sz + 4.5;
-    for (let i = 0; i < 15; i++) sim.tick(100);
-    expect(pet.y).toBe(6);
-    expect(pet.x).toBeLessThan(sx + 1.0);
+    for (let i = 0; i < 15; i++) {
+      sim.tick(100);
+      expect(pet.y).toBe(6);
+      expect(
+        !(Math.floor(pet.x) === sx + 1 && Math.floor(pet.z) === sz + 4)
+      ).toBe(true);
+    }
 
     // 3. Once ON a cloud, spider walks freely across flat and +1 puffy cloud blocks, and rappels off the edge
     const cx = sx - 6;
@@ -735,5 +739,96 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(colors).toContain('red');
     expect(colors).toContain('yellow');
     expect(colors).toContain('blue');
+  });
+
+  it('lets the glow spider throw a silk thread across water to catch a firefly and reel it in', () => {
+    const sim = new WorldSimulation(77, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Place a clean water moat separating the spider from the firefly
+    for (let dz = -2; dz <= 2; dz++) {
+      sim.setBlock(sx + 2, sy - 1, sz + dz, 'water');
+      sim.setBlock(sx + 2, sy, sz + dz, 'air');
+    }
+
+    const petId = 'glow-test-pet';
+    sim.personalSpiders.set(petId, {
+      id: petId,
+      ownerId: p.id,
+      x: sx + 0.5,
+      y: sy,
+      z: sz + 0.5,
+      yaw: 0,
+      color: '#64ffda',
+      spiderColor: 'glow',
+      role: 'firefly_lamp',
+      hat: 'glow_halo',
+      locomotion: 'walk',
+      rappelAnchor: null,
+      happyTimerMs: 0,
+      mode: 'follow',
+      workState: 'idle',
+    });
+    p.personalSpiderId = petId;
+    sim.fireflies.clear();
+    sim.fireflies.set('ff-water', {
+      id: 'ff-water',
+      x: sx + 4.2,
+      y: sy + 1.2,
+      z: sz + 0.5,
+      homeX: sx + 4.2,
+      homeY: sy + 1.2,
+      homeZ: sz + 0.5,
+      caughtBySpiderId: null,
+    });
+
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    let sawThread = false;
+    let done = false;
+    for (let i = 0; i < 200; i++) {
+      const ev = sim.tick(100);
+      const pet = sim.personalSpiders.get(petId)!;
+      if (pet.catchThreadTarget) sawThread = true;
+      if (ev.some((e) => e.type === 'spiderWorkDone' && e.item === 'firefly_lamp')) {
+        done = true;
+        break;
+      }
+    }
+    expect(sawThread).toBe(true);
+    expect(done).toBe(true);
+    expect(p.inventory.firefly_lamp).toBe(1);
+    expect(sim.personalSpiders.get(petId)!.catchThreadTarget).toBeNull();
+  });
+
+  it('detours around water barriers or picks an alternate target instead of getting stuck', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Put a short water wall directly between spider and target
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(sx + 2, sy - 1, sz + dz, 'water');
+      sim.setBlock(sx + 2, sy, sz + dz, 'air');
+    }
+
+    const sp = Array.from(sim.worldSpiders.values())[0];
+    sp.x = sx + 0.5;
+    sp.y = sy;
+    sp.z = sz + 0.5;
+    sp.homeX = sx + 0.5;
+    sp.homeY = sy;
+    sp.homeZ = sz + 0.5;
+    sp.wanderPauseMs = 0;
+    sp.wanderTarget = { x: sx + 4.5, z: sz + 0.5 };
+
+    for (let i = 0; i < 60; i++) sim.tick(100);
+    // Spider should have actively moved around the barrier (not frozen at x=sx+0.5)
+    expect(Math.hypot(sp.x - (sx + 0.5), sp.z - (sz + 0.5))).toBeGreaterThan(1.0);
+    expect(p).toBeDefined();
   });
 });

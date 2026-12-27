@@ -1054,6 +1054,24 @@ export class EntitiesRenderer {
           } else {
             rig.threadMesh.visible = false;
           }
+        } else if (ps?.catchThreadTarget) {
+          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.34, rig.group.position.z);
+          this.tmpThreadEnd.set(
+            ps.catchThreadTarget.x,
+            ps.catchThreadTarget.y,
+            ps.catchThreadTarget.z
+          );
+          this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
+          const len = this.tmpThreadDelta.length();
+          if (len > 0.08) {
+            rig.threadMesh.visible = true;
+            rig.threadMesh.position.addVectors(this.tmpThreadStart, this.tmpThreadEnd).multiplyScalar(0.5);
+            rig.threadMesh.scale.set(1, len, 1);
+            this.tmpThreadDelta.divideScalar(len);
+            rig.threadMesh.quaternion.setFromUnitVectors(this.upVec, this.tmpThreadDelta);
+          } else {
+            rig.threadMesh.visible = false;
+          }
         } else {
           rig.threadMesh.visible = false;
         }

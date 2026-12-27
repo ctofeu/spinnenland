@@ -243,6 +243,7 @@ export interface PersonalSpider extends SpiderBase {
   chopBase?: { x: number; y: number; z: number; remaining: number; initialCount?: number; planted?: boolean } | null;
   plantingPhase?: 'pause' | 'plant' | null;
   targetFireflyId?: string | null;
+  catchThreadTarget?: { x: number; y: number; z: number } | null;
 }
 
 export interface WorldSpider extends SpiderBase {

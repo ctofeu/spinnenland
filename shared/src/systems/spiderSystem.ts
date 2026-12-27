@@ -27,6 +27,14 @@ import type {
   WorldSpider,
 } from '../types';
 
+export interface SpiderNavState {
+  detourTarget: { x: number; z: number } | null;
+  detourRemainingMs: number;
+  blockedCount: number;
+  preferredTurn: 1 | -1;
+  failedTargets: { x: number; z: number }[];
+}
+
 export interface SpiderSystemContext {
   worldWidthX: number;
   worldWidthZ: number;
@@ -38,6 +46,7 @@ export interface SpiderSystemContext {
   personalSpiders: Map<string, PersonalSpider>;
   worldSpiders: Map<string, WorldSpider>;
   fireflies: Map<string, Firefly>;
+  navStates: Map<string, SpiderNavState>;
   pendingEvents: SimEvent[];
   nextId: (prefix: string) => string;
   getBlock: (x: number, y: number, z: number) => BlockType;
@@ -55,11 +64,139 @@ export function isSpiderClimbableWall(block: BlockType): boolean {
   return isSolidBlock(block) && block !== 'cloud' && block !== 'leaves';
 }
 
+function getNavState(ctx: SpiderSystemContext, id: string): SpiderNavState {
+  let nav = ctx.navStates.get(id);
+  if (!nav) {
+    nav = {
+      detourTarget: null,
+      detourRemainingMs: 0,
+      blockedCount: 0,
+      preferredTurn: 1,
+      failedTargets: [],
+    };
+    ctx.navStates.set(id, nav);
+  }
+  return nav;
+}
+
+function isStepCandidateClear(
+  ctx: SpiderSystemContext,
+  spider: SpiderBase,
+  nx: number,
+  nz: number
+): boolean {
+  if (nx < 1.3 || nx >= ctx.worldWidthX - 1.3 || nz < 1.3 || nz >= ctx.worldWidthZ - 1.3) {
+    return false;
+  }
+  const ix = Math.floor(nx);
+  const iz = Math.floor(nz);
+  const curY = Math.max(1, Math.floor(spider.y + 0.01));
+  const atCur = ctx.getBlock(ix, curY, iz);
+  if (isWaterBlock(atCur) || atCur === 'cloud') return false;
+  if (isSpiderClimbableWall(atCur)) {
+    let topY = curY;
+    while (topY < WORLD_HEIGHT && isSpiderClimbableWall(ctx.getBlock(ix, topY, iz))) {
+      topY++;
+    }
+    if (topY >= WORLD_HEIGHT || isSolidBlock(ctx.getBlock(ix, topY, iz))) return false;
+    if (isWaterBlock(ctx.getBlock(ix, topY, iz)) || isWaterBlock(ctx.getBlock(ix, topY - 1, iz))) {
+      return false;
+    }
+    return true;
+  }
+  const nextFloor = ctx.findFloorBelow(nx, nz, curY - 1, false);
+  return (
+    !isWaterBlock(ctx.getBlock(ix, nextFloor, iz)) &&
+    !isWaterBlock(ctx.getBlock(ix, nextFloor - 1, iz))
+  );
+}
+
+/**
+ * Obstacle-aware spider navigation: tries the direct path first, then steers smoothly
+ * around water/walls/unclimbable obstacles via angled detours, reporting `stuck: true`
+ * only if genuinely blocked so callers can choose an alternate target.
+ */
+export function stepSpiderSmart(
+  ctx: SpiderSystemContext,
+  spider: SpiderBase,
+  targetX: number,
+  targetZ: number,
+  speed: number,
+  dtMs: number,
+  dtSec: number
+): { arrived: boolean; blocked: boolean; stuck: boolean } {
+  if (spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
+    const r = stepSpiderTowards(ctx, spider, targetX, targetZ, speed, dtSec);
+    return { arrived: r.arrived, blocked: r.blocked, stuck: false };
+  }
+
+  const nav = getNavState(ctx, spider.id);
+  if (nav.detourTarget && nav.detourRemainingMs > 0) {
+    nav.detourRemainingMs -= dtMs;
+    const dr = stepSpiderTowards(ctx, spider, nav.detourTarget.x, nav.detourTarget.z, speed, dtSec);
+    if (dr.arrived || dr.blocked || nav.detourRemainingMs <= 0) {
+      if (dr.blocked) {
+        nav.blockedCount++;
+        nav.preferredTurn = nav.preferredTurn === 1 ? -1 : 1;
+      }
+      nav.detourTarget = null;
+      nav.detourRemainingMs = 0;
+    } else {
+      nav.blockedCount = Math.max(0, nav.blockedCount - 1);
+    }
+    return {
+      arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.35,
+      blocked: dr.blocked,
+      stuck: nav.blockedCount >= 14,
+    };
+  }
+
+  const direct = stepSpiderTowards(ctx, spider, targetX, targetZ, speed, dtSec);
+  if (!direct.blocked) {
+    nav.blockedCount = Math.max(0, nav.blockedCount - 1);
+    return { arrived: direct.arrived, blocked: false, stuck: false };
+  }
+
+  nav.blockedCount++;
+  const baseAngle = Math.atan2(targetX - spider.x, targetZ - spider.z);
+  const s = nav.preferredTurn;
+  const offsets = [
+    s * (Math.PI / 4),
+    -s * (Math.PI / 4),
+    s * (Math.PI / 2),
+    -s * (Math.PI / 2),
+    s * ((3 * Math.PI) / 4),
+    -s * ((3 * Math.PI) / 4),
+    Math.PI,
+  ];
+  for (const off of offsets) {
+    const a = baseAngle + off;
+    const px = spider.x + Math.sin(a) * 0.6;
+    const pz = spider.z + Math.cos(a) * 0.6;
+    if (isStepCandidateClear(ctx, spider, px, pz)) {
+      const dx = Math.max(1.5, Math.min(ctx.worldWidthX - 1.5, spider.x + Math.sin(a) * 2.4));
+      const dz = Math.max(1.5, Math.min(ctx.worldWidthZ - 1.5, spider.z + Math.cos(a) * 2.4));
+      nav.detourTarget = { x: dx, z: dz };
+      nav.detourRemainingMs = 1100;
+      const dr = stepSpiderTowards(ctx, spider, dx, dz, speed, dtSec);
+      return {
+        arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.35,
+        blocked: dr.blocked,
+        stuck: nav.blockedCount >= 14,
+      };
+    }
+  }
+
+  nav.preferredTurn = nav.preferredTurn === 1 ? -1 : 1;
+  return { arrived: false, blocked: true, stuck: true };
+}
+
 export function findNearbyMaterialSpot(
   ctx: SpiderSystemContext,
   originX: number,
   originZ: number,
-  preferredBlocks: BlockType[]
+  preferredBlocks: BlockType[],
+  avoidSpots: { x: number; z: number }[] = []
 ): { x: number; y: number; z: number } {
   const ox = Math.floor(originX);
   const oz = Math.floor(originZ);
@@ -75,6 +212,7 @@ export function findNearbyMaterialSpot(
         const x = ox + dx;
         const z = oz + dz;
         if (x < 2 || x >= ctx.worldWidthX - 2 || z < 2 || z >= ctx.worldWidthZ - 2) continue;
+        if (avoidSpots.some((a) => Math.hypot(x + 0.5 - a.x, z + 0.5 - a.z) < 2.5)) continue;
         const surfY = ctx.findSurfaceY(x, z);
         const onTop = ctx.getBlock(x, surfY, z);
         const below = ctx.getBlock(x, surfY - 1, z);
@@ -96,6 +234,26 @@ export function findNearbyMaterialSpot(
   return { x: fx, y: ctx.findSurfaceY(fx, fz), z: fz };
 }
 
+function assignWoodcutterChopBase(ctx: SpiderSystemContext, sp: PersonalSpider, spot: { x: number; y: number; z: number }): void {
+  sp.chopBase = null;
+  const ix = Math.floor(spot.x);
+  const iz = Math.floor(spot.z);
+  let baseY = -1;
+  for (let y = 1; y < WORLD_HEIGHT; y++) {
+    if (ctx.getBlock(ix, y, iz) === 'tree_trunk') {
+      baseY = y;
+      break;
+    }
+  }
+  if (baseY > 0) {
+    let count = 0;
+    while (baseY + count < WORLD_HEIGHT && ctx.getBlock(ix, baseY + count, iz) === 'tree_trunk') {
+      count++;
+    }
+    sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count, initialCount: count, planted: false };
+  }
+}
+
 export function startSpiderWork(
   ctx: SpiderSystemContext,
   player: PlayerState,
@@ -113,9 +271,11 @@ export function startSpiderWork(
     });
     return false;
   }
+  ctx.navStates.delete(sp.id);
   let spot = findNearbyMaterialSpot(ctx, sp.x, sp.z, spec.preferredBlocks);
   sp.chopBase = null;
   sp.targetFireflyId = null;
+  sp.catchThreadTarget = null;
   if (role === 'firefly_lamp') {
     let bestFf: Firefly | null = null;
     let bestDist = Infinity;
@@ -139,22 +299,7 @@ export function startSpiderWork(
     spot = { x: bestFf.x, y: bestFf.y, z: bestFf.z };
   }
   if (role === 'woodcutter') {
-    const ix = Math.floor(spot.x);
-    const iz = Math.floor(spot.z);
-    let baseY = -1;
-    for (let y = 1; y < WORLD_HEIGHT; y++) {
-      if (ctx.getBlock(ix, y, iz) === 'tree_trunk') {
-        baseY = y;
-        break;
-      }
-    }
-    if (baseY > 0) {
-      let count = 0;
-      while (baseY + count < WORLD_HEIGHT && ctx.getBlock(ix, baseY + count, iz) === 'tree_trunk') {
-        count++;
-      }
-      sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count, initialCount: count, planted: false };
-    }
+    assignWoodcutterChopBase(ctx, sp, spot);
   }
   player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
   sp.yaw = Math.atan2(player.x - sp.x, player.z - sp.z);
@@ -182,6 +327,7 @@ export function releasePersonalSpiderToWild(ctx: SpiderSystemContext, player: Pl
   const ps = ctx.personalSpiders.get(player.personalSpiderId);
   player.personalSpiderId = null;
   if (!ps) return;
+  ctx.navStates.delete(ps.id);
   ctx.personalSpiders.delete(ps.id);
   const spiderColor = ps.spiderColor ?? 'purple';
   const role = ps.role ?? 'trampoline';
@@ -277,7 +423,7 @@ export function updatePlayerLure(
     lure.stage = 'approach';
     const dist = Math.hypot(player.x - ws.x, player.z - ws.z);
     if (dist > 0.95) {
-      stepSpiderTowards(ctx, ws, player.x, player.z, 1.4, dtSec);
+      stepSpiderSmart(ctx, ws, player.x, player.z, 1.4, dtMs, dtSec);
     }
   } else if (lure.totalMs < 1500) {
     lure.stage = 'sniff';
@@ -511,28 +657,84 @@ export function updatePersonalSpider(
     return;
   }
 
-  // Visible crafting state machine: walk/climb/rappel to material (or chase live firefly!) -> work -> deliver happily!
+  // Visible crafting state machine: walk/detour/climb/rappel to material (or throw silk thread at firefly!) -> work -> deliver!
   if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
     spider.tethered = false;
     if (role === 'firefly_lamp' && spider.targetFireflyId) {
       const ff = ctx.fireflies.get(spider.targetFireflyId);
       if (ff) {
         spider.workTarget = { x: ff.x, y: ff.y, z: ff.z };
+        const fDist = Math.hypot(ff.x - spider.x, ff.z - spider.z);
+        // Catch firefly with a thrown silk thread across water or distance!
+        if (fDist <= 5.5 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+          spider.yaw = Math.atan2(ff.x - spider.x, ff.z - spider.z);
+          ff.caughtBySpiderId = spider.id;
+          spider.catchThreadTarget = { x: ff.x, y: ff.y, z: ff.z };
+          spider.workState = 'working';
+          spider.workProgress = 0;
+          spider.happyTimerMs = 400;
+          spider.locomotion = 'walk';
+          return;
+        }
       }
     }
     const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-    const catchRadius = role === 'firefly_lamp' ? 0.9 : 0.65;
+    const catchRadius = role === 'firefly_lamp' ? 5.5 : 0.65;
     if (dist <= catchRadius && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
       if (role === 'firefly_lamp' && spider.targetFireflyId) {
         const ff = ctx.fireflies.get(spider.targetFireflyId);
-        if (ff) ff.caughtBySpiderId = spider.id;
+        if (ff) {
+          ff.caughtBySpiderId = spider.id;
+          spider.catchThreadTarget = { x: ff.x, y: ff.y, z: ff.z };
+        }
       }
       spider.workState = 'working';
       spider.workProgress = 0;
       spider.happyTimerMs = 400;
       spider.locomotion = 'walk';
     } else {
-      stepSpiderTowards(ctx, spider, spider.workTarget.x, spider.workTarget.z, 3.2, dtSec);
+      const navRes = stepSpiderSmart(ctx, spider, spider.workTarget.x, spider.workTarget.z, 3.2, dtMs, dtSec);
+      if (navRes.stuck) {
+        if (role === 'firefly_lamp' && spider.targetFireflyId) {
+          const ff = ctx.fireflies.get(spider.targetFireflyId);
+          if (ff && Math.hypot(ff.x - spider.x, ff.z - spider.z) <= 8.0) {
+            spider.yaw = Math.atan2(ff.x - spider.x, ff.z - spider.z);
+            ff.caughtBySpiderId = spider.id;
+            spider.catchThreadTarget = { x: ff.x, y: ff.y, z: ff.z };
+            spider.workState = 'working';
+            spider.workProgress = 0;
+            spider.locomotion = 'walk';
+            return;
+          }
+          let altFf: Firefly | null = null;
+          for (const cand of ctx.fireflies.values()) {
+            if (!cand.caughtBySpiderId && cand.id !== spider.targetFireflyId) {
+              altFf = cand;
+              break;
+            }
+          }
+          if (altFf) {
+            spider.targetFireflyId = altFf.id;
+            spider.workTarget = { x: altFf.x, y: altFf.y, z: altFf.z };
+            const nav = getNavState(ctx, spider.id);
+            nav.blockedCount = 0;
+            return;
+          }
+        }
+        const nav = getNavState(ctx, spider.id);
+        nav.failedTargets.push({ x: spider.workTarget.x, z: spider.workTarget.z });
+        nav.blockedCount = 0;
+        nav.detourTarget = null;
+        if (nav.failedTargets.length >= 3) {
+          spider.workState = 'working';
+          spider.workProgress = 0;
+          spider.locomotion = 'walk';
+        } else {
+          const altSpot = findNearbyMaterialSpot(ctx, spider.x, spider.z, spec.preferredBlocks, nav.failedTargets);
+          spider.workTarget = altSpot;
+          if (role === 'woodcutter') assignWoodcutterChopBase(ctx, spider, altSpot);
+        }
+      }
     }
     return;
   }
@@ -605,11 +807,23 @@ export function updatePersonalSpider(
       }
     }
 
+    if (role === 'firefly_lamp' && spider.targetFireflyId) {
+      const ff = ctx.fireflies.get(spider.targetFireflyId);
+      if (ff && nextProgress < 0.55) {
+        spider.catchThreadTarget = { x: ff.x, y: ff.y, z: ff.z };
+      } else {
+        spider.catchThreadTarget = null;
+      }
+    } else {
+      spider.catchThreadTarget = null;
+    }
+
     if (nextProgress >= 1) {
       if (role === 'firefly_lamp' && spider.targetFireflyId) {
         ctx.fireflies.delete(spider.targetFireflyId);
         spider.targetFireflyId = null;
       }
+      spider.catchThreadTarget = null;
       spider.plantingPhase = null;
       spider.workState = 'delivering';
       spider.carryingItem = spec.outputItem;
@@ -643,18 +857,20 @@ export function updatePersonalSpider(
           count: 1,
         });
       } else {
-        stepSpiderTowards(ctx, spider, owner.x, owner.z, 4.2, dtSec);
+        stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.2, dtMs, dtSec);
       }
       return;
     }
     if (!spider.workTarget) {
       const blocks: BlockType[] = stage === 'vase' ? ['water', 'stone'] : [stage];
-      spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, blocks);
+      const nav = getNavState(ctx, spider.id);
+      spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, blocks, nav.failedTargets);
     }
     const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
     if (dist <= 0.75 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
       spider.workTarget = null;
       spider.happyTimerMs = 500;
+      getNavState(ctx, spider.id).failedTargets = [];
       const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
         'flower_red',
         'flower_yellow',
@@ -667,7 +883,30 @@ export function updatePersonalSpider(
       spider.bouquetStage = nextStage;
       spider.carryingItem = nextStage === 'deliver' ? 'flower_vase' : stage === 'vase' ? 'flower_vase' : stage;
     } else {
-      stepSpiderTowards(ctx, spider, spider.workTarget.x, spider.workTarget.z, 2.9, dtSec);
+      const navRes = stepSpiderSmart(ctx, spider, spider.workTarget.x, spider.workTarget.z, 2.9, dtMs, dtSec);
+      if (navRes.stuck) {
+        const nav = getNavState(ctx, spider.id);
+        nav.failedTargets.push({ x: spider.workTarget.x, z: spider.workTarget.z });
+        nav.blockedCount = 0;
+        nav.detourTarget = null;
+        if (nav.failedTargets.length >= 3) {
+          spider.workTarget = null;
+          nav.failedTargets = [];
+          const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
+            'flower_red',
+            'flower_yellow',
+            'flower_blue',
+            'flower_purple',
+            'vase',
+            'deliver',
+          ];
+          const nextStage = order[order.indexOf(stage) + 1] ?? 'deliver';
+          spider.bouquetStage = nextStage;
+        } else {
+          const blocks: BlockType[] = stage === 'vase' ? ['water', 'stone'] : [stage];
+          spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, blocks, nav.failedTargets);
+        }
+      }
     }
     return;
   }
@@ -699,7 +938,31 @@ export function updatePersonalSpider(
         count: spec.outputCount,
       });
     } else {
-      stepSpiderTowards(ctx, spider, owner.x, owner.z, 4.6, dtSec);
+      const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.6, dtMs, dtSec);
+      if (navRes.stuck && dist <= 4.5) {
+        ctx.addInventory(owner, spec.outputItem, spec.outputCount);
+        owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
+        spider.yaw = Math.atan2(owner.x - spider.x, spider.z - spider.z);
+        spider.workState = 'idle';
+        spider.workTarget = null;
+        spider.workProgress = 0;
+        spider.carryingItem = null;
+        spider.catchThreadTarget = null;
+        spider.chopBase = null;
+        spider.locomotion = 'walk';
+        spider.rappelAnchor = null;
+        spider.idleSinceMs = ctx.simTimeMs;
+        spider.loopCooldownMs = spider.loopWork ? SPIDER_LOOP_COOLDOWN_MS : 0;
+        spider.happyTimerMs = 1800;
+        ctx.navStates.delete(spider.id);
+        ctx.pendingEvents.push({
+          type: 'spiderWorkDone',
+          playerId: owner.id,
+          spiderId: spider.id,
+          item: spec.outputItem,
+          count: spec.outputCount,
+        });
+      }
     }
     return;
   }
@@ -756,7 +1019,7 @@ export function updatePersonalSpider(
   const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
   const dist = Math.hypot(targetX - spider.x, targetZ - spider.z);
   if (dist > 0.6 || spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
-    stepSpiderTowards(ctx, spider, targetX, targetZ, Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)), dtSec);
+    stepSpiderSmart(ctx, spider, targetX, targetZ, Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)), dtMs, dtSec);
   }
 }
 
@@ -783,7 +1046,7 @@ export function updateWorldSpider(
         const rz = nb.z + Math.sin(angle) * 1.45;
         const dist = Math.hypot(rx - spider.x, rz - spider.z);
         if (dist > 0.35) {
-          stepSpiderTowards(ctx, spider, rx, rz, 2.2, dtSec);
+          stepSpiderSmart(ctx, spider, rx, rz, 2.2, dtMs, dtSec);
         } else {
           spider.x += (rx - spider.x) * Math.min(1, dtSec * 8);
           spider.z += (rz - spider.z) * Math.min(1, dtSec * 8);
@@ -846,10 +1109,11 @@ export function updateWorldSpider(
     return;
   }
 
-  const res = stepSpiderTowards(ctx, spider, spider.wanderTarget.x, spider.wanderTarget.z, 1.6, dtSec);
-  if (res.arrived || res.blocked) {
+  const res = stepSpiderSmart(ctx, spider, spider.wanderTarget.x, spider.wanderTarget.z, 1.6, dtMs, dtSec);
+  if (res.arrived || res.stuck) {
     spider.wanderTarget = null;
-    spider.wanderPauseMs = res.blocked ? 1000 : 1500 + ((ctx.tickCount * 173) % 2000);
+    ctx.navStates.delete(spider.id);
+    spider.wanderPauseMs = res.stuck ? 700 : 1500 + ((ctx.tickCount * 173) % 2000);
   }
 }
 

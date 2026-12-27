@@ -25,7 +25,7 @@ export interface DayNightContext {
   readonly nightMode: boolean;
   readonly bedtime: { dusksRemaining: number; triggered: boolean } | null;
   readonly players: Map<string, PlayerState>;
-  readonly personalSpiders: Map<string, { x: number; y: number; z: number }>;
+  readonly personalSpiders: Map<string, { x: number; y: number; z: number; workProgress?: number }>;
   readonly fireflies: Map<string, Firefly>;
   dayTime: number;
   readonly dayCount: number;
@@ -129,9 +129,21 @@ export function stepFireflies(ctx: DayNightContext): void {
         continue;
       }
       const phase = ff.homeX * 1.3;
-      ff.x = sp.x + Math.cos(t * 7 + phase) * 0.36;
-      ff.y = sp.y + 0.65 + Math.sin(t * 9 + phase) * 0.1;
-      ff.z = sp.z + Math.sin(t * 7 + phase) * 0.36;
+      const targetX = sp.x + Math.cos(t * 7 + phase) * 0.36;
+      const targetY = sp.y + 0.65 + Math.sin(t * 9 + phase) * 0.1;
+      const targetZ = sp.z + Math.sin(t * 7 + phase) * 0.36;
+      const dist = Math.hypot(targetX - ff.x, targetY - ff.y, targetZ - ff.z);
+      if (dist > 0.5) {
+        // Smoothly reel the firefly straight along the silk thread to the spider!
+        const alpha = 0.22;
+        ff.x += (targetX - ff.x) * alpha;
+        ff.y += (targetY - ff.y) * alpha;
+        ff.z += (targetZ - ff.z) * alpha;
+      } else {
+        ff.x = targetX;
+        ff.y = targetY;
+        ff.z = targetZ;
+      }
       continue;
     }
     const phase = ff.homeX * 0.71 + ff.homeZ * 0.43;

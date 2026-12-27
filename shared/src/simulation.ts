@@ -69,6 +69,7 @@ import {
   updatePersonalSpider as advancePersonalSpider,
   updatePlayerLure as advancePlayerLure,
   updateWorldSpider as advanceWorldSpider,
+  type SpiderNavState,
   type SpiderSystemContext,
 } from './systems/spiderSystem';
 import { solveWaterFlow } from './systems/waterSystem';
@@ -367,6 +368,7 @@ export class WorldSimulation {
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
+  private spiderNavStates = new Map<string, SpiderNavState>();
   private cloudDriftTimerMs = 0;
   private glowMushroomSpawnTimerMs = 0;
 
@@ -2112,6 +2114,7 @@ export class WorldSimulation {
       personalSpiders: this.personalSpiders,
       worldSpiders: this.worldSpiders,
       fireflies: this.fireflies,
+      navStates: this.spiderNavStates,
       pendingEvents: this.pendingEvents,
       nextId: (prefix) => this.nextId(prefix),
       getBlock: (x, y, z) => this.getBlock(x, y, z),
