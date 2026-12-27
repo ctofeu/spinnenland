@@ -130,6 +130,7 @@ export interface HudRenderState {
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
+  activeTrampolineTricks?: ('frontflip' | 'spin' | 'star')[];
 }
 
 /**
@@ -179,6 +180,7 @@ export class HudUI {
   private modeGroupEl!: HTMLDivElement;
   private hotbarGroupEl!: HTMLDivElement;
   private trampolineBar!: HTMLDivElement;
+  private trickBtns = new Map<'frontflip' | 'spin' | 'star', HTMLButtonElement>();
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -650,6 +652,9 @@ export class HudUI {
       ''
     );
     this.bindTooltip(exitJumpBtn, () => t('trampolineExit'));
+    this.trickBtns.set('frontflip', flipBtn);
+    this.trickBtns.set('spin', spinBtn);
+    this.trickBtns.set('star', starBtn);
     this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
 
     bottomRow.append(modeGroup, hotbarGroup, this.paintBar, this.trampolineBar);
@@ -1685,6 +1690,10 @@ export class HudUI {
 
     // Swap bottom bar between Trampoline Jump Tricks, Contextual Paint Mode, and normal Hotbar
     const bouncing = Boolean(state.onTrampolineJump);
+    const activeTricks = new Set(state.activeTrampolineTricks ?? []);
+    for (const [trick, btn] of this.trickBtns.entries()) {
+      btn.classList.toggle('active', activeTricks.has(trick));
+    }
     const painting = !bouncing && state.paintModeActive;
     this.modeGroupEl.classList.toggle('hidden', bouncing || painting || !showBuildDown);
     this.hotbarGroupEl.classList.toggle('hidden', bouncing || painting);

@@ -94,6 +94,7 @@ export interface NightBalloonState {
   x: number;
   y: number;
   z: number;
+  anchorY?: number;
   phase: 'knitting' | 'floating' | 'departing' | 'popped';
   progress: number;
   spiderIds: string[];
@@ -187,7 +188,9 @@ export interface PlayerState {
   sleeping?: boolean;
   onTrampolineJump?: boolean;
   airTrick?: AirTrick | null;
+  airTrick2?: AirTrick | null;
   pendingAirTrick?: AirTrick | null;
+  pendingAirTrick2?: AirTrick | null;
   airTrickSeq?: number;
   lure?: PlayerLureState | null;
   glowMushroomExpiresAt?: number[];

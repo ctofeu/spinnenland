@@ -1068,13 +1068,25 @@ export class WorldSimulation {
           dz /= len;
           player.yaw = Math.atan2(dx, dz);
           player.pendingAirTrick = null;
+          player.pendingAirTrick2 = null;
           this.jumpDirByPlayer.set(playerId, { x: dx * 1.15, z: dz * 1.15 });
           return;
         }
-        if (player.vy <= 2.4 && player.vy >= -2.4) {
-          this.triggerAirTrickNow(player, command.trick);
+        if (player.vy <= 1.8 && player.vy >= -2.4) {
+          if (!player.airTrick) {
+            this.triggerAirTrickNow(player, command.trick);
+          } else if (player.airTrick !== command.trick && !player.airTrick2) {
+            player.airTrick2 = command.trick;
+            player.airTrickSeq = (player.airTrickSeq ?? 0) + 1;
+            player.vy = Math.max(player.vy, 0.75);
+            this.pendingEvents.push({ type: 'trickPerformed', playerId, trick: command.trick });
+          }
         } else {
-          player.pendingAirTrick = command.trick;
+          if (!player.pendingAirTrick) {
+            player.pendingAirTrick = command.trick;
+          } else if (player.pendingAirTrick !== command.trick) {
+            player.pendingAirTrick2 = command.trick;
+          }
         }
         return;
       }
@@ -2457,7 +2469,10 @@ export class WorldSimulation {
       player.atChasmEdge = false;
       player.onTrampolineJump = true;
       player.airTrick = null;
-      player.vy = JUMP_VELOCITY * 1.48;
+      player.airTrick2 = null;
+      player.pendingAirTrick = null;
+      player.pendingAirTrick2 = null;
+      player.vy = JUMP_VELOCITY * 1.1;
 
       if (!wasBouncing) {
         // Entry bounce: gently pull inward toward the 2x2 center so the player doesn't overshoot!
@@ -2539,10 +2554,20 @@ export class WorldSimulation {
       }
 
       const prevVy = player.vy;
-      player.vy -= GRAVITY * dtSec;
-      // Execute queued trampoline trick cleanly right at the highest point (apex)!
-      if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.2) {
-        this.triggerAirTrickNow(player, player.pendingAirTrick);
+      const effectiveGravity = player.onTrampolineJump ? GRAVITY * 0.62 : GRAVITY;
+      player.vy -= effectiveGravity * dtSec;
+      // Execute queued trampoline trick(s) (up to 2 different!) cleanly at apex!
+      if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.0) {
+        const first = player.pendingAirTrick;
+        const second = player.pendingAirTrick2;
+        this.triggerAirTrickNow(player, first);
+        if (second && second !== first) {
+          player.airTrick2 = second;
+          player.airTrickSeq = (player.airTrickSeq ?? 0) + 1;
+          this.pendingEvents.push({ type: 'trickPerformed', playerId: player.id, trick: second });
+        }
+        player.pendingAirTrick = null;
+        player.pendingAirTrick2 = null;
       }
       const nextY = player.y + player.vy * dtSec;
 
@@ -2554,7 +2579,9 @@ export class WorldSimulation {
         player.atChasmEdge = false;
         player.onTrampolineJump = false;
         player.airTrick = null;
+        player.airTrick2 = null;
         player.pendingAirTrick = null;
+        player.pendingAirTrick2 = null;
         this.jumpDirByPlayer.delete(player.id);
       } else {
         player.y = nextY;
@@ -3211,6 +3238,7 @@ export class WorldSimulation {
       x: gx,
       y: gy + 1.8,
       z: gz,
+      anchorY: gy,
       phase: 'knitting',
       progress: 0,
       spiderIds: dayIds,

@@ -167,7 +167,7 @@ function pushQuad(
   let cg = 1;
   let cb = 1;
   if (tintHex) {
-    tmpPaintColor.set(tintHex).lerp(whiteColor, 0.18);
+    tmpPaintColor.set(tintHex).lerp(whiteColor, 0.03);
     cr = tmpPaintColor.r;
     cg = tmpPaintColor.g;
     cb = tmpPaintColor.b;

@@ -128,7 +128,8 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(bounceEv.some((e) => e.type === 'bounced')).toBe(true);
     expect(p.onGround).toBe(false);
     expect(p.onTrampolineJump).toBe(true);
-    expect(p.vy).toBeGreaterThan(9.5);
+    expect(p.vy).toBeGreaterThan(7.4);
+    expect(p.vy).toBeLessThan(9.5);
 
     // Mid-air Space / doubleClickJump queues cycling tricks for the highest point (apex: frontflip -> spin -> star)
     sim.enqueueCommand(p.id, { type: 'doubleClickJump' });
@@ -528,15 +529,19 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(p1.onTrampolineJump).toBe(true);
     expect(p2.onTrampolineJump).toBe(true);
 
-    // Explicit jump trick selection fires cleanly at apex & exit steering works
+    // Combining two different jump tricks fires BOTH cleanly at apex (no duplicates!)
+    sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'frontflip' });
+    sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'frontflip' });
     sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'star' });
     let trickEv = [];
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 20; i++) {
       trickEv.push(...sim.tick(TICK_INTERVAL_MS));
-      if (trickEv.some((e) => e.type === 'trickPerformed')) break;
+      if (p1.airTrick && p1.airTrick2) break;
     }
+    expect(trickEv.some((e) => e.type === 'trickPerformed' && e.trick === 'frontflip')).toBe(true);
     expect(trickEv.some((e) => e.type === 'trickPerformed' && e.trick === 'star')).toBe(true);
-    expect(p1.airTrick).toBe('star');
+    expect(p1.airTrick).toBe('frontflip');
+    expect(p1.airTrick2).toBe('star');
 
     // Walking onto edge of 2x2 trampoline gently centers player ON the trampoline instead of flying over it
     p2.x = sx + 0.1;

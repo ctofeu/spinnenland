@@ -89,6 +89,8 @@ export class EntitiesRenderer {
   private grumpyBubbleTexture: THREE.CanvasTexture | null = null;
   private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
   private nightBalloonGroup: THREE.Group | null = null;
+  private nightBalloonTether: THREE.Mesh | null = null;
+  private nightBalloonPeg: THREE.Mesh | null = null;
   private glowCocoonGroup: THREE.Group | null = null;
   private fireflyMeshes = new Map<string, THREE.Group>();
   private fireflyCoreGeo = new THREE.SphereGeometry(0.07, 8, 6);
@@ -954,6 +956,21 @@ export class EntitiesRenderer {
     grp.add(orb, knot);
     this.scene.add(grp);
     this.nightBalloonGroup = grp;
+
+    // Ground mooring rope & wooden stake so the night balloon stays tied down steadily
+    const tether = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.032, 1, 6),
+      new THREE.MeshBasicMaterial({ color: 0xe8dcf5 })
+    );
+    this.scene.add(tether);
+    this.nightBalloonTether = tether;
+
+    const peg = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.12, 0.42, 8),
+      new THREE.MeshLambertMaterial({ color: 0x8d5b32 })
+    );
+    this.scene.add(peg);
+    this.nightBalloonPeg = peg;
     return grp;
   }
 
@@ -1282,42 +1299,45 @@ export class EntitiesRenderer {
       while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
       rig.group.rotation.y += yawDelta * Math.min(1, dtSec * 16);
 
-      // Trampoline air trick animation (frontflip / spin / star) with sparkle burst!
+      // Trampoline air trick animation (supports combining 2 different tricks!) with sparkle burst!
+      const hasFlip = p.airTrick === 'frontflip' || p.airTrick2 === 'frontflip';
+      const hasSpin = p.airTrick === 'spin' || p.airTrick2 === 'spin';
+      const hasStar = p.airTrick === 'star' || p.airTrick2 === 'star';
+      const isCombo = Boolean(p.airTrick && p.airTrick2 && p.airTrick !== p.airTrick2);
       if (p.airTrick && p.airTrickSeq && p.airTrickSeq !== rig.lastTrickSeq) {
         rig.lastTrickSeq = p.airTrickSeq;
         rig.trickStartSec = timeSec;
         const center = rig.group.position.clone().add(new THREE.Vector3(0, 0.7, 0));
-        const trickColors = ['#ffeb3b', '#ff80ab', '#80deea', '#ce93d8'];
-        for (let i = 0; i < 4; i++) {
+        const trickColors = ['#ffeb3b', '#ff80ab', '#80deea', '#ce93d8', '#a5d6a7', '#ffcc80'];
+        const sparkCount = isCombo ? 6 : 4;
+        for (let i = 0; i < sparkCount; i++) {
           const mat = new THREE.MeshBasicMaterial({ color: trickColors[i], transparent: true, opacity: 1 });
           const mesh = new THREE.Mesh(this.cueHeartGeo, mat);
           mesh.position.copy(center);
           this.scene.add(mesh);
-          const a = (i / 4) * Math.PI * 2;
+          const a = (i / sparkCount) * Math.PI * 2;
           this.activeCues.push({
             mesh,
             kind: 'float_up',
             startPos: center.clone(),
-            endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.9, 0.9, Math.sin(a) * 0.9)),
+            endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.95, 0.95, Math.sin(a) * 0.95)),
             startSec: timeSec,
-            durationSec: 0.65,
+            durationSec: 0.72,
             angle: a,
           });
         }
       }
       const trickT =
         p.airTrick && rig.trickStartSec !== undefined
-          ? Math.min(1, (timeSec - rig.trickStartSec) / 0.65)
+          ? Math.min(1, (timeSec - rig.trickStartSec) / 0.78)
           : -1;
       if (trickT >= 0 && trickT < 1) {
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
-        if (p.airTrick === 'frontflip') {
-          rig.bodyPivot.rotation.set(trickT * Math.PI * 2, 0, 0);
-        } else if (p.airTrick === 'spin') {
-          rig.bodyPivot.rotation.set(0, trickT * Math.PI * 2, 0);
-        } else {
-          rig.bodyPivot.rotation.set(0, 0, 0);
-        }
+        rig.bodyPivot.rotation.set(
+          hasFlip ? trickT * Math.PI * 2 : 0,
+          hasSpin ? trickT * Math.PI * 2 : 0,
+          0
+        );
       } else {
         rig.bodyPivot.rotation.set(0, 0, 0);
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
@@ -1379,7 +1399,7 @@ export class EntitiesRenderer {
           rig.leftArm.rotation.x = -0.25 - Math.sin(timeSec * 2.4) * 0.08;
           rig.leftArm.rotation.z = 0.08;
         }
-      } else if (trickT >= 0 && trickT < 1 && p.airTrick === 'star') {
+      } else if (trickT >= 0 && trickT < 1 && hasStar) {
         rig.leftArm.rotation.x = 0;
         rig.rightArm.rotation.x = 0;
         rig.leftArm.rotation.z = -1.15;
@@ -1578,39 +1598,61 @@ export class EntitiesRenderer {
         rig.group.rotation.z = 0;
       }
 
-      // Wrap real spider visibly INSIDE a translucent silk cocoon hanging beneath the big night balloon!
+      // Wrap sleeping spiders completely INSIDE a closed, opaque silk cocoon with very gentle sway!
+      const nIdx =
+        isNightCocoon && nightBalloon ? Math.max(0, nightBalloon.spiderIds.indexOf(sp.id)) : 0;
+      const cocoonSwayX = isNightCocoon ? Math.sin(timeSec * 1.15 + nIdx * 1.7) * 0.045 : 0;
+      const cocoonSwayZ = isNightCocoon ? Math.cos(timeSec * 0.95 + nIdx * 2.3) * 0.035 : 0;
       if (isNightCocoon && nightBalloon) {
         if (!rig.cocoonShell) {
           rig.cocoonShell = new THREE.Mesh(
-            new THREE.SphereGeometry(0.42, 12, 10),
+            new THREE.SphereGeometry(0.42, 14, 12),
             new THREE.MeshLambertMaterial({
-              color: 0xf3e5f5,
-              emissive: 0x9575cd,
-              emissiveIntensity: 0.22,
-              transparent: true,
-              opacity: 0.58,
-              depthWrite: false,
+              color: 0xf4edf9,
+              emissive: 0x7e57c2,
+              emissiveIntensity: 0.12,
+              transparent: false,
+              opacity: 1,
+              depthWrite: true,
             })
           );
-          rig.cocoonShell.scale.set(0.95, 1.35, 0.95);
+          rig.cocoonShell.scale.set(0.92, 1.38, 0.92);
           rig.cocoonShell.position.set(0, 0.25, 0);
           rig.group.add(rig.cocoonShell);
         }
+        rig.group.position.x += cocoonSwayX;
+        rig.group.position.z += cocoonSwayZ;
+        rig.group.rotation.x = -cocoonSwayZ * 0.9;
+        rig.group.rotation.z = cocoonSwayX * 0.9;
+        for (const child of rig.group.children) {
+          child.visible =
+            child === rig.cocoonShell ||
+            child === rig.grumpyBubble;
+        }
         rig.cocoonShell.visible = true;
       } else if (rig.cocoonShell) {
+        for (const child of rig.group.children) {
+          if (
+            child !== rig.cocoonShell &&
+            child !== rig.wantedBubble &&
+            child !== rig.grumpyBubble &&
+            child !== rig.workOrb &&
+            child !== rig.threadMesh
+          ) {
+            child.visible = true;
+          }
+        }
         rig.cocoonShell.visible = false;
       }
 
       if (rig.threadMesh) {
         if (isNightCocoon && nightBalloon) {
-          const nIdx = nightBalloon.spiderIds.indexOf(sp.id);
           const nCount = Math.max(1, nightBalloon.spiderIds.length);
           const nAngle = (nIdx / nCount) * Math.PI * 2;
-          const bob = Math.sin(timeSec * 1.4) * 0.25;
-          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.65, rig.group.position.z);
+          this.tmpThreadStart.set(rig.group.position.x, rig.group.position.y + 0.72, rig.group.position.z);
           this.tmpThreadEnd.set(
             nightBalloon.x + Math.cos(nAngle) * 0.55,
-            nightBalloon.y + bob - 1.55,
+            nightBalloon.y - 1.55,
             nightBalloon.z + Math.sin(nAngle) * 0.55
           );
           this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
@@ -1934,18 +1976,35 @@ export class EntitiesRenderer {
       }
     }
 
-    // 8. Night Mode knitted giant balloon + hanging silk cocoons
+    // 8. Night Mode knitted giant balloon tied steadily to the ground (no bobbing!)
     if (nightBalloon && nightBalloon.phase !== 'popped') {
       const grp = this.ensureNightBalloonMesh();
       grp.visible = true;
       const scale =
         nightBalloon.phase === 'knitting' ? Math.max(0.2, nightBalloon.progress) : 1.0;
       grp.scale.setScalar(scale);
-      const bob = nightBalloon.phase === 'floating' ? Math.sin(timeSec * 1.4) * 0.25 : 0;
-      grp.position.set(nightBalloon.x, nightBalloon.y + bob, nightBalloon.z);
-      grp.rotation.y = timeSec * (nightBalloon.phase === 'knitting' ? 0.55 : 0.12);
-    } else if (this.nightBalloonGroup) {
-      this.nightBalloonGroup.visible = false;
+      grp.position.set(nightBalloon.x, nightBalloon.y, nightBalloon.z);
+      grp.rotation.y = nightBalloon.phase === 'knitting' ? timeSec * 0.45 : 0;
+
+      const tied = nightBalloon.phase === 'knitting' || nightBalloon.phase === 'floating';
+      const anchorY = nightBalloon.anchorY ?? nightBalloon.y - 5.6;
+      const knotY = nightBalloon.y - 1.78 * scale;
+      if (this.nightBalloonTether) {
+        this.nightBalloonTether.visible = tied && knotY > anchorY + 0.08;
+        if (this.nightBalloonTether.visible) {
+          const len = knotY - anchorY;
+          this.nightBalloonTether.position.set(nightBalloon.x, anchorY + len * 0.5, nightBalloon.z);
+          this.nightBalloonTether.scale.set(1, len, 1);
+        }
+      }
+      if (this.nightBalloonPeg) {
+        this.nightBalloonPeg.visible = tied;
+        this.nightBalloonPeg.position.set(nightBalloon.x, anchorY + 0.14, nightBalloon.z);
+      }
+    } else {
+      if (this.nightBalloonGroup) this.nightBalloonGroup.visible = false;
+      if (this.nightBalloonTether) this.nightBalloonTether.visible = false;
+      if (this.nightBalloonPeg) this.nightBalloonPeg.visible = false;
     }
 
     // 9. Nocturnal Glow Spider daytime tree/ground cocoon (smooth gravity fall + soft bounce settle!)
@@ -1987,7 +2046,7 @@ export class EntitiesRenderer {
           grp.scale.set(1, 1, 1);
         }
       } else {
-        grp.rotation.z = Math.sin(timeSec * 1.8) * 0.08;
+        grp.rotation.z = Math.sin(timeSec * 1.15) * 0.035;
         grp.scale.set(1, 1, 1);
       }
 

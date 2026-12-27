@@ -322,6 +322,7 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(Array.from(sim.worldSpiders.values()).some((s) => s.spiderColor === 'glow')).toBe(true);
     expect(sim.nightBalloon).not.toBeNull();
     expect(sim.nightBalloon!.phase).toBe('knitting');
+    expect(typeof sim.nightBalloon!.anchorY).toBe('number');
 
     // 4. All connected players sleeping accelerates dusk/night by 18x!
     const beforeSleepTime = sim.dayTime;

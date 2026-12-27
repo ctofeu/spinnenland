@@ -23,7 +23,8 @@ host/bin/
 .env.*
 !.env.example
 
-# Spinnenland temporary autosaves
+# Spinnenland local world saves & temporary autosaves
+*.spinnenland.json
 *.spinnenland.json.tmp
 
 # OS & editor files

@@ -667,6 +667,13 @@ async function bootstrap(): Promise<void> {
       bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
+      activeTrampolineTricks: Array.from(
+        new Set(
+          [p?.airTrick, p?.airTrick2, p?.pendingAirTrick, p?.pendingAirTrick2].filter(
+            (x): x is 'frontflip' | 'spin' | 'star' => Boolean(x)
+          )
+        )
+      ),
     });
   };
 

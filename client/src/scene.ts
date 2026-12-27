@@ -51,22 +51,24 @@ export class GameScene {
     canvas.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bdaf7);
-    this.scene.fog = new THREE.FogExp2(0xc4ecfb, 0.0085);
+    this.scene.fog = new THREE.Fog(0x9bdaf7, 60, 145);
 
     this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 240);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Bright cheerful kid-friendly daylight (interpolates gently in Night Mode)
-    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x86b865, 0.95);
+    // Crisp, vivid kid-friendly daylight with clean light/shadow contrast
+    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x7cb342, 0.56);
     this.hemi = hemi;
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff5d6, 1.15);
+    const sun = new THREE.DirectionalLight(0xfff6dc, 1.38);
     sun.position.set(WORLD_WIDTH_X * 0.65, 58, WORLD_WIDTH_Z * 0.6);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 1024;
@@ -444,15 +446,16 @@ export class GameScene {
       this.tmpColorWork.lerp(this.tmpColorDuskSky, duskFactor * 0.55);
     }
     (this.scene.background as THREE.Color).copy(this.tmpColorWork);
-    if (this.scene.fog instanceof THREE.FogExp2) {
+    if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(this.tmpColorWork);
-      this.scene.fog.density = 0.0085 + nightFactor * 0.003;
+      this.scene.fog.near = 60 - nightFactor * 14;
+      this.scene.fog.far = 145 - nightFactor * 22;
     }
 
     // Moonlit cozy blue outdoors (never pitch black/scary!)
-    this.hemi.intensity = 0.95 - nightFactor * 0.52;
-    this.sun.intensity = 1.15 - nightFactor * 0.82;
-    this.sun.color.setHex(nightFactor > 0.5 ? 0xb3d4ff : duskFactor > 0.2 ? 0xffcc99 : 0xfff5d6);
+    this.hemi.intensity = 0.56 - nightFactor * 0.28;
+    this.sun.intensity = 1.38 - nightFactor * 1.04;
+    this.sun.color.setHex(nightFactor > 0.5 ? 0xb3d4ff : duskFactor > 0.2 ? 0xffcc99 : 0xfff6dc);
 
     const showNight = nightMode && nightFactor > 0.15;
     this.moonMesh.visible = showNight;
