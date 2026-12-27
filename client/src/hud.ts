@@ -771,27 +771,27 @@ export class HudUI {
     const flipBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M9 21a8 8 0 1 1 13 3" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round"/><path d="M19 25l4-1-1-4" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => this.cb.onPerformAirTrick('frontflip'),
-      'craft-ready',
-      'Frontflip'
+      'craft-ready'
     );
+    this.bindTooltip(flipBtn, () => t('trickFrontflip'));
     const spinBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" fill="none" stroke="#42a5f5" stroke-width="3"/><path d="M23 11l3 4-5 1" fill="none" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => this.cb.onPerformAirTrick('spin'),
-      'craft-ready',
-      'Spin'
+      'craft-ready'
     );
+    this.bindTooltip(spinBtn, () => t('trickSpin'));
     const starBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M16 5l3.2 6.8 7.3 1-5.3 5.1 1.3 7.2L16 21.6 9.5 25.1l1.3-7.2-5.3-5.1 7.3-1z" fill="#ffca28" stroke="#f57f17" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
       () => this.cb.onPerformAirTrick('star'),
-      'craft-ready',
-      'Star'
+      'craft-ready'
     );
+    this.bindTooltip(starBtn, () => t('trickStar'));
     const exitJumpBtn = this.makeBtn(
       ICONS.arrowRight,
       () => this.cb.onPerformAirTrick('exit'),
-      '',
-      'Jump off'
+      ''
     );
+    this.bindTooltip(exitJumpBtn, () => t('trampolineExit'));
     this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
 
     bottomRow.append(modeGroup, hotbarGroup, this.trampolineBar);
@@ -1133,7 +1133,7 @@ export class HudUI {
     nightIcon.className = 'world-inline-icon';
     nightIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/><circle cx="26" cy="16" r="1" fill="#fff59d"/></svg>`;
     const nightTxt = document.createElement('span');
-    nightTxt.textContent = 'Night Mode';
+    this.bindText(nightTxt, () => t('nightModeLabel'));
     nightRow.append(this.nightCheckbox, nightIcon, nightTxt);
 
     const newWorldBtn = document.createElement('button');
@@ -1170,21 +1170,21 @@ export class HudUI {
     bedtimeIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/></svg>`;
     const bedtimeLabel = document.createElement('span');
     bedtimeLabel.className = 'world-gen-label';
-    bedtimeLabel.textContent = 'Bedtime Mode';
+    this.bindText(bedtimeLabel, () => t('bedtimeLabel'));
     bedtimeLabelRow.append(bedtimeIcon, bedtimeLabel);
 
     const bedtimeBtnRow = document.createElement('div');
     bedtimeBtnRow.className = 'world-gen-row';
-    const bedtimeChoices: { value: 0 | 1 | 2; label: string }[] = [
-      { value: 0, label: 'Off' },
-      { value: 1, label: '1× Dusk' },
-      { value: 2, label: '2× Dusk' },
+    const bedtimeChoices: { value: 0 | 1 | 2; labelKey: keyof TranslationUi }[] = [
+      { value: 0, labelKey: 'bedtimeOff' },
+      { value: 1, labelKey: 'bedtimeNextDusk' },
+      { value: 2, labelKey: 'bedtimeSecondDusk' },
     ];
     for (const choice of bedtimeChoices) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'world-size-btn';
-      b.textContent = choice.label;
+      this.bindText(b, () => t(choice.labelKey));
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this.cb.onSetBedtimeMode(choice.value);
@@ -1226,14 +1226,14 @@ export class HudUI {
     gnArt.innerHTML = `<svg viewBox="0 0 180 120"><circle cx="32" cy="24" r="2.2" fill="#fff59d"/><circle cx="148" cy="28" r="2.6" fill="#fff59d"/><circle cx="122" cy="18" r="1.8" fill="#ffe082"/><circle cx="58" cy="40" r="1.6" fill="#ffe082"/><path d="M98 18a30 30 0 1 0 18 52 24 24 0 1 1-18-52z" fill="#ffe082"/><ellipse cx="90" cy="96" rx="22" ry="13" fill="#7e57c2"/><circle cx="82" cy="94" r="2.5" fill="#fff"/><circle cx="98" cy="94" r="2.5" fill="#fff"/><path d="M79 94h6M95 94h6" stroke="#2a2018" stroke-width="2" stroke-linecap="round"/><path d="M68 92l-14-8M68 98l-16 2M70 103l-12 9M112 92l14-8M112 98l16 2M110 103l12 9" stroke="#3b2f42" stroke-width="3.2" stroke-linecap="round"/></svg>`;
     const gnTitle = document.createElement('h2');
     gnTitle.className = 'goodnight-title';
-    gnTitle.textContent = 'Good night!';
+    this.bindText(gnTitle, () => t('goodnightTitle'));
     const gnSubtitle = document.createElement('p');
     gnSubtitle.className = 'goodnight-subtitle';
-    gnSubtitle.textContent = 'Your world is saved safely. Sleep well and see you tomorrow!';
+    this.bindText(gnSubtitle, () => t('goodnightSubtitle'));
     const gnSaveBtn = document.createElement('button');
     gnSaveBtn.type = 'button';
     gnSaveBtn.className = 'goodnight-save-btn';
-    gnSaveBtn.textContent = 'Save world (.spinnenland.json)';
+    this.bindText(gnSaveBtn, () => t('goodnightSaveBtn'));
     gnSaveBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.cb.onExportSave();
@@ -1372,9 +1372,9 @@ export class HudUI {
     this.spiderLoopBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M9 12a7 7 0 0 1 12-4l2 2M23 20a7 7 0 0 1-12 4l-2-2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M23 6v4h-4M9 26v-4h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
       () => this.cb.onSetSpiderLoop(!this.spiderLoopCurrent),
-      '',
-      'Repeat task loop'
+      ''
     );
+    this.bindTooltip(this.spiderLoopBtn, () => t('spiderLoopOff'));
     actionRow.append(this.spiderWorkBtn, this.spiderLoopBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
 
     this.spiderPopover.append(this.spiderRoleBadge, actionRow);
@@ -1577,6 +1577,10 @@ export class HudUI {
     this.spiderWorkBtn.classList.toggle('active', isBusy);
     this.spiderLoopCurrent = Boolean(state.spiderLoopWork);
     this.spiderLoopBtn.classList.toggle('active', this.spiderLoopCurrent);
+    this.setTooltip(
+      this.spiderLoopBtn,
+      this.spiderLoopCurrent ? t('spiderLoopOn') : t('spiderLoopOff')
+    );
     const secs = Math.round(workSpec.durationMs / 1000);
     this.setTooltip(
       this.spiderWorkBtn,
@@ -1778,7 +1782,10 @@ export class HudUI {
     this.bedtimeBadgeBtn.classList.toggle('hidden', !showBedtimeBadge);
     if (showBedtimeBadge && state.bedtime) {
       this.bedtimeBadgeCount.textContent = `${state.bedtime.dusksRemaining}×`;
-      this.setTooltip(this.bedtimeBadgeBtn, `Bedtime in ${state.bedtime.dusksRemaining} dusk(s)`);
+      this.setTooltip(
+        this.bedtimeBadgeBtn,
+        t('bedtimeArmedTooltip', { count: state.bedtime.dusksRemaining })
+      );
     }
     this.goodnightOverlay.classList.toggle('hidden', !state.bedtime?.triggered);
     this.worldMetaEl.textContent = t('worldMeta', {

@@ -167,6 +167,21 @@ export interface TranslationUi {
   spiderWorking: string;
   spiderDelivering: string;
   spiderWorkOrder: string;
+  trickFrontflip: string;
+  trickSpin: string;
+  trickStar: string;
+  trampolineExit: string;
+  spiderLoopOn: string;
+  spiderLoopOff: string;
+  nightModeLabel: string;
+  bedtimeLabel: string;
+  bedtimeOff: string;
+  bedtimeNextDusk: string;
+  bedtimeSecondDusk: string;
+  bedtimeArmedTooltip: string;
+  goodnightTitle: string;
+  goodnightSubtitle: string;
+  goodnightSaveBtn: string;
 }
 
 export interface TranslationDict {
