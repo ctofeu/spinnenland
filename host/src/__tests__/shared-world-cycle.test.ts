@@ -538,4 +538,65 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(sim.getBlock(11, 18, 25)).toBe('cloud');
     expect(sim.getBlock(12, 18, 25)).toBe('stone');
   });
+
+  it('keeps respawned clouds separated without runaway tail-merged mega-clouds', () => {
+    const sim = new WorldSimulation(777, { sizeChunks: 3, walkableClouds: true });
+    for (let y = 12; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) === 'cloud') sim.setBlock(x, y, z, 'air');
+        }
+      }
+    }
+
+    for (let step = 0; step < 30; step++) {
+      sim.tick(CLOUD_DRIFT_INTERVAL_MS);
+    }
+
+    const visited = new Set<string>();
+    const dirs6: [number, number, number][] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+    ];
+    let maxSpanX = 0;
+    let clusters = 0;
+    for (let y = 12; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) !== 'cloud') continue;
+          const k = `${x},${y},${z}`;
+          if (visited.has(k)) continue;
+          clusters++;
+          let minX = x;
+          let hiX = x;
+          const q: [number, number, number][] = [[x, y, z]];
+          visited.add(k);
+          while (q.length > 0) {
+            const [cx, cy, cz] = q.pop()!;
+            if (cx < minX) minX = cx;
+            if (cx > hiX) hiX = cx;
+            for (const [dx, dy, dz] of dirs6) {
+              const nx = cx + dx;
+              const ny = cy + dy;
+              const nz = cz + dz;
+              const nk = `${nx},${ny},${nz}`;
+              if (!visited.has(nk) && sim.getBlock(nx, ny, nz) === 'cloud') {
+                visited.add(nk);
+                q.push([nx, ny, nz]);
+              }
+            }
+          }
+          const span = hiX - minX + 1;
+          if (span > maxSpanX) maxSpanX = span;
+        }
+      }
+    }
+
+    expect(clusters).toBeGreaterThanOrEqual(1);
+    expect(maxSpanX).toBeLessThanOrEqual(12);
+  });
 });

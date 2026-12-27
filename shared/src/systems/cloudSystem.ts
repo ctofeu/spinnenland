@@ -141,23 +141,64 @@ export function advanceCloudDrift(ctx: CloudSystemContext): void {
 
   const targetClusters = Math.max(2, Math.floor(ctx.worldChunksX * 0.7));
   if (totalClusters < targetClusters) {
-    let s = (ctx.seed + ctx.tickCount * 1664525) >>> 0;
+    // Well-mixed deterministic PRNG so consecutive spawns scatter evenly across Z and Y
+    let s = Math.imul(ctx.seed ^ Math.imul(ctx.tickCount + 1, 2654435761), 2246822519) >>> 0;
     const rand = () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
       return s / 4294967296;
     };
-    const cz = 6 + Math.floor(rand() * Math.max(4, ctx.worldWidthZ - 12));
-    const cy = 15 + Math.floor(rand() * 3);
-    for (let dz = -2; dz <= 2; dz++) {
-      for (let dx = -1; dx <= 2; dx++) {
-        const norm = (dx * dx) / 4.5 + (dz * dz) / 4.5;
-        if (norm <= 1.0 && ctx.inBounds(2 + dx, cy, cz + dz) && ctx.getBlock(2 + dx, cy, cz + dz) === 'air') {
-          ctx.setBlock(2 + dx, cy, cz + dz, 'cloud');
-          if (norm <= 0.35 && ctx.inBounds(2 + dx, cy + 1, cz + dz)) {
-            ctx.setBlock(2 + dx, cy + 1, cz + dz, 'cloud');
+    rand();
+    rand();
+
+    const isLaneClear = (cz: number, cy: number, maxX: number): boolean => {
+      for (let y = Math.max(12, cy - 2); y <= Math.min(WORLD_HEIGHT - 1, cy + 2); y++) {
+        for (let z = Math.max(0, cz - 5); z <= Math.min(ctx.worldWidthZ - 1, cz + 5); z++) {
+          for (let x = 0; x <= Math.min(ctx.worldWidthX - 1, maxX); x++) {
+            if (ctx.getBlock(x, y, z) === 'cloud') return false;
           }
         }
       }
+      return true;
+    };
+
+    // Rare (~10%) scenic long cloud ribbon; normally a cozy puffy cloud.
+    // Always wait for a clear spawn lane so new clouds never glue onto the tail of existing ones!
+    const wantRibbon = rand() < 0.1;
+    const requiredClearX = wantRibbon ? 13 : 10;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const cz = 6 + Math.floor(rand() * Math.max(4, ctx.worldWidthZ - 12));
+      const cy = 15 + Math.floor(rand() * 3);
+      if (!isLaneClear(cz, cy, requiredClearX)) continue;
+
+      if (wantRibbon) {
+        for (let dx = -1; dx <= 6; dx++) {
+          const wave = Math.round(Math.sin(dx * 0.75) * 0.7);
+          const halfZ = dx >= 1 && dx <= 4 ? 1 : 0;
+          for (let dz = -halfZ; dz <= halfZ; dz++) {
+            const tx = 2 + dx;
+            const tz = cz + wave + dz;
+            if (ctx.inBounds(tx, cy, tz) && ctx.getBlock(tx, cy, tz) === 'air') {
+              ctx.setBlock(tx, cy, tz, 'cloud');
+              if (dz === 0 && dx >= 1 && dx <= 4 && ctx.inBounds(tx, cy + 1, tz)) {
+                ctx.setBlock(tx, cy + 1, tz, 'cloud');
+              }
+            }
+          }
+        }
+      } else {
+        for (let dz = -2; dz <= 2; dz++) {
+          for (let dx = -1; dx <= 2; dx++) {
+            const norm = (dx * dx) / 4.5 + (dz * dz) / 4.5;
+            if (norm <= 1.0 && ctx.inBounds(2 + dx, cy, cz + dz) && ctx.getBlock(2 + dx, cy, cz + dz) === 'air') {
+              ctx.setBlock(2 + dx, cy, cz + dz, 'cloud');
+              if (norm <= 0.35 && ctx.inBounds(2 + dx, cy + 1, cz + dz)) {
+                ctx.setBlock(2 + dx, cy + 1, cz + dz, 'cloud');
+              }
+            }
+          }
+        }
+      }
+      break;
     }
   }
 }

@@ -1,4 +1,29 @@
-import type { BlockType } from '@shared/types';
+import type { BlockType, SpiderColor } from '@shared/types';
+
+export interface AmbientSpiderInfo {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  color: SpiderColor;
+  sleeping?: boolean;
+}
+
+interface SpiderVoiceState {
+  noteIdx: number;
+  phraseLeft: number;
+  restSteps: number;
+  beatIdx: number;
+}
+
+// Shared F-major pentatonic registers so nearby spiders always harmonize gently
+const SPIDER_SCALES: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
+  yellow: [523.25, 587.33, 698.46, 783.99, 880.0], // C5–A5 airy soprano hum
+  red: [349.23, 392.0, 440.0, 523.25, 587.33],     // F4–D5 warm alto hum
+  blue: [174.61, 196.0, 220.0, 261.63, 293.66],    // F3–D4 soothing bass hum
+};
+
+const GROOVE_STEP_SEC = 0.357; // ~84 BPM 8th-note grid
 
 export class SoundFX {
   private ctx: AudioContext | null = null;
@@ -6,6 +31,8 @@ export class SoundFX {
   private fountainGain: GainNode | null = null;
   private fountainFilter: BiquadFilterNode | null = null;
   private nextDropCooldownSec = 0.35;
+  private spiderGridAccumSec = 0;
+  private spiderVoices = new Map<string, SpiderVoiceState>();
   muted = false;
 
   unlock(): void {
@@ -203,6 +230,216 @@ export class SoundFX {
         this.nextDropCooldownSec = 0.25 + Math.random() * 0.3;
         const fStart = 580 + Math.random() * 400;
         this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel));
+      }
+    }
+  }
+
+  private humNote(
+    freq: number,
+    durSec: number,
+    filterHz: number,
+    gainVal: number,
+    isBass = false
+  ): void {
+    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
+    const now = this.ctx.currentTime;
+
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const mix2 = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    const env = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, now);
+    osc2.type = isBass ? 'sine' : 'triangle';
+    osc2.frequency.setValueAtTime(isBass ? freq * 2 : freq, now);
+    mix2.gain.value = isBass ? 0.14 : 0.2;
+
+    // Gentle breathing vibrato
+    lfo.type = 'sine';
+    lfo.frequency.value = isBass ? 3.2 : 4.4;
+    lfoGain.gain.value = freq * 0.0055;
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc1.frequency);
+
+    filter.type = 'lowpass';
+    filter.frequency.value = filterHz;
+    filter.Q.value = 0.9;
+
+    const attack = Math.min(0.09, durSec * 0.24);
+    const release = Math.min(0.22, durSec * 0.42);
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(gainVal, now + attack);
+    env.gain.setValueAtTime(gainVal * 0.85, Math.max(now + attack, now + durSec - release));
+    env.gain.exponentialRampToValueAtTime(0.0001, now + durSec + 0.03);
+
+    osc1.connect(filter);
+    osc2.connect(mix2);
+    mix2.connect(filter);
+    filter.connect(env);
+    env.connect(this.ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    lfo.start(now);
+    osc1.stop(now + durSec + 0.05);
+    osc2.stop(now + durSec + 0.05);
+    lfo.stop(now + durSec + 0.05);
+  }
+
+  private beatboxHit(kind: 'kick' | 'hat' | 'pop', gainVal: number): void {
+    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
+    if (kind === 'kick') {
+      // Soft muted mouth-kick ("bm")
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(125, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.095);
+      filter.type = 'lowpass';
+      filter.frequency.value = 220;
+      gain.gain.setValueAtTime(gainVal * 1.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === 'hat') {
+      // Quiet airy mouth brush ("ts")
+      this.noiseBurst(0.045, 4800, 1.4, 'highpass', gainVal * 0.42);
+    } else {
+      // Gentle tongue pop ("pk")
+      this.noiseBurst(0.032, 1250, 3.6, 'bandpass', gainVal * 0.65);
+    }
+  }
+
+  private getSpiderVoice(id: string, color: SpiderColor): SpiderVoiceState {
+    let st = this.spiderVoices.get(id);
+    if (!st) {
+      let h = 0;
+      for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+      st = {
+        noteIdx: color === 'blue' ? 0 : 2,
+        phraseLeft: 0,
+        restSteps: 2 + (h % 8),
+        beatIdx: h % 8,
+      };
+      this.spiderVoices.set(id, st);
+    }
+    return st;
+  }
+
+  /**
+   * Gentle, spatialized musical improvisation for nearby daytime spiders:
+   * yellow = soprano hum, red = warm alto hum, blue = soothing bass hum,
+   * purple = soft organic beatbox; nocturnal glow spider & sleeping spiders stay silent.
+   */
+  updateAmbientSpiders(
+    listenerPos: { x: number; y: number; z: number } | null,
+    spiders: AmbientSpiderInfo[],
+    dtSec: number
+  ): void {
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted || !listenerPos) return;
+    if (spiders.length === 0) return;
+
+    this.spiderGridAccumSec += Math.min(0.25, dtSec);
+    if (this.spiderGridAccumSec < GROOVE_STEP_SEC) return;
+    this.spiderGridAccumSec -= GROOVE_STEP_SEC;
+
+    const maxDist = 11;
+    // Keep at most 1 nearest audible spider per color so the mix stays airy & harmonious
+    const nearestByColor = new Map<'yellow' | 'red' | 'blue' | 'purple', { sp: AmbientSpiderInfo; vol: number }>();
+    for (let i = 0; i < spiders.length; i++) {
+      const sp = spiders[i];
+      if (sp.sleeping || sp.color === 'glow') continue;
+      const d = Math.hypot(sp.x - listenerPos.x, sp.y - listenerPos.y, sp.z - listenerPos.z);
+      if (d >= maxDist) continue;
+      const att = 1 - d / maxDist;
+      const vol = att * att;
+      const prev = nearestByColor.get(sp.color);
+      if (!prev || vol > prev.vol) {
+        nearestByColor.set(sp.color, { sp, vol });
+      }
+    }
+    if (nearestByColor.size === 0) return;
+
+    // Limit to 3 closest simultaneous voices for calm clarity
+    const active = Array.from(nearestByColor.entries())
+      .sort((a, b) => b[1].vol - a[1].vol)
+      .slice(0, 3);
+
+    for (const [color, { sp, vol }] of active) {
+      const st = this.getSpiderVoice(sp.id, color);
+      if (st.restSteps > 0) {
+        st.restSteps--;
+        continue;
+      }
+
+      if (color === 'purple') {
+        if (st.phraseLeft <= 0) {
+          st.phraseLeft = 4 + Math.floor(Math.random() * 5);
+          st.beatIdx = 0;
+        }
+        const pattern: ('kick' | 'hat' | 'pop' | null)[] = [
+          'kick',
+          null,
+          'hat',
+          'pop',
+          'kick',
+          'hat',
+          null,
+          'pop',
+        ];
+        let hit = pattern[st.beatIdx % pattern.length];
+        if (hit && Math.random() < 0.22) hit = null; // airy natural variation
+        else if (!hit && Math.random() < 0.16) hit = 'hat';
+        if (hit) {
+          this.beatboxHit(hit, Math.min(0.026, 0.026 * vol));
+        }
+        st.beatIdx++;
+        st.phraseLeft--;
+        if (st.phraseLeft <= 0) {
+          st.restSteps = 6 + Math.floor(Math.random() * 10);
+        }
+        continue;
+      }
+
+      const scale = SPIDER_SCALES[color];
+      if (st.phraseLeft <= 0) {
+        st.phraseLeft = color === 'blue' ? 2 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 4);
+      }
+
+      // Weighted stepwise improvisation with gentle pull toward center & tonic/fifth endings
+      const r = Math.random();
+      if (st.phraseLeft === 1) {
+        st.noteIdx = Math.random() < 0.65 ? 0 : 2;
+      } else if (r < 0.65) {
+        const pull = st.noteIdx > 2 ? -1 : st.noteIdx < 2 ? 1 : Math.random() < 0.5 ? 1 : -1;
+        st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (Math.random() < 0.62 ? pull : -pull)));
+      } else if (r < 0.85) {
+        // Gentle repeat
+      } else {
+        const leap = Math.random() < 0.5 ? 2 : -2;
+        st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + leap));
+      }
+
+      const isBass = color === 'blue';
+      const durSteps = isBass ? 2 + Math.floor(Math.random() * 2) : st.phraseLeft === 1 ? 2 : 1;
+      const filterHz = color === 'yellow' ? 1050 : color === 'red' ? 680 : 380;
+      const baseGain = color === 'yellow' ? 0.017 : color === 'red' ? 0.02 : 0.025;
+      this.humNote(scale[st.noteIdx], durSteps * GROOVE_STEP_SEC * 0.94, filterHz, Math.min(baseGain, baseGain * vol), isBass);
+
+      st.phraseLeft--;
+      if (st.phraseLeft <= 0) {
+        st.restSteps = (isBass ? 8 : 6) + Math.floor(Math.random() * 11);
+      } else if (durSteps > 1) {
+        st.restSteps = durSteps - 1;
       }
     }
   }

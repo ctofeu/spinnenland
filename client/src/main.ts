@@ -1711,6 +1711,30 @@ async function bootstrap(): Promise<void> {
         fountainPositions,
         dtSec
       );
+      const nbFloating = latestSnapshot.nightBalloon?.phase === 'floating' ? latestSnapshot.nightBalloon : null;
+      const ambientSpiders = [
+        ...latestSnapshot.worldSpiders.map((sp) => ({
+          id: sp.id,
+          x: sp.x,
+          y: sp.y,
+          z: sp.z,
+          color: sp.spiderColor ?? 'purple',
+          sleeping: Boolean(nbFloating && nbFloating.spiderIds.includes(sp.id)),
+        })),
+        ...latestSnapshot.personalSpiders.map((sp) => ({
+          id: sp.id,
+          x: sp.x,
+          y: sp.y,
+          z: sp.z,
+          color: sp.spiderColor ?? 'purple',
+          sleeping: false,
+        })),
+      ];
+      sound.updateAmbientSpiders(
+        me ? { x: me.x, y: me.y, z: me.z } : null,
+        ambientSpiders,
+        dtSec
+      );
       gameScene.updateAtmosphere(
         Boolean(latestSnapshot.nightMode),
         latestSnapshot.dayTime ?? 0.15,
