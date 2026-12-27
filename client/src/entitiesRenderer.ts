@@ -28,7 +28,7 @@ import {
 } from './itemMeshes';
 import { PlacementGhost, type GhostShape } from './placementGhost';
 import { createPlayerRig, type PlayerRig } from './playerRig';
-import { ThoughtBubbleFactory } from './thoughtBubbles';
+import { ThoughtBubbleFactory, type DemoIdeaKind } from './thoughtBubbles';
 import type { VoxelMaterialSet } from './textures';
 
 interface InteractionCue {
@@ -77,6 +77,7 @@ export class EntitiesRenderer {
   private bubbles = new ThoughtBubbleFactory();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; startSec: number; untilSec: number }>();
   private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
+  private playerIdeas = new Map<string, { kind: DemoIdeaKind; startSec: number }>();
   private nightBalloonGroup: THREE.Group | null = null;
   private nightBalloonTether: THREE.Mesh | null = null;
   private nightBalloonPeg: THREE.Mesh | null = null;
@@ -218,6 +219,16 @@ export class EntitiesRenderer {
       startSec: this.lastTimeSec,
       untilSec: this.lastTimeSec + 3.6,
     });
+  }
+
+  setPlayerIdeaBubble(playerId: string, idea: DemoIdeaKind | null): void {
+    if (!idea) {
+      this.playerIdeas.delete(playerId);
+      return;
+    }
+    const prev = this.playerIdeas.get(playerId);
+    if (prev && prev.kind === idea) return;
+    this.playerIdeas.set(playerId, { kind: idea, startSec: this.lastTimeSec });
   }
 
   private ensureNightBalloonMesh(): THREE.Group {
@@ -819,6 +830,30 @@ export class EntitiesRenderer {
       rig.accentMat.opacity = rig.currentOpacity;
       rig.skinMat.opacity = rig.currentOpacity;
       rig.eyeMat.opacity = rig.currentOpacity;
+
+      // Optional comic thought-bubble above player (used in Demo Mode!)
+      const activeIdea = this.playerIdeas.get(p.id);
+      if (activeIdea) {
+        if (!rig.ideaBubble || rig.ideaKind !== activeIdea.kind) {
+          if (rig.ideaBubble) {
+            rig.group.remove(rig.ideaBubble);
+            (rig.ideaBubble.material as THREE.SpriteMaterial).dispose();
+          }
+          rig.ideaBubble = this.bubbles.createPlayerIdeaBubble(activeIdea.kind);
+          rig.ideaKind = activeIdea.kind;
+          rig.ideaShownAtSec = activeIdea.startSec;
+          rig.group.add(rig.ideaBubble);
+        }
+        const age = Math.max(0, timeSec - (rig.ideaShownAtSec ?? timeSec));
+        const pop = Math.min(1, age / 0.22);
+        const ease = 1 - Math.pow(1 - pop, 3);
+        const s = 1.18 * (0.4 + 0.6 * ease);
+        rig.ideaBubble.visible = true;
+        rig.ideaBubble.position.set(0, 1.48 + Math.sin(timeSec * 3.5) * 0.05, 0);
+        rig.ideaBubble.scale.set(s, s, 1);
+      } else if (rig.ideaBubble) {
+        rig.ideaBubble.visible = false;
+      }
 
       if (p.id === localPlayerId) {
         if (p.moveTarget) {

@@ -177,6 +177,8 @@ export interface TranslationUi {
   volumeSfx: string;
   volumeMusic: string;
   volumeAmbience: string;
+  demoModeStart: string;
+  demoModeExit: string;
 }
 
 export interface TranslationDict {

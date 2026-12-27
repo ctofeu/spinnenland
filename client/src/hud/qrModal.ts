@@ -7,14 +7,22 @@ export interface HudDomHelpers {
   bindText: (el: HTMLElement, getText: () => string) => void;
 }
 
-/** Self-contained QR invite modal (used for both LAN host and Browser-P2P rooms). */
+export interface QrModalCallbacks {
+  onStartDemo(): void;
+  onExitDemo(): void;
+}
+
+/** Self-contained QR invite modal (used for both LAN host and Browser-P2P rooms) + compact corner badge for Demo Mode. */
 export class QrModalController {
   readonly element: HTMLDivElement;
+  readonly cornerBadge: HTMLDivElement;
   private qrFrame: HTMLDivElement;
   private roomCodePill: HTMLDivElement;
   private qrLink: HTMLAnchorElement;
+  private cornerQrFrame: HTMLDivElement;
+  private cornerCodePill: HTMLDivElement;
 
-  constructor(root: HTMLElement, h: HudDomHelpers) {
+  constructor(root: HTMLElement, h: HudDomHelpers, cb?: QrModalCallbacks) {
     this.element = document.createElement('div');
     this.element.className = 'modal-backdrop hidden';
     this.element.addEventListener('click', () => this.close());
@@ -36,6 +44,22 @@ export class QrModalController {
     this.qrLink.style.fontWeight = '700';
     this.qrLink.style.fontSize = '14px';
 
+    const demoBtn = document.createElement('button');
+    demoBtn.type = 'button';
+    demoBtn.className = 'world-create-btn demo-start-btn';
+    const demoIcon = document.createElement('span');
+    demoIcon.className = 'world-inline-icon';
+    demoIcon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>`;
+    const demoLabel = document.createElement('span');
+    h.bindText(demoLabel, () => t('demoModeStart'));
+    demoBtn.append(demoIcon, demoLabel);
+    h.bindTooltip(demoBtn, () => t('demoModeStart'));
+    demoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.close();
+      cb?.onStartDemo();
+    });
+
     const qrPrivacyLink = document.createElement('a');
     qrPrivacyLink.href = './datenschutz.html';
     qrPrivacyLink.target = '_blank';
@@ -46,9 +70,25 @@ export class QrModalController {
     const closeBtn = h.makeBtn(ICONS.close, () => this.close(), '');
     h.bindTooltip(closeBtn, () => t('close'));
 
-    card.append(this.qrFrame, this.roomCodePill, this.qrLink, qrPrivacyLink, closeBtn);
+    card.append(this.qrFrame, this.roomCodePill, this.qrLink, demoBtn, qrPrivacyLink, closeBtn);
     this.element.appendChild(card);
     root.appendChild(this.element);
+
+    // Compact scannable corner QR badge displayed in top-right during Demo Mode
+    this.cornerBadge = document.createElement('div');
+    this.cornerBadge.className = 'demo-qr-corner hidden';
+    h.bindTooltip(this.cornerBadge, () => t('demoModeExit'));
+    this.cornerQrFrame = document.createElement('div');
+    this.cornerQrFrame.className = 'demo-qr-frame';
+    this.cornerCodePill = document.createElement('div');
+    this.cornerCodePill.className = 'demo-qr-code';
+    this.cornerBadge.append(this.cornerQrFrame, this.cornerCodePill);
+    this.cornerBadge.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.cornerBadge.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cb?.onExitDemo();
+    });
+    root.appendChild(this.cornerBadge);
   }
 
   open(): void {
@@ -59,10 +99,16 @@ export class QrModalController {
     this.element.classList.add('hidden');
   }
 
+  setDemoCornerVisible(visible: boolean): void {
+    this.cornerBadge.classList.toggle('hidden', !visible);
+  }
+
   update(qrSvg: string, roomCode: string, joinUrl: string): void {
     this.qrFrame.innerHTML = qrSvg;
     this.roomCodePill.textContent = roomCode;
     this.qrLink.textContent = joinUrl;
     this.qrLink.href = joinUrl;
+    this.cornerQrFrame.innerHTML = qrSvg;
+    this.cornerCodePill.textContent = roomCode;
   }
 }

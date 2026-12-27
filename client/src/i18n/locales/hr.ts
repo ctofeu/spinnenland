@@ -152,6 +152,8 @@ const hr: TranslationDict = {
     volumeSfx: "Zvukovi radnji",
     volumeMusic: "Glazba paukova",
     volumeAmbience: "Voda i ambijent",
+    demoModeStart: "Demo način",
+    demoModeExit: "Klikni za izlaz iz demoa",
   },
 };
 

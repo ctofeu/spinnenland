@@ -152,6 +152,8 @@ const zhCN: TranslationDict = {
     volumeSfx: "操作音效",
     volumeMusic: "蜘蛛音乐",
     volumeAmbience: "水流与环境音",
+    demoModeStart: "演示模式",
+    demoModeExit: "点击退出演示",
   },
 };
 

@@ -152,6 +152,8 @@ const uk: TranslationDict = {
     volumeSfx: "Звуки дій",
     volumeMusic: "Музика павуків",
     volumeAmbience: "Вода й атмосфера",
+    demoModeStart: "Демо-режим",
+    demoModeExit: "Натисніть, щоб вийти з демо",
   },
 };
 

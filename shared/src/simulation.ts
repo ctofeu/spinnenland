@@ -62,6 +62,7 @@ import {
   type PlayerPhysicsContext,
 } from './systems/playerPhysicsSystem';
 import {
+  CLEANUP_ALLOWED_BLOCKS,
   adoptWorldSpider as startAdoptWorldSpider,
   ensureAllDaySpiderColorsPresent as repairDaySpiderColors,
   releasePersonalSpiderToWild as releaseSpiderToWild,
@@ -110,6 +111,7 @@ export function isDualActionTarget(block: BlockType): boolean {
     block === 'water' ||
     block === 'sleeping_bag' ||
     block === 'wood_door' ||
+    block === 'flower_vase' ||
     isFlowerBlock(block)
   );
 }
@@ -1592,6 +1594,38 @@ export class WorldSimulation {
         return;
       }
 
+      case 'spiderCleanup': {
+        const validTargets = command.targets
+          .map((t) => ({ x: Math.floor(t.x), y: Math.floor(t.y), z: Math.floor(t.z) }))
+          .filter((t) => {
+            if (!this.inBounds(t.x, t.y, t.z)) return false;
+            return CLEANUP_ALLOWED_BLOCKS.has(this.getBlock(t.x, t.y, t.z));
+          });
+        if (validTargets.length === 0) return;
+
+        const helpers: WorldSpider[] = [];
+        const nb = this.nightBalloon;
+        for (const ws of this.worldSpiders.values()) {
+          if (ws.nocturnal) continue;
+          if ((ws.grumpyUntilDay ?? 0) > this.dayCount) continue;
+          if (nb && nb.phase === 'floating' && nb.spiderIds.includes(ws.id)) continue;
+          if (Math.hypot(ws.x - player.x, ws.z - player.z) <= 36) {
+            helpers.push(ws);
+          }
+        }
+        if (helpers.length === 0) return;
+        for (const ws of helpers) {
+          ws.cleanupQueue = [];
+          ws.cleanupOwnerId = player.id;
+          ws.cleanupWorkMs = 0;
+          ws.wanderPauseMs = 0;
+        }
+        validTargets.forEach((tgt, idx) => {
+          helpers[idx % helpers.length].cleanupQueue!.push(tgt);
+        });
+        return;
+      }
+
       case 'setSpiderMode': {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
@@ -1911,6 +1945,38 @@ export class WorldSimulation {
       this.pendingEvents.push({ type: 'fountainToggled', playerId: player.id, x: ix, y: iy, z: iz, strength: next });
       return;
     }
+    if (block === 'flower_vase') {
+      // Clicking a placed flower bouquet calls all nearby happy spiders into a cheerful ring!
+      const ix = Math.floor(command.x);
+      const iz = Math.floor(command.z);
+      const bx = ix + 0.5;
+      const bz = iz + 0.5;
+      const nb = this.nightBalloon;
+      const gathered: WorldSpider[] = [];
+      for (const ws of this.worldSpiders.values()) {
+        if (ws.nocturnal) continue;
+        if ((ws.grumpyUntilDay ?? 0) > this.dayCount) continue;
+        if (nb && nb.phase === 'floating' && nb.spiderIds.includes(ws.id)) continue;
+        if (Math.hypot(ws.x - bx, ws.z - bz) <= 32) {
+          gathered.push(ws);
+        }
+      }
+      gathered.forEach((ws, idx) => {
+        const a = (idx / Math.max(1, gathered.length)) * Math.PI * 2;
+        const r = 1.85;
+        ws.wanderTarget = {
+          x: Math.max(1.5, Math.min(this.worldWidthX - 1.5, bx + Math.cos(a) * r)),
+          z: Math.max(1.5, Math.min(this.worldWidthZ - 1.5, bz + Math.sin(a) * r)),
+        };
+        ws.wanderPauseMs = 0;
+        this.pendingEvents.push({
+          type: 'spiderPetted',
+          playerId: player.id,
+          spiderId: ws.id,
+        });
+      });
+      return;
+    }
     if (block === 'wood_door') {
       const ix = Math.floor(command.x);
       const iy = Math.floor(command.y);
@@ -2126,7 +2192,47 @@ export class WorldSimulation {
       addInventory: (p, item, d) => this.addInventory(p, item, d),
       showWorldSpiderWantedFlower: (p, ws) => this.showWorldSpiderWantedFlower(p, ws),
       scheduleUnsupportedLeaves: (cx, cy, cz) => this.scheduleUnsupportedLeaves(cx, cy, cz),
+      clearCleanupBlock: (owner, x, y, z) => this.clearCleanupBlock(owner, x, y, z),
     };
+  }
+
+  private clearCleanupBlock(owner: PlayerState | null, ix: number, iy: number, iz: number): void {
+    if (!this.inBounds(ix, iy, iz)) return;
+    const block = this.getBlock(ix, iy, iz);
+    if (block === 'air' || !CLEANUP_ALLOWED_BLOCKS.has(block)) return;
+
+    const removeMeta = (x: number, y: number, z: number) => {
+      const k = `${x},${y},${z}`;
+      this.blockColors.delete(k);
+      this.blockRotations.delete(k);
+      this.openDoors.delete(k);
+      this.fountainStrengths.delete(k);
+    };
+
+    const pairY = block === 'wood_door' ? this.getDoorPairY(ix, iy, iz) : null;
+    this.setBlock(ix, iy, iz, 'air');
+    removeMeta(ix, iy, iz);
+    if (pairY !== null && this.getBlock(ix, pairY, iz) === 'wood_door') {
+      this.setBlock(ix, pairY, iz, 'air');
+      removeMeta(ix, pairY, iz);
+    }
+    if (block === 'water') {
+      this.waterDirty = true;
+      this.waterChangedThisTick = true;
+    }
+    const dropped = block as ItemType;
+    if (owner) {
+      this.addInventory(owner, dropped, 1);
+      this.pendingEvents.push({
+        type: 'mined',
+        playerId: owner.id,
+        x: ix,
+        y: iy,
+        z: iz,
+        block,
+        dropped,
+      });
+    }
   }
 
   private createPlayerPhysicsContext(): PlayerPhysicsContext {

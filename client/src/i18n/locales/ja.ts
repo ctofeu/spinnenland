@@ -152,6 +152,8 @@ const ja: TranslationDict = {
     volumeSfx: "効果音",
     volumeMusic: "クモの音楽",
     volumeAmbience: "水・環境音",
+    demoModeStart: "デモモード",
+    demoModeExit: "クリックしてデモを終了",
   },
 };
 

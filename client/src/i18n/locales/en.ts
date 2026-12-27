@@ -152,6 +152,8 @@ const en: TranslationDict = {
     volumeSfx: "Action sounds",
     volumeMusic: "Spider music",
     volumeAmbience: "Water & ambience",
+    demoModeStart: "Demo mode",
+    demoModeExit: "Click to exit demo",
   },
 };
 

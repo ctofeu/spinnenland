@@ -152,6 +152,8 @@ const hi: TranslationDict = {
     volumeSfx: "क्रिया ध्वनियाँ",
     volumeMusic: "मकड़ी संगीत",
     volumeAmbience: "पानी और वातावरण",
+    demoModeStart: "डेमो मोड",
+    demoModeExit: "डेमो बंद करने के लिए क्लिक करें",
   },
 };
 

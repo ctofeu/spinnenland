@@ -152,6 +152,8 @@ const vi: TranslationDict = {
     volumeSfx: "Âm thanh hành động",
     volumeMusic: "Nhạc nhện",
     volumeAmbience: "Nước & môi trường",
+    demoModeStart: "Chế độ demo",
+    demoModeExit: "Nhấn để thoát demo",
   },
 };
 

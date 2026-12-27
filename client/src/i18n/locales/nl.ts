@@ -152,6 +152,8 @@ const nl: TranslationDict = {
     volumeSfx: "Actiegeluiden",
     volumeMusic: "Spinnenmuziek",
     volumeAmbience: "Water & sfeer",
+    demoModeStart: "Demomodus",
+    demoModeExit: "Klik om de demo te sluiten",
   },
 };
 

@@ -152,6 +152,8 @@ const ar: TranslationDict = {
     volumeSfx: "أصوات الأفعال",
     volumeMusic: "موسيقى العناكب",
     volumeAmbience: "الماء والأجواء",
+    demoModeStart: "وضع العرض",
+    demoModeExit: "انقر لإنهاء العرض",
   },
 };
 

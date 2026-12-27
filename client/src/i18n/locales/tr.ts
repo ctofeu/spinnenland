@@ -152,6 +152,8 @@ const tr: TranslationDict = {
     volumeSfx: "Eylem sesleri",
     volumeMusic: "Örümcek müziği",
     volumeAmbience: "Su ve ortam",
+    demoModeStart: "Demo modu",
+    demoModeExit: "Demodan çıkmak için tıkla",
   },
 };
 

@@ -152,6 +152,8 @@ const ga: TranslationDict = {
     volumeSfx: "Fuaimeanna gnímh",
     volumeMusic: "Ceol na ndamhán alla",
     volumeAmbience: "Uisce agus atmaisféar",
+    demoModeStart: "Mód taispeána",
+    demoModeExit: "Cliceáil chun éirí as an taispeántas",
   },
 };
 

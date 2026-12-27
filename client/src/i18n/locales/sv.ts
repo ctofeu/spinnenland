@@ -152,6 +152,8 @@ const sv: TranslationDict = {
     volumeSfx: "Handlingsljud",
     volumeMusic: "Spindelmusik",
     volumeAmbience: "Vatten och stämning",
+    demoModeStart: "Demoläge",
+    demoModeExit: "Klicka för att avsluta demo",
   },
 };
 

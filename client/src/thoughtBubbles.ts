@@ -57,9 +57,25 @@ function drawThoughtCloudBase(ctx: CanvasRenderingContext2D, fillHex: string): v
   }
 }
 
+export type DemoIdeaKind =
+  | 'thinking'
+  | 'flower'
+  | 'spider'
+  | 'pet'
+  | 'bouquet'
+  | 'wood'
+  | 'house'
+  | 'paint'
+  | 'fountain'
+  | 'trampoline'
+  | 'balloon'
+  | 'night'
+  | 'cleanup';
+
 export class ThoughtBubbleFactory {
   private wantedTextures = new Map<SpiderColor, THREE.CanvasTexture>();
   private grumpyTexture: THREE.CanvasTexture | null = null;
+  private ideaTextures = new Map<DemoIdeaKind, THREE.CanvasTexture>();
 
   getWantedFlowerTexture(color: SpiderColor): THREE.CanvasTexture {
     const cached = this.wantedTextures.get(color);
@@ -233,6 +249,291 @@ export class ThoughtBubbleFactory {
     });
     const sprite = new THREE.Sprite(mat);
     sprite.renderOrder = 26;
+    sprite.center.set(0.5, 0.05);
+    return sprite;
+  }
+
+  getIdeaBubbleTexture(idea: DemoIdeaKind): THREE.CanvasTexture {
+    const cached = this.ideaTextures.get(idea);
+    if (cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 256, 256);
+
+    drawThoughtCloudBase(ctx, '#ffffff');
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    switch (idea) {
+      case 'thinking': {
+        ctx.fillStyle = '#7e57c2';
+        for (const ox of [94, 128, 162]) {
+          ctx.beginPath();
+          ctx.arc(ox, 96, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'flower': {
+        ctx.strokeStyle = '#43a047';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(128, 92);
+        ctx.lineTo(128, 138);
+        ctx.stroke();
+        ctx.fillStyle = '#ef5350';
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          ctx.beginPath();
+          ctx.arc(128 + Math.cos(a) * 19, 84 + Math.sin(a) * 19, 15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffeb3b';
+        ctx.beginPath();
+        ctx.arc(128, 84, 11, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'spider': {
+        ctx.strokeStyle = '#3b2f42';
+        ctx.lineWidth = 7;
+        for (const side of [-1, 1]) {
+          for (const dy of [-10, 4, 18]) {
+            ctx.beginPath();
+            ctx.moveTo(128 + side * 20, 96 + dy * 0.4);
+            ctx.lineTo(128 + side * 48, 88 + dy);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = '#ab47bc';
+        ctx.beginPath();
+        ctx.ellipse(128, 98, 28, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(118, 92, 6, 0, Math.PI * 2);
+        ctx.arc(138, 92, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1a1a1a';
+        ctx.beginPath();
+        ctx.arc(118, 92, 3, 0, Math.PI * 2);
+        ctx.arc(138, 92, 3, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'pet': {
+        ctx.fillStyle = '#ec407a';
+        ctx.beginPath();
+        ctx.moveTo(128, 128);
+        ctx.bezierCurveTo(80, 96, 86, 56, 128, 76);
+        ctx.bezierCurveTo(170, 56, 176, 96, 128, 128);
+        ctx.fill();
+        break;
+      }
+      case 'bouquet': {
+        ctx.fillStyle = '#4fc3f7';
+        ctx.strokeStyle = '#0288d1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(108, 96, 40, 44, 10);
+        ctx.fill();
+        ctx.stroke();
+        const cols = ['#ef5350', '#ffca28', '#42a5f5', '#ab47bc'];
+        const pts: [number, number][] = [
+          [104, 78],
+          [122, 64],
+          [142, 68],
+          [154, 84],
+        ];
+        cols.forEach((c, i) => {
+          ctx.fillStyle = c;
+          ctx.beginPath();
+          ctx.arc(pts[i][0], pts[i][1], 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff59d';
+          ctx.beginPath();
+          ctx.arc(pts[i][0], pts[i][1], 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        break;
+      }
+      case 'wood': {
+        ctx.fillStyle = '#8d5b32';
+        ctx.strokeStyle = '#5d3a1a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(86, 94, 84, 24, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.roundRect(94, 70, 72, 24, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#66bb6a';
+        ctx.beginPath();
+        ctx.arc(106, 66, 12, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'house': {
+        ctx.fillStyle = '#d4a373';
+        ctx.strokeStyle = '#6d4c41';
+        ctx.lineWidth = 5;
+        ctx.fillRect(96, 92, 64, 46);
+        ctx.strokeRect(96, 92, 64, 46);
+        ctx.fillStyle = '#ef5350';
+        ctx.beginPath();
+        ctx.moveTo(82, 94);
+        ctx.lineTo(128, 52);
+        ctx.lineTo(174, 94);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#5d4037';
+        ctx.fillRect(118, 110, 20, 28);
+        ctx.fillStyle = '#80deea';
+        ctx.fillRect(102, 102, 12, 12);
+        break;
+      }
+      case 'paint': {
+        ctx.fillStyle = '#ffb300';
+        ctx.strokeStyle = '#5d4037';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(98, 76, 60, 56, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ec407a';
+        ctx.beginPath();
+        ctx.ellipse(128, 76, 30, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'fountain': {
+        ctx.fillStyle = '#4fc3f7';
+        ctx.strokeStyle = '#0288d1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(128, 126, 44, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(128, 122);
+        ctx.quadraticCurveTo(100, 62, 86, 96);
+        ctx.moveTo(128, 122);
+        ctx.quadraticCurveTo(156, 62, 170, 96);
+        ctx.moveTo(128, 122);
+        ctx.lineTo(128, 58);
+        ctx.stroke();
+        break;
+      }
+      case 'trampoline': {
+        ctx.strokeStyle = '#3a2d22';
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(92, 106);
+        ctx.lineTo(92, 134);
+        ctx.moveTo(164, 106);
+        ctx.lineTo(164, 134);
+        ctx.stroke();
+        ctx.fillStyle = '#ce93d8';
+        ctx.strokeStyle = '#7e57c2';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(128, 104, 42, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ff7043';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(128, 86);
+        ctx.lineTo(128, 52);
+        ctx.moveTo(116, 64);
+        ctx.lineTo(128, 52);
+        ctx.lineTo(140, 64);
+        ctx.stroke();
+        break;
+      }
+      case 'balloon': {
+        ctx.strokeStyle = '#5d4037';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(128, 112);
+        ctx.lineTo(128, 134);
+        ctx.stroke();
+        ctx.fillStyle = '#9b8cff';
+        ctx.strokeStyle = '#5e35b1';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.ellipse(128, 80, 26, 32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#b97a45';
+        ctx.fillRect(118, 130, 20, 10);
+        break;
+      }
+      case 'night': {
+        ctx.fillStyle = '#5c6bc0';
+        ctx.beginPath();
+        ctx.arc(124, 96, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(138, 88, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffca28';
+        ctx.beginPath();
+        ctx.arc(154, 70, 7, 0, Math.PI * 2);
+        ctx.arc(166, 92, 5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'cleanup': {
+        // Cozy broom + green leaf sparkle
+        ctx.strokeStyle = '#8d6e63';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(156, 56);
+        ctx.lineTo(116, 108);
+        ctx.stroke();
+        ctx.fillStyle = '#ffca28';
+        ctx.strokeStyle = '#f57f17';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(108, 100);
+        ctx.lineTo(128, 114);
+        ctx.lineTo(110, 138);
+        ctx.lineTo(84, 122);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#66bb6a';
+        ctx.beginPath();
+        ctx.arc(156, 114, 12, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    this.ideaTextures.set(idea, tex);
+    return tex;
+  }
+
+  createPlayerIdeaBubble(idea: DemoIdeaKind): THREE.Sprite {
+    const mat = new THREE.SpriteMaterial({
+      map: this.getIdeaBubbleTexture(idea),
+      transparent: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 27;
     sprite.center.set(0.5, 0.05);
     return sprite;
   }

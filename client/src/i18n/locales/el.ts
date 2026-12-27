@@ -152,6 +152,8 @@ const el: TranslationDict = {
     volumeSfx: "Ήχοι δράσεων",
     volumeMusic: "Μουσική αραχνών",
     volumeAmbience: "Νερό & ατμόσφαιρα",
+    demoModeStart: "Λειτουργία επίδειξης",
+    demoModeExit: "Κλικ για έξοδο από την επίδειξη",
   },
 };
 

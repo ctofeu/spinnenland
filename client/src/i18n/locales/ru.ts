@@ -152,6 +152,8 @@ const ru: TranslationDict = {
     volumeSfx: "Звуки действий",
     volumeMusic: "Музыка пауков",
     volumeAmbience: "Вода и атмосфера",
+    demoModeStart: "Демо-режим",
+    demoModeExit: "Нажмите, чтобы выйти из демо",
   },
 };
 

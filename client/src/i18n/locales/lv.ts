@@ -152,6 +152,8 @@ const lv: TranslationDict = {
     volumeSfx: "Darbību skaņas",
     volumeMusic: "Zirnekļu mūzika",
     volumeAmbience: "Ūdens un atmosfēra",
+    demoModeStart: "Demo režīms",
+    demoModeExit: "Noklikšķini, lai izietu no demo",
   },
 };
 

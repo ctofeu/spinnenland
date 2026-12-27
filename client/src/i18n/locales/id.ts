@@ -152,6 +152,8 @@ const id: TranslationDict = {
     volumeSfx: "Suara aksi",
     volumeMusic: "Musik laba-laba",
     volumeAmbience: "Air & suasana",
+    demoModeStart: "Mode demo",
+    demoModeExit: "Klik untuk keluar dari demo",
   },
 };
 

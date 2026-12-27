@@ -152,6 +152,8 @@ const da: TranslationDict = {
     volumeSfx: "Handlingslyde",
     volumeMusic: "Edderkoppemusik",
     volumeAmbience: "Vand og stemning",
+    demoModeStart: "Demotilstand",
+    demoModeExit: "Klik for at afslutte demo",
   },
 };
 

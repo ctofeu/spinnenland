@@ -831,4 +831,70 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(Math.hypot(sp.x - (sx + 0.5), sp.z - (sz + 0.5))).toBeGreaterThan(1.0);
     expect(p).toBeDefined();
   });
+
+  it('fast-tracks bouquet gathering after 3 pets when owner has no flower vase', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const ws = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[ws.spiderColor!];
+    p.inventory[needed] = 1;
+    p.x = ws.x + 1;
+    p.y = ws.y;
+    p.z = ws.z;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: ws.id, flower: needed });
+    for (let i = 0; i < 30; i++) sim.tick(100);
+    expect(p.personalSpiderId).toBe(ws.id);
+
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    sim.enqueueCommand(p.id, { type: 'petSpider' });
+    for (let i = 0; i < 35; i++) sim.tick(100);
+    expect(sim.personalSpiders.get(ws.id)?.workState).toBe('bouquet_gathering');
+  });
+
+  it('summons nearby wild spiders to a placed flower_vase and dispatches cleanup only on man-made blocks', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    sim.setBlock(sx + 1, sy, sz, 'flower_vase');
+    sim.setBlock(sx + 2, sy, sz, 'wood_wall');
+    sim.setBlock(sx + 3, sy, sz, 'wood_wall');
+    const origGround = sim.getBlock(sx + 2, sy - 1, sz);
+
+    const spiders = Array.from(sim.worldSpiders.values());
+    spiders[0].x = sx + 5;
+    spiders[0].y = sim.findSurfaceY(sx + 5, sz);
+    spiders[0].z = sz + 0.5;
+    spiders[0].grumpyUntilDay = 0;
+
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: sx + 1.5,
+      y: sy,
+      z: sz + 0.5,
+      targetType: 'block',
+    });
+    sim.tick(100);
+    expect(spiders[0].wanderTarget).not.toBeNull();
+
+    sim.enqueueCommand(p.id, {
+      type: 'spiderCleanup',
+      targets: [
+        { x: sx + 2, y: sy, z: sz },
+        { x: sx + 3, y: sy, z: sz },
+        { x: sx + 2, y: sy - 1, z: sz }, // natural ground: MUST be ignored!
+      ],
+    });
+    for (let i = 0; i < 65; i++) sim.tick(100);
+    expect(sim.getBlock(sx + 2, sy, sz)).toBe('air');
+    expect(sim.getBlock(sx + 3, sy, sz)).toBe('air');
+    expect(sim.getBlock(sx + 2, sy - 1, sz)).toBe(origGround);
+    expect((p.inventory.wood_wall ?? 0)).toBeGreaterThanOrEqual(2);
+  });
 });

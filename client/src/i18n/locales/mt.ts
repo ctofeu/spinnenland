@@ -152,6 +152,8 @@ const mt: TranslationDict = {
     volumeSfx: "Ħsejjes tal-azzjonijiet",
     volumeMusic: "Mużika tal-brimb",
     volumeAmbience: "Ilma u atmosfera",
+    demoModeStart: "Modalità demo",
+    demoModeExit: "Ikklikkja biex toħroġ mid-demo",
   },
 };
 

@@ -152,6 +152,8 @@ const fi: TranslationDict = {
     volumeSfx: "Toimintoäänet",
     volumeMusic: "Hämähäkkimusiikki",
     volumeAmbience: "Vesi ja tunnelma",
+    demoModeStart: "Demotila",
+    demoModeExit: "Poistu demosta napsauttamalla",
   },
 };
 

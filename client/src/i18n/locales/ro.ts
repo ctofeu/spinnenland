@@ -152,6 +152,8 @@ const ro: TranslationDict = {
     volumeSfx: "Sunete de acțiune",
     volumeMusic: "Muzica păianjenilor",
     volumeAmbience: "Apă și ambianță",
+    demoModeStart: "Mod demo",
+    demoModeExit: "Apasă pentru a ieși din demo",
   },
 };
 

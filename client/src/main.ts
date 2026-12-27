@@ -373,6 +373,12 @@ async function bootstrap(): Promise<void> {
       await adapter.refreshSession();
       syncHud();
     },
+    onStartDemo() {
+      syncHud();
+    },
+    onExitDemo() {
+      syncHud();
+    },
     async onCleanupDisconnected() {
       await adapter.cleanupDisconnected();
       syncHud();
@@ -506,6 +512,7 @@ async function bootstrap(): Promise<void> {
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? true,
       dayTime: latestSnapshot?.dayTime ?? 0.15,
+      demoMode: false,
       bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),

@@ -152,6 +152,8 @@ const ko: TranslationDict = {
     volumeSfx: "효과음",
     volumeMusic: "거미 음악",
     volumeAmbience: "물 및 환경음",
+    demoModeStart: "데모 모드",
+    demoModeExit: "클릭하여 데모 종료",
   },
 };
 

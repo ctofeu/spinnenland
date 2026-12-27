@@ -152,6 +152,8 @@ const et: TranslationDict = {
     volumeSfx: "Tegevushelid",
     volumeMusic: "Ämblike muusika",
     volumeAmbience: "Vesi ja meeleolu",
+    demoModeStart: "Demorežiim",
+    demoModeExit: "Klõpsa demo lõpetamiseks",
   },
 };
 

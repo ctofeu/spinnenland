@@ -152,6 +152,8 @@ const hu: TranslationDict = {
     volumeSfx: "Művelethangok",
     volumeMusic: "Pókzene",
     volumeAmbience: "Víz és hangulat",
+    demoModeStart: "Demó mód",
+    demoModeExit: "Kattints a demóból kilépéshez",
   },
 };
 

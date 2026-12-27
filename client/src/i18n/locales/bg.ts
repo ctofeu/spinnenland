@@ -152,6 +152,8 @@ const bg: TranslationDict = {
     volumeSfx: "Звуци на действията",
     volumeMusic: "Музика на паяците",
     volumeAmbience: "Вода и атмосфера",
+    demoModeStart: "Демо режим",
+    demoModeExit: "Кликни за изход от демото",
   },
 };
 

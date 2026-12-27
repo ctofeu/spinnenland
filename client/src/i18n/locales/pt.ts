@@ -152,6 +152,8 @@ const pt: TranslationDict = {
     volumeSfx: "Sons de ação",
     volumeMusic: "Música das aranhas",
     volumeAmbience: "Água e ambiente",
+    demoModeStart: "Modo demo",
+    demoModeExit: "Clique para sair da demo",
   },
 };
 

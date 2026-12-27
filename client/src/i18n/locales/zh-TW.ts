@@ -152,6 +152,8 @@ const zhTW: TranslationDict = {
     volumeSfx: "操作音效",
     volumeMusic: "蜘蛛音樂",
     volumeAmbience: "水流與環境音",
+    demoModeStart: "展示模式",
+    demoModeExit: "點擊退出展示",
   },
 };
 

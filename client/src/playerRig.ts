@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FaceStyle, HatStyle, PlayerState } from '@shared/types';
 import { createMiniFlowerMesh } from './itemMeshes';
+import type { DemoIdeaKind } from './thoughtBubbles';
 
 export interface PlayerRig {
   group: THREE.Group;
@@ -30,6 +31,9 @@ export interface PlayerRig {
   lastTrickSeq?: number;
   trickStartSec?: number;
   lastLureStage?: string;
+  ideaBubble?: THREE.Sprite;
+  ideaKind?: DemoIdeaKind | null;
+  ideaShownAtSec?: number;
 }
 
 export function createPlayerRig(scene: THREE.Scene, p: PlayerState): PlayerRig {

@@ -152,6 +152,8 @@ const cs: TranslationDict = {
     volumeSfx: "Zvuky akcí",
     volumeMusic: "Hudba pavouků",
     volumeAmbience: "Voda a atmosféra",
+    demoModeStart: "Demo režim",
+    demoModeExit: "Klikni pro ukončení dema",
   },
 };
 

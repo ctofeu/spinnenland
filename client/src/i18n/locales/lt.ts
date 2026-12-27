@@ -152,6 +152,8 @@ const lt: TranslationDict = {
     volumeSfx: "Veiksmų garsai",
     volumeMusic: "Vorų muzika",
     volumeAmbience: "Vanduo ir atmosfera",
+    demoModeStart: "Demo režimas",
+    demoModeExit: "Spustelėkite demo išėjimui",
   },
 };
 

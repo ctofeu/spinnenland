@@ -254,6 +254,9 @@ export interface WorldSpider extends SpiderBase {
   wanderPauseMs?: number;
   grumpyUntilDay?: number;
   nocturnal?: boolean;
+  cleanupQueue?: IntVec3[];
+  cleanupOwnerId?: string | null;
+  cleanupWorkMs?: number;
 }
 
 export interface BoomerangProjectile {
@@ -399,7 +402,8 @@ export type ClientCommand =
   | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }
   | { type: 'throwBoomerang'; dirX: number; dirY: number; dirZ: number }
   | { type: 'collectBalloon'; balloonId: string }
-  | { type: 'setBedtimeMode'; dusks: 0 | 1 | 2 };
+  | { type: 'setBedtimeMode'; dusks: 0 | 1 | 2 }
+  | { type: 'spiderCleanup'; targets: IntVec3[] };
 
 export type SimEvent =
   | { type: 'placed'; playerId: string; x: number; y: number; z: number; block: BlockType; pillarLift: boolean }

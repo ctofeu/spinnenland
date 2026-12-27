@@ -58,7 +58,22 @@ export interface SpiderSystemContext {
   addInventory: (player: PlayerState, item: ItemType, delta: number) => void;
   showWorldSpiderWantedFlower: (player: PlayerState, ws: WorldSpider) => void;
   scheduleUnsupportedLeaves: (cx: number, cy: number, cz: number) => number;
+  clearCleanupBlock: (owner: PlayerState | null, x: number, y: number, z: number) => void;
 }
+
+export const CLEANUP_ALLOWED_BLOCKS: ReadonlySet<BlockType> = new Set([
+  'wood_wall',
+  'wood_window',
+  'wood_door',
+  'wood_stairs',
+  'wood',
+  'ladder',
+  'web_trampoline',
+  'water',
+  'sleeping_bag',
+  'firefly_lamp',
+  'rope',
+]);
 
 export function isSpiderClimbableWall(block: BlockType): boolean {
   return isSolidBlock(block) && block !== 'cloud' && block !== 'leaves';
@@ -984,12 +999,16 @@ export function updatePersonalSpider(
     return;
   }
 
-  // Start autonomous 4-flower bouquet surprise if petted & idle for a while!
+  // Start autonomous 4-flower bouquet surprise if petted & idle for a while
+  // (fast-tracked to 2.5 s after 3+ affectionate pets when owner has no vase yet!)
+  const petCount = spider.petCount ?? 0;
+  const bouquetDelay =
+    petCount >= 3 && (owner.inventory.flower_vase ?? 0) === 0 ? 2500 : BOUQUET_IDLE_DELAY_MS;
   if (
     !spider.loopWork &&
     !owner.ridingBalloonId &&
-    (spider.petCount ?? 0) >= 1 &&
-    ctx.simTimeMs - (spider.idleSinceMs ?? 0) >= BOUQUET_IDLE_DELAY_MS
+    petCount >= 1 &&
+    ctx.simTimeMs - (spider.idleSinceMs ?? 0) >= bouquetDelay
   ) {
     spider.workState = 'bouquet_gathering';
     spider.bouquetStage = 'flower_red';
@@ -1080,6 +1099,54 @@ export function updateWorldSpider(
       }
       return;
     }
+  }
+
+  // Cooperative cleanup task: wild spiders summoned by a bouquet help dismantle man-made blocks!
+  if (spider.cleanupQueue && spider.cleanupQueue.length > 0 && !spider.nocturnal) {
+    while (spider.cleanupQueue.length > 0) {
+      const next = spider.cleanupQueue[0];
+      const blk = ctx.getBlock(next.x, next.y, next.z);
+      if (blk === 'air' || !CLEANUP_ALLOWED_BLOCKS.has(blk)) {
+        spider.cleanupQueue.shift();
+        spider.cleanupWorkMs = 0;
+        continue;
+      }
+      break;
+    }
+    if (spider.cleanupQueue.length === 0) {
+      spider.cleanupOwnerId = null;
+      spider.cleanupWorkMs = 0;
+      spider.wanderPauseMs = 900;
+      return;
+    }
+    const target = spider.cleanupQueue[0];
+    const tx = target.x + 0.5;
+    const tz = target.z + 0.5;
+    const dist = Math.hypot(tx - spider.x, tz - spider.z);
+    if (dist <= 1.65 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+      spider.yaw = Math.atan2(tx - spider.x, tz - spider.z);
+      spider.y = ctx.getSpiderSupportY(spider.x, spider.y, spider.z);
+      spider.cleanupWorkMs = (spider.cleanupWorkMs ?? 0) + dtMs;
+      if (spider.cleanupWorkMs >= 650) {
+        spider.cleanupWorkMs = 0;
+        spider.cleanupQueue.shift();
+        const owner = spider.cleanupOwnerId ? ctx.players.get(spider.cleanupOwnerId) ?? null : null;
+        ctx.clearCleanupBlock(owner, target.x, target.y, target.z);
+      }
+      return;
+    }
+    const res = stepSpiderSmart(ctx, spider, tx, tz, 2.5, dtMs, dtSec);
+    if (res.stuck) {
+      // Allow spiders to clear an unreachable man-made block gracefully if totally blocked
+      spider.cleanupWorkMs = (spider.cleanupWorkMs ?? 0) + dtMs;
+      if (spider.cleanupWorkMs >= 900) {
+        spider.cleanupWorkMs = 0;
+        spider.cleanupQueue.shift();
+        const owner = spider.cleanupOwnerId ? ctx.players.get(spider.cleanupOwnerId) ?? null : null;
+        ctx.clearCleanupBlock(owner, target.x, target.y, target.z);
+      }
+    }
+    return;
   }
 
   // Finish active vertical climb or silk rappel even during pauses

@@ -75,6 +75,8 @@ export interface HudCallbacks {
   getVolumes(): VolumeSettings;
   onSetVolume(channel: AudioChannel, value: number): void;
   onOpenQr(): void;
+  onStartDemo(): void;
+  onExitDemo(): void;
   onCleanupDisconnected(): void;
   onNewWorld(opts: {
     seed: number;
@@ -124,6 +126,7 @@ export interface HudRenderState {
   walkableClouds: boolean;
   nightMode?: boolean;
   dayTime?: number;
+  demoMode?: boolean;
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
@@ -168,6 +171,8 @@ export class HudUI {
   private lastInventory: Partial<Record<ItemType, number>> = {};
   private hasSeenInventory = false;
 
+  private topRowEl!: HTMLDivElement;
+  private bottomRowEl!: HTMLDivElement;
   private dayNightDialEl!: HTMLDivElement;
   private dayNightHandEl!: SVGLineElement;
   private chasmChip!: HTMLDivElement;
@@ -315,6 +320,7 @@ export class HudUI {
     // TOP ROW
     const topRow = document.createElement('div');
     topRow.className = 'hud-row';
+    this.topRowEl = topRow;
 
     const topLeft = document.createElement('div');
     topLeft.className = 'hud-group';
@@ -534,6 +540,7 @@ export class HudUI {
     // BOTTOM BAR: [BuildDown?] [Hotbar items | PaintBar | TrampolineBar]
     const bottomRow = document.createElement('div');
     bottomRow.className = 'hud-bottom-wrap';
+    this.bottomRowEl = bottomRow;
 
     const modeGroup = document.createElement('div');
     modeGroup.className = 'hud-group hidden';
@@ -809,7 +816,10 @@ export class HudUI {
       bindTooltip: (el, getText) => this.bindTooltip(el, getText),
       bindText: (el, getText) => this.bindText(el, getText),
     };
-    this.qrModal = new QrModalController(this.root, domHelpers);
+    this.qrModal = new QrModalController(this.root, domHelpers, {
+      onStartDemo: () => this.cb.onStartDemo(),
+      onExitDemo: () => this.cb.onExitDemo(),
+    });
     this.infoModal = new InfoModalController(this.root, domHelpers, {
       onNewWorld: (opts) => this.cb.onNewWorld(opts),
       onSetBedtimeMode: (dusks) => this.cb.onSetBedtimeMode(dusks),
@@ -1371,6 +1381,22 @@ export class HudUI {
         this.bedtimeBadgeBtn,
         t('bedtimeArmedTooltip', { count: state.bedtime.dusksRemaining })
       );
+    }
+
+    // Demo Mode: hide all HUD menus & keep only the scannable QR code in top-right!
+    const inDemo = Boolean(state.demoMode);
+    this.topRowEl.classList.toggle('hidden', inDemo);
+    this.bottomRowEl.classList.toggle('hidden', inDemo);
+    this.qrModal.setDemoCornerVisible(inDemo);
+    if (inDemo) {
+      this.closeModals();
+      this.chasmChip.classList.add('hidden');
+      this.figureArrows.classList.add('hidden');
+      this.crosshairEl.classList.add('hidden');
+      if (state.roomCode) {
+        this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl);
+      }
+      return;
     }
 
     // Chasm edge indicator
