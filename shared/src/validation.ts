@@ -41,7 +41,13 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
 
   switch (o.type) {
     case 'moveTo':
-      return isFiniteNum(o.x) && isFiniteNum(o.y) && isFiniteNum(o.z);
+      return (
+        isFiniteNum(o.x) &&
+        isFiniteNum(o.y) &&
+        isFiniteNum(o.z) &&
+        isOptFiniteNum(o.speedScale) &&
+        isOptBool(o.avoidChasms)
+      );
     case 'stopMove':
     case 'dismountBalloon':
     case 'callSpider':
@@ -133,6 +139,19 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
       return isNonEmptyStr(o.balloonId);
     case 'setBedtimeMode':
       return o.dusks === 0 || o.dusks === 1 || o.dusks === 2;
+    case 'spiderCleanup':
+      return (
+        Array.isArray(o.targets) &&
+        o.targets.length <= 200 &&
+        o.targets.every(
+          (t) =>
+            t &&
+            typeof t === 'object' &&
+            isFiniteNum((t as Record<string, unknown>).x) &&
+            isFiniteNum((t as Record<string, unknown>).y) &&
+            isFiniteNum((t as Record<string, unknown>).z)
+        )
+      );
     default:
       return false;
   }

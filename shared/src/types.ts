@@ -356,7 +356,7 @@ export interface PlacementCheckResult {
 }
 
 export type ClientCommand =
-  | { type: 'moveTo'; x: number; y: number; z: number }
+  | { type: 'moveTo'; x: number; y: number; z: number; speedScale?: number; avoidChasms?: boolean }
   | { type: 'stopMove' }
   | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean }

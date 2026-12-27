@@ -35,6 +35,7 @@ export interface PlayerPhysicsContext {
   blockRotations: Map<string, number>;
   moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }>;
   movePathByPlayer: Map<string, { x: number; y: number; z: number }[]>;
+  moveOptsByPlayer: Map<string, { speedScale: number; avoidChasms: boolean }>;
   move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>;
   flightVelByPlayer: Map<string, { vx: number; vy: number; vz: number }>;
   jumpDirByPlayer: Map<string, { x: number; z: number }>;
@@ -80,11 +81,18 @@ function findLocalPlayerPath(
   const sx = Math.floor(startX);
   const sy = Math.max(1, Math.floor(startY + 0.05));
   const sz = Math.floor(startZ);
-  const gx = Math.floor(goalX);
-  const gz = Math.floor(goalZ);
+  let gx = Math.floor(goalX);
+  let gz = Math.floor(goalZ);
 
-  const maxRadius = 14;
-  const maxExpansions = 180;
+  const maxRadius = 22;
+  const maxExpansions = 420;
+  // Project distant goals onto an intermediate sub-goal within the local search radius
+  const rawGoalDist = Math.hypot(gx - sx, gz - sz);
+  if (rawGoalDist > maxRadius - 2) {
+    const scale = 18 / rawGoalDist;
+    gx = Math.max(1, Math.min(ctx.worldWidthX - 2, Math.round(sx + (gx - sx) * scale)));
+    gz = Math.max(1, Math.min(ctx.worldWidthZ - 2, Math.round(sz + (gz - sz) * scale)));
+  }
   const keyOf = (x: number, z: number) => `${x},${z}`;
 
   const resolveWalkableY = (nx: number, fromY: number, nz: number): number | null => {
@@ -173,7 +181,7 @@ function findLocalPlayerPath(
       goalNode = cur;
       break;
     }
-    if (curKey !== startKey && distGoal < bestFallbackDist && distGoal <= 1.6) {
+    if (curKey !== startKey && distGoal < bestFallbackDist && distGoal < Math.hypot(gx - sx, gz - sz) - 0.5) {
       bestFallbackDist = distGoal;
       bestFallback = cur;
     }
@@ -742,11 +750,14 @@ export function updatePlayerPhysics(
       }
       return;
     }
+    const moveOpts = ctx.moveOptsByPlayer.get(player.id);
+    const scale = moveOpts ? Math.max(0.35, Math.min(1.0, moveOpts.speedScale)) : 1.0;
     dirX = dx / dist;
     dirZ = dz / dist;
-    stepDist = Math.min(stepDist, dist);
+    stepDist = Math.min(stepDist * scale, dist);
   } else {
     ctx.movePathByPlayer.delete(player.id);
+    ctx.moveOptsByPlayer.delete(player.id);
     player.moving = false;
     if (
       !ctx.hasFloorAt(player.x, player.y, player.z) &&
@@ -791,12 +802,13 @@ export function updatePlayerPhysics(
       player.moving = true;
       return;
     }
+    const minSlide = Math.max(0.012, stepDist * 0.35);
     const canSlideX =
-      Math.abs(nx - player.x) > 0.001 &&
+      Math.abs(nx - player.x) >= minSlide &&
       !ctx.isColumnBlocked(nx, player.y, player.z) &&
       ctx.hasFloorAt(nx, player.y, player.z);
     const canSlideZ =
-      Math.abs(nz - player.z) > 0.001 &&
+      Math.abs(nz - player.z) >= minSlide &&
       !ctx.isColumnBlocked(player.x, player.y, nz) &&
       ctx.hasFloorAt(player.x, player.y, nz);
     if (canSlideX) {
@@ -865,6 +877,27 @@ export function updatePlayerPhysics(
     player.atChasmEdge = false;
     player.moving = true;
   } else {
+    // Allow automatic A* detour around chasms/cliffs when requested or walking long distances
+    const opts = ctx.moveOptsByPlayer.get(player.id);
+    const remainDist = player.moveTarget
+      ? Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z)
+      : 0;
+    if (!heldDir && player.moveTarget && (opts?.avoidChasms || remainDist > 6.5)) {
+      const detour = findLocalPlayerPath(
+        ctx,
+        player.x,
+        player.y,
+        player.z,
+        player.moveTarget.x,
+        player.moveTarget.z
+      );
+      if (detour && detour.length > 0) {
+        ctx.movePathByPlayer.set(player.id, detour);
+        player.atChasmEdge = false;
+        player.moving = true;
+        return;
+      }
+    }
     player.moveTarget = null;
     ctx.movePathByPlayer.delete(player.id);
     player.moving = false;

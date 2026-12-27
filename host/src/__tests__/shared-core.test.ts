@@ -581,6 +581,62 @@ describe('WorldSimulation Core & Movement', () => {
     expect(Math.hypot(p.x - (sx + 4.5), p.z - (sz + 0.5))).toBeLessThan(1.0);
   });
 
+  it('detours around deep chasms when avoidChasms is enabled and respects speedScale', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Flat arena with a 3-wide deep chasm right in front (bridge exists around z ± 2)
+    for (let dx = -2; dx <= 6; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        sim.setBlock(sx + dx, sy, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 1, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 2, sz + dz, 'air');
+      }
+    }
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(sx + 2, sy - 1, sz + dz, 'air');
+      sim.setBlock(sx + 2, sy - 2, sz + dz, 'air');
+      sim.setBlock(sx + 2, sy - 3, sz + dz, 'stone');
+    }
+
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    sim.enqueueCommand(p.id, {
+      type: 'moveTo',
+      x: sx + 4.5,
+      y: sy,
+      z: sz + 0.5,
+      avoidChasms: true,
+      speedScale: 0.55,
+    });
+    for (let i = 0; i < 200; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeGreaterThan(sx + 3.6);
+    expect(Math.hypot(p.x - (sx + 4.5), p.z - (sz + 0.5))).toBeLessThan(1.0);
+
+    // Verify speedScale: 0.5 walks noticeably slower than 1.0
+    p.x = sx - 1.5;
+    p.y = sy;
+    p.z = sz + 3.5;
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 5.5, y: sy, z: sz + 3.5, speedScale: 0.5 });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    const slowDist = p.x - (sx - 1.5);
+
+    p.x = sx - 1.5;
+    p.y = sy;
+    p.z = sz + 3.5;
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 5.5, y: sy, z: sz + 3.5, speedScale: 1.0 });
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    const fastDist = p.x - (sx - 1.5);
+    expect(slowDist).toBeLessThan(fastDist * 0.7);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());
