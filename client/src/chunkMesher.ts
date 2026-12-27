@@ -519,7 +519,30 @@ export class ChunkMesher {
           };
 
           if (block === 'wood_wall') {
-            pushBox('woodWall', 0, 0, 0.32, 1, 1, 0.68);
+            const connectsWall = (nb: BlockType): boolean =>
+              nb === 'wood_wall' ||
+              nb === 'wood_window' ||
+              nb === 'wood_door' ||
+              nb === 'wood' ||
+              nb === 'stone' ||
+              nb === 'dirt' ||
+              nb === 'grass' ||
+              nb === 'sand' ||
+              nb === 'wood_stairs';
+            // Standalone wood_wall renders as a sleek column/pillar; wings connect automatically to neighbors!
+            pushBox('woodWall', 0.32, 0, 0.32, 0.68, 1, 0.68);
+            if (connectsWall(this.getBlock(x + 1, y, z))) {
+              pushBox('woodWall', 0.68, 0, 0.34, 1, 1, 0.66);
+            }
+            if (connectsWall(this.getBlock(x - 1, y, z))) {
+              pushBox('woodWall', 0, 0, 0.34, 0.32, 1, 0.66);
+            }
+            if (connectsWall(this.getBlock(x, y, z + 1))) {
+              pushBox('woodWall', 0.34, 0, 0.68, 0.66, 1, 1);
+            }
+            if (connectsWall(this.getBlock(x, y, z - 1))) {
+              pushBox('woodWall', 0.34, 0, 0, 0.66, 1, 0.32);
+            }
             continue;
           }
 
