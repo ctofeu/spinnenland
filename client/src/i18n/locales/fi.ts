@@ -78,6 +78,8 @@ const fi: TranslationDict = {
     callSpiderHave: 'Kutsu hämähäkkisi (klikkaa 3D:ssä käskyihin)',
     muteOff: 'Mykistä ääni',
     muteOn: 'Laita ääni päälle',
+    musicMuteOff: 'Mykistä musiikki ja vesi',
+    musicMuteOn: 'Ota musiikki ja vesi käyttöön',
     saveWorld: 'Tallenna maailma (.spinnenland.json)',
     loadWorld: 'Lataa maailma (.spinnenland.json)',
     inviteLocal: 'Kutsu kavereita (avaa selainhuone QR-koodilla)',

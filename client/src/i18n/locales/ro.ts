@@ -78,6 +78,8 @@ const ro: TranslationDict = {
     callSpiderHave: 'Cheamă păianjenul (clic în 3D pentru comenzi)',
     muteOff: 'Oprește sunetul',
     muteOn: 'Pornește sunetul',
+    musicMuteOff: 'Oprește muzica și apa',
+    musicMuteOn: 'Pornește muzica și apa',
     saveWorld: 'Salvează lumea (.spinnenland.json)',
     loadWorld: 'Încarcă lumea (.spinnenland.json)',
     inviteLocal: 'Invită prieteni (cameră browser cu cod QR)',

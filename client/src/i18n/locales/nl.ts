@@ -78,6 +78,8 @@ const nl: TranslationDict = {
     callSpiderHave: 'Roep je spin (klik in 3D voor opdrachten)',
     muteOff: 'Geluid uit',
     muteOn: 'Geluid aan',
+    musicMuteOff: 'Muziek en water dempen',
+    musicMuteOn: 'Muziek en water aanzetten',
     saveWorld: 'Wereld opslaan (.spinnenland.json)',
     loadWorld: 'Wereld laden (.spinnenland.json)',
     inviteLocal: 'Vrienden uitnodigen (browserkamer met QR-code openen)',

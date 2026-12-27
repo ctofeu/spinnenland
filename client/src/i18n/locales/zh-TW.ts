@@ -78,6 +78,8 @@ const zhTW: TranslationDict = {
     callSpiderHave: '呼喚你的蜘蛛（在3D中點擊下達指令）',
     muteOff: '靜音',
     muteOn: '開啟聲音',
+    musicMuteOff: '關閉音樂與水聲',
+    musicMuteOn: '開啟音樂與水聲',
     saveWorld: '儲存世界 (.spinnenland.json)',
     loadWorld: '載入世界 (.spinnenland.json)',
     inviteLocal: '邀請朋友（建立附 QR Code 的瀏覽器房間）',

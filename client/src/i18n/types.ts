@@ -103,6 +103,8 @@ export interface TranslationUi {
   callSpiderHave: string;
   muteOff: string;
   muteOn: string;
+  musicMuteOff: string;
+  musicMuteOn: string;
   saveWorld: string;
   loadWorld: string;
   inviteLocal: string;

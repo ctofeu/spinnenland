@@ -78,6 +78,8 @@ const it: TranslationDict = {
     callSpiderHave: 'Chiama il tuo ragno (cliccalo in 3D per i comandi)',
     muteOff: 'Disattiva audio',
     muteOn: 'Attiva audio',
+    musicMuteOff: 'Disattiva musica e acqua',
+    musicMuteOn: 'Attiva musica e acqua',
     saveWorld: 'Salva mondo (.spinnenland.json)',
     loadWorld: 'Carica mondo (.spinnenland.json)',
     inviteLocal: 'Invita amici (apri stanza browser con QR code)',

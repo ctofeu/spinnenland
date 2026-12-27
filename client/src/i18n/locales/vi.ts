@@ -78,6 +78,8 @@ const vi: TranslationDict = {
     callSpiderHave: 'Gọi nhện của bạn (nhấn 3D để giao việc)',
     muteOff: 'Tắt tiếng',
     muteOn: 'Bật tiếng',
+    musicMuteOff: 'Tắt nhạc và tiếng nước',
+    musicMuteOn: 'Bật nhạc và tiếng nước',
     saveWorld: 'Lưu thế giới (.spinnenland.json)',
     loadWorld: 'Tải thế giới (.spinnenland.json)',
     inviteLocal: 'Mời bạn (mở phòng trình duyệt có mã QR)',

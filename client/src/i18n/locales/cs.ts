@@ -78,6 +78,8 @@ const cs: TranslationDict = {
     callSpiderHave: 'Zavolat svého pavouka (klikni ve 3D pro příkazy)',
     muteOff: 'Ztlumit zvuk',
     muteOn: 'Zapnout zvuk',
+    musicMuteOff: 'Ztlumit hudbu a vodu',
+    musicMuteOn: 'Zapnout hudbu a vodu',
     saveWorld: 'Uložit svět (.spinnenland.json)',
     loadWorld: 'Načíst svět (.spinnenland.json)',
     inviteLocal: 'Pozvat přátele (otevřít místnost s QR kódem)',

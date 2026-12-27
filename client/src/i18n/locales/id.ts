@@ -78,6 +78,8 @@ const id: TranslationDict = {
     callSpiderHave: 'Panggil laba-labamu (klik 3D untuk perintah)',
     muteOff: 'Matikan suara',
     muteOn: 'Nyalakan suara',
+    musicMuteOff: 'Bisukan musik & air',
+    musicMuteOn: 'Nyalakan musik & air',
     saveWorld: 'Simpan dunia (.spinnenland.json)',
     loadWorld: 'Muat dunia (.spinnenland.json)',
     inviteLocal: 'Ajak teman (buka ruang browser dengan QR)',

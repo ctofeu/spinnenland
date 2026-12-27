@@ -78,6 +78,8 @@ const ko: TranslationDict = {
     callSpiderHave: '내 거미 부르기 (3D에서 클릭해 명령)',
     muteOff: '소리 끄기',
     muteOn: '소리 켜기',
+    musicMuteOff: '음악 및 물소리 끄기',
+    musicMuteOn: '음악 및 물소리 켜기',
     saveWorld: '월드 저장 (.spinnenland.json)',
     loadWorld: '월드 불러오기 (.spinnenland.json)',
     inviteLocal: '친구 초대 (QR 코드 브라우저 방 열기)',

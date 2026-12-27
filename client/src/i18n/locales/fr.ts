@@ -78,6 +78,8 @@ const fr: TranslationDict = {
     callSpiderHave: 'Appeler ton araignée (clique dessus en 3D pour les ordres)',
     muteOff: 'Couper le son',
     muteOn: 'Activer le son',
+    musicMuteOff: 'Couper la musique et l’eau',
+    musicMuteOn: 'Activer la musique et l’eau',
     saveWorld: 'Sauvegarder le monde (.spinnenland.json)',
     loadWorld: 'Charger le monde (.spinnenland.json)',
     inviteLocal: 'Inviter des amis (ouvrir un salon navigateur avec QR code)',

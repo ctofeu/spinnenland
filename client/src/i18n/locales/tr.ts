@@ -78,6 +78,8 @@ const tr: TranslationDict = {
     callSpiderHave: 'Örümceğini çağır (komutlar için 3D’de tıkla)',
     muteOff: 'Sesi kapat',
     muteOn: 'Sesi aç',
+    musicMuteOff: 'Müzik ve suyu kapat',
+    musicMuteOn: 'Müzik ve suyu aç',
     saveWorld: 'Dünyayı kaydet (.spinnenland.json)',
     loadWorld: 'Dünyayı yükle (.spinnenland.json)',
     inviteLocal: 'Arkadaş davet et (QR kodlu tarayıcı odası aç)',

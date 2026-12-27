@@ -78,6 +78,8 @@ const sl: TranslationDict = {
     callSpiderHave: 'Pokliči svojega pajka (klik v 3D za ukaze)',
     muteOff: 'Izklopi zvok',
     muteOn: 'Vklopi zvok',
+    musicMuteOff: 'Izklopi glasbo in vodo',
+    musicMuteOn: 'Vklopi glasbo in vodo',
     saveWorld: 'Shrani svet (.spinnenland.json)',
     loadWorld: 'Naloži svet (.spinnenland.json)',
     inviteLocal: 'Povabi prijatelje (odpri sobo v brskalniku s QR)',

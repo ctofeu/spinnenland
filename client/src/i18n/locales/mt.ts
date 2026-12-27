@@ -78,6 +78,8 @@ const mt: TranslationDict = {
     callSpiderHave: 'Sejjaħ lill-brimba tiegħek (ikklikkja fi 3D)',
     muteOff: 'Itfi l-ħoss',
     muteOn: 'Ixgħel il-ħoss',
+    musicMuteOff: 'Issikket il-mużika u l-ilma',
+    musicMuteOn: 'Ixgħel il-mużika u l-ilma',
     saveWorld: 'Issejvja d-dinja (.spinnenland.json)',
     loadWorld: 'Ittella’ d-dinja (.spinnenland.json)',
     inviteLocal: 'Stieden ħbieb (kamra fil-browser bil-QR)',

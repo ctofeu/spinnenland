@@ -78,6 +78,8 @@ const el: TranslationDict = {
     callSpiderHave: 'Κάλεσε την αράχνη σου (κλικ σε 3D για εντολές)',
     muteOff: 'Σίγαση ήχου',
     muteOn: 'Ενεργοποίηση ήχου',
+    musicMuteOff: 'Σίγαση μουσικής & νερού',
+    musicMuteOn: 'Ενεργοποίηση μουσικής & νερού',
     saveWorld: 'Αποθήκευση κόσμου (.spinnenland.json)',
     loadWorld: 'Φόρτωση κόσμου (.spinnenland.json)',
     inviteLocal: 'Πρόσκληση φίλων (δωμάτιο με QR)',

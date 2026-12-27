@@ -51,10 +51,15 @@ export class SoundFX {
   private spiderGridAccumSec = 0;
   private globalBeatStep = 0;
   private spiderVoices = new Map<string, SpiderVoiceState>();
-  muted = false;
+  sfxMuted = false;
+  ambientMuted = false;
+
+  get muted(): boolean {
+    return this.sfxMuted && this.ambientMuted;
+  }
 
   unlock(): void {
-    if (this.muted) return;
+    if (this.sfxMuted && this.ambientMuted) return;
     if (!this.ctx && typeof AudioContext !== 'undefined') {
       this.ctx = new AudioContext();
     }
@@ -64,10 +69,19 @@ export class SoundFX {
     this.ensureAmbientNodes();
   }
 
-  setMuted(muted: boolean): void {
-    this.muted = muted;
-    if (this.fountainGain && this.ctx) {
+  setSfxMuted(muted: boolean): void {
+    this.sfxMuted = muted;
+    if (!muted) {
+      this.unlock();
+    }
+  }
+
+  setAmbientMuted(muted: boolean): void {
+    this.ambientMuted = muted;
+    if (muted && this.fountainGain && this.ctx) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+    } else if (!muted) {
+      this.unlock();
     }
   }
 
@@ -116,8 +130,15 @@ export class SoundFX {
     this.fountainGain = gain;
   }
 
-  private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, gainVal = 0.08): void {
-    if (this.muted || !this.ctx || gainVal <= 0.001) return;
+  private tone(
+    freq: number,
+    endFreq: number,
+    dur: number,
+    type: OscillatorType,
+    gainVal = 0.08,
+    channel: 'sfx' | 'ambient' = 'sfx'
+  ): void {
+    if ((channel === 'sfx' ? this.sfxMuted : this.ambientMuted) || !this.ctx || gainVal <= 0.001) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -137,9 +158,10 @@ export class SoundFX {
     filterFreq: number,
     filterQ: number,
     filterType: BiquadFilterType,
-    gainVal: number
+    gainVal: number,
+    channel: 'sfx' | 'ambient' = 'sfx'
   ): void {
-    if (this.muted || !this.ctx || gainVal <= 0.001) return;
+    if ((channel === 'sfx' ? this.sfxMuted : this.ambientMuted) || !this.ctx || gainVal <= 0.001) return;
     const buf = this.ensureNoiseBuffer();
     if (!buf) return;
     const now = this.ctx.currentTime;
@@ -163,7 +185,7 @@ export class SoundFX {
   }
 
   playBlockSound(kind: 'mine' | 'place', block: BlockType, volume = 1): void {
-    if (volume <= 0.02 || this.muted || !this.ctx) return;
+    if (volume <= 0.02 || this.sfxMuted || !this.ctx) return;
     const v = Math.max(0, Math.min(1, volume));
     const isPlace = kind === 'place';
 
@@ -218,7 +240,7 @@ export class SoundFX {
     this.ensureAmbientNodes();
     if (!this.fountainGain || !this.fountainFilter) return;
 
-    if (this.muted || !listenerPos || fountains.length === 0) {
+    if (this.ambientMuted || !listenerPos || fountains.length === 0) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.16);
       return;
     }
@@ -247,7 +269,7 @@ export class SoundFX {
       if (this.nextDropCooldownSec <= 0) {
         this.nextDropCooldownSec = 0.25 + Math.random() * 0.3;
         const fStart = 580 + Math.random() * 400;
-        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel));
+        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel), 'ambient');
       }
     }
   }
@@ -258,7 +280,7 @@ export class SoundFX {
     timbre: 'yellow' | 'red' | 'blue',
     gainVal: number
   ): void {
-    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
+    if (this.ambientMuted || !this.ctx || gainVal <= 0.0008) return;
     const now = this.ctx.currentTime;
 
     const osc1 = this.ctx.createOscillator();
@@ -281,7 +303,7 @@ export class SoundFX {
       filter.Q.value = 0.7;
       lfo.frequency.value = 4.8;
       lfoGain.gain.value = freq * 0.006;
-      this.noiseBurst(0.028, 1900, 1.8, 'bandpass', gainVal * 0.18);
+      this.noiseBurst(0.028, 1900, 1.8, 'bandpass', gainVal * 0.18, 'ambient');
     } else if (timbre === 'red') {
       // Warm woody marimba / cello-alto
       osc1.type = 'triangle';
@@ -332,7 +354,7 @@ export class SoundFX {
   }
 
   private beatboxHit(kind: 'kick' | 'hat' | 'pop' | 'bup', gainVal: number): void {
-    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
+    if (this.ambientMuted || !this.ctx || gainVal <= 0.0008) return;
     if (kind === 'kick') {
       // Soft muted mouth-kick ("bm")
       const now = this.ctx.currentTime;
@@ -353,20 +375,20 @@ export class SoundFX {
       osc.stop(now + 0.12);
     } else if (kind === 'hat') {
       // Quiet airy mouth brush ("ts")
-      this.noiseBurst(0.045, 4800, 1.4, 'highpass', gainVal * 0.42);
+      this.noiseBurst(0.045, 4800, 1.4, 'highpass', gainVal * 0.42, 'ambient');
     } else if (kind === 'bup') {
       // Warm short vocal bass-pop ("bup" in F-major tonic/fifth)
       const freq = Math.random() < 0.65 ? 174.61 : 261.63;
-      this.tone(freq * 1.18, freq * 0.96, 0.11, 'sine', gainVal * 0.72);
+      this.tone(freq * 1.18, freq * 0.96, 0.11, 'sine', gainVal * 0.72, 'ambient');
     } else {
       // Gentle tongue pop ("pk")
-      this.noiseBurst(0.032, 1250, 3.6, 'bandpass', gainVal * 0.65);
+      this.noiseBurst(0.032, 1250, 3.6, 'bandpass', gainVal * 0.65, 'ambient');
     }
   }
 
   /** Soft, soothing nocturnal purring-coo paired with a delicate cricket micro-chirp ("gurrendes Zirpen"). */
   private glowCooChirp(gainVal: number): void {
-    if (this.muted || !this.ctx || gainVal <= 0.0005) return;
+    if (this.ambientMuted || !this.ctx || gainVal <= 0.0005) return;
     const now = this.ctx.currentTime;
 
     // 1. Warm muted purring coo (gentle descending sine with 19 Hz purr flutter)
@@ -469,7 +491,7 @@ export class SoundFX {
     spiders: AmbientSpiderInfo[],
     dtSec: number
   ): void {
-    if (!this.ctx || this.ctx.state !== 'running' || this.muted || !listenerPos) return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.ambientMuted || !listenerPos) return;
     if (spiders.length === 0) return;
 
     this.spiderGridAccumSec += Math.min(0.25, dtSec);
