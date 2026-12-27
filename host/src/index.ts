@@ -7,6 +7,9 @@ interface CliArgs {
   savePath: string;
   clientDir?: string;
   roomCode?: string;
+  seed?: number;
+  sizeChunks?: number;
+  walkableClouds?: boolean;
   autoRecover: boolean;
   discardAutosave: boolean;
 }
@@ -28,6 +31,16 @@ function parseArgs(argv: string[]): CliArgs {
       args.clientDir = argv[++i];
     } else if (flag === '--room' && argv[i + 1]) {
       args.roomCode = argv[++i];
+    } else if (flag === '--seed' && argv[i + 1]) {
+      const s = Number.parseInt(argv[++i], 10);
+      if (Number.isFinite(s)) args.seed = s;
+    } else if (flag === '--size' && argv[i + 1]) {
+      const sz = Number.parseInt(argv[++i], 10);
+      if (Number.isFinite(sz)) args.sizeChunks = sz;
+    } else if (flag === '--clouds') {
+      args.walkableClouds = true;
+    } else if (flag === '--no-clouds') {
+      args.walkableClouds = false;
     } else if (flag === '--recover') {
       args.autoRecover = true;
     } else if (flag === '--discard-autosave') {
@@ -69,12 +82,18 @@ async function main(): Promise<void> {
     savePath: args.savePath,
     clientDir: args.clientDir,
     roomCode: args.roomCode,
+    seed: args.seed,
+    sizeChunks: args.sizeChunks,
+    walkableClouds: args.walkableClouds,
     autoRecover: args.autoRecover,
     discardAutosave: args.discardAutosave,
   });
 
   console.log('\n=== Spinnenland LAN-Host bereit ===');
   console.log(`Raum-Code: ${host.roomCode}`);
+  console.log(`Seed:      ${host.sim.seed}`);
+  console.log(`Groesse:   ${host.sim.worldChunksX}x${host.sim.worldChunksZ} Chunks (${host.sim.worldWidthX}x${host.sim.worldWidthZ})`);
+  console.log(`Wolken:    ${host.sim.walkableClouds ? 'begehbar' : 'aus'}`);
   console.log(`Link:      ${host.joinUrl}`);
   console.log(`Lokal:     http://localhost:${host.port}/?room=${host.roomCode}`);
   console.log(`Save:      ${host.saveManager.mainSavePath}`);

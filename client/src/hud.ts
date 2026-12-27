@@ -1,5 +1,6 @@
 import {
   ACCENT_COLORS,
+  ALLOWED_WORLD_SIZES,
   BODY_COLORS,
   CRAFTING_RECIPES,
   DEFAULT_HOTBAR_SLOTS,
@@ -13,6 +14,7 @@ import {
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   SPIDER_WORK_SPECS,
+  randomWorldSeed,
 } from '@shared/constants';
 
 const ITEM_LABELS: Record<ItemType, string> = {
@@ -260,6 +262,7 @@ export interface HudCallbacks {
   onImportSave(file: File): void;
   onOpenQr(): void;
   onCleanupDisconnected(): void;
+  onNewWorld(opts: { seed: number; sizeChunks: number; walkableClouds: boolean }): void;
   onJump(): void;
   onMoveDir(dx: number, dz: number): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
@@ -295,6 +298,9 @@ export interface HudRenderState {
   joinUrl: string;
   qrSvg: string;
   frozenCount: number;
+  worldSeed: number;
+  worldSizeChunks: number;
+  walkableClouds: boolean;
   atChasmEdge: boolean;
 }
 
@@ -373,6 +379,13 @@ export class HudUI {
   private roomCodePill!: HTMLDivElement;
   private qrLink!: HTMLAnchorElement;
   private infoModal!: HTMLDivElement;
+  private worldGenSection!: HTMLDivElement;
+  private worldMetaEl!: HTMLDivElement;
+  private seedInput!: HTMLInputElement;
+  private sizeBtns = new Map<number, HTMLButtonElement>();
+  private cloudsCheckbox!: HTMLInputElement;
+  private draftSizeChunks = 7;
+  private lastSyncedWorldSeed: number | null = null;
   private fileInput!: HTMLInputElement;
 
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
@@ -934,6 +947,79 @@ export class HudUI {
     infoCredit.innerHTML =
       'Entwickelt von Christof Spanring &middot; <a href="mailto:code@ctof.eu">code@ctof.eu</a>';
 
+    // Compact World Generator / Parameters section inside ⓘ-Modal
+    this.worldMetaEl = document.createElement('div');
+    this.worldMetaEl.className = 'world-meta-pill';
+
+    this.worldGenSection = document.createElement('div');
+    this.worldGenSection.className = 'world-gen-section';
+
+    const seedRow = document.createElement('div');
+    seedRow.className = 'world-gen-row';
+    const seedLabel = document.createElement('span');
+    seedLabel.className = 'world-gen-label';
+    seedLabel.textContent = 'Seed';
+    this.seedInput = document.createElement('input');
+    this.seedInput.type = 'number';
+    this.seedInput.className = 'world-seed-input';
+    this.seedInput.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.seedInput.addEventListener('keydown', (e) => e.stopPropagation());
+    const diceBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5" fill="#fff" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="11" r="2" fill="currentColor"/><circle cx="21" cy="11" r="2" fill="currentColor"/><circle cx="16" cy="16" r="2" fill="currentColor"/><circle cx="11" cy="21" r="2" fill="currentColor"/><circle cx="21" cy="21" r="2" fill="currentColor"/></svg>`,
+      () => {
+        this.seedInput.value = `${randomWorldSeed()}`;
+      },
+      'world-dice-btn',
+      'Zufalls-Seed würfeln'
+    );
+    seedRow.append(seedLabel, this.seedInput, diceBtn);
+
+    const sizeRow = document.createElement('div');
+    sizeRow.className = 'world-gen-row';
+    for (const sz of ALLOWED_WORLD_SIZES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'world-size-btn';
+      b.textContent = `${sz}×${sz}`;
+      this.setTooltip(b, `Weltgröße ${sz * 16}×${sz * 16} Blöcke`);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.draftSizeChunks = sz;
+        for (const [k, btn] of this.sizeBtns.entries()) {
+          btn.classList.toggle('active', k === sz);
+        }
+      });
+      sizeRow.appendChild(b);
+      this.sizeBtns.set(sz, b);
+    }
+
+    const cloudsRow = document.createElement('label');
+    cloudsRow.className = 'world-clouds-row';
+    this.cloudsCheckbox = document.createElement('input');
+    this.cloudsCheckbox.type = 'checkbox';
+    this.cloudsCheckbox.checked = true;
+    const cloudsTxt = document.createElement('span');
+    cloudsTxt.textContent = 'Begehbare Wolken';
+    cloudsRow.append(this.cloudsCheckbox, cloudsTxt);
+
+    const newWorldBtn = document.createElement('button');
+    newWorldBtn.type = 'button';
+    newWorldBtn.className = 'world-create-btn';
+    newWorldBtn.textContent = 'Neue Welt erstellen';
+    newWorldBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const parsed = Number.parseInt(this.seedInput.value, 10);
+      const nextSeed = Number.isFinite(parsed) ? parsed : randomWorldSeed();
+      this.cb.onNewWorld({
+        seed: nextSeed,
+        sizeChunks: this.draftSizeChunks,
+        walkableClouds: this.cloudsCheckbox.checked,
+      });
+      this.infoModal.classList.add('hidden');
+    });
+
+    this.worldGenSection.append(seedRow, sizeRow, cloudsRow, newWorldBtn);
+
     const infoLinks = document.createElement('div');
     infoLinks.className = 'info-links';
     const makeInfoLink = (label: string, href: string, rel: string): HTMLAnchorElement => {
@@ -951,7 +1037,7 @@ export class HudUI {
     );
 
     const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '', 'Schließen');
-    infoCard.append(infoTitleRow, infoCredit, infoLinks, infoCloseBtn);
+    infoCard.append(infoTitleRow, infoCredit, this.worldMetaEl, this.worldGenSection, infoLinks, infoCloseBtn);
     this.infoModal.appendChild(infoCard);
     this.root.appendChild(this.infoModal);
 
@@ -1458,6 +1544,20 @@ export class HudUI {
       btn.classList.toggle('craft-disabled', !ready);
       btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
       this.setTooltip(btn, recipeTooltip(recipeId, ready));
+    }
+
+    // Info modal world generator summary & controls (editable on local / browser-P2P host)
+    const canGenerateWorld = state.sessionMode === 'local' || state.sessionMode === 'p2p-host';
+    this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
+    this.worldMetaEl.textContent = `Welt: ${state.worldSizeChunks}×${state.worldSizeChunks} (${state.worldSizeChunks * 16}×${state.worldSizeChunks * 16}) · Seed: ${state.worldSeed || '—'} · Wolken: ${state.walkableClouds ? 'an' : 'aus'}`;
+    if (canGenerateWorld && state.worldSeed && this.lastSyncedWorldSeed !== state.worldSeed) {
+      this.lastSyncedWorldSeed = state.worldSeed;
+      this.seedInput.value = `${state.worldSeed}`;
+      this.draftSizeChunks = state.worldSizeChunks;
+      this.cloudsCheckbox.checked = state.walkableClouds;
+      for (const [k, btn] of this.sizeBtns.entries()) {
+        btn.classList.toggle('active', k === state.worldSizeChunks);
+      }
     }
 
     // Chasm edge indicator

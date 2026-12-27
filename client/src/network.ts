@@ -5,6 +5,8 @@ import {
   CHUNK_SIZE,
   TICK_INTERVAL_MS,
   WORLD_HEIGHT,
+  clampWorldChunks,
+  randomWorldSeed,
 } from '@shared/constants';
 import { decodeChunkRLE } from '@shared/rle';
 import { serializeSave } from '@shared/saveFormat';
@@ -15,6 +17,7 @@ import type {
   ClientCommand,
   ServerMessage,
   SpinnenlandSaveFile,
+  WorldGenOptions,
   WorldSnapshot,
 } from '@shared/types';
 
@@ -28,6 +31,9 @@ export interface SessionInfo {
   frozenCount: number;
   connected?: boolean;
   peerCount?: number;
+  seed?: number;
+  sizeChunks?: number;
+  walkableClouds?: boolean;
 }
 
 export type DirtyChunkSignal = string[] | 'all' | null;
@@ -86,6 +92,7 @@ export interface GameAdapter {
   importSave(save: SpinnenlandSaveFile): Promise<void>;
   refreshSession(): Promise<SessionInfo>;
   cleanupDisconnected(): Promise<void>;
+  createNewWorld?(opts: { seed: number; sizeChunks: number; walkableClouds: boolean }): Promise<void>;
   onSnapshot(cb: (snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void): void;
   onSessionChange?(cb: () => void): void;
   start(): Promise<void>;
@@ -315,7 +322,7 @@ class RemoteWorldStore {
 export class LocalGameAdapter implements GameAdapter {
   private _mode: SessionMode = 'local';
   readonly playerId: string;
-  readonly sim: WorldSimulation;
+  sim: WorldSimulation;
   private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
   private statusListener: (() => void) | null = null;
   private timer: number | null = null;
@@ -330,9 +337,9 @@ export class LocalGameAdapter implements GameAdapter {
   private p2pJoinUrl = '';
   private p2pQrSvg = '';
 
-  constructor(seed = 421337) {
+  constructor(seed = randomWorldSeed(), options: WorldGenOptions = {}) {
     this.playerId = getOrCreatePlayerId();
-    this.sim = new WorldSimulation(seed);
+    this.sim = new WorldSimulation(seed, options);
     this.sim.connectPlayer(this.playerId);
   }
 
@@ -358,6 +365,9 @@ export class LocalGameAdapter implements GameAdapter {
         frozenCount: this.getFrozenCount(),
         connected: true,
         peerCount: this.peerToPlayer.size,
+        seed: this.sim.seed,
+        sizeChunks: this.sim.worldChunksX,
+        walkableClouds: this.sim.walkableClouds,
       };
     }
     return {
@@ -368,6 +378,9 @@ export class LocalGameAdapter implements GameAdapter {
       frozenCount: this.getFrozenCount(),
       connected: true,
       peerCount: 0,
+      seed: this.sim.seed,
+      sizeChunks: this.sim.worldChunksX,
+      walkableClouds: this.sim.walkableClouds,
     };
   }
 
@@ -510,6 +523,29 @@ export class LocalGameAdapter implements GameAdapter {
 
   async cleanupDisconnected(): Promise<void> {
     this.sim.cleanupDisconnectedPlayers();
+    this.statusListener?.();
+  }
+
+  async createNewWorld(opts: {
+    seed: number;
+    sizeChunks: number;
+    walkableClouds: boolean;
+  }): Promise<void> {
+    const cleanSeed = Number.isFinite(opts.seed) ? Math.floor(opts.seed) : randomWorldSeed();
+    const cleanSize = clampWorldChunks(opts.sizeChunks);
+    this.sim = new WorldSimulation(cleanSeed, {
+      sizeChunks: cleanSize,
+      walkableClouds: opts.walkableClouds,
+    });
+    this.sim.connectPlayer(this.playerId);
+    for (const remotePlayerId of this.peerToPlayer.values()) {
+      this.sim.connectPlayer(remotePlayerId);
+    }
+    const fullSnap = this.sim.getSnapshot(true, []);
+    this.listener?.(fullSnap, 'all');
+    if (this.peerToPlayer.size > 0) {
+      this.broadcastToPeers({ type: 'snapshot', snapshot: fullSnap });
+    }
     this.statusListener?.();
   }
 
@@ -901,5 +937,19 @@ export async function createGameAdapter(): Promise<GameAdapter> {
   } catch {
     // No LAN host detected (e.g. GitHub Pages) -> start local singleplayer (hostable via QR button)
   }
-  return new LocalGameAdapter();
+  // No LAN host detected (e.g. GitHub Pages) -> parse ?seed=, ?size=, ?clouds= (default: random 7x7 with clouds)
+  const params = new URLSearchParams(window.location.search);
+  const rawSeed = params.get('seed');
+  const parsedSeed = rawSeed !== null ? Number.parseInt(rawSeed, 10) : NaN;
+  const seed = Number.isFinite(parsedSeed) ? parsedSeed : randomWorldSeed();
+
+  const rawSize = params.get('size');
+  const parsedSize = rawSize !== null ? Number.parseInt(rawSize, 10) : NaN;
+  const sizeChunks = Number.isFinite(parsedSize) ? clampWorldChunks(parsedSize) : undefined;
+
+  const rawClouds = params.get('clouds');
+  const walkableClouds =
+    rawClouds !== null ? rawClouds !== '0' && rawClouds.toLowerCase() !== 'false' : true;
+
+  return new LocalGameAdapter(seed, { sizeChunks, walkableClouds });
 }

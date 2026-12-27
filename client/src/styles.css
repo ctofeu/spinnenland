@@ -806,6 +806,100 @@ body {
   text-decoration: underline;
 }
 
+.world-meta-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5d4c3e;
+  background: rgba(58, 45, 34, 0.06);
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+
+.world-gen-section {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(126, 87, 194, 0.06);
+  border: 1px solid rgba(126, 87, 194, 0.18);
+}
+
+.world-gen-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.world-gen-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a2d22;
+}
+
+.world-seed-input {
+  width: 118px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 2px solid var(--border-soft);
+  font-size: 14px;
+  font-weight: 700;
+  color: #3a2d22;
+  background: #fff;
+  text-align: center;
+}
+
+.world-dice-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.world-size-btn {
+  border: 2px solid var(--border-soft);
+  background: #fff;
+  color: #3a2d22;
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.world-size-btn.active {
+  background: #ede7f6;
+  border-color: #7e57c2;
+  color: #5e35b1;
+}
+
+.world-clouds-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a2d22;
+  cursor: pointer;
+}
+
+.world-create-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 8px 14px;
+  background: #7e57c2;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.world-create-btn:hover {
+  background: #673ab7;
+}
+
 @keyframes gentle-pulse {
   0%,
   100% {

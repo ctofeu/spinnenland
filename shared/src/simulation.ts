@@ -36,11 +36,7 @@ import {
   STARTER_INVENTORY,
   WADE_SPEED,
   WATER_TICK_INTERVAL,
-  WORLD_CHUNKS_X,
-  WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
-  WORLD_WIDTH_X,
-  WORLD_WIDTH_Z,
   isBlockReplaceable,
   isFlowerBlock,
   isSolidBlock,
@@ -66,10 +62,11 @@ import type {
   SpiderBase,
   SpinnenlandSaveFile,
   ToolType,
+  WorldGenOptions,
   WorldSnapshot,
   WorldSpider,
 } from './types';
-import { chunkIndex, generateStarterWorld, voxelIndex } from './worldGen';
+import { chunkIndex, generateStarterWorld, voxelIndex, type WorldLandmarks } from './worldGen';
 
 interface QueuedCommand {
   playerId: string;
@@ -187,6 +184,12 @@ export function evaluatePlacement(
 
 export class WorldSimulation {
   seed: number;
+  worldChunksX: number;
+  worldChunksZ: number;
+  worldWidthX: number;
+  worldWidthZ: number;
+  walkableClouds: boolean;
+  landmarks: WorldLandmarks;
   tickCount = 0;
   chunks: Map<string, ChunkData>;
   players = new Map<string, PlayerState>();
@@ -222,9 +225,15 @@ export class WorldSimulation {
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
 
-  constructor(seed = 421337) {
-    const generated = generateStarterWorld(seed);
+  constructor(seed = 421337, options: WorldGenOptions = {}) {
+    const generated = generateStarterWorld(seed, options);
     this.seed = generated.seed;
+    this.worldChunksX = generated.worldChunksX;
+    this.worldChunksZ = generated.worldChunksZ;
+    this.worldWidthX = generated.worldChunksX * CHUNK_SIZE;
+    this.worldWidthZ = generated.worldChunksZ * CHUNK_SIZE;
+    this.walkableClouds = generated.walkableClouds;
+    this.landmarks = generated.landmarks;
     this.chunks = generated.chunks;
     this.spawnPoint = generated.spawnPoint;
     for (const s of generated.worldSpiders) {
@@ -235,17 +244,17 @@ export class WorldSimulation {
   }
 
   private packWaterIdx(x: number, y: number, z: number): number {
-    return (y * WORLD_WIDTH_Z + z) * WORLD_WIDTH_X + x;
+    return (y * this.worldWidthZ + z) * this.worldWidthX + x;
   }
 
   private serializeWaterLevels(): Record<string, number> {
     const out: Record<string, number> = {};
-    const layer = WORLD_WIDTH_X * WORLD_WIDTH_Z;
+    const layer = this.worldWidthX * this.worldWidthZ;
     for (const [idx, lvl] of this.waterLevels.entries()) {
       const y = Math.floor(idx / layer);
       const rem = idx - y * layer;
-      const z = Math.floor(rem / WORLD_WIDTH_X);
-      const x = rem - z * WORLD_WIDTH_X;
+      const z = Math.floor(rem / this.worldWidthX);
+      const x = rem - z * this.worldWidthX;
       out[`${x},${y},${z}`] = lvl;
     }
     return out;
@@ -259,8 +268,8 @@ export class WorldSimulation {
     this.waterLevels.clear();
     this.activeFlowCells.clear();
     for (let y = 0; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
-        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+      for (let z = 0; z < this.worldWidthZ; z++) {
+        for (let x = 0; x < this.worldWidthX; x++) {
           const b = this.getBlock(x, y, z);
           if (b === 'water' || b === 'water_flow') {
             const idx = this.packWaterIdx(x, y, z);
@@ -315,7 +324,7 @@ export class WorldSimulation {
   }
 
   inBounds(x: number, y: number, z: number): boolean {
-    return x >= 0 && x < WORLD_WIDTH_X && z >= 0 && z < WORLD_WIDTH_Z && y >= 0 && y < WORLD_HEIGHT;
+    return x >= 0 && x < this.worldWidthX && z >= 0 && z < this.worldWidthZ && y >= 0 && y < WORLD_HEIGHT;
   }
 
   getBlock(x: number, y: number, z: number): BlockType {
@@ -428,8 +437,8 @@ export class WorldSimulation {
   }
 
   findSurfaceY(x: number, z: number): number {
-    const ix = Math.max(0, Math.min(WORLD_WIDTH_X - 1, Math.floor(x)));
-    const iz = Math.max(0, Math.min(WORLD_WIDTH_Z - 1, Math.floor(z)));
+    const ix = Math.max(0, Math.min(this.worldWidthX - 1, Math.floor(x)));
+    const iz = Math.max(0, Math.min(this.worldWidthZ - 1, Math.floor(z)));
     for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
       if (isSolidBlock(this.getBlock(ix, y, iz))) {
         return y + 1;
@@ -661,9 +670,9 @@ export class WorldSimulation {
         if (player.ridingBalloonId) {
           this.dismountBalloon(player);
         }
-        const tx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, command.x));
+        const tx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, command.x));
         const ty = Math.max(1, Math.min(WORLD_HEIGHT - 2, command.y));
-        const tz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, command.z));
+        const tz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, command.z));
         player.sleeping = false;
         player.moveTarget = { x: tx, y: ty, z: tz };
         player.atChasmEdge = false;
@@ -1472,9 +1481,9 @@ export class WorldSimulation {
     // Otherwise fall back to click-to-move for friendly 1-button UX
     if (player.onGround || player.onLadder) {
       player.moveTarget = {
-        x: Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, command.x)),
+        x: Math.max(0.5, Math.min(this.worldWidthX - 0.5, command.x)),
         y: command.y,
-        z: Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, command.z)),
+        z: Math.max(0.5, Math.min(this.worldWidthZ - 0.5, command.z)),
       };
     }
   }
@@ -1498,7 +1507,7 @@ export class WorldSimulation {
   private isColumnBlocked(x: number, feetY: number, z: number): boolean {
     const ix = Math.floor(x);
     const iz = Math.floor(z);
-    if (ix < 0 || ix >= WORLD_WIDTH_X || iz < 0 || iz >= WORLD_WIDTH_Z) return true;
+    if (ix < 0 || ix >= this.worldWidthX || iz < 0 || iz >= this.worldWidthZ) return true;
     const y1 = Math.floor(feetY + 0.1);
     const y2 = Math.floor(feetY + PLAYER_HEIGHT - 0.05);
     const b1 = this.getBlock(ix, y1, iz);
@@ -1551,7 +1560,7 @@ export class WorldSimulation {
   stepWaterPhysics(): void {
     if (!this.waterDirty) return;
 
-    const layer = WORLD_WIDTH_X * WORLD_WIDTH_Z;
+    const layer = this.worldWidthX * this.worldWidthZ;
     const sources: [number, number, number][] = [];
     const waterId = BLOCK_TO_ID.water;
     const flowId = BLOCK_TO_ID.water_flow;
@@ -1632,8 +1641,8 @@ export class WorldSimulation {
           fallHead < fallQueue.length ? fallQueue[fallHead++] : spreadQueue[spreadHead++];
         const y = Math.floor(idx / layer);
         const rem = idx - y * layer;
-        const z = Math.floor(rem / WORLD_WIDTH_X);
-        const x = rem - z * WORLD_WIDTH_X;
+        const z = Math.floor(rem / this.worldWidthX);
+        const x = rem - z * this.worldWidthX;
 
         const below = y > 1 ? this.getBlock(x, y - 1, z) : 'stone';
         if (below === 'air' || below === 'water_flow') {
@@ -1657,8 +1666,8 @@ export class WorldSimulation {
       if (desiredFlow.has(idx)) continue;
       const y = Math.floor(idx / layer);
       const rem = idx - y * layer;
-      const z = Math.floor(rem / WORLD_WIDTH_X);
-      const x = rem - z * WORLD_WIDTH_X;
+      const z = Math.floor(rem / this.worldWidthX);
+      const x = rem - z * this.worldWidthX;
       if (this.getBlock(x, y, z) === 'water_flow') {
         this.setBlock(x, y, z, 'air');
         changed = true;
@@ -1669,8 +1678,8 @@ export class WorldSimulation {
     for (const idx of desiredFlow) {
       const y = Math.floor(idx / layer);
       const rem = idx - y * layer;
-      const z = Math.floor(rem / WORLD_WIDTH_X);
-      const x = rem - z * WORLD_WIDTH_X;
+      const z = Math.floor(rem / this.worldWidthX);
+      const x = rem - z * this.worldWidthX;
       if (this.getBlock(x, y, z) === 'air') {
         this.setBlock(x, y, z, 'water_flow');
         changed = true;
@@ -1862,8 +1871,8 @@ export class WorldSimulation {
     this.decayingLeaves.clear();
     this.exposedDirt.clear();
     for (let y = 0; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
-        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+      for (let z = 0; z < this.worldWidthZ; z++) {
+        for (let x = 0; x < this.worldWidthX; x++) {
           const b = this.getBlock(x, y, z);
           if (b === 'sapling') {
             this.plantedSaplings.set(`${x},${y},${z}`, this.simTimeMs);
@@ -1954,8 +1963,8 @@ export class WorldSimulation {
         vel.vz += (targetVz - vel.vz) * horizBlend;
 
         if (Math.abs(vel.vx) > 0.01 || Math.abs(vel.vz) > 0.01) {
-          const nx = Math.max(0.5, Math.min(WORLD_WIDTH_X - 0.5, balloon.x + vel.vx * dtSec));
-          const nz = Math.max(0.5, Math.min(WORLD_WIDTH_Z - 0.5, balloon.z + vel.vz * dtSec));
+          const nx = Math.max(0.5, Math.min(this.worldWidthX - 0.5, balloon.x + vel.vx * dtSec));
+          const nz = Math.max(0.5, Math.min(this.worldWidthZ - 0.5, balloon.z + vel.vz * dtSec));
           const rideFeetY = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
           if (!this.isColumnBlocked(nx, rideFeetY, nz)) {
             balloon.x = nx;
@@ -2091,12 +2100,12 @@ export class WorldSimulation {
         const nx = player.x + jumpDir.x * JUMP_HORIZONTAL_SPEED * dtSec;
         const nz = player.z + jumpDir.z * JUMP_HORIZONTAL_SPEED * dtSec;
         if (!this.isColumnBlocked(nx, player.y, nz)) {
-          player.x = Math.max(0.4, Math.min(WORLD_WIDTH_X - 0.4, nx));
-          player.z = Math.max(0.4, Math.min(WORLD_WIDTH_Z - 0.4, nz));
+          player.x = Math.max(0.4, Math.min(this.worldWidthX - 0.4, nx));
+          player.z = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, nz));
         } else if (!this.isColumnBlocked(nx, player.y + 1, nz)) {
           // Allow landing on a 1-block ledge during jump
-          player.x = Math.max(0.4, Math.min(WORLD_WIDTH_X - 0.4, nx));
-          player.z = Math.max(0.4, Math.min(WORLD_WIDTH_Z - 0.4, nz));
+          player.x = Math.max(0.4, Math.min(this.worldWidthX - 0.4, nx));
+          player.z = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, nz));
           player.y = Math.floor(player.y) + 1;
         }
       }
@@ -2252,8 +2261,8 @@ export class WorldSimulation {
     if (!heldDir?.preserveYaw) {
       player.yaw = Math.atan2(dirX, dirZ);
     }
-    const nx = Math.max(0.4, Math.min(WORLD_WIDTH_X - 0.4, player.x + dirX * stepDist));
-    const nz = Math.max(0.4, Math.min(WORLD_WIDTH_Z - 0.4, player.z + dirZ * stepDist));
+    const nx = Math.max(0.4, Math.min(this.worldWidthX - 0.4, player.x + dirX * stepDist));
+    const nz = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, player.z + dirZ * stepDist));
 
     // Check if next step enters a ladder voxel
     if (this.isLadderAt(nx, player.y, nz)) {
@@ -2343,7 +2352,7 @@ export class WorldSimulation {
           if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
           const x = ox + dx;
           const z = oz + dz;
-          if (x < 2 || x >= WORLD_WIDTH_X - 2 || z < 2 || z >= WORLD_WIDTH_Z - 2) continue;
+          if (x < 2 || x >= this.worldWidthX - 2 || z < 2 || z >= this.worldWidthZ - 2) continue;
           const surfY = this.findSurfaceY(x, z);
           const onTop = this.getBlock(x, surfY, z);
           const below = this.getBlock(x, surfY - 1, z);
@@ -2360,8 +2369,8 @@ export class WorldSimulation {
       }
       if (bestX >= 0) return { x: bestX, y: bestY, z: bestZ };
     }
-    const fx = Math.max(2, Math.min(WORLD_WIDTH_X - 2, originX + 3.2));
-    const fz = Math.max(2, Math.min(WORLD_WIDTH_Z - 2, originZ + 2.2));
+    const fx = Math.max(2, Math.min(this.worldWidthX - 2, originX + 3.2));
+    const fz = Math.max(2, Math.min(this.worldWidthZ - 2, originZ + 2.2));
     return { x: fx, y: this.findSurfaceY(fx, fz), z: fz };
   }
 
@@ -2429,8 +2438,8 @@ export class WorldSimulation {
       return seed / 4294967296;
     };
     for (let attempt = 0; attempt < 48; attempt++) {
-      const rx = 4 + Math.floor(rand() * (WORLD_WIDTH_X - 8));
-      const rz = 4 + Math.floor(rand() * (WORLD_WIDTH_Z - 8));
+      const rx = 4 + Math.floor(rand() * (this.worldWidthX - 8));
+      const rz = 4 + Math.floor(rand() * (this.worldWidthZ - 8));
       if (Math.hypot(rx - avoidX, rz - avoidZ) < 5) continue;
       const gy = this.findSurfaceY(rx, rz);
       if (gy < 2 || gy + 1 >= WORLD_HEIGHT) continue;
@@ -2493,8 +2502,8 @@ export class WorldSimulation {
     }
 
     const step = Math.min(dist, speed * dtSec);
-    const nx = Math.max(1.2, Math.min(WORLD_WIDTH_X - 1.2, spider.x + (dx / dist) * step));
-    const nz = Math.max(1.2, Math.min(WORLD_WIDTH_Z - 1.2, spider.z + (dz / dist) * step));
+    const nx = Math.max(1.2, Math.min(this.worldWidthX - 1.2, spider.x + (dx / dist) * step));
+    const nz = Math.max(1.2, Math.min(this.worldWidthZ - 1.2, spider.z + (dz / dist) * step));
     const nextFloor = this.findSurfaceY(nx, nz);
 
     if (
@@ -2675,8 +2684,8 @@ export class WorldSimulation {
     if (!spider.wanderTarget) {
       const seedAngle = (this.tickCount * 0.6180339 + spider.homeX * 1.7 + spider.homeZ * 2.3) % (Math.PI * 2);
       const dist = 2.2 + ((Math.floor(this.simTimeMs / 137) + Math.floor(spider.homeX * 3)) % 5);
-      const tx = Math.max(2, Math.min(WORLD_WIDTH_X - 2, spider.homeX + Math.cos(seedAngle) * dist));
-      const tz = Math.max(2, Math.min(WORLD_WIDTH_Z - 2, spider.homeZ + Math.sin(seedAngle) * dist));
+      const tx = Math.max(2, Math.min(this.worldWidthX - 2, spider.homeX + Math.cos(seedAngle) * dist));
+      const tz = Math.max(2, Math.min(this.worldWidthZ - 2, spider.homeZ + Math.sin(seedAngle) * dist));
       const ty = this.findSurfaceY(tx, tz);
       if (!isWaterBlock(this.getBlock(Math.floor(tx), ty, Math.floor(tz)))) {
         spider.wanderTarget = { x: tx, z: tz };
@@ -2767,8 +2776,8 @@ export class WorldSimulation {
       tick: this.tickCount,
       seed: this.seed,
       chunkSize: CHUNK_SIZE,
-      worldChunksX: WORLD_CHUNKS_X,
-      worldChunksZ: WORLD_CHUNKS_Z,
+      worldChunksX: this.worldChunksX,
+      worldChunksZ: this.worldChunksZ,
       worldHeight: WORLD_HEIGHT,
       palette: [...BLOCK_PALETTE],
       chunks: includeChunks ? serializeChunks(this.chunks) : undefined,
@@ -2801,6 +2810,8 @@ export class WorldSimulation {
   exportSave(): SpinnenlandSaveFile {
     return serializeSave({
       seed: this.seed,
+      worldChunksX: this.worldChunksX,
+      worldChunksZ: this.worldChunksZ,
       chunks: this.chunks,
       players: Array.from(this.players.values()),
       personalSpiders: Array.from(this.personalSpiders.values()),
@@ -2817,10 +2828,14 @@ export class WorldSimulation {
   loadSave(saveData: string | SpinnenlandSaveFile): void {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
+    this.worldChunksX = loaded.worldChunksX;
+    this.worldChunksZ = loaded.worldChunksZ;
+    this.worldWidthX = loaded.worldChunksX * CHUNK_SIZE;
+    this.worldWidthZ = loaded.worldChunksZ * CHUNK_SIZE;
     this.chunks = loaded.chunks;
-    // Ensure legacy smaller saves (e.g. 3x3) fill outer chunks cleanly with grassy terrain
-    for (let cz = 0; cz < WORLD_CHUNKS_Z; cz++) {
-      for (let cx = 0; cx < WORLD_CHUNKS_X; cx++) {
+    // Ensure any missing chunks inside the loaded world grid fill cleanly with grassy terrain
+    for (let cz = 0; cz < this.worldChunksZ; cz++) {
+      for (let cx = 0; cx < this.worldChunksX; cx++) {
         const key = chunkIndex(cx, cz);
         if (!this.chunks.has(key)) {
           const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);

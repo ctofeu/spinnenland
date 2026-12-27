@@ -16,12 +16,26 @@ export const SAVE_FORMAT_ID = 'spinnenland-save' as const;
 export const SAVE_VERSION = 1;
 
 export const CHUNK_SIZE = 16;
-export const WORLD_CHUNKS_X = 5;
-export const WORLD_CHUNKS_Z = 5;
-export const WORLD_WIDTH_X = CHUNK_SIZE * WORLD_CHUNKS_X; // 80
-export const WORLD_WIDTH_Z = CHUNK_SIZE * WORLD_CHUNKS_Z; // 80
+export const WORLD_CHUNKS_X = 7;
+export const WORLD_CHUNKS_Z = 7;
+export const WORLD_WIDTH_X = CHUNK_SIZE * WORLD_CHUNKS_X; // 112
+export const WORLD_WIDTH_Z = CHUNK_SIZE * WORLD_CHUNKS_Z; // 112
 export const WORLD_HEIGHT = 24;
 export const CHUNK_VOLUME = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
+
+export const ALLOWED_WORLD_SIZES = [3, 5, 7, 9] as const;
+
+export function clampWorldChunks(n: number): number {
+  if (!Number.isFinite(n)) return WORLD_CHUNKS_X;
+  const r = Math.round(n);
+  if (r < 3) return 3;
+  if (r > 9) return 9;
+  return r;
+}
+
+export function randomWorldSeed(): number {
+  return 100000 + Math.floor(Math.random() * 900000);
+}
 
 export const PLAYER_HEIGHT = 1.2;
 export const PLAYER_RADIUS = 0.32;

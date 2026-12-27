@@ -1,6 +1,7 @@
 import './styles.css';
 import { Vector3 } from 'three';
 import {
+  CHUNK_SIZE,
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
   HOLD_MINE_DURATION_MS,
@@ -8,9 +9,9 @@ import {
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SPIDER_COLOR_HEX,
+  WORLD_CHUNKS_X,
+  WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
-  WORLD_WIDTH_X,
-  WORLD_WIDTH_Z,
   isFlowerBlock,
 } from '@shared/constants';
 import { evaluatePlacement, getAutoTool, isDualActionTarget } from '@shared/simulation';
@@ -70,6 +71,7 @@ async function bootstrap(): Promise<void> {
   let hoverClientX = window.innerWidth / 2;
   let hoverClientY = window.innerHeight / 2;
   let hoverHit: RayHitResult = { kind: 'none', point: gameScene.camera.position.clone() };
+  let hasWalkableClouds = true;
   let lastTapTime = 0;
   let lastTapX = 0;
   let lastTapY = 0;
@@ -104,8 +106,15 @@ async function bootstrap(): Promise<void> {
     });
   };
 
-  const inWorldBounds = (x: number, y: number, z: number): boolean =>
-    x >= 0 && x < WORLD_WIDTH_X && z >= 0 && z < WORLD_WIDTH_Z && y >= 0 && y < WORLD_HEIGHT;
+  const getWorldDims = (): { widthX: number; widthZ: number } => ({
+    widthX: (latestSnapshot?.worldChunksX ?? WORLD_CHUNKS_X) * CHUNK_SIZE,
+    widthZ: (latestSnapshot?.worldChunksZ ?? WORLD_CHUNKS_Z) * CHUNK_SIZE,
+  });
+
+  const inWorldBounds = (x: number, y: number, z: number): boolean => {
+    const { widthX, widthZ } = getWorldDims();
+    return x >= 0 && x < widthX && z >= 0 && z < widthZ && y >= 0 && y < WORLD_HEIGHT;
+  };
 
   const hasAdjacentSupport = (vx: number, vy: number, vz: number): boolean => {
     for (let dx = -1; dx <= 1; dx++) {
@@ -344,6 +353,17 @@ async function bootstrap(): Promise<void> {
       await adapter.cleanupDisconnected();
       syncHud();
     },
+    async onNewWorld(opts) {
+      sound.unlock();
+      if (adapter.createNewWorld) {
+        selectedItem = null;
+        activeBrushColor = null;
+        await adapter.createNewWorld(opts);
+        gameScene.resetCamera();
+        sound.playCraft();
+        syncHud();
+      }
+    },
     onJump() {
       sound.unlock();
       const fwd = gameScene.getCameraForwardFlat();
@@ -370,10 +390,11 @@ async function bootstrap(): Promise<void> {
   });
 
   const refreshFountains = (): void => {
+    const { widthX, widthZ } = getWorldDims();
     const positions: { x: number; y: number; z: number; strength: 1 | 2 | 3 }[] = [];
     for (let y = 0; y < WORLD_HEIGHT; y++) {
-      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
-        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+      for (let z = 0; z < widthZ; z++) {
+        for (let x = 0; x < widthX; x++) {
           if (adapter.getBlock(x, y, z) === 'water') {
             positions.push({ x, y, z, strength: adapter.getFountainStrength(x, y, z) });
           }
@@ -381,6 +402,23 @@ async function bootstrap(): Promise<void> {
       }
     }
     entities.setFountains(positions);
+  };
+
+  const refreshCloudVisibility = (): void => {
+    const { widthX, widthZ } = getWorldDims();
+    let foundCloud = false;
+    for (let y = 12; y < WORLD_HEIGHT && !foundCloud; y++) {
+      for (let z = 0; z < widthZ && !foundCloud; z++) {
+        for (let x = 0; x < widthX; x++) {
+          if (adapter.getBlock(x, y, z) === 'cloud') {
+            foundCloud = true;
+            break;
+          }
+        }
+      }
+    }
+    hasWalkableClouds = foundCloud;
+    gameScene.setDecorativeCloudsVisible(!foundCloud);
   };
 
   const syncHud = (): void => {
@@ -428,6 +466,9 @@ async function bootstrap(): Promise<void> {
       joinUrl: session.joinUrl,
       qrSvg: session.qrSvg,
       frozenCount,
+      worldSeed: latestSnapshot?.seed ?? session.seed ?? 0,
+      worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
+      walkableClouds: session.walkableClouds ?? hasWalkableClouds,
       atChasmEdge: Boolean(p?.atChasmEdge),
     });
   };
@@ -538,6 +579,7 @@ async function bootstrap(): Promise<void> {
     if (dirtyChunks === 'all') {
       mesher.rebuildAll(snapshot.worldChunksX, snapshot.worldChunksZ);
       refreshFountains();
+      refreshCloudVisibility();
     } else if (dirtyChunks && dirtyChunks.length > 0) {
       mesher.rebuildChunks(dirtyChunks);
       refreshFountains();

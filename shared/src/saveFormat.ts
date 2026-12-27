@@ -23,6 +23,8 @@ import { chunkIndex } from './worldGen';
 
 export interface SaveableWorldState {
   seed: number;
+  worldChunksX?: number;
+  worldChunksZ?: number;
   chunks: Map<string, ChunkData>;
   players: PlayerState[];
   personalSpiders: PersonalSpider[];
@@ -68,13 +70,21 @@ export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk
 }
 
 export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
+  let maxCx = -1;
+  let maxCz = -1;
+  for (const ch of state.chunks.values()) {
+    if (ch.cx > maxCx) maxCx = ch.cx;
+    if (ch.cz > maxCz) maxCz = ch.cz;
+  }
+  const worldChunksX = state.worldChunksX ?? (maxCx >= 0 ? maxCx + 1 : WORLD_CHUNKS_X);
+  const worldChunksZ = state.worldChunksZ ?? (maxCz >= 0 ? maxCz + 1 : WORLD_CHUNKS_Z);
   return {
     format: SAVE_FORMAT_ID,
     version: SAVE_VERSION,
     seed: state.seed,
     chunkSize: CHUNK_SIZE,
-    worldChunksX: WORLD_CHUNKS_X,
-    worldChunksZ: WORLD_CHUNKS_Z,
+    worldChunksX,
+    worldChunksZ,
     worldHeight: WORLD_HEIGHT,
     palette: [...BLOCK_PALETTE],
     chunks: serializeChunks(state.chunks),

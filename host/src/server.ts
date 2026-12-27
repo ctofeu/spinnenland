@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import QRCode from 'qrcode';
 import { WebSocket, WebSocketServer } from 'ws';
-import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS } from '@shared/constants';
+import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS, randomWorldSeed } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
 import type { ClientCommand, ServerMessage } from '@shared/types';
 import { SaveManager, type RecoveryStatus } from './saveManager';
@@ -17,6 +17,8 @@ export interface HostOptions {
   clientDir?: string;
   roomCode?: string;
   seed?: number;
+  sizeChunks?: number;
+  walkableClouds?: boolean;
   tickIntervalMs?: number;
   autosaveIntervalMs?: number;
   autoRecover?: boolean;
@@ -139,7 +141,10 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   const autosaveIntervalMs = options.autosaveIntervalMs ?? AUTOSAVE_INTERVAL_MS;
 
   const saveManager = new SaveManager(savePath);
-  const sim = new WorldSimulation(options.seed ?? 421337);
+  const sim = new WorldSimulation(options.seed ?? randomWorldSeed(), {
+    sizeChunks: options.sizeChunks,
+    walkableClouds: options.walkableClouds,
+  });
   let recovery = saveManager.detectAutosaveRecovery();
 
   if (recovery.available && options.autoRecover) {

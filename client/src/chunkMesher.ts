@@ -696,6 +696,19 @@ export class ChunkMesher {
   }
 
   rebuildAll(chunksX: number, chunksZ: number): void {
+    // Remove stale chunks outside the new world size (e.g. switching 7x7 -> 3x3)
+    for (const [key, grp] of Array.from(this.groups.entries())) {
+      const [cxs, czs] = key.split(',');
+      const cx = Number(cxs);
+      const cz = Number(czs);
+      if (cx < 0 || cx >= chunksX || cz < 0 || cz >= chunksZ) {
+        grp.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) obj.geometry.dispose();
+        });
+        this.scene.remove(grp);
+        this.groups.delete(key);
+      }
+    }
     for (let cz = 0; cz < chunksZ; cz++) {
       for (let cx = 0; cx < chunksX; cx++) {
         this.rebuildChunk(cx, cz);

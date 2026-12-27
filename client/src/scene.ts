@@ -26,6 +26,8 @@ export class GameScene {
   private manualOrbitCooldownSec = 0;
   private target = new THREE.Vector3(WORLD_WIDTH_X / 2 + 0.5, 6, WORLD_WIDTH_Z / 2 + 0.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
+  private sun: THREE.DirectionalLight;
+  private decorativeClouds: THREE.Group;
 
   private raycaster = new THREE.Raycaster();
   private ndc = new THREE.Vector2();
@@ -60,20 +62,23 @@ export class GameScene {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.target.position.set(WORLD_WIDTH_X / 2, 5, WORLD_WIDTH_Z / 2);
+    this.sun = sun;
     this.scene.add(sun);
     this.scene.add(sun.target);
 
-    // Decorative soft clouds spread across the 80x80 sky
-    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    // High decorative soft clouds (hidden automatically when walkable cloud islands exist)
+    this.decorativeClouds = new THREE.Group();
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
     for (let i = 0; i < 10; i++) {
       const grp = new THREE.Group();
       const main = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 3.4), cloudMat);
       const bump = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 2.5), cloudMat);
       bump.position.set(0.6, 0.7, 0);
       grp.add(main, bump);
-      grp.position.set(8 + i * 7.2, 19 + (i % 2) * 2.5, 10 + ((i * 17) % 62));
-      this.scene.add(grp);
+      grp.position.set(12 + i * 9, 25 + (i % 2) * 2.2, 12 + ((i * 23) % 88));
+      this.decorativeClouds.add(grp);
     }
+    this.scene.add(this.decorativeClouds);
 
     window.addEventListener('resize', this.handleResize);
   }
@@ -112,6 +117,10 @@ export class GameScene {
     this.yaw -= deltaX * 0.008;
     this.pitch = Math.max(0.25, Math.min(1.32, this.pitch + deltaY * 0.007));
     this.manualOrbitCooldownSec = 2.5;
+  }
+
+  setDecorativeCloudsVisible(visible: boolean): void {
+    this.decorativeClouds.visible = visible;
   }
 
   zoom(delta: number): void {
@@ -157,6 +166,10 @@ export class GameScene {
 
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(this.target);
+
+    // Keep directional sun shadow frustum centered around the player for crisp shadows on large worlds
+    this.sun.target.position.set(this.target.x, 5, this.target.z);
+    this.sun.position.set(this.target.x + 26, 54, this.target.z + 20);
   }
 
   /**
