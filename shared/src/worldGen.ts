@@ -1,4 +1,5 @@
 import {
+  BLOCK_PALETTE,
   BLOCK_TO_ID,
   CHUNK_SIZE,
   CHUNK_VOLUME,
@@ -79,31 +80,12 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     const chunk = chunks.get(chunkIndex(cx, cz));
     if (!chunk) return 'air';
     const id = chunk.blocks[voxelIndex(lx, y, lz)];
-    const names: BlockType[] = [
-      'air',
-      'grass',
-      'dirt',
-      'sand',
-      'stone',
-      'water',
-      'wood',
-      'ladder',
-      'water_flow',
-      'flower_red',
-      'flower_yellow',
-      'flower_blue',
-      'flower_purple',
-      'rope',
-      'web_trampoline',
-      'sleeping_bag',
-      'leaves',
-    ];
-    return names[id] ?? 'air';
+    return BLOCK_PALETTE[id] ?? 'air';
   };
 
   const baseHeight = 5;
-  const centerX = 24;
-  const centerZ = 24;
+  const centerX = Math.floor(WORLD_WIDTH_X / 2); // 40
+  const centerZ = Math.floor(WORLD_WIDTH_Z / 2); // 40
 
   // Base terrain with gentle meadows, sandy river, and outer stone ridge
   for (let z = 0; z < WORLD_WIDTH_Z; z++) {
@@ -116,15 +98,15 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
 
       // Gentle 1-block terraces around the starter meadow (great for auto-step-up)
       const wave =
-        Math.sin((x + seed * 0.13) * 0.18) * 0.9 +
-        Math.cos((z - seed * 0.09) * 0.18) * 0.9;
-      if (dist > 7) {
+        Math.sin((x + seed * 0.13) * 0.16) * 0.9 +
+        Math.cos((z - seed * 0.09) * 0.16) * 0.9;
+      if (dist > 12) {
         h = baseHeight + Math.round(wave * 0.8);
       }
 
-      // Outer stone hillside / lookout cliff on the north side (z < 16)
-      if (z < 15 && x >= 16 && x <= 32) {
-        const rise = Math.min(4, Math.floor((15 - z) * 0.55));
+      // Outer stone hillside / lookout cliff on the north side (z < 25)
+      if (z < 25 && x >= 30 && x <= 50) {
+        const rise = Math.min(4, Math.floor((25 - z) * 0.55));
         h = baseHeight + rise;
       }
 
@@ -134,8 +116,8 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       for (let y = 0; y <= h; y++) {
         if (y <= 1) {
           setVoxel(x, y, z, 'stone');
-        } else if (z < 14 && x >= 16 && x <= 32 && y >= baseHeight) {
-          setVoxel(x, y, z, y === h && z < 11 ? 'grass' : 'stone');
+        } else if (z < 24 && x >= 30 && x <= 50 && y >= baseHeight) {
+          setVoxel(x, y, z, y === h && z < 21 ? 'grass' : 'stone');
         } else if (y === h) {
           setVoxel(x, y, z, 'grass');
         } else if (y >= h - 2) {
@@ -147,48 +129,49 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     }
   }
 
-  // Charming Sprudelquellen-Becken + Starter-Kanal east of the meadow (x=31..38, z=22..29)
-  // Keeps x<=30 completely dry so the central meadow and chasm landing stay dry.
-  for (let z = 22; z <= 29; z++) {
-    for (let x = 31; x <= 38; x++) {
+  // Charming Sprudelquellen-Becken + Starter-Kanal east of the meadow (x=50..60, z=36..45)
+  // Keeps x<=49 completely dry so the central meadow and chasm landing stay dry.
+  for (let z = 36; z <= 45; z++) {
+    for (let x = 50; x <= 60; x++) {
       for (let y = baseHeight + 1; y < WORLD_HEIGHT; y++) {
         setVoxel(x, y, z, 'air');
       }
       setVoxel(x, baseHeight - 1, z, 'sand');
-      setVoxel(x, baseHeight, z, x === 31 || x === 38 || z === 22 || z === 29 ? 'grass' : 'sand');
+      setVoxel(x, baseHeight, z, x === 50 || x === 60 || z === 36 || z === 45 ? 'grass' : 'sand');
     }
   }
-  // Shallow 3x3 fountain basin (x=32..34, z=23..25)
-  for (let z = 23; z <= 25; z++) {
-    for (let x = 32; x <= 34; x++) {
+  // Shallow 3x3 fountain basin (x=51..53, z=38..40)
+  for (let z = 38; z <= 40; z++) {
+    for (let x = 51; x <= 53; x++) {
       setVoxel(x, baseHeight - 1, z, 'sand');
       setVoxel(x, baseHeight, z, 'air');
     }
   }
-  // Single Sprudelquelle flush on stone pedestal at (33, baseHeight, 24)
-  setVoxel(33, baseHeight - 1, 24, 'stone');
-  setVoxel(33, baseHeight, 24, 'water');
+  // Single Sprudelquelle flush on stone pedestal at (52, baseHeight, 39)
+  setVoxel(52, baseHeight - 1, 39, 'stone');
+  setVoxel(52, baseHeight, 39, 'water');
   // 1-block-wide starter sandy canal leading south then east into a tiny 2x2 paddling puddle
   const canalCells: [number, number][] = [
-    [33, 26],
-    [33, 27],
-    [33, 28],
-    [34, 28],
-    [35, 28],
+    [52, 41],
+    [52, 42],
+    [52, 43],
+    [53, 43],
+    [54, 43],
+    [55, 43],
     // Tiny 2x2 paddling puddle at the end
-    [36, 27],
-    [37, 27],
-    [36, 28],
-    [37, 28],
+    [56, 42],
+    [57, 42],
+    [56, 43],
+    [57, 43],
   ];
   for (const [cx, cz] of canalCells) {
     setVoxel(cx, baseHeight - 1, cz, 'sand');
     setVoxel(cx, baseHeight, cz, 'air');
   }
 
-  // Flat sunny building meadow near center (20..28, 20..28)
-  for (let z = 20; z <= 28; z++) {
-    for (let x = 20; x <= 28; x++) {
+  // Spacious flat sunny building meadow near center (33..47, 33..47)
+  for (let z = 33; z <= 47; z++) {
+    for (let x = 33; x <= 47; x++) {
       for (let y = baseHeight + 1; y < WORLD_HEIGHT; y++) {
         setVoxel(x, y, z, 'air');
       }
@@ -198,36 +181,36 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
   }
 
   // A friendly 1-block stepping terrace right next to spawn
-  for (let x = 21; x <= 25; x++) {
-    setVoxel(x, baseHeight + 1, 20, 'grass');
+  for (let x = 36; x <= 44; x++) {
+    setVoxel(x, baseHeight + 1, 33, 'grass');
   }
 
-  // A 2-block-deep playful mini-chasm (shows edge stop + double-click jump)
-  for (let z = 23; z <= 26; z++) {
-    for (let x = 16; x <= 17; x++) {
+  // A 2-block-deep playful mini-chasm west of the meadow (shows edge stop + double-click jump)
+  for (let z = 38; z <= 42; z++) {
+    for (let x = 27; x <= 28; x++) {
       setVoxel(x, baseHeight, z, 'air');
       setVoxel(x, baseHeight - 1, z, 'air');
       setVoxel(x, baseHeight - 2, z, 'sand');
     }
   }
 
-  // Starter lookout cliff face with ladder on z = 15, x = 24
+  // Starter lookout cliff face with ladder on z = 25, x = 40
   const cliffTopY = baseHeight + 4;
-  for (let x = 22; x <= 26; x++) {
+  for (let x = 38; x <= 42; x++) {
     for (let y = baseHeight + 1; y <= cliffTopY; y++) {
-      for (let z = 12; z <= 14; z++) {
+      for (let z = 22; z <= 24; z++) {
         setVoxel(x, y, z, y === cliffTopY ? 'grass' : 'stone');
       }
     }
     for (let y = cliffTopY + 1; y < WORLD_HEIGHT; y++) {
-      for (let z = 12; z <= 14; z++) {
+      for (let z = 22; z <= 24; z++) {
         setVoxel(x, y, z, 'air');
       }
     }
   }
-  // Cozy walkable starter cave/tunnel carved into the north cliff (x=18..21, z=11..14)
-  for (let x = 18; x <= 21; x++) {
-    for (let z = 11; z <= 14; z++) {
+  // Cozy walkable starter cave/tunnel carved into the north cliff (x=33..37, z=21..24)
+  for (let x = 33; x <= 37; x++) {
+    for (let z = 21; z <= 24; z++) {
       setVoxel(x, baseHeight, z, 'stone');
       setVoxel(x, baseHeight + 1, z, 'air');
       setVoxel(x, baseHeight + 2, z, 'air');
@@ -235,17 +218,17 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       setVoxel(x, baseHeight + 4, z, 'stone');
     }
     // Clear entrance in front of the cave
-    setVoxel(x, baseHeight + 1, 15, 'air');
-    setVoxel(x, baseHeight + 2, 15, 'air');
+    setVoxel(x, baseHeight + 1, 25, 'air');
+    setVoxel(x, baseHeight + 2, 25, 'air');
   }
   // Clear space in front of ladder
   for (let y = baseHeight + 1; y <= cliffTopY + 2; y++) {
-    setVoxel(24, y, 15, 'air');
-    setVoxel(24, y, 16, 'air');
+    setVoxel(40, y, 25, 'air');
+    setVoxel(40, y, 26, 'air');
   }
   // Ladder climbing up the cliff
   for (let y = baseHeight + 1; y <= cliffTopY; y++) {
-    setVoxel(24, y, 15, 'ladder');
+    setVoxel(40, y, 25, 'ladder');
   }
 
   // Helper to find top solid surface y
@@ -296,38 +279,38 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     }
   };
 
-  // Guaranteed starter wood trees near meadow
-  plantTree(28, 20, 3);
-  plantTree(20, 29, 3);
-  plantTree(19, 19, 4);
-  plantTree(27, 29, 3);
-  plantTree(13, 25, 3);
-  plantTree(36, 24, 4);
-  plantTree(37, 17, 3);
-  plantTree(12, 16, 3);
+  // Guaranteed starter wood trees nicely spaced around the meadow & hills
+  plantTree(47, 32, 3);
+  plantTree(32, 48, 3);
+  plantTree(31, 31, 4);
+  plantTree(46, 49, 3);
+  plantTree(21, 41, 3);
+  plantTree(62, 38, 4);
+  plantTree(58, 29, 3);
+  plantTree(20, 27, 3);
 
-  // Additional scattered wood trees using seeded RNG
-  for (let i = 0; i < 12; i++) {
-    const tx = 4 + Math.floor(rng() * (WORLD_WIDTH_X - 8));
-    const tz = 4 + Math.floor(rng() * (WORLD_WIDTH_Z - 8));
-    if (Math.hypot(tx - centerX, tz - centerZ) < 10) continue;
+  // Additional scattered wood trees using seeded RNG across 80x80 world
+  for (let i = 0; i < 28; i++) {
+    const tx = 5 + Math.floor(rng() * (WORLD_WIDTH_X - 10));
+    const tz = 5 + Math.floor(rng() * (WORLD_WIDTH_Z - 10));
+    if (Math.hypot(tx - centerX, tz - centerZ) < 13) continue;
     plantTree(tx, tz, 3 + (rng() < 0.4 ? 1 : 0));
   }
 
   // Guaranteed vibrant clusters of all 4 flower colors right around the sunny meadow
   const flowerSpots: [number, number, BlockType][] = [
-    [21, 22, 'flower_red'],
-    [22, 22, 'flower_red'],
-    [21, 23, 'flower_red'],
-    [26, 22, 'flower_yellow'],
-    [27, 22, 'flower_yellow'],
-    [26, 23, 'flower_yellow'],
-    [22, 26, 'flower_blue'],
-    [23, 27, 'flower_blue'],
-    [21, 27, 'flower_blue'],
-    [26, 26, 'flower_purple'],
-    [27, 27, 'flower_purple'],
-    [25, 27, 'flower_purple'],
+    [35, 36, 'flower_red'],
+    [36, 36, 'flower_red'],
+    [35, 37, 'flower_red'],
+    [44, 36, 'flower_yellow'],
+    [45, 36, 'flower_yellow'],
+    [44, 37, 'flower_yellow'],
+    [35, 44, 'flower_blue'],
+    [36, 45, 'flower_blue'],
+    [34, 45, 'flower_blue'],
+    [44, 44, 'flower_purple'],
+    [45, 45, 'flower_purple'],
+    [43, 45, 'flower_purple'],
   ];
   for (const [fx, fz, flower] of flowerSpots) {
     const gy = findSurfaceY(fx, fz);
@@ -336,7 +319,7 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     }
   }
   const allFlowers: BlockType[] = ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple'];
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 55; i++) {
     const fx = 4 + Math.floor(rng() * (WORLD_WIDTH_X - 8));
     const fz = 4 + Math.floor(rng() * (WORLD_WIDTH_Z - 8));
     const gy = findSurfaceY(fx, fz);
@@ -345,15 +328,15 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     }
   }
 
-  // Place 7 free-roaming spiders near the meadow — 1 for each character role & hat!
+  // Place 7 free-roaming spiders spread comfortably around the meadow — 1 for each character role & hat!
   const spiderSpots: [number, number][] = [
-    [22, 18],
-    [29, 25],
-    [18, 28],
-    [26, 17],
-    [29, 21],
-    [23, 29],
-    [28, 30],
+    [35, 32],
+    [48, 40],
+    [32, 46],
+    [45, 31],
+    [48, 35],
+    [38, 48],
+    [46, 47],
   ];
   const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((role, idx) => {
     const [sx, sz] = spiderSpots[idx % spiderSpots.length];

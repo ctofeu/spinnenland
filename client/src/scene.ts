@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { isSolidBlock } from '@shared/constants';
+import { WORLD_WIDTH_X, WORLD_WIDTH_Z, isSolidBlock } from '@shared/constants';
 import type { BlockType, CameraMode } from '@shared/types';
 
 export interface RayHitResult {
@@ -24,7 +24,7 @@ export class GameScene {
   private pitch = 0.58;
   private distance = 10.5;
   private manualOrbitCooldownSec = 0;
-  private target = new THREE.Vector3(24.5, 6, 24.5);
+  private target = new THREE.Vector3(WORLD_WIDTH_X / 2 + 0.5, 6, WORLD_WIDTH_Z / 2 + 0.5);
   private freeOffset = new THREE.Vector3(0, 0, 0);
 
   private raycaster = new THREE.Raycaster();
@@ -33,9 +33,9 @@ export class GameScene {
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9bdaf7);
-    this.scene.fog = new THREE.FogExp2(0xc4ecfb, 0.012);
+    this.scene.fog = new THREE.FogExp2(0xc4ecfb, 0.0085);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 180);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.2, 240);
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -48,30 +48,30 @@ export class GameScene {
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff5d6, 1.15);
-    sun.position.set(36, 48, 30);
+    sun.position.set(WORLD_WIDTH_X * 0.65, 58, WORLD_WIDTH_Z * 0.6);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 1024;
     sun.shadow.mapSize.height = 1024;
     sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 110;
-    const d = 32;
+    sun.shadow.camera.far = 160;
+    const d = 48;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
-    sun.target.position.set(24, 5, 24);
+    sun.target.position.set(WORLD_WIDTH_X / 2, 5, WORLD_WIDTH_Z / 2);
     this.scene.add(sun);
     this.scene.add(sun.target);
 
-    // Decorative soft clouds
+    // Decorative soft clouds spread across the 80x80 sky
     const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       const grp = new THREE.Group();
-      const main = new THREE.Mesh(new THREE.BoxGeometry(5, 1.1, 3), cloudMat);
-      const bump = new THREE.Mesh(new THREE.BoxGeometry(3, 1.0, 2.2), cloudMat);
+      const main = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 3.4), cloudMat);
+      const bump = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 2.5), cloudMat);
       bump.position.set(0.6, 0.7, 0);
       grp.add(main, bump);
-      grp.position.set(8 + i * 7, 19 + (i % 2) * 2, 10 + ((i * 11) % 30));
+      grp.position.set(8 + i * 7.2, 19 + (i % 2) * 2.5, 10 + ((i * 17) % 62));
       this.scene.add(grp);
     }
 

@@ -16,10 +16,10 @@ export const SAVE_FORMAT_ID = 'spinnenland-save' as const;
 export const SAVE_VERSION = 1;
 
 export const CHUNK_SIZE = 16;
-export const WORLD_CHUNKS_X = 3;
-export const WORLD_CHUNKS_Z = 3;
-export const WORLD_WIDTH_X = CHUNK_SIZE * WORLD_CHUNKS_X; // 48
-export const WORLD_WIDTH_Z = CHUNK_SIZE * WORLD_CHUNKS_Z; // 48
+export const WORLD_CHUNKS_X = 5;
+export const WORLD_CHUNKS_Z = 5;
+export const WORLD_WIDTH_X = CHUNK_SIZE * WORLD_CHUNKS_X; // 80
+export const WORLD_WIDTH_Z = CHUNK_SIZE * WORLD_CHUNKS_Z; // 80
 export const WORLD_HEIGHT = 24;
 export const CHUNK_VOLUME = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
 

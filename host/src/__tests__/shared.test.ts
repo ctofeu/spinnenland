@@ -17,6 +17,10 @@ import {
   SPIDER_WORK_SPECS,
   TICK_INTERVAL_MS,
   WATER_TICK_INTERVAL,
+  WORLD_CHUNKS_X,
+  WORLD_CHUNKS_Z,
+  WORLD_WIDTH_X,
+  WORLD_WIDTH_Z,
 } from '@shared/constants';
 import { decodeChunkRLE, encodeChunkRLE } from '@shared/rle';
 import { deserializeSave, validateSaveFile } from '@shared/saveFormat';
@@ -281,13 +285,13 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const wrongFlower = rightFlower === 'flower_red' ? 'flower_blue' : 'flower_red';
 
     // Pick a starter flower right off the meadow
-    expect(sim.getBlock(21, 6, 22)).toBe('flower_red');
-    p.x = 21.5;
+    expect(sim.getBlock(35, 6, 36)).toBe('flower_red');
+    p.x = 35.5;
     p.y = 6;
-    p.z = 22.5;
-    sim.enqueueCommand(p.id, { type: 'interact', x: 21.5, y: 6, z: 22.5, targetType: 'block' });
+    p.z = 36.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: 35.5, y: 6, z: 36.5, targetType: 'block' });
     sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(21, 6, 22)).toBe('air');
+    expect(sim.getBlock(35, 6, 36)).toBe('air');
     expect(p.inventory.flower_red).toBeGreaterThanOrEqual(1);
 
     // Move next to first free-roaming spider
@@ -492,26 +496,26 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.countWaterSources()).toBe(1);
     expect(sim.countWaterSources()).toBeLessThan(MAX_WATER_SOURCES);
     expect(sim.isWaterDirty()).toBe(false);
-    expect(sim.getBlock(33, 5, 24)).toBe('water');
-    expect(sim.getBlock(33, 5, 26)).toBe('water_flow');
-    expect(sim.getBlock(36, 5, 28)).toBe('water_flow');
+    expect(sim.getBlock(52, 5, 39)).toBe('water');
+    expect(sim.getBlock(52, 5, 41)).toBe('water_flow');
+    expect(sim.getBlock(56, 5, 43)).toBe('water_flow');
 
     // Mining water_flow is rejected; mining the Sprudelquelle returns 1x water to inventory
-    p.x = 33.5;
+    p.x = 52.5;
     p.y = 6;
-    p.z = 25.5;
+    p.z = 40.5;
     const beforeWater = p.inventory.water ?? 0;
-    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 33, y: 5, z: 26 });
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 52, y: 5, z: 41 });
     const evFlow = sim.tick(TICK_INTERVAL_MS);
     expect(evFlow.some((e) => e.type === 'rejected' && e.action === 'mineBlock')).toBe(true);
-    expect(sim.getBlock(33, 5, 26)).toBe('water_flow');
+    expect(sim.getBlock(52, 5, 41)).toBe('water_flow');
 
-    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 33, y: 5, z: 24 });
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: 52, y: 5, z: 39 });
     sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(33, 5, 24)).toBe('air');
+    expect(sim.getBlock(52, 5, 39)).toBe('air');
     expect(p.inventory.water).toBe(beforeWater + 1);
     for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(33, 5, 26)).toBe('air');
+    expect(sim.getBlock(52, 5, 41)).toBe('air');
     expect(sim.isWaterDirty()).toBe(false);
 
     // 2. Long 1-block-wide dug canal (16 blocks) fills completely beyond old 6-block decay
@@ -612,21 +616,21 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
 
-    // Start on dry rim next to the starter canal (x=31.5, z=24.5, y=6)
-    p.x = 31.5;
+    // Start on dry rim next to the starter canal (x=50.5, z=39.5, y=6)
+    p.x = 50.5;
     p.y = 6.0;
-    p.z = 24.5;
+    p.z = 39.5;
     p.onGround = true;
 
     // 1-Click moveTo wades smoothly into the shallow basin (never submerged)
-    sim.enqueueCommand(p.id, { type: 'moveTo', x: 32.5, y: 5.0, z: 24.5 });
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 51.5, y: 5.0, z: 39.5 });
     for (let i = 0; i < 18; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.inWater).toBe(true);
     expect(p.submerged).toBe(false);
     expect(p.onGround).toBe(true);
 
     // 1-Click moveTo onto 1-block-higher dry shore steps effortlessly out onto land
-    sim.enqueueCommand(p.id, { type: 'moveTo', x: 31.4, y: 6.0, z: 24.5 });
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: 50.4, y: 6.0, z: 39.5 });
     for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
     expect(p.inWater).toBe(false);
     expect(p.submerged).toBe(false);
@@ -855,11 +859,11 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
   it('generates walkable starter cave with solid stone roof above', () => {
     const sim = new WorldSimulation(42);
-    expect(sim.getBlock(19, 6, 13)).toBe('air');
-    expect(sim.getBlock(19, 7, 13)).toBe('air');
-    expect(sim.getBlock(19, 8, 13)).toBe('stone');
-    expect(sim.getBlock(19, 5, 13)).toBe('stone');
-    expect(sim.getBlock(19, 6, 15)).toBe('air');
+    expect(sim.getBlock(34, 6, 23)).toBe('air');
+    expect(sim.getBlock(34, 7, 23)).toBe('air');
+    expect(sim.getBlock(34, 8, 23)).toBe('stone');
+    expect(sim.getBlock(34, 5, 23)).toBe('stone');
+    expect(sim.getBlock(34, 6, 25)).toBe('air');
   });
 
   it('migrates legacy rubber_tree blocks cleanly to wood on save load', () => {
@@ -908,8 +912,8 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeGreaterThan(sy - 0.5);
 
     // 2. Web trampoline bounces player joyfully upward, allows air tricks, and steers cleanly off!
-    const bx = 24;
-    const bz = 24;
+    const bx = 40;
+    const bz = 40;
     const by = sim.findSurfaceY(bx, bz);
     sim.setBlock(bx, by, bz, 'web_trampoline');
     p.x = bx + 0.5;
@@ -939,8 +943,8 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onTrampolineJump).toBe(false);
 
     // 3. Sleeping bag toggles sleep and auto-wakes on movement
-    const sbx = 23;
-    const sbz = 23;
+    const sbx = 39;
+    const sbz = 39;
     const sby = sim.findSurfaceY(sbx, sbz);
     sim.setBlock(sbx, sby, sbz, 'sleeping_bag');
     p.x = sbx + 0.5;
@@ -1028,8 +1032,8 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const countFlower = (f: string) => {
       let c = 0;
       for (let y = 0; y < 24; y++) {
-        for (let z = 0; z < 48; z++) {
-          for (let x = 0; x < 48; x++) {
+        for (let z = 0; z < WORLD_WIDTH_Z; z++) {
+          for (let x = 0; x < WORLD_WIDTH_X; x++) {
             if (sim.getBlock(x, y, z) === f) c++;
           }
         }
@@ -1037,13 +1041,13 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       return c;
     };
     const redBefore = countFlower('flower_red');
-    expect(sim.getBlock(21, 6, 22)).toBe('flower_red');
-    p.x = 21.5;
+    expect(sim.getBlock(35, 6, 36)).toBe('flower_red');
+    p.x = 35.5;
     p.y = 6;
-    p.z = 22.5;
-    sim.enqueueCommand(p.id, { type: 'interact', x: 21.5, y: 6, z: 22.5, targetType: 'block' });
+    p.z = 36.5;
+    sim.enqueueCommand(p.id, { type: 'interact', x: 35.5, y: 6, z: 36.5, targetType: 'block' });
     sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(21, 6, 22)).toBe('air');
+    expect(sim.getBlock(35, 6, 36)).toBe('air');
     expect(countFlower('flower_red')).toBe(redBefore);
 
     // 2. Auto-feed wild spider by clicking it when matching flower is in inventory (not selected!)
@@ -1067,17 +1071,17 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     // 3. Spider climbs straight UP a 3-block vertical wall (never jumps/teleports)
     const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
-    pet.x = 22.5;
+    pet.x = 38.5;
     pet.y = 6;
-    pet.z = 24.5;
+    pet.z = 40.5;
     pet.locomotion = 'walk';
     for (let y = 6; y <= 8; y++) {
-      sim.setBlock(23, y, 24, 'stone');
-      sim.setBlock(24, y, 24, 'stone');
+      sim.setBlock(39, y, 40, 'stone');
+      sim.setBlock(40, y, 40, 'stone');
     }
-    p.x = 24.5;
+    p.x = 40.5;
     p.y = 9;
-    p.z = 24.5;
+    p.z = 40.5;
     pet.mode = 'follow';
     let sawClimb = false;
     for (let i = 0; i < 40; i++) {
@@ -1089,9 +1093,9 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(pet.y).toBeCloseTo(9, 1);
 
     // 4. Spider rappels straight DOWN on a silk thread over a drop
-    p.x = 20.5;
+    p.x = 36.5;
     p.y = 6;
-    p.z = 24.5;
+    p.z = 40.5;
     p.yaw = 0;
     let sawRappel = false;
     let sawAnchor = false;
@@ -1124,18 +1128,18 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.inventory.dirt).toBe(startDirt + 1);
 
     // Placing dirt exposed to open air automatically grows grass after GRASS_GROW_DELAY_MS
-    sim.setBlock(24, 6, 25, 'dirt');
-    sim.setBlock(24, 7, 25, 'air');
+    sim.setBlock(40, 6, 41, 'dirt');
+    sim.setBlock(40, 7, 41, 'air');
     for (let i = 0; i < Math.ceil(GRASS_GROW_DELAY_MS / 100) + 20; i++) {
       sim.tick(100);
     }
-    expect(sim.getBlock(24, 6, 25)).toBe('grass');
+    expect(sim.getBlock(40, 6, 41)).toBe('grass');
 
     // Starter trees have slender leaves blocks (not solid wood cubes!)
     let leafCount = 0;
     for (let y = 0; y < 24; y++) {
-      for (let z = 0; z < 48; z++) {
-        for (let x = 0; x < 48; x++) {
+      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
+        for (let x = 0; x < WORLD_WIDTH_X; x++) {
           if (sim.getBlock(x, y, z) === 'leaves') leafCount++;
         }
       }
@@ -1301,6 +1305,6 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const json = JSON.stringify(sim.exportSave());
     const parsed = deserializeSave(json);
     expect(parsed.seed).toBe(7);
-    expect(parsed.chunks.size).toBe(9);
+    expect(parsed.chunks.size).toBe(WORLD_CHUNKS_X * WORLD_CHUNKS_Z);
   });
 });

@@ -2806,6 +2806,25 @@ export class WorldSimulation {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
     this.chunks = loaded.chunks;
+    // Ensure legacy smaller saves (e.g. 3x3) fill outer chunks cleanly with grassy terrain
+    for (let cz = 0; cz < WORLD_CHUNKS_Z; cz++) {
+      for (let cx = 0; cx < WORLD_CHUNKS_X; cx++) {
+        const key = chunkIndex(cx, cz);
+        if (!this.chunks.has(key)) {
+          const blocks = new Uint8Array(CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE);
+          for (let y = 0; y <= 5; y++) {
+            const bId =
+              y <= 1 ? BLOCK_TO_ID.stone : y <= 4 ? BLOCK_TO_ID.dirt : BLOCK_TO_ID.grass;
+            for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+              for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+                blocks[voxelIndex(lx, y, lz)] = bId;
+              }
+            }
+          }
+          this.chunks.set(key, { cx, cz, blocks });
+        }
+      }
+    }
     this.openDoors.clear();
     if (loaded.openDoors) {
       for (const k of loaded.openDoors) this.openDoors.add(k);
