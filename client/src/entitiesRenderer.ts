@@ -617,6 +617,8 @@ export class EntitiesRenderer {
 
   private createSpiderMesh(color: string, hat: SpiderHat = 'none'): SpiderRig {
     const group = new THREE.Group();
+    // Apply yaw BEFORE pitch so climbing tilts head straight UP and belly flat against ANY wall face!
+    group.rotation.order = 'YXZ';
     const bodyMat = new THREE.MeshLambertMaterial({ color });
     const legMat = new THREE.MeshLambertMaterial({ color: 0x3b2f42 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -935,20 +937,21 @@ export class EntitiesRenderer {
       const swayX = isTethered || isRappelling ? Math.sin(timeSec * 3.1) * 0.1 * rig.tetherProgress : 0;
       const swayZ = isTethered || isRappelling ? Math.cos(timeSec * 2.6) * 0.08 * rig.tetherProgress : 0;
 
+      const climbLiftY = isClimbingUp ? 0.12 : 0;
       if (distSp > 4) {
-        rig.group.position.set(sp.x + swayX, sp.y, sp.z + swayZ);
+        rig.group.position.set(sp.x + swayX, sp.y + climbLiftY, sp.z + swayZ);
       } else {
         const alpha = Math.min(1, dtSec * 14);
         rig.group.position.x += (sp.x + swayX - rig.group.position.x) * alpha;
         rig.group.position.z += (sp.z + swayZ - rig.group.position.z) * alpha;
-        rig.group.position.y += (sp.y - rig.group.position.y) * Math.min(1, dtSec * 18);
+        rig.group.position.y += (sp.y + climbLiftY - rig.group.position.y) * Math.min(1, dtSec * 18);
       }
 
-      // Expressive poses: vertical wall climb UP, silk-thread rappel DOWN, happy wiggle (NO jumping!)
+      // Expressive poses: vertical wall climb UP (head straight up, underside flat against wall), silk rappel DOWN, happy wiggle
       rig.group.rotation.y = sp.yaw ?? 0;
       if (isClimbingUp) {
-        rig.group.rotation.x = -Math.PI * 0.44;
-        rig.group.rotation.z = Math.sin(timeSec * 16) * 0.08;
+        rig.group.rotation.x = -Math.PI * 0.5;
+        rig.group.rotation.z = Math.sin(timeSec * 16) * 0.06;
       } else if (isTethered || isRappelling) {
         rig.group.rotation.x = -swayZ * 1.1;
         rig.group.rotation.z = swayX * 1.4;

@@ -2507,6 +2507,18 @@ export class WorldSimulation {
     spider.yaw = Math.atan2(dx, dz);
 
     if (nextFloor > spider.y + 0.15) {
+      // Snap yaw perpendicularly INTO the wall face so head points straight UP and belly lies flat against the wall
+      const cxDelta = Math.floor(nx) - Math.floor(spider.x);
+      const czDelta = Math.floor(nz) - Math.floor(spider.z);
+      if (cxDelta !== 0 && czDelta === 0) {
+        spider.yaw = cxDelta > 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (czDelta !== 0 && cxDelta === 0) {
+        spider.yaw = czDelta > 0 ? 0 : Math.PI;
+      } else if (Math.abs(dx) >= Math.abs(dz)) {
+        spider.yaw = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      } else {
+        spider.yaw = dz >= 0 ? 0 : Math.PI;
+      }
       // Climb vertically straight up the wall!
       spider.locomotion = 'climb_up';
       spider.climbTargetY = nextFloor;
