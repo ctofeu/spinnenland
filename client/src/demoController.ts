@@ -450,11 +450,14 @@ export class DemoController {
     me: PlayerState,
     role?: SpiderRole
   ): { id: string; x: number; y: number; z: number; spiderColor: SpiderColor } | null {
+    const sleepingIds =
+      snap.nightBalloon?.phase === 'floating' ? new Set(snap.nightBalloon.spiderIds) : null;
     let best: { id: string; x: number; y: number; z: number; spiderColor: SpiderColor } | null = null;
     let bestD = Infinity;
     for (const ws of snap.worldSpiders) {
       if (ws.nocturnal) continue;
       if ((ws.grumpyUntilDay ?? 0) > (snap.dayCount ?? 1)) continue;
+      if (sleepingIds?.has(ws.id)) continue;
       if (role && ws.role !== role) continue;
       const d = Math.hypot(ws.x - me.x, ws.z - me.z);
       if (d < bestD) {
@@ -480,6 +483,8 @@ export class DemoController {
     this.phase = 'ensure_item';
     this.phaseTime = 0;
     this.walkTarget = null;
+    this.subCounter = 0;
+    this.subCooldown = 0;
   }
 
   /** Returns 'done' | 'working' | 'failed'. */
@@ -488,14 +493,19 @@ export class DemoController {
     if ((me.inventory[this.ensureItem] ?? 0) >= 1) {
       return 'done';
     }
-    this.ensureTimeoutSec += dtSec;
-    if (this.ensureTimeoutSec > 34) {
-      return 'failed';
-    }
 
     const myPet = me.personalSpiderId
       ? snap.personalSpiders.find((s) => s.id === me.personalSpiderId) ?? null
       : null;
+
+    const petActivelyCrafting =
+      Boolean(myPet && myPet.role === this.ensureRole && myPet.workState && myPet.workState !== 'idle');
+    if (!petActivelyCrafting) {
+      this.ensureTimeoutSec += dtSec;
+      if (this.ensureTimeoutSec > 90) {
+        return 'failed';
+      }
+    }
 
     if (myPet && myPet.role === this.ensureRole) {
       if (myPet.workState === 'idle') {
@@ -506,22 +516,54 @@ export class DemoController {
       return 'working';
     }
 
+    if (this.phase === 'ensure_farewell') {
+      if (myPet) {
+        this.lockedGazeYaw = this.faceToward(me, myPet.x, myPet.z);
+        if (this.subCounter === 0) {
+          this.deps.sendCommand({ type: 'petSpider' });
+          this.subCounter = 1;
+        } else if (this.phaseTime >= 2.0 && this.subCounter === 1) {
+          this.deps.sendCommand({ type: 'releaseSpider' });
+          this.subCounter = 2;
+        }
+        return 'working';
+      }
+      if (this.phaseTime >= 3.8) {
+        this.setIdea(null);
+        this.lockedGazeYaw = null;
+        this.subCounter = 0;
+        this.phase = 'ensure_item';
+        this.phaseTime = 0;
+      }
+      return 'working';
+    }
+
     if (this.phase === 'ensure_item') {
       const target = this.pickWildSpiderFor(snap, me, this.ensureRole);
       if (!target) return 'failed';
+      // Say a loving, visible goodbye to the current pet spider before fetching a flower or approaching another spider
+      if (myPet && myPet.role !== this.ensureRole) {
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.walkTarget = null;
+        this.phase = 'ensure_farewell';
+        this.phaseTime = 0;
+        this.subCounter = 0;
+        this.lockedGazeYaw = null;
+        this.setIdea('pet');
+        return 'working';
+      }
       this.targetSpiderId = target.id;
       this.targetFlower = SPIDER_COLOR_FLOWER[target.spiderColor];
       if ((me.inventory[this.targetFlower] ?? 0) >= 1) {
-        if (myPet) {
-          this.deps.sendCommand({ type: 'releaseSpider' });
-        }
         this.setIdea('spider');
         this.startWalk(target.x, target.y, target.z);
         this.phase = 'ensure_walk_spider';
         this.phaseTime = 0;
+        this.subCooldown = 2.2;
         return 'working';
       }
-      const fl = this.findNearestBlock(me.x, me.z, (b) => b === this.targetFlower, 30);
+      const { widthX, widthZ } = this.getDims();
+      const fl = this.findNearestBlock(me.x, me.z, (b) => b === this.targetFlower, Math.max(widthX, widthZ));
       if (!fl) return 'failed';
       this.targetVoxel = fl;
       this.setIdea('flower');
@@ -540,12 +582,10 @@ export class DemoController {
           y: this.targetVoxel.y,
           z: this.targetVoxel.z,
         });
-        if (myPet) {
-          this.deps.sendCommand({ type: 'releaseSpider' });
-        }
         this.phase = 'ensure_walk_spider';
         this.phaseTime = 0;
         this.walkTarget = null;
+        this.subCooldown = 0;
         this.setIdea('spider');
       } else if (st === 'stuck') {
         return 'failed';
@@ -557,19 +597,29 @@ export class DemoController {
       const ws = snap.worldSpiders.find((s) => s.id === this.targetSpiderId);
       if (!ws) {
         this.phase = 'ensure_item';
+        this.phaseTime = 0;
         return 'working';
       }
-      if (!this.walkTarget) {
+      if (
+        !this.walkTarget ||
+        (this.subCooldown <= 0 && Math.hypot(ws.x - this.walkTarget.x, ws.z - this.walkTarget.z) > 2.0)
+      ) {
         this.startWalk(ws.x, ws.y, ws.z);
+        this.subCooldown = 2.2;
       }
       const d = Math.hypot(ws.x - me.x, ws.z - me.z);
       if (d <= 2.8 && this.targetFlower && (me.inventory[this.targetFlower] ?? 0) >= 1) {
+        if (me.personalSpiderId) {
+          this.deps.sendCommand({ type: 'stopMove' });
+          this.deps.sendCommand({ type: 'releaseSpider' });
+          return 'working';
+        }
         this.deps.sendCommand({ type: 'stopMove' });
         this.deps.sendCommand({ type: 'feedSpider', spiderId: ws.id, flower: this.targetFlower });
         this.phase = 'ensure_wait_lure';
         this.phaseTime = 0;
         this.setIdea(null);
-      } else if (this.tickWalk(dtSec, 2.4) === 'stuck' || this.phaseTime > 14) {
+      } else if (this.tickWalk(dtSec, 2.4) === 'stuck' || this.phaseTime > 28) {
         return 'failed';
       }
       return 'working';
@@ -580,7 +630,7 @@ export class DemoController {
         this.deps.sendCommand({ type: 'commandSpiderWork' });
         this.phase = 'ensure_item';
         this.phaseTime = 0;
-      } else if (this.phaseTime > 4.2) {
+      } else if (this.phaseTime > 6.0) {
         return 'failed';
       }
       return 'working';
@@ -661,6 +711,8 @@ export class DemoController {
         this.setIdea(null);
       } else if (res === 'failed') {
         this.beginNextStory();
+      } else if (this.phase === 'ensure_farewell') {
+        return this.gazeCamera(this.lockedGazeYaw ?? this.currentGazeYaw, 0.2, 9.2);
       }
       return this.calmCam(0.26, 11.5, dtSec);
     }
