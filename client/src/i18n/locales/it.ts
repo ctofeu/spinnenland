@@ -6,7 +6,7 @@ const it: TranslationDict = {
     sand: 'Sabbia',
     stone: 'Pietra',
     water: 'Fontana (clic = forza 1–3)',
-    wood: 'Legno',
+    wood: "Blocco di legno",
     ladder: 'Scala a pioli',
     silk_balloon: 'Pallone',
     silk_fan: 'Ventaglio di seta (per volare)',
@@ -163,6 +163,9 @@ const it: TranslationDict = {
     goodnightTitle: "Buonanotte!",
     goodnightSubtitle: "Il tuo mondo è salvato al sicuro. Dormi bene e a domani!",
     goodnightSaveBtn: "Salva mondo (.spinnenland.json)",
+    fullscreenEnter: "Schermo intero",
+    fullscreenExit: "Esci da schermo intero",
+    paintModeExit: "Esci dalla pittura",
   },
 };
 

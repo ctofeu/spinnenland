@@ -6,7 +6,7 @@ const sv: TranslationDict = {
     sand: 'Sand',
     stone: 'Sten',
     water: 'Springbrunn (klick = styrka 1–3)',
-    wood: 'Trä',
+    wood: "Träblock",
     ladder: 'Stege',
     silk_balloon: 'Ballong',
     silk_fan: 'Sidenfläkt (för att flyga)',
@@ -163,6 +163,9 @@ const sv: TranslationDict = {
     goodnightTitle: "God natt!",
     goodnightSubtitle: "Din värld är tryggt sparad. Sov gott och vi ses i morgon!",
     goodnightSaveBtn: "Spara värld (.spinnenland.json)",
+    fullscreenEnter: "Helskärm",
+    fullscreenExit: "Avsluta helskärm",
+    paintModeExit: "Avsluta målning",
   },
 };
 

@@ -6,7 +6,7 @@ const nl: TranslationDict = {
     sand: 'Zand',
     stone: 'Steen',
     water: 'Fontein (klik = sterkte 1–3)',
-    wood: 'Hout',
+    wood: "Houtblok",
     ladder: 'Ladder',
     silk_balloon: 'Ballon',
     silk_fan: 'Zijden waaier (om te vliegen)',
@@ -163,6 +163,9 @@ const nl: TranslationDict = {
     goodnightTitle: "Welterusten!",
     goodnightSubtitle: "Je wereld is veilig opgeslagen. Slaap lekker en tot morgen!",
     goodnightSaveBtn: "Wereld opslaan (.spinnenland.json)",
+    fullscreenEnter: "Volledig scherm",
+    fullscreenExit: "Volledig scherm sluiten",
+    paintModeExit: "Schildermodus sluiten",
   },
 };
 

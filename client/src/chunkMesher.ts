@@ -103,8 +103,10 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return face === 'py' || face === 'ny' ? 'fountainTop' : 'fountainSide';
     case 'water_flow':
       return 'waterFlow';
-    case 'wood':
+    case 'tree_trunk':
       return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
+    case 'wood':
+      return 'woodBlock';
     case 'wood_wall':
       return 'woodWall';
     case 'wood_window':
@@ -417,7 +419,9 @@ export class ChunkMesher {
       return 'single';
     };
     const isSlimTrunk = (wx: number, wy: number, wz: number): boolean => {
-      if (this.getBlock(wx, wy, wz) !== 'wood') return false;
+      const b = this.getBlock(wx, wy, wz);
+      if (b === 'tree_trunk') return true;
+      if (b !== 'wood') return false;
       for (let dy = 1; dy <= 5; dy++) {
         if (this.getBlock(wx, wy + dy, wz) === 'leaves') return true;
       }
@@ -937,7 +941,7 @@ export class ChunkMesher {
             continue;
           }
 
-          if (block === 'wood' && isSlimTrunk(x, y, z)) {
+          if ((block === 'tree_trunk' || block === 'wood') && isSlimTrunk(x, y, z)) {
             // Render natural living tree trunks sleekly (0.62 wide) with end caps so no hollow tube appears
             const p0 = 0.19;
             const p1 = 0.81;

@@ -130,6 +130,7 @@ export class SoundFX {
     }
 
     if (
+      block === 'tree_trunk' ||
       block === 'wood' ||
       block === 'wood_wall' ||
       block === 'wood_door' ||

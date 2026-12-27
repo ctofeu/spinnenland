@@ -6,7 +6,7 @@ const hr: TranslationDict = {
     sand: 'Pijesak',
     stone: 'Kamen',
     water: 'Fontana (klik = snaga 1–3)',
-    wood: 'Drvo',
+    wood: "Drveni blok",
     ladder: 'Ljestve',
     silk_balloon: 'Balon',
     silk_fan: 'Svilena lepeza (za letenje)',
@@ -163,6 +163,9 @@ const hr: TranslationDict = {
     goodnightTitle: "Laku noć!",
     goodnightSubtitle: "Tvoj je svijet sigurno spremljen. Lijepo spavaj i vidimo se sutra!",
     goodnightSaveBtn: "Spremi svijet (.spinnenland.json)",
+    fullscreenEnter: "Cijeli zaslon",
+    fullscreenExit: "Izađi iz cijelog zaslona",
+    paintModeExit: "Izađi iz bojanja",
   },
 };
 

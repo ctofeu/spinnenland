@@ -6,7 +6,7 @@ const en: TranslationDict = {
     sand: 'Sand',
     stone: 'Stone',
     water: 'Spring Fountain (click = strength 1–3)',
-    wood: 'Wood',
+    wood: "Wood Block",
     ladder: 'Ladder',
     silk_balloon: 'Balloon',
     silk_fan: 'Silk Fan (for flying in the air)',
@@ -163,6 +163,9 @@ const en: TranslationDict = {
     goodnightTitle: "Good night!",
     goodnightSubtitle: "Your world is saved safely. Sleep well and see you tomorrow!",
     goodnightSaveBtn: "Save world (.spinnenland.json)",
+    fullscreenEnter: "Fullscreen",
+    fullscreenExit: "Exit fullscreen",
+    paintModeExit: "Exit paint mode",
   },
 };
 

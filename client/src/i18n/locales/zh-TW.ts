@@ -6,7 +6,7 @@ const zhTW: TranslationDict = {
     sand: '沙子',
     stone: '石頭',
     water: '噴泉（點擊切換強弱 1–3）',
-    wood: '木頭',
+    wood: "木塊",
     ladder: '梯子',
     silk_balloon: '氣球',
     silk_fan: '絲扇（用於空中飛行）',
@@ -163,6 +163,9 @@ const zhTW: TranslationDict = {
     goodnightTitle: "晚安！",
     goodnightSubtitle: "你的世界已安全儲存。好好休息，明天見！",
     goodnightSaveBtn: "儲存世界 (.spinnenland.json)",
+    fullscreenEnter: "全螢幕",
+    fullscreenExit: "退出全螢幕",
+    paintModeExit: "退出塗色模式",
   },
 };
 

@@ -45,6 +45,7 @@ export interface VoxelMaterialSet {
   waterFlow: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
+  woodBlock: THREE.MeshLambertMaterial;
   woodPainted: THREE.MeshLambertMaterial;
   woodWall: THREE.MeshLambertMaterial;
   woodWallPainted: THREE.MeshLambertMaterial;
@@ -191,6 +192,22 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   wtctx.lineWidth = 2;
   wtctx.strokeRect(4, 4, 24, 24);
   wtctx.strokeRect(10, 10, 12, 12);
+
+  // Hewn/planed wood block (distinct squared timber cube, clearly different from living tree bark)
+  const [wbc, wbctx] = makeCanvas();
+  wbctx.fillStyle = '#e5be8a';
+  wbctx.fillRect(0, 0, 32, 32);
+  addNoise(wbctx, 32, 16, 91);
+  wbctx.fillStyle = '#c8965d';
+  wbctx.fillRect(0, 10, 32, 2);
+  wbctx.fillRect(0, 21, 32, 2);
+  wbctx.strokeStyle = '#b17e47';
+  wbctx.lineWidth = 2;
+  wbctx.strokeRect(1, 1, 30, 30);
+  wbctx.fillStyle = 'rgba(255,245,220,0.35)';
+  wbctx.fillRect(3, 3, 26, 2);
+  wbctx.fillRect(3, 13, 26, 2);
+  wbctx.fillRect(3, 24, 26, 2);
 
   // Neutral bright-grain painted wood base (vivid tinting while keeping subtle wood grain!)
   const [wpc, wpctx] = makeCanvas();
@@ -474,6 +491,7 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }),
     woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt), vertexColors: true }),
     woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws), vertexColors: true }),
+    woodBlock: new THREE.MeshLambertMaterial({ map: toTexture(wbc), vertexColors: true }),
     woodPainted: new THREE.MeshLambertMaterial({ map: toTexture(wpc), vertexColors: true }),
     woodWall: new THREE.MeshLambertMaterial({ map: toTexture(wwc), vertexColors: true }),
     woodWallPainted: new THREE.MeshLambertMaterial({ map: toTexture(wwpc), vertexColors: true }),

@@ -6,7 +6,7 @@ const nb: TranslationDict = {
     sand: 'Sand',
     stone: 'Stein',
     water: 'Fontene (klikk = styrke 1–3)',
-    wood: 'Tre',
+    wood: "Trekloss",
     ladder: 'Stige',
     silk_balloon: 'Ballong',
     silk_fan: 'Silkevifte (for å fly)',
@@ -163,6 +163,9 @@ const nb: TranslationDict = {
     goodnightTitle: "God natt!",
     goodnightSubtitle: "Verdenen din er trygt lagret. Sov godt og vi sees i morgen!",
     goodnightSaveBtn: "Lagre verden (.spinnenland.json)",
+    fullscreenEnter: "Fullskjerm",
+    fullscreenExit: "Avslutt fullskjerm",
+    paintModeExit: "Avslutt maling",
   },
 };
 

@@ -6,7 +6,7 @@ const sk: TranslationDict = {
     sand: 'Piesok',
     stone: 'Kameň',
     water: 'Fontána (klik = sila 1–3)',
-    wood: 'Drevo',
+    wood: "Drevený blok",
     ladder: 'Rebrík',
     silk_balloon: 'Balón',
     silk_fan: 'Hodvábny vejár (na lietanie)',
@@ -163,6 +163,9 @@ const sk: TranslationDict = {
     goodnightTitle: "Dobrú noc!",
     goodnightSubtitle: "Tvoj svet je bezpečne uložený. Dobre sa vyspi a zajtra dovidenia!",
     goodnightSaveBtn: "Uložiť svet (.spinnenland.json)",
+    fullscreenEnter: "Celá obrazovka",
+    fullscreenExit: "Ukončiť celú obrazovku",
+    paintModeExit: "Ukončiť maľovanie",
   },
 };
 

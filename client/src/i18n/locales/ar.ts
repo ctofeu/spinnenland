@@ -6,7 +6,7 @@ const ar: TranslationDict = {
     sand: 'رمل',
     stone: 'حجر',
     water: 'نافورة (نقر = قوة 1–3)',
-    wood: 'خشب',
+    wood: "كتلة خشب",
     ladder: 'سُلّم',
     silk_balloon: 'منطاد',
     silk_fan: 'مروحة حرير (للطيران)',
@@ -163,6 +163,9 @@ const ar: TranslationDict = {
     goodnightTitle: "تصبح على خير!",
     goodnightSubtitle: "تم حفظ عالمك بأمان. نم جيداً ونراك غداً!",
     goodnightSaveBtn: "حفظ العالم (.spinnenland.json)",
+    fullscreenEnter: "ملء الشاشة",
+    fullscreenExit: "إنهاء ملء الشاشة",
+    paintModeExit: "إنهاء التلوين",
   },
 };
 

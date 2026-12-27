@@ -24,7 +24,8 @@ export type BlockType =
   | 'cloud'
   | 'flower_vase'
   | 'glow_mushroom'
-  | 'firefly_lamp';
+  | 'firefly_lamp'
+  | 'tree_trunk';
 
 export type ItemType =
   | 'dirt'

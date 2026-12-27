@@ -1361,14 +1361,14 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
 
     // Build a small isolated slim tree right next to player
     sim.setBlock(tx, gy, tz, 'grass');
-    sim.setBlock(tx, gy + 1, tz, 'wood');
-    sim.setBlock(tx, gy + 2, tz, 'wood');
-    sim.setBlock(tx, gy + 3, tz, 'wood');
+    sim.setBlock(tx, gy + 1, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 2, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 3, tz, 'tree_trunk');
     sim.setBlock(tx + 1, gy + 3, tz, 'leaves');
     sim.setBlock(tx - 1, gy + 3, tz, 'leaves');
     sim.setBlock(tx, gy + 4, tz, 'leaves');
 
-    // Mine all trunk wood blocks -> unsupported canopy decays & sapling drops!
+    // Mine all trunk blocks -> drops wood blocks, unsupported canopy decays & sapling drops!
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 1, z: tz });
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 2, z: tz });
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 3, z: tz });
@@ -1378,10 +1378,17 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       if (evs.some((e) => e.type === 'saplingDropped')) droppedSapling = true;
     }
     expect(droppedSapling).toBe(true);
+    expect(p.inventory.wood).toBe(3);
     expect(p.inventory.sapling).toBeGreaterThanOrEqual(1);
     expect(sim.getBlock(tx + 1, gy + 3, tz)).toBe('air');
     expect(sim.getBlock(tx - 1, gy + 3, tz)).toBe('air');
     expect(sim.getBlock(tx, gy + 4, tz)).toBe('air');
+
+    // Placing dropped wood places a distinct 'wood' block (not 'tree_trunk')
+    sim.setBlock(tx, gy + 1, tz, 'air');
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: tx, y: gy + 1, z: tz, item: 'wood' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(tx, gy + 1, tz)).toBe('wood');
 
     // Planting a sapling on stone is rejected; planting on grass succeeds and grows a slim tree!
     const sx = tx + 2;
@@ -1404,8 +1411,8 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
       sim.tick(100);
     }
     const expectedTrunk = 3 + ((sx + tz) & 1);
-    expect(sim.getBlock(sx, gy + 1, tz)).toBe('wood');
-    expect(sim.getBlock(sx, gy + expectedTrunk, tz)).toBe('wood');
+    expect(sim.getBlock(sx, gy + 1, tz)).toBe('tree_trunk');
+    expect(sim.getBlock(sx, gy + expectedTrunk, tz)).toBe('tree_trunk');
     expect(sim.getBlock(sx, gy + expectedTrunk + 1, tz)).toBe('leaves');
   });
 
@@ -1835,10 +1842,12 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const tz = Math.floor(p.z);
     const gy = sim.findSurfaceY(tx, tz);
     sim.setBlock(tx, gy - 1, tz, 'grass');
-    sim.setBlock(tx, gy, tz, 'wood');
-    sim.setBlock(tx, gy + 1, tz, 'wood');
-    sim.setBlock(tx, gy + 2, tz, 'wood');
+    sim.setBlock(tx, gy, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 1, tz, 'tree_trunk');
+    sim.setBlock(tx, gy + 2, tz, 'tree_trunk');
     sim.setBlock(tx, gy + 3, tz, 'leaves');
+    // Nearby player-placed wood block must NOT be targeted by woodcutter
+    sim.setBlock(tx - 1, gy, tz, 'wood');
     pet.x = tx - 1.5;
     pet.y = gy;
     pet.z = tz + 0.5;
@@ -1862,6 +1871,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sawSaplingEvent).toBe(true);
     expect(sawWoodDelivery).toBe(true);
     expect(sim.getBlock(tx, gy, tz)).toBe('sapling');
+    expect(sim.getBlock(tx - 1, gy, tz)).toBe('wood');
     expect(p.inventory.wood).toBeGreaterThanOrEqual(3);
 
     // 3. Looped task automatically restarts after SPIDER_LOOP_COOLDOWN_MS

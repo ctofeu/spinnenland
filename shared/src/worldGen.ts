@@ -315,7 +315,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     if (getVoxel(tx, groundY, tz) !== 'grass') return;
 
     for (let i = 1; i <= trunkHeight; i++) {
-      setVoxel(tx, groundY + i, tz, 'wood');
+      setVoxel(tx, groundY + i, tz, 'tree_trunk');
     }
     const top = groundY + trunkHeight;
     const sideOffsets: [number, number][] = [

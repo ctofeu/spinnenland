@@ -6,7 +6,7 @@ const el: TranslationDict = {
     sand: 'Άμμος',
     stone: 'Πέτρα',
     water: 'Συντριβάνι (κλικ = ένταση 1–3)',
-    wood: 'Ξύλο',
+    wood: "Ξύλινο μπλοκ",
     ladder: 'Σκάλα',
     silk_balloon: 'Μπαλόνι',
     silk_fan: 'Μεταξωτή βεντάλια (για πτήση)',
@@ -163,6 +163,9 @@ const el: TranslationDict = {
     goodnightTitle: "Καληνύχτα!",
     goodnightSubtitle: "Ο κόσμος σου αποθηκεύτηκε με ασφάλεια. Όνειρα γλυκά!",
     goodnightSaveBtn: "Αποθήκευση κόσμου (.spinnenland.json)",
+    fullscreenEnter: "Πλήρης οθόνη",
+    fullscreenExit: "Έξοδος από πλήρη οθόνη",
+    paintModeExit: "Έξοδος από βαφή",
   },
 };
 

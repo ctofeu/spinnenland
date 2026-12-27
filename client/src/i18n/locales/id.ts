@@ -6,7 +6,7 @@ const id: TranslationDict = {
     sand: 'Pasir',
     stone: 'Batu',
     water: 'Air mancur (klik = kuat 1–3)',
-    wood: 'Kayu',
+    wood: "Balok kayu",
     ladder: 'Tangga',
     silk_balloon: 'Balon',
     silk_fan: 'Kipas sutra (untuk terbang)',
@@ -163,6 +163,9 @@ const id: TranslationDict = {
     goodnightTitle: "Selamat malam!",
     goodnightSubtitle: "Duniamu sudah tersimpan dengan aman. Tidur nyenyak, sampai jumpa besok!",
     goodnightSaveBtn: "Simpan dunia (.spinnenland.json)",
+    fullscreenEnter: "Layar penuh",
+    fullscreenExit: "Keluar layar penuh",
+    paintModeExit: "Keluar mode cat",
   },
 };
 

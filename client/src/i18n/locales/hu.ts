@@ -6,7 +6,7 @@ const hu: TranslationDict = {
     sand: 'Homok',
     stone: 'Kő',
     water: 'Szökőkút (katt = erő 1–3)',
-    wood: 'Fa',
+    wood: "Fablokk",
     ladder: 'Létra',
     silk_balloon: 'Lufi',
     silk_fan: 'Selyemlegyező (repüléshez)',
@@ -163,6 +163,9 @@ const hu: TranslationDict = {
     goodnightTitle: "Jó éjszakát!",
     goodnightSubtitle: "A világod biztonságosan el van mentve. Aludj jól, holnap találkozunk!",
     goodnightSaveBtn: "Világ mentése (.spinnenland.json)",
+    fullscreenEnter: "Teljes képernyő",
+    fullscreenExit: "Kilépés a teljes képernyőből",
+    paintModeExit: "Kilépés a festésből",
   },
 };
 

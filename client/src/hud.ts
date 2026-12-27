@@ -51,7 +51,6 @@ import type {
   SpiderMode,
   SpiderRole,
   SpiderWorkState,
-  ToolType,
 } from '@shared/types';
 
 function renderMiniAvatarSvg(look: PlayerLook): string {
@@ -118,7 +117,7 @@ function itemSvg(item: ItemType): string {
     case 'water':
       return `<svg viewBox="0 0 32 32"><rect x="6" y="19" width="20" height="9" rx="3" fill="#78909c"/><rect x="8" y="21" width="16" height="4" rx="1.5" fill="#29b6f6"/><path d="M16 21V9" stroke="#4fc3f7" stroke-width="3.2" stroke-linecap="round"/><path d="M16 10q-5-5-9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M16 10q5-5 9 4" stroke="#80deea" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="#e0f7fa"/></svg>`;
     case 'wood':
-      return `<svg viewBox="0 0 32 32"><rect x="9" y="13" width="14" height="15" rx="2" fill="#9e6b3f"/><circle cx="16" cy="11" r="8" fill="#59a63d"/></svg>`;
+      return `<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#e5be8a" stroke="#a6723b" stroke-width="2"/><path d="M5 13h22M5 20h22" stroke="#c08c54" stroke-width="2"/><path d="M7 9.5h18M7 16.5h18M7 23.5h18" stroke="#f7e2bc" stroke-width="1.4" stroke-linecap="round"/></svg>`;
     case 'ladder':
       return `<svg viewBox="0 0 32 32"><path d="M10 4v24M22 4v24M10 9h12M10 16h12M10 23h12" stroke="#b97a45" stroke-width="3.4" stroke-linecap="round"/></svg>`;
     case 'silk_balloon':
@@ -172,19 +171,6 @@ function itemSvg(item: ItemType): string {
   }
 }
 
-function toolSvg(tool: ToolType): string {
-  switch (tool) {
-    case 'pickaxe':
-      return `<svg viewBox="0 0 32 32"><path d="M8 24L21 11" stroke="#8d6e63" stroke-width="3.5" stroke-linecap="round"/><path d="M12 7c5-2 10 0 13 5l-4 2c-2-3-5-4-9-3z" fill="#607d8b"/></svg>`;
-    case 'shovel':
-      return `<svg viewBox="0 0 32 32"><path d="M9 23L20 12" stroke="#8d6e63" stroke-width="3.5" stroke-linecap="round"/><path d="M19 7l6 6-4 5-6-6z" fill="#78909c"/></svg>`;
-    case 'axe':
-      return `<svg viewBox="0 0 32 32"><path d="M9 25L21 9" stroke="#8d6e63" stroke-width="3.5" stroke-linecap="round"/><path d="M15 7l8 4-3 7-6-4z" fill="#78909c"/></svg>`;
-    default:
-      return `<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="7" fill="#ffcc80"/><path d="M11 13V8M15 11V6M19 11V7M22 14v-4" stroke="#ffcc80" stroke-width="3" stroke-linecap="round"/></svg>`;
-  }
-}
-
 const ICONS = {
   oneBtn: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="currentColor"/></svg>`,
   multiBtn: `<svg viewBox="0 0 32 32"><rect x="4" y="4" width="10" height="10" rx="3" fill="currentColor"/><rect x="18" y="4" width="10" height="10" rx="3" fill="currentColor"/><rect x="4" y="18" width="10" height="10" rx="3" fill="currentColor"/><rect x="18" y="18" width="10" height="10" rx="3" fill="currentColor"/></svg>`,
@@ -209,11 +195,14 @@ const ICONS = {
   arrowRight: `<svg viewBox="0 0 32 32"><path d="M8 16h16M17 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   noSelect: `<svg viewBox="0 0 32 32"><path d="M9 6l14 10-6 1 3 8-3 1-3-8-5 4z" fill="currentColor"/></svg>`,
   info: `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="11" r="1.8" fill="currentColor"/><path d="M16 15.5v7" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`,
+  fullscreenEnter: `<svg viewBox="0 0 32 32"><path d="M6 12V6h6M20 6h6v6M26 20v6h-6M12 26H6v-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  fullscreenExit: `<svg viewBox="0 0 32 32"><path d="M12 6v6H6M20 6v6h6M26 20h-6v6M6 20h6v6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
 export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
   onSelectBrush(color: SpiderColor | null): void;
+  onExitPaintMode(): void;
   onToggleControlMode(): void;
   onToggleBuildDown(): void;
   onToggleCameraMode(): void;
@@ -226,6 +215,7 @@ export interface HudCallbacks {
   onSetSpiderLoop(loop: boolean): void;
   onReleaseSpider(): void;
   onToggleMute(): void;
+  onToggleFullscreen(): void;
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
   onImportSave(file: File): void;
@@ -248,6 +238,7 @@ export interface HudCallbacks {
 export interface HudRenderState {
   selectedItem: ItemType | null;
   activeBrushColor: SpiderColor | null;
+  paintModeActive: boolean;
   inventory: Partial<Record<ItemType, number>>;
   availableRecipes: RecipeId[];
   controlMode: ControlMode;
@@ -266,8 +257,8 @@ export interface HudRenderState {
   spiderWorkProgress?: number;
   spiderLoopWork?: boolean;
   hasSilkFan: boolean;
-  autoTool: ToolType;
   muted: boolean;
+  isFullscreen: boolean;
   sessionMode: 'local' | 'lan' | 'p2p-host' | 'p2p-client';
   sessionConnected: boolean;
   peerCount: number;
@@ -298,16 +289,15 @@ export class HudUI {
   private spiderBtn!: HTMLButtonElement;
   private spiderBadge!: HTMLSpanElement;
   private muteBtn!: HTMLButtonElement;
+  private fullscreenBtn!: HTMLButtonElement;
   private qrBtn!: HTMLButtonElement;
   private cleanupBtn!: HTMLButtonElement;
   private cleanupBadge!: HTMLSpanElement;
   private netDot!: HTMLSpanElement;
 
   private buildDownBtn!: HTMLButtonElement;
-  private brushBtn!: HTMLButtonElement;
-  private brushPopover!: HTMLDivElement;
-  private brushColorBtns = new Map<DaySpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
-  private toolWrap!: HTMLDivElement;
+  private paintBar!: HTMLDivElement;
+  private paintColorBtns = new Map<DaySpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private crosshairEl!: HTMLDivElement;
   private hotbarSlots: ItemType[] = [...DEFAULT_HOTBAR_SLOTS];
   private hotbarSlotEls: { btn: HTMLButtonElement; iconWrap: HTMLSpanElement; badge: HTMLSpanElement }[] = [];
@@ -568,7 +558,6 @@ export class HudUI {
       () => {
         this.customizerPopover.classList.add('hidden');
         this.spiderPopover.classList.add('hidden');
-        this.brushPopover.classList.add('hidden');
         this.inventoryModal.classList.add('hidden');
         this.qrModal.classList.add('hidden');
         this.infoModal.classList.toggle('hidden');
@@ -577,12 +566,18 @@ export class HudUI {
     );
     this.bindTooltip(infoBtn, () => t('infoTooltip'));
 
+    this.fullscreenBtn = this.makeBtn(ICONS.fullscreenEnter, () => this.cb.onToggleFullscreen(), '');
+    const fsSupported =
+      Boolean(document.fullscreenEnabled) ||
+      Boolean((document as Document & { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled);
+    this.fullscreenBtn.classList.toggle('hidden', !fsSupported);
+    this.bindTooltip(this.fullscreenBtn, () => t('fullscreenEnter'));
+
     this.bedtimeBadgeBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
       () => {
         this.customizerPopover.classList.add('hidden');
         this.spiderPopover.classList.add('hidden');
-        this.brushPopover.classList.add('hidden');
         this.inventoryModal.classList.add('hidden');
         this.qrModal.classList.add('hidden');
         this.infoModal.classList.remove('hidden');
@@ -593,7 +588,7 @@ export class HudUI {
     this.bedtimeBadgeCount.className = 'count-badge';
     this.bedtimeBadgeBtn.appendChild(this.bedtimeBadgeCount);
 
-    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
+    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.fullscreenBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
     topRow.append(topLeft, topRight);
 
     // Chasm edge jump indicator (double-click icon)
@@ -666,52 +661,42 @@ export class HudUI {
     );
     this.root.appendChild(this.figureArrows);
 
-    // BOTTOM BAR: [ActionMode | AutoTool] [Hotbar items] [Crafting recipes]
+    // BOTTOM BAR: [BuildDown?] [Hotbar items | PaintBar | TrampolineBar]
     const bottomRow = document.createElement('div');
     bottomRow.className = 'hud-bottom-wrap';
 
     const modeGroup = document.createElement('div');
-    modeGroup.className = 'hud-group';
+    modeGroup.className = 'hud-group hidden';
     this.modeGroupEl = modeGroup;
     this.buildDownBtn = this.makeBtn(ICONS.buildDown, () => this.cb.onToggleBuildDown(), 'hidden');
     this.bindTooltip(this.buildDownBtn, () => t('buildDownOff'));
-    this.brushBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><path d="M19 6l7 7-11 11-5-1-1-5z" fill="#8d6e63"/><path d="M9 22l-4 6 6-4z" fill="#3a2d22"/><path d="M17 8l7 7" stroke="#ffe082" stroke-width="2"/></svg>`,
-      () => this.brushPopover.classList.toggle('hidden'),
+    modeGroup.append(this.buildDownBtn);
+
+    // Contextual Paint Mode bar (replaces hotbar when painting wooden blocks!)
+    this.paintBar = document.createElement('div');
+    this.paintBar.className = 'hud-group paint-bar hidden';
+    const paintExitBtn = this.makeBtn(
+      ICONS.noSelect,
+      () => this.cb.onExitPaintMode(),
       ''
     );
-    this.bindTooltip(this.brushBtn, () => t('brushTooltip'));
-    this.toolWrap = document.createElement('div');
-    this.toolWrap.className = 'tool-badge-wrap';
-    this.toolWrap.innerHTML = toolSvg('hand');
-    this.setTooltip(this.toolWrap, t('autoToolTooltip', { tool: getDict().tools.hand }));
-    modeGroup.append(this.buildDownBtn, this.brushBtn, this.toolWrap);
-
-    this.brushPopover = document.createElement('div');
-    this.brushPopover.className = 'hud-popover brush-popover hidden';
-    this.brushPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
-    const brushRow = document.createElement('div');
-    brushRow.className = 'popover-row';
+    this.bindTooltip(paintExitBtn, () => t('paintModeExit'));
+    this.paintBar.appendChild(paintExitBtn);
     for (const c of SPIDER_COLORS) {
       const paintItem = `paint_${c}` as ItemType;
       const btn = this.makeBtn(
         itemSvg(paintItem),
-        () => {
-          this.cb.onSelectBrush(c);
-          this.brushPopover.classList.add('hidden');
-        },
-        ''
+        () => this.cb.onSelectBrush(c),
+        'hidden'
       );
       this.bindTooltip(btn, () => getDict().items[paintItem]);
       const badge = document.createElement('span');
       badge.className = 'count-badge zero';
       badge.textContent = '0';
       btn.appendChild(badge);
-      brushRow.appendChild(btn);
-      this.brushColorBtns.set(c, { btn, badge });
+      this.paintBar.appendChild(btn);
+      this.paintColorBtns.set(c, { btn, badge });
     }
-    this.brushPopover.appendChild(brushRow);
-    this.root.appendChild(this.brushPopover);
 
     const hotbarGroup = document.createElement('div');
     hotbarGroup.className = 'hud-group hotbar-scroll';
@@ -726,7 +711,23 @@ export class HudUI {
     hotbarGroup.appendChild(this.noneBtn);
 
     for (let i = 0; i < this.hotbarSlots.length; i++) {
-      const btn = this.makeBtn('', () => this.cb.onSelectItem(this.hotbarSlots[i]), '');
+      const btn = this.makeBtn(
+        '',
+        () => {
+          const item = this.hotbarSlots[i];
+          if (
+            item === 'paint_red' ||
+            item === 'paint_yellow' ||
+            item === 'paint_blue' ||
+            item === 'paint_purple'
+          ) {
+            this.cb.onSelectBrush(item.slice(6) as SpiderColor);
+            return;
+          }
+          this.cb.onSelectItem(item);
+        },
+        ''
+      );
       const iconWrap = document.createElement('span');
       iconWrap.className = 'hotbar-icon-wrap';
       iconWrap.innerHTML = itemSvg(this.hotbarSlots[i]);
@@ -794,7 +795,7 @@ export class HudUI {
     this.bindTooltip(exitJumpBtn, () => t('trampolineExit'));
     this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
 
-    bottomRow.append(modeGroup, hotbarGroup, this.trampolineBar);
+    bottomRow.append(modeGroup, hotbarGroup, this.paintBar, this.trampolineBar);
     this.root.append(topRow, this.chasmChip, bottomRow);
 
     // Fullscreen semi-opaque Luanti-style Inventory & Crafting Overlay
@@ -1413,7 +1414,6 @@ export class HudUI {
   toggleInventory(): void {
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
-    this.brushPopover.classList.add('hidden');
     this.qrModal.classList.add('hidden');
     this.infoModal.classList.add('hidden');
     this.inventoryModal.classList.toggle('hidden');
@@ -1426,7 +1426,8 @@ export class HudUI {
       this.arrowScreenY = null;
       return;
     }
-    const targetX = Math.max(115, Math.min(window.innerWidth - 115, screenX));
+    const halfW = Math.min(176, window.innerWidth * 0.46);
+    const targetX = Math.max(halfW, Math.min(window.innerWidth - halfW, screenX));
     const targetY = Math.max(115, Math.min(window.innerHeight - 145, screenY));
     if (this.arrowScreenX === null || this.arrowScreenY === null) {
       this.arrowScreenX = targetX;
@@ -1460,7 +1461,6 @@ export class HudUI {
     this.infoModal.classList.add('hidden');
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
-    this.brushPopover.classList.add('hidden');
     this.inventoryModal.classList.add('hidden');
   }
 
@@ -1615,9 +1615,15 @@ export class HudUI {
       );
     }
 
-    // Mute
+    // Mute & Fullscreen
     this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
     this.setTooltip(this.muteBtn, state.muted ? t('muteOn') : t('muteOff'));
+    this.fullscreenBtn.innerHTML = state.isFullscreen ? ICONS.fullscreenExit : ICONS.fullscreenEnter;
+    this.fullscreenBtn.classList.toggle('active', state.isFullscreen);
+    this.setTooltip(
+      this.fullscreenBtn,
+      state.isFullscreen ? t('fullscreenExit') : t('fullscreenEnter')
+    );
 
     // Session / Multiplayer indicator (LAN, Browser-P2P-Host, P2P-Client, or Local)
     this.qrBtn.classList.remove('hidden');
@@ -1672,23 +1678,18 @@ export class HudUI {
       state.buildDownMode ? t('buildDownOn') : t('buildDownOff')
     );
 
-    // Auto tool indicator + Brush button & 4 paint pot counts
-    this.toolWrap.innerHTML = toolSvg(state.autoTool);
-    this.setTooltip(this.toolWrap, t('autoToolTooltip', { tool: dict.tools[state.autoTool] }));
-
-    this.brushBtn.classList.toggle('active', state.activeBrushColor !== null);
-    this.brushBtn.style.borderColor = state.activeBrushColor ? SPIDER_COLOR_HEX[state.activeBrushColor] : '';
-    this.brushBtn.style.boxShadow = state.activeBrushColor
-      ? `0 0 0 3px ${SPIDER_COLOR_HEX[state.activeBrushColor]}66`
-      : '';
+    // Contextual Paint Mode bar: show only available paint pots (>0)
     for (const c of SPIDER_COLORS) {
-      const entry = this.brushColorBtns.get(c);
+      const entry = this.paintColorBtns.get(c);
       if (!entry) continue;
       const cnt = state.inventory[`paint_${c}` as ItemType] ?? 0;
+      entry.btn.classList.toggle('hidden', cnt <= 0);
       entry.badge.textContent = `${cnt}`;
       entry.badge.classList.toggle('zero', cnt <= 0);
-      entry.btn.classList.toggle('active', state.activeBrushColor === c);
-      entry.btn.classList.toggle('craft-disabled', cnt <= 0);
+      const isActive = state.activeBrushColor === c;
+      entry.btn.classList.toggle('active', isActive);
+      entry.btn.style.borderColor = isActive ? SPIDER_COLOR_HEX[c] : '';
+      entry.btn.style.boxShadow = isActive ? `0 0 0 3px ${SPIDER_COLOR_HEX[c]}66` : '';
     }
 
     // Auto-promote newly acquired active items (>0) into empty hotbar slots
@@ -1724,7 +1725,9 @@ export class HudUI {
       }
       slotEl.badge.textContent = `${count}`;
       slotEl.badge.classList.toggle('zero', false);
-      slotEl.btn.classList.toggle('active', state.selectedItem === item);
+      const isActiveBrush =
+        state.activeBrushColor !== null && item === (`paint_${state.activeBrushColor}` as ItemType);
+      slotEl.btn.classList.toggle('active', state.selectedItem === item || isActiveBrush);
       this.setTooltip(slotEl.btn, `${dict.items[item]} (${count}) [${visibleSlotNum}]`);
     }
 
@@ -1820,10 +1823,12 @@ export class HudUI {
     // Chasm edge indicator
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
 
-    // Swap inventory bar for jump-trick selection bar while bouncing on a trampoline
+    // Swap bottom bar between Trampoline Jump Tricks, Contextual Paint Mode, and normal Hotbar
     const bouncing = Boolean(state.onTrampolineJump);
-    this.modeGroupEl.classList.toggle('hidden', bouncing);
-    this.hotbarGroupEl.classList.toggle('hidden', bouncing);
+    const painting = !bouncing && state.paintModeActive;
+    this.modeGroupEl.classList.toggle('hidden', bouncing || painting || !showBuildDown);
+    this.hotbarGroupEl.classList.toggle('hidden', bouncing || painting);
+    this.paintBar.classList.toggle('hidden', !painting);
     this.trampolineBar.classList.toggle('hidden', !bouncing);
   }
 }

@@ -6,7 +6,7 @@ const bg: TranslationDict = {
     sand: 'Пясък',
     stone: 'Камък',
     water: 'Фонтан (клик = сила 1–3)',
-    wood: 'Дърво',
+    wood: "Дървен блок",
     ladder: 'Стълба',
     silk_balloon: 'Балон',
     silk_fan: 'Копринено ветрило (за летене)',
@@ -163,6 +163,9 @@ const bg: TranslationDict = {
     goodnightTitle: "Лека нощ!",
     goodnightSubtitle: "Светът ти е запазен безопасно. Спи спокойно и до утре!",
     goodnightSaveBtn: "Запази света (.spinnenland.json)",
+    fullscreenEnter: "Цял екран",
+    fullscreenExit: "Изход от цял екран",
+    paintModeExit: "Край на боядисването",
   },
 };
 

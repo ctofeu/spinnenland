@@ -6,7 +6,7 @@ const tr: TranslationDict = {
     sand: 'Kum',
     stone: 'Taş',
     water: 'Çeşme (tık = güç 1–3)',
-    wood: 'Odun',
+    wood: "Odun bloğu",
     ladder: 'Merdiven',
     silk_balloon: 'Balon',
     silk_fan: 'İpek yelpaze (uçmak için)',
@@ -163,6 +163,9 @@ const tr: TranslationDict = {
     goodnightTitle: "İyi geceler!",
     goodnightSubtitle: "Dünyan güvenle kaydedildi. İyi uykular, yarın görüşürüz!",
     goodnightSaveBtn: "Dünyayı kaydet (.spinnenland.json)",
+    fullscreenEnter: "Tam ekran",
+    fullscreenExit: "Tam ekrandan çık",
+    paintModeExit: "Boya modundan çık",
   },
 };
 

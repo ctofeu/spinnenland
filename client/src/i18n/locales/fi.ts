@@ -6,7 +6,7 @@ const fi: TranslationDict = {
     sand: 'Hiekka',
     stone: 'Kivi',
     water: 'Suihkulähde (klikkaus = teho 1–3)',
-    wood: 'Puu',
+    wood: "Puukuutio",
     ladder: 'Tikkaat',
     silk_balloon: 'Ilmapallo',
     silk_fan: 'Silkkiviuhka (lentämiseen)',
@@ -163,6 +163,9 @@ const fi: TranslationDict = {
     goodnightTitle: "Hyvää yötä!",
     goodnightSubtitle: "Maailmasi on tallennettu turvallisesti. Nuku hyvin ja nähdään huomenna!",
     goodnightSaveBtn: "Tallenna maailma (.spinnenland.json)",
+    fullscreenEnter: "Koko näyttö",
+    fullscreenExit: "Poistu koko näytöstä",
+    paintModeExit: "Poistu maalaustilasta",
   },
 };
 

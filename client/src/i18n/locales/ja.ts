@@ -6,7 +6,7 @@ const ja: TranslationDict = {
     sand: '砂',
     stone: '石',
     water: 'ふん水（クリックでつよさ 1–3）',
-    wood: '木',
+    wood: "木材ブロック",
     ladder: 'はしご',
     silk_balloon: '気球（ききゅう）',
     silk_fan: 'シルクのせんす（そらをとぶよ）',
@@ -163,6 +163,9 @@ const ja: TranslationDict = {
     goodnightTitle: "おやすみなさい！",
     goodnightSubtitle: "せかいはあんぜんにほぞんされました。ぐっすりねて、またあした！",
     goodnightSaveBtn: "せかいをほぞん (.spinnenland.json)",
+    fullscreenEnter: "全画面表示",
+    fullscreenExit: "全画面を終了",
+    paintModeExit: "ペイント終了",
   },
 };
 

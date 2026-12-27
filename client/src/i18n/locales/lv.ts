@@ -6,7 +6,7 @@ const lv: TranslationDict = {
     sand: 'Smiltis',
     stone: 'Akmens',
     water: 'Strūklaka (klikšķis = stiprums 1–3)',
-    wood: 'Koks',
+    wood: "Koka bloks",
     ladder: 'Kāpnes',
     silk_balloon: 'Balons',
     silk_fan: 'Zīda vēdeklis (lidošanai)',
@@ -163,6 +163,9 @@ const lv: TranslationDict = {
     goodnightTitle: "Arlabunakti!",
     goodnightSubtitle: "Tava pasaule ir droši saglabāta. Saldu miegu un uz tikšanos rīt!",
     goodnightSaveBtn: "Saglabāt pasauli (.spinnenland.json)",
+    fullscreenEnter: "Pilnekrāns",
+    fullscreenExit: "Iziet no pilnekrāna",
+    paintModeExit: "Beigt krāsošanu",
   },
 };
 

@@ -6,7 +6,7 @@ const ko: TranslationDict = {
     sand: '모래',
     stone: '돌',
     water: '분수 (클릭 = 세기 1–3)',
-    wood: '나무',
+    wood: "나무 블록",
     ladder: '사다리',
     silk_balloon: '풍선',
     silk_fan: '비단 부채 (하늘을 날 때 필요해요)',
@@ -163,6 +163,9 @@ const ko: TranslationDict = {
     goodnightTitle: "잘 자요!",
     goodnightSubtitle: "세상이 안전하게 저장되었어요. 푹 자고 내일 만나요!",
     goodnightSaveBtn: "세상 저장 (.spinnenland.json)",
+    fullscreenEnter: "전체 화면",
+    fullscreenExit: "전체 화면 종료",
+    paintModeExit: "색칠 모드 종료",
   },
 };
 

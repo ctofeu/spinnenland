@@ -10,6 +10,7 @@ import {
   PLAYER_HEIGHT,
   PLAYER_PALETTE,
   RECIPE_ORDER,
+  SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
@@ -19,7 +20,6 @@ import {
 import {
   computeAutoBlockRotation,
   evaluatePlacement,
-  getAutoTool,
   isDualActionTarget,
   isRotatableBlock,
 } from '@shared/simulation';
@@ -71,7 +71,43 @@ async function bootstrap(): Promise<void> {
   let selectedItem: ItemType | null = null;
   let ghostRotationOffset: BlockRotation = 0;
   let activeBrushColor: SpiderColor | null = null;
+  let paintModeActive = false;
+  let paintTargetVoxel: { x: number; y: number; z: number } | null = null;
   let controlMode: ControlMode = 'one-button';
+
+  const isPaintableWoodBlock = (block: BlockType): boolean =>
+    block === 'wood' ||
+    block === 'wood_wall' ||
+    block === 'wood_door' ||
+    block === 'wood_stairs' ||
+    block === 'wood_window';
+
+  const hasAnyPaint = (inv: Partial<Record<ItemType, number>>): boolean =>
+    SPIDER_COLORS.some((c) => (inv[`paint_${c}` as ItemType] ?? 0) > 0);
+
+  const exitPaintMode = (): void => {
+    paintModeActive = false;
+    activeBrushColor = null;
+    paintTargetVoxel = null;
+  };
+
+  const isFullscreenActive = (): boolean =>
+    Boolean(
+      document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
+    );
+
+  const paintItemToColor = (item: ItemType): SpiderColor | null => {
+    if (
+      item === 'paint_red' ||
+      item === 'paint_yellow' ||
+      item === 'paint_blue' ||
+      item === 'paint_purple'
+    ) {
+      return item.slice(6) as SpiderColor;
+    }
+    return null;
+  };
   let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
   const colorIndex = 0;
@@ -307,19 +343,55 @@ async function bootstrap(): Promise<void> {
   const hud = new HudUI(hudRoot, {
     onSelectItem(item) {
       sound.unlock();
-      activeBrushColor = null;
+      exitPaintMode();
       selectedItem = selectedItem === item ? null : item;
       ghostRotationOffset = 0;
       syncHud();
     },
     onSelectBrush(color) {
       sound.unlock();
-      if (color === null || activeBrushColor === color) {
-        activeBrushColor = null;
-      } else {
-        selectedItem = null;
-        activeBrushColor = color;
+      if (color === null) {
+        exitPaintMode();
+        syncHud();
+        return;
       }
+      const p = getLocalPlayer();
+      const inv = p?.inventory ?? {};
+      if ((inv[`paint_${color}` as ItemType] ?? 0) <= 0) {
+        return;
+      }
+      if (paintTargetVoxel && p) {
+        const dist = Math.hypot(
+          paintTargetVoxel.x + 0.5 - p.x,
+          paintTargetVoxel.y + 0.5 - (p.y + 0.6),
+          paintTargetVoxel.z + 0.5 - p.z
+        );
+        if (dist <= PLACE_RADIUS + 1.5) {
+          adapter.sendCommand({
+            type: 'paint',
+            targetType: 'block',
+            x: paintTargetVoxel.x,
+            y: paintTargetVoxel.y,
+            z: paintTargetVoxel.z,
+            color,
+          });
+          paintTargetVoxel = null;
+          selectedItem = null;
+          paintModeActive = true;
+          activeBrushColor = color;
+          syncHud();
+          return;
+        }
+        paintTargetVoxel = null;
+      }
+      selectedItem = null;
+      paintModeActive = true;
+      activeBrushColor = activeBrushColor === color ? null : color;
+      syncHud();
+    },
+    onExitPaintMode() {
+      sound.unlock();
+      exitPaintMode();
       syncHud();
     },
     onToggleControlMode() {
@@ -390,6 +462,30 @@ async function bootstrap(): Promise<void> {
       sound.setMuted(!sound.muted);
       syncHud();
     },
+    onToggleFullscreen() {
+      sound.unlock();
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+        if (doc.exitFullscreen) {
+          void doc.exitFullscreen().catch(() => {});
+        } else {
+          doc.webkitExitFullscreen?.();
+        }
+      } else {
+        if (el.requestFullscreen) {
+          void el.requestFullscreen().catch(() => {});
+        } else {
+          el.webkitRequestFullscreen?.();
+        }
+      }
+      syncHud();
+    },
     onCraft(recipeId) {
       sound.unlock();
       adapter.sendCommand({ type: 'craft', recipeId });
@@ -429,7 +525,7 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       if (adapter.createNewWorld) {
         selectedItem = null;
-        activeBrushColor = null;
+        exitPaintMode();
         await adapter.createNewWorld(opts);
         gameScene.resetCamera();
         sound.playCraft();
@@ -511,10 +607,6 @@ async function bootstrap(): Promise<void> {
   const syncHud = (): void => {
     const p = getLocalPlayer();
     const inv = p?.inventory ?? {};
-    const targetBlock =
-      hoverHit.kind === 'terrain' && hoverHit.voxel
-        ? adapter.getBlock(hoverHit.voxel.x, hoverHit.voxel.y, hoverHit.voxel.z)
-        : 'air';
     const session = adapter.getSession();
     const frozenCount = latestSnapshot
       ? latestSnapshot.players.filter((pl) => !pl.connected && pl.frozen).length
@@ -524,13 +616,17 @@ async function bootstrap(): Promise<void> {
       ? latestSnapshot.personalSpiders.find((s) => s.id === p.personalSpiderId) ?? null
       : null;
 
-    const canMineHover =
-      hoverHit.kind === 'terrain' &&
-      Boolean(hoverHit.voxel) &&
-      isVoxelInMineRange(p, hoverHit.voxel!);
+    if (activeBrushColor !== null && (inv[`paint_${activeBrushColor}` as ItemType] ?? 0) <= 0) {
+      activeBrushColor = null;
+    }
+    if (paintModeActive && !hasAnyPaint(inv)) {
+      exitPaintMode();
+    }
+
     hud.update({
       selectedItem,
       activeBrushColor,
+      paintModeActive,
       inventory: inv,
       availableRecipes: getAvailableRecipes(inv),
       controlMode,
@@ -549,8 +645,8 @@ async function bootstrap(): Promise<void> {
       spiderWorkProgress: mySpider?.workProgress,
       spiderLoopWork: Boolean(mySpider?.loopWork),
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
-      autoTool: getAutoTool(targetBlock, canMineHover ? 'mine' : 'interact'),
       muted: sound.muted,
+      isFullscreen: isFullscreenActive(),
       sessionMode: session.mode,
       sessionConnected: session.connected ?? true,
       peerCount: session.peerCount ?? 0,
@@ -745,6 +841,12 @@ async function bootstrap(): Promise<void> {
         activeBrushColor = null;
       }
     }
+    if (paintModeActive) {
+      const me = getLocalPlayer();
+      if (me && !hasAnyPaint(me.inventory)) {
+        exitPaintMode();
+      }
+    }
     syncHud();
   });
 
@@ -755,6 +857,9 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   });
+
+  document.addEventListener('fullscreenchange', () => syncHud());
+  document.addEventListener('webkitfullscreenchange', () => syncHud());
 
   document.addEventListener('pointerlockchange', () => {
     mouseLookActive = document.pointerLockElement === canvas;
@@ -965,12 +1070,12 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 3D Brush tool: paint blocks or balloons in reach; clicking out of reach, empty air, or non-balloon switches back to pointer & interacts/walks
+    // 3D Brush tool: paint blocks or balloons in reach; clicking out of reach, empty air, or non-balloon exits Paint Mode & interacts/walks
     if (activeBrushColor) {
       const dist = hit.kind === 'none' ? Infinity : Math.hypot(hit.point.x - p.x, hit.point.z - p.z);
       const invalidEntity = hit.kind === 'entity' && hit.targetType !== 'balloon';
       if (hit.kind === 'none' || dist > PLACE_RADIUS + 1.5 || invalidEntity) {
-        activeBrushColor = null;
+        exitPaintMode();
         syncHud();
       } else if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
         adapter.sendCommand({
@@ -992,8 +1097,38 @@ async function bootstrap(): Promise<void> {
           z: hit.voxel.z,
           color: activeBrushColor,
         });
+        paintTargetVoxel = null;
         return;
       }
+    } else if (paintModeActive) {
+      // Waiting for color choice in Paint Mode: clicking another paintable wood block retargets it;
+      // clicking anywhere else exits Paint Mode and falls through cleanly.
+      const isWoodHit =
+        hit.kind === 'terrain' &&
+        Boolean(hit.voxel) &&
+        isPaintableWoodBlock(adapter.getBlock(hit.voxel!.x, hit.voxel!.y, hit.voxel!.z)) &&
+        Math.hypot(
+          hit.voxel!.x + 0.5 - p.x,
+          hit.voxel!.y + 0.5 - (p.y + 0.6),
+          hit.voxel!.z + 0.5 - p.z
+        ) <= PLACE_RADIUS + 1.5;
+      if (isWoodHit && hit.voxel) {
+        const block = adapter.getBlock(hit.voxel.x, hit.voxel.y, hit.voxel.z);
+        paintTargetVoxel = { ...hit.voxel };
+        if (block === 'wood_door') {
+          adapter.sendCommand({
+            type: 'interact',
+            x: hit.voxel.x + 0.5,
+            y: hit.voxel.y,
+            z: hit.voxel.z + 0.5,
+            targetType: 'block',
+          });
+        }
+        syncHud();
+        return;
+      }
+      exitPaintMode();
+      syncHud();
     }
 
     // Feeding a free-roaming spider directly by clicking it while holding a flower!
@@ -1119,6 +1254,19 @@ async function bootstrap(): Promise<void> {
           z: hit.voxel.z + 0.5,
           targetType: 'block',
         });
+        if (block === 'wood_door' && hasAnyPaint(p.inventory)) {
+          paintModeActive = true;
+          paintTargetVoxel = { ...hit.voxel };
+          syncHud();
+        }
+        return;
+      }
+
+      // Clicking a wooden block in reach while carrying paint opens contextual Paint Mode!
+      if (isPaintableWoodBlock(block) && dist <= PLACE_RADIUS && hasAnyPaint(p.inventory)) {
+        paintModeActive = true;
+        paintTargetVoxel = { ...hit.voxel };
+        syncHud();
         return;
       }
 
@@ -1156,9 +1304,21 @@ async function bootstrap(): Promise<void> {
 
   const cycleHotbar = (delta: number): void => {
     const cycle: (ItemType | null)[] = [null, ...hud.getHotbarSlots()];
-    const idx = cycle.indexOf(selectedItem);
+    const current: ItemType | null = activeBrushColor
+      ? (`paint_${activeBrushColor}` as ItemType)
+      : selectedItem;
+    const idx = cycle.indexOf(current);
     const nextIdx = (idx + delta + cycle.length) % cycle.length;
-    selectedItem = cycle[nextIdx];
+    const next = cycle[nextIdx];
+    const nextColor = next ? paintItemToColor(next) : null;
+    if (nextColor) {
+      selectedItem = null;
+      paintModeActive = true;
+      activeBrushColor = nextColor;
+    } else {
+      exitPaintMode();
+      selectedItem = next;
+    }
     syncHud();
   };
 
@@ -1280,7 +1440,7 @@ async function bootstrap(): Promise<void> {
     // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
     if (e.code === 'Escape') {
       selectedItem = null;
-      activeBrushColor = null;
+      exitPaintMode();
       hud.closeModals();
       if (document.pointerLockElement === canvas) {
         document.exitPointerLock?.();
@@ -1302,6 +1462,7 @@ async function bootstrap(): Promise<void> {
     // Luanti-style hotbar selection: 1-8, 0/` returns to pointer, [ / ] cycle
     if (e.code === 'Digit0' || e.code === 'Backquote') {
       selectedItem = null;
+      exitPaintMode();
       syncHud();
       return;
     }
@@ -1309,7 +1470,16 @@ async function bootstrap(): Promise<void> {
       const n = Number(e.code.slice(5));
       const slots = hud.getHotbarSlots();
       if (n >= 1 && n <= 8 && slots[n - 1]) {
-        selectedItem = slots[n - 1];
+        const picked = slots[n - 1];
+        const color = paintItemToColor(picked);
+        if (color) {
+          selectedItem = null;
+          paintModeActive = true;
+          activeBrushColor = color;
+        } else {
+          exitPaintMode();
+          selectedItem = picked;
+        }
         syncHud();
         return;
       }
@@ -1383,9 +1553,9 @@ async function bootstrap(): Promise<void> {
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
         hud.setMineProgress(downX, downY, null);
-        if (selectedItem !== null || activeBrushColor !== null) {
+        if (selectedItem !== null || paintModeActive) {
           selectedItem = null;
-          activeBrushColor = null;
+          exitPaintMode();
           syncHud();
         }
         if (holdBalloonId) {
@@ -1405,9 +1575,9 @@ async function bootstrap(): Promise<void> {
       const elapsed = now - downTime;
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
-        if (selectedItem !== null || activeBrushColor !== null) {
+        if (selectedItem !== null || paintModeActive) {
           selectedItem = null;
-          activeBrushColor = null;
+          exitPaintMode();
           syncHud();
         }
         adapter.sendCommand({
@@ -1469,7 +1639,27 @@ async function bootstrap(): Promise<void> {
         } else {
           hud.setFigureArrows(false, 0, 0, false);
         }
-        if (selectedItem && selectedItem !== 'boomerang') {
+        if (paintModeActive && activeBrushColor && hoverHit.kind === 'terrain' && hoverHit.voxel) {
+          const dist = Math.hypot(
+            hoverHit.voxel.x + 0.5 - me.x,
+            hoverHit.voxel.y + 0.5 - (me.y + 0.6),
+            hoverHit.voxel.z + 0.5 - me.z
+          );
+          if (dist <= PLACE_RADIUS + 1.5) {
+            entities.setGhost(
+              hoverHit.voxel,
+              true,
+              timeSec,
+              'cube',
+              0,
+              SPIDER_COLOR_HEX[activeBrushColor]
+            );
+          } else {
+            entities.setGhost(null, true, timeSec);
+          }
+        } else if (paintModeActive && paintTargetVoxel) {
+          entities.setGhost(paintTargetVoxel, true, timeSec, 'cube', 0, '#ffca28');
+        } else if (selectedItem && selectedItem !== 'boomerang') {
           const ghostTarget = resolvePlacementTarget(hoverClientX, hoverClientY, hoverHit, me, selectedItem);
           if (ghostTarget) {
             const valid = checkPlacementPreview(

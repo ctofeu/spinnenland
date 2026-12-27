@@ -182,6 +182,9 @@ export interface TranslationUi {
   goodnightTitle: string;
   goodnightSubtitle: string;
   goodnightSaveBtn: string;
+  fullscreenEnter: string;
+  fullscreenExit: string;
+  paintModeExit: string;
 }
 
 export interface TranslationDict {

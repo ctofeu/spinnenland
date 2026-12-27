@@ -97,6 +97,7 @@ export function getAutoTool(targetBlock: BlockType, actionMode: ActionMode): Too
     case 'dirt':
     case 'sand':
       return 'shovel';
+    case 'tree_trunk':
     case 'wood':
     case 'wood_wall':
     case 'wood_window':
@@ -1353,7 +1354,7 @@ export class WorldSimulation {
         if (isFlowerBlock(block)) {
           this.regrowFlowerElsewhere(block, ix, iz);
         }
-        if (block === 'wood') {
+        if (block === 'tree_trunk' || block === 'wood') {
           const newlyDecaying = this.scheduleUnsupportedLeaves(ix, iy, iz);
           if (newlyDecaying > 0) {
             this.addInventory(player, 'sapling', 1);
@@ -1408,8 +1409,9 @@ export class WorldSimulation {
           });
           return;
         }
-        // Mining grass drops dirt (exposed dirt regrows grass automatically!)
-        const dropped: ItemType = block === 'grass' ? 'dirt' : (block as ItemType);
+        // Mining grass drops dirt; mining living tree trunks drops wood blocks!
+        const dropped: ItemType =
+          block === 'grass' ? 'dirt' : block === 'tree_trunk' ? 'wood' : (block as ItemType);
         this.addInventory(player, dropped, 1);
         this.pendingEvents.push({
           type: 'mined',
@@ -2247,7 +2249,7 @@ export class WorldSimulation {
         const nz = z + dz;
         if (!this.inBounds(nx, ny, nz)) continue;
         const nb = this.getBlock(nx, ny, nz);
-        if (nb === 'wood') return true;
+        if (nb === 'tree_trunk' || nb === 'wood') return true;
         if (nb !== 'leaves') continue;
         if (Math.abs(nx - sx) > 3 || Math.abs(nz - sz) > 3 || ny - sy < -4 || ny - sy > 2) continue;
         const key = `${nx},${ny},${nz}`;
@@ -2485,7 +2487,7 @@ export class WorldSimulation {
       this.plantedSaplings.delete(key);
       const trunkHeight = 3 + ((x + z) & 1);
       for (let i = 0; i < trunkHeight; i++) {
-        this.setBlock(x, y + i, z, 'wood');
+        this.setBlock(x, y + i, z, 'tree_trunk');
       }
       const top = y + trunkHeight - 1;
       const sideOffsets: [number, number][] = [
@@ -3189,14 +3191,14 @@ export class WorldSimulation {
       const iz = Math.floor(spot.z);
       let baseY = -1;
       for (let y = 1; y < WORLD_HEIGHT; y++) {
-        if (this.getBlock(ix, y, iz) === 'wood') {
+        if (this.getBlock(ix, y, iz) === 'tree_trunk') {
           baseY = y;
           break;
         }
       }
       if (baseY > 0) {
         let count = 0;
-        while (baseY + count < WORLD_HEIGHT && this.getBlock(ix, baseY + count, iz) === 'wood') {
+        while (baseY + count < WORLD_HEIGHT && this.getBlock(ix, baseY + count, iz) === 'tree_trunk') {
           count++;
         }
         sp.chopBase = { x: ix, y: baseY, z: iz, remaining: count, initialCount: count, planted: false };
@@ -3592,7 +3594,11 @@ export class WorldSimulation {
         const cx = Math.floor(this.glowCocoon.x);
         const cy = Math.floor(this.glowCocoon.y + 0.25);
         const cz = Math.floor(this.glowCocoon.z);
-        if (this.getBlock(cx, cy, cz) !== 'leaves' && this.getBlock(cx, cy, cz) !== 'wood') {
+        if (
+          this.getBlock(cx, cy, cz) !== 'leaves' &&
+          this.getBlock(cx, cy, cz) !== 'tree_trunk' &&
+          this.getBlock(cx, cy, cz) !== 'wood'
+        ) {
           this.glowCocoon.falling = true;
           this.glowCocoon.vy = 0;
         }
@@ -3861,7 +3867,10 @@ export class WorldSimulation {
     const belowSpider = curY > 0 ? this.getBlock(sx, curY - 1, sz) : 'stone';
     const onCloud = belowSpider === 'cloud' || atSpider === 'cloud';
     const inCanopyOrOnTrunk =
-      belowSpider === 'leaves' || atSpider === 'leaves' || belowSpider === 'wood';
+      belowSpider === 'leaves' ||
+      atSpider === 'leaves' ||
+      belowSpider === 'tree_trunk' ||
+      belowSpider === 'wood';
 
     spider.yaw = Math.atan2(dx, dz);
 
@@ -4023,7 +4032,7 @@ export class WorldSimulation {
           const targetRemaining = Math.max(0, Math.ceil((1 - nextProgress / 0.64) * init));
           if (cb.remaining > targetRemaining) {
             const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
               this.setBlock(cb.x, topY, cb.z, 'air');
               this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
             }
@@ -4033,7 +4042,7 @@ export class WorldSimulation {
           // Ensure trunk is fully felled before pausing
           while (cb.remaining > 0) {
             const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
               this.setBlock(cb.x, topY, cb.z, 'air');
               this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
             }
@@ -4043,7 +4052,7 @@ export class WorldSimulation {
         } else {
           while (cb.remaining > 0) {
             const topY = cb.y + cb.remaining - 1;
-            if (this.getBlock(cb.x, topY, cb.z) === 'wood') {
+            if (this.getBlock(cb.x, topY, cb.z) === 'tree_trunk') {
               this.setBlock(cb.x, topY, cb.z, 'air');
               this.scheduleUnsupportedLeaves(cb.x, topY, cb.z);
             }

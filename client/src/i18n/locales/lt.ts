@@ -6,7 +6,7 @@ const lt: TranslationDict = {
     sand: 'Smėlis',
     stone: 'Akmuo',
     water: 'Fontanas (paspaudimas = stiprumas 1–3)',
-    wood: 'Medis',
+    wood: "Medžio blokas",
     ladder: 'Kopėčios',
     silk_balloon: 'Balionas',
     silk_fan: 'Šilko vėduoklė (skraidyti)',
@@ -163,6 +163,9 @@ const lt: TranslationDict = {
     goodnightTitle: "Labanakt!",
     goodnightSubtitle: "Tavo pasaulis saugiai išsaugotas. Saldžių sapnų ir iki rytojaus!",
     goodnightSaveBtn: "Išsaugoti pasaulį (.spinnenland.json)",
+    fullscreenEnter: "Visas ekranas",
+    fullscreenExit: "Išeiti iš viso ekrano",
+    paintModeExit: "Baigti dažymą",
   },
 };
 

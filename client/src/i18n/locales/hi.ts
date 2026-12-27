@@ -6,7 +6,7 @@ const hi: TranslationDict = {
     sand: 'रेत',
     stone: 'पत्थर',
     water: 'फव्वारा (क्लिक = ताकत 1–3)',
-    wood: 'लकड़ी',
+    wood: "लकड़ी का ब्लॉक",
     ladder: 'सीढ़ी',
     silk_balloon: 'गुब्बारा',
     silk_fan: 'रेशमी पंखा (उड़ने के लिए)',
@@ -163,6 +163,9 @@ const hi: TranslationDict = {
     goodnightTitle: "शुभ रात्रि!",
     goodnightSubtitle: "आपकी दुनिया सुरक्षित सहेजी गई है। अच्छी नींद लें, कल फिर मिलते हैं!",
     goodnightSaveBtn: "दुनिया सहेजें (.spinnenland.json)",
+    fullscreenEnter: "पूर्ण स्क्रीन",
+    fullscreenExit: "पूर्ण स्क्रीन बंद करें",
+    paintModeExit: "रंगना बंद करें",
   },
 };
 

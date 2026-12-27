@@ -6,7 +6,7 @@ const ro: TranslationDict = {
     sand: 'Nisip',
     stone: 'Piatră',
     water: 'Fântână (clic = putere 1–3)',
-    wood: 'Lemn',
+    wood: "Bloc de lemn",
     ladder: 'Scară',
     silk_balloon: 'Balon',
     silk_fan: 'Evantai de mătase (pentru zbor)',
@@ -163,6 +163,9 @@ const ro: TranslationDict = {
     goodnightTitle: "Noapte bună!",
     goodnightSubtitle: "Lumea ta este salvată în siguranță. Somn ușor și pe mâine!",
     goodnightSaveBtn: "Salvează lumea (.spinnenland.json)",
+    fullscreenEnter: "Ecran complet",
+    fullscreenExit: "Ieși din ecran complet",
+    paintModeExit: "Ieși din pictură",
   },
 };
 

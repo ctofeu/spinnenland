@@ -6,7 +6,7 @@ const et: TranslationDict = {
     sand: 'Liiv',
     stone: 'Kivi',
     water: 'Purskkaev (klõps = tugevus 1–3)',
-    wood: 'Puit',
+    wood: "Puitplokk",
     ladder: 'Redel',
     silk_balloon: 'Õhupall',
     silk_fan: 'Siidlehvik (lendamiseks)',
@@ -163,6 +163,9 @@ const et: TranslationDict = {
     goodnightTitle: "Head ööd!",
     goodnightSubtitle: "Sinu maailm on turvaliselt salvestatud. Maga hästi ja näeme homme!",
     goodnightSaveBtn: "Salvesta maailm (.spinnenland.json)",
+    fullscreenEnter: "Täisekraan",
+    fullscreenExit: "Välju täisekraanist",
+    paintModeExit: "Lõpeta värvimine",
   },
 };
 

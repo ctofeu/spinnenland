@@ -277,7 +277,8 @@ export class EntitiesRenderer {
     valid: boolean,
     timeSec: number,
     shape: 'cube' | 'stairs' | 'door' | 'window' | 'ladder' | 'trampoline' = 'cube',
-    rotation: BlockRotation = 0
+    rotation: BlockRotation = 0,
+    tintHex?: string
   ): void {
     if (!pos) {
       this.ghostMesh.visible = false;
@@ -300,9 +301,15 @@ export class EntitiesRenderer {
     this.ghostLadderShape.visible = shape === 'ladder';
     this.ghostTrampolineShape.visible = shape === 'trampoline';
     const pulse = 0.28 + Math.sin(timeSec * (valid ? 4 : 10)) * 0.12;
-    this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
-    this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;
-    this.ghostEdgeMat.color.setHex(valid ? 0x2e7d32 : 0xb71c1c);
+    if (tintHex) {
+      this.ghostFillMat.color.set(tintHex);
+      this.ghostFillMat.opacity = pulse + 0.08;
+      this.ghostEdgeMat.color.set(tintHex);
+    } else {
+      this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
+      this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;
+      this.ghostEdgeMat.color.setHex(valid ? 0x2e7d32 : 0xb71c1c);
+    }
   }
 
   private createPlayerRig(p: PlayerState): PlayerRig {

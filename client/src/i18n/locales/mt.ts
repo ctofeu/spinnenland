@@ -6,7 +6,7 @@ const mt: TranslationDict = {
     sand: 'Ramel',
     stone: 'Ġebla',
     water: 'Funtana (klikk = qawwa 1–3)',
-    wood: 'Injam',
+    wood: "Blokka tal-injam",
     ladder: 'Sellum',
     silk_balloon: 'Bużżieqa',
     silk_fan: 'Mrewħa tal-ħarir (biex ittir)',
@@ -163,6 +163,9 @@ const mt: TranslationDict = {
     goodnightTitle: "Il-lejl it-tajjeb!",
     goodnightSubtitle: "Id-dinja tiegħek hija ssejvjata b’mod sigur. Orqod sew u narawk għada!",
     goodnightSaveBtn: "Issejvja d-dinja (.spinnenland.json)",
+    fullscreenEnter: "Skern sħiħ",
+    fullscreenExit: "Oħroġ mill-iskern sħiħ",
+    paintModeExit: "Oħroġ mill-żebgħa",
   },
 };
 

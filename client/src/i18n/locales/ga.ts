@@ -6,7 +6,7 @@ const ga: TranslationDict = {
     sand: 'Gaineamh',
     stone: 'Cloch',
     water: 'Scairdeán (clic = neart 1–3)',
-    wood: 'Adhmad',
+    wood: "Bloc adhmaid",
     ladder: 'Dréimire',
     silk_balloon: 'Balún',
     silk_fan: 'Gaothrán síoda (le haghaidh eitilte)',
@@ -163,6 +163,9 @@ const ga: TranslationDict = {
     goodnightTitle: "Oíche mhaith!",
     goodnightSubtitle: "Tá do dhomhan sábháilte. Codladh sámh agus slán go dtí amárach!",
     goodnightSaveBtn: "Sábháil an domhan (.spinnenland.json)",
+    fullscreenEnter: "Lánscáileán",
+    fullscreenExit: "Fág an lánscáileán",
+    paintModeExit: "Fág an modh péinte",
   },
 };
 

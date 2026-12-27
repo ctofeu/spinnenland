@@ -168,7 +168,7 @@ export const SPIDER_WORK_SPECS: Record<
     durationMs: 3500,
     outputItem: 'web_trampoline',
     outputCount: 1,
-    preferredBlocks: ['wood', 'grass'],
+    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
     label: 'Hüpf-Netz weben',
   },
   paint_base: {
@@ -182,14 +182,14 @@ export const SPIDER_WORK_SPECS: Record<
     durationMs: 5000,
     outputItem: 'rope',
     outputCount: 3,
-    preferredBlocks: ['wood'],
+    preferredBlocks: ['tree_trunk', 'wood'],
     label: 'Seile weben',
   },
   fan: {
     durationMs: 6500,
     outputItem: 'silk_fan',
     outputCount: 1,
-    preferredBlocks: ['wood', 'grass'],
+    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
     label: 'Seiden-Fächer weben',
   },
   sleeping_bag: {
@@ -203,7 +203,7 @@ export const SPIDER_WORK_SPECS: Record<
     durationMs: 9500,
     outputItem: 'silk_balloon',
     outputCount: 1,
-    preferredBlocks: ['wood', 'grass'],
+    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
     label: 'Ballon bauen',
   },
   fountain: {
@@ -217,7 +217,7 @@ export const SPIDER_WORK_SPECS: Record<
     durationMs: 7000,
     outputItem: 'wood',
     outputCount: 3,
-    preferredBlocks: ['wood'],
+    preferredBlocks: ['tree_trunk'],
     label: 'Holz sammeln',
   },
   firefly_lamp: {
@@ -256,6 +256,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'flower_vase',
   'glow_mushroom',
   'firefly_lamp',
+  'tree_trunk',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -285,6 +286,7 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   flower_vase: 23,
   glow_mushroom: 24,
   firefly_lamp: 25,
+  tree_trunk: 26,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -397,10 +399,6 @@ export const PASSIVE_INVENTORY_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>(
   'flower_blue',
   'flower_purple',
   'paint_base',
-  'paint_red',
-  'paint_yellow',
-  'paint_blue',
-  'paint_purple',
   'silk_fan',
 ]);
 

@@ -6,7 +6,7 @@ const vi: TranslationDict = {
     sand: 'Cát',
     stone: 'Đá',
     water: 'Đài phun nước (nhấn = mức 1–3)',
-    wood: 'Gỗ',
+    wood: "Khối gỗ",
     ladder: 'Thang',
     silk_balloon: 'Khinh khí cầu',
     silk_fan: 'Quạt lụa (để bay)',
@@ -163,6 +163,9 @@ const vi: TranslationDict = {
     goodnightTitle: "Chúc ngủ ngon!",
     goodnightSubtitle: "Thế giới của bạn đã được lưu an toàn. Ngủ ngon và hẹn gặp ngày mai!",
     goodnightSaveBtn: "Lưu thế giới (.spinnenland.json)",
+    fullscreenEnter: "Toàn màn hình",
+    fullscreenExit: "Thoát toàn màn hình",
+    paintModeExit: "Thoát chế độ tô màu",
   },
 };
 
