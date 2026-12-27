@@ -164,8 +164,8 @@ export class HudUI {
   private inventoryModal!: HTMLDivElement;
   private bagBtn!: HTMLButtonElement;
   private bagBadge!: HTMLSpanElement;
-  private craftOpenBtn!: HTMLButtonElement;
-  private craftOpenBadge!: HTMLSpanElement;
+  private craftBadge!: HTMLSpanElement;
+  private craftBadgeNum!: HTMLSpanElement;
   private noneBtn!: HTMLButtonElement;
   private craftButtons = new Map<RecipeId, HTMLButtonElement>();
   private lastInventory: Partial<Record<ItemType, number>> = {};
@@ -600,6 +600,7 @@ export class HudUI {
 
     const bagSvg = `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="17" rx="5" fill="#8d6e63" stroke="#4e342e" stroke-width="2"/><path d="M11 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#4e342e" stroke-width="2.4"/><rect x="13" y="16" width="6" height="5" rx="1.5" fill="#ffca28"/></svg>`;
     const craftHammerSvg = `<svg viewBox="0 0 32 32"><path d="M8 25L20 13" stroke="#8d6e63" stroke-width="4" stroke-linecap="round"/><path d="M14 7l11 11-4 4-4-4-3-3-4-4z" fill="#607d8b" stroke="#37474f" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+    const craftMiniHammerSvg = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 25L20 13" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"/><path d="M14 7l11 11-4 4-4-4-3-3-4-4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
 
     this.bagBtn = this.makeBtn(
       bagSvg,
@@ -608,22 +609,17 @@ export class HudUI {
     );
     this.bindTooltip(this.bagBtn, () => t('invOpenTooltip'));
     this.bagBadge = document.createElement('span');
-    this.bagBadge.className = 'count-badge zero';
+    this.bagBadge.className = 'count-badge hidden';
     this.bagBadge.textContent = '0';
-    this.bagBtn.appendChild(this.bagBadge);
+    this.craftBadge = document.createElement('span');
+    this.craftBadge.className = 'craft-badge hidden';
+    this.craftBadge.innerHTML = craftMiniHammerSvg;
+    this.craftBadgeNum = document.createElement('span');
+    this.craftBadgeNum.className = 'craft-badge-num';
+    this.craftBadgeNum.textContent = '0';
+    this.craftBadge.appendChild(this.craftBadgeNum);
+    this.bagBtn.append(this.bagBadge, this.craftBadge);
     hotbarGroup.appendChild(this.bagBtn);
-
-    this.craftOpenBtn = this.makeBtn(
-      craftHammerSvg,
-      () => this.toggleInventory(),
-      'craft-disabled'
-    );
-    this.bindTooltip(this.craftOpenBtn, () => t('craftOpenTooltip'));
-    this.craftOpenBadge = document.createElement('span');
-    this.craftOpenBadge.className = 'count-badge zero';
-    this.craftOpenBadge.textContent = '0';
-    this.craftOpenBtn.appendChild(this.craftOpenBadge);
-    hotbarGroup.appendChild(this.craftOpenBtn);
 
     // Trampoline jump-trick selection bar (replaces inventory bar while bouncing!)
     this.trampolineBar = document.createElement('div');
@@ -1616,23 +1612,22 @@ export class HudUI {
       row.classList.toggle('hidden', !hasAny);
     }
     this.bagBadge.textContent = `${hiddenTotal}`;
-    this.bagBadge.classList.toggle('zero', hiddenTotal <= 0);
+    this.bagBadge.classList.toggle('hidden', hiddenTotal <= 0);
     const invOpen = !this.inventoryModal.classList.contains('hidden');
     this.bagBtn.classList.toggle('active', invOpen);
 
-    // Craft button on hotbar highlights when recipes are ready
+    // Merged crafting indicator badge on top-right of backpack button
     const readyCount = state.availableRecipes.length;
-    this.craftOpenBtn.classList.toggle('craft-ready', readyCount > 0);
-    this.craftOpenBtn.classList.toggle('craft-disabled', readyCount <= 0);
-    this.craftOpenBadge.textContent = `${readyCount}`;
-    this.craftOpenBadge.classList.toggle('zero', readyCount <= 0);
+    this.bagBtn.classList.toggle('craft-ready', readyCount > 0);
+    this.craftBadge.classList.toggle('hidden', readyCount <= 0);
+    this.craftBadgeNum.textContent = `${readyCount}`;
     this.setTooltip(
-      this.craftOpenBtn,
+      this.bagBtn,
       readyCount === 1
-        ? t('craftOpenReadyOne', { count: readyCount })
+        ? `${t('invOpenTooltip')} — ${t('craftOpenReadyOne', { count: 1 })}`
         : readyCount > 1
-        ? t('craftOpenReadyMany', { count: readyCount })
-        : t('craftOpenTooltip')
+        ? `${t('invOpenTooltip')} — ${t('craftOpenReadyMany', { count: readyCount })}`
+        : t('invOpenTooltip')
     );
 
     // Crafting tiles (only valid recipes active; dimmed tiles remain hoverable for tooltips!)

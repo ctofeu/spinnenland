@@ -364,6 +364,83 @@ export class SoundFX {
     }
   }
 
+  /** Soft, soothing nocturnal purring-coo paired with a delicate cricket micro-chirp ("gurrendes Zirpen"). */
+  private glowCooChirp(gainVal: number): void {
+    if (this.muted || !this.ctx || gainVal <= 0.0005) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Warm muted purring coo (gentle descending sine with 19 Hz purr flutter)
+    const cooBase = Math.random() < 0.5 ? 392.0 : 440.0;
+    const cooDur = 0.34;
+    const osc1 = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lfoFreqGain = this.ctx.createGain();
+    const lfoAmpGain = this.ctx.createGain();
+    const cooAmp = this.ctx.createGain();
+    const cooFilter = this.ctx.createBiquadFilter();
+    const cooEnv = this.ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(cooBase, now);
+    osc1.frequency.exponentialRampToValueAtTime(cooBase * 0.9, now + cooDur);
+
+    lfo.type = 'sine';
+    lfo.frequency.value = 19;
+    lfoFreqGain.gain.value = 4.0;
+    lfoAmpGain.gain.value = 0.22;
+
+    cooAmp.gain.value = 0.78;
+    cooFilter.type = 'lowpass';
+    cooFilter.frequency.value = 850;
+    cooFilter.Q.value = 0.8;
+
+    cooEnv.gain.setValueAtTime(0.0001, now);
+    cooEnv.gain.linearRampToValueAtTime(gainVal, now + 0.06);
+    cooEnv.gain.setValueAtTime(gainVal * 0.85, now + cooDur - 0.12);
+    cooEnv.gain.exponentialRampToValueAtTime(0.0001, now + cooDur + 0.03);
+
+    lfo.connect(lfoFreqGain);
+    lfoFreqGain.connect(osc1.frequency);
+    lfo.connect(lfoAmpGain);
+    lfoAmpGain.connect(cooAmp.gain);
+    osc1.connect(cooAmp);
+    cooAmp.connect(cooFilter);
+    cooFilter.connect(cooEnv);
+    cooEnv.connect(this.ctx.destination);
+
+    osc1.start(now);
+    lfo.start(now);
+    osc1.stop(now + cooDur + 0.05);
+    lfo.stop(now + cooDur + 0.05);
+
+    // 2. Delicate nocturnal cricket double/triple micro-chirp layered softly after (+0.12 s)
+    const chirpPool = [2093.0, 2349.32, 2637.02]; // C7, D7, E7 (soft F-major pentatonic shimmer)
+    const chirpFreq = chirpPool[Math.floor(Math.random() * chirpPool.length)];
+    const pulses = Math.random() < 0.55 ? 2 : 3;
+    const chirpGain = gainVal * 0.42;
+
+    for (let p = 0; p < pulses; p++) {
+      const t0 = now + 0.12 + p * 0.068;
+      const dur = 0.045;
+      const osc2 = this.ctx.createOscillator();
+      const filter2 = this.ctx.createBiquadFilter();
+      const env2 = this.ctx.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(chirpFreq, t0);
+      filter2.type = 'lowpass';
+      filter2.frequency.value = 3200;
+      filter2.Q.value = 0.7;
+      env2.gain.setValueAtTime(0.0001, t0);
+      env2.gain.linearRampToValueAtTime(chirpGain, t0 + 0.009);
+      env2.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc2.connect(filter2);
+      filter2.connect(env2);
+      env2.connect(this.ctx.destination);
+      osc2.start(t0);
+      osc2.stop(t0 + dur + 0.01);
+    }
+  }
+
   private getSpiderVoice(id: string, color: SpiderColor): SpiderVoiceState {
     let st = this.spiderVoices.get(id);
     if (!st) {
@@ -384,7 +461,8 @@ export class SoundFX {
    * - Color sets timbre & register (yellow=flute soprano, red=woody alto, blue=velvet bass, purple=beatbox).
    * - Talent/role sets melodic style (drone=long sustained notes, rhythmic=crisp beat figures, melodic=flowing phrases).
    * - Pre-sleep serenade unites all 4 colors in a calm circle concert around the night balloon.
-   * - Nocturnal glow spider & sleeping cocoons remain completely silent.
+   * - Awake nocturnal glow spider softly coos and chirps ("gurrendes Zirpen") at peaceful intervals.
+   * - Sleeping cocoons remain completely silent.
    */
   updateAmbientSpiders(
     listenerPos: { x: number; y: number; z: number } | null,
@@ -404,11 +482,23 @@ export class SoundFX {
 
     const anySerenading = spiders.some((s) => s.serenading);
     const maxDist = anySerenading ? 16 : 11;
+    const glowMaxDist = 11;
     const nearestByColor = new Map<'yellow' | 'red' | 'blue' | 'purple', { sp: AmbientSpiderInfo; vol: number }>();
+    let glowBest: { sp: AmbientSpiderInfo; vol: number } | null = null;
     for (let i = 0; i < spiders.length; i++) {
       const sp = spiders[i];
-      if (sp.sleeping || sp.color === 'glow') continue;
+      if (sp.sleeping) continue;
       const d = Math.hypot(sp.x - listenerPos.x, sp.y - listenerPos.y, sp.z - listenerPos.z);
+      if (sp.color === 'glow') {
+        if (d < glowMaxDist) {
+          const att = 1 - d / glowMaxDist;
+          const vol = att * att;
+          if (!glowBest || vol > glowBest.vol) {
+            glowBest = { sp, vol };
+          }
+        }
+        continue;
+      }
       if (d >= maxDist) continue;
       const att = 1 - d / maxDist;
       const vol = att * att;
@@ -417,6 +507,17 @@ export class SoundFX {
         nearestByColor.set(sp.color, { sp, vol });
       }
     }
+
+    if (glowBest) {
+      const gState = this.getSpiderVoice(glowBest.sp.id, 'glow');
+      if (gState.restSteps > 0) {
+        gState.restSteps--;
+      } else {
+        this.glowCooChirp(Math.min(0.014, 0.014 * glowBest.vol));
+        gState.restSteps = 9 + Math.floor(Math.random() * 11);
+      }
+    }
+
     if (nearestByColor.size === 0) return;
 
     const maxVoices = anySerenading ? 4 : 3;

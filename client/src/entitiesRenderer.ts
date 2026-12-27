@@ -8,13 +8,25 @@ import type {
   Firefly,
   GlowCocoonState,
   HatStyle,
+  ItemType,
   NightBalloonState,
   PersonalSpider,
   PlayerState,
   SpiderColor,
   SpiderHat,
+  SpiderRole,
   WorldSpider,
 } from '@shared/types';
+import {
+  animateWorkStageProp,
+  createBouquetBundleMesh,
+  createMiniFlowerMesh,
+  createMiniItemMesh,
+  createSpiderHatMesh,
+  createWoodStackMesh,
+  createWorkStageProp,
+  disposeObjectTree,
+} from './itemMeshes';
 import type { VoxelMaterialSet } from './textures';
 
 interface PlayerRig {
@@ -32,6 +44,7 @@ interface PlayerRig {
   silkFan: THREE.Group;
   lureFlower: THREE.Group;
   lureFlowerPetalMat: THREE.MeshBasicMaterial;
+  lureFlowerCenterMat: THREE.MeshBasicMaterial;
   heldLamp: THREE.Group;
   heldMushroom: THREE.Group;
   sleepMotes?: THREE.Group;
@@ -47,8 +60,10 @@ interface PlayerRig {
 }
 
 interface InteractionCue {
-  mesh: THREE.Mesh;
-  kind: 'arc' | 'float_up' | 'orbit';
+  obj: THREE.Object3D;
+  isOwnedTree?: boolean;
+  isItemArc?: boolean;
+  kind: 'arc' | 'float_up' | 'orbit' | 'hover';
   startPos: THREE.Vector3;
   endPos: THREE.Vector3;
   startSec: number;
@@ -64,7 +79,10 @@ interface SpiderRig {
   wantedBubble?: THREE.Sprite;
   wantedBubbleColor?: SpiderColor;
   grumpyBubble?: THREE.Sprite;
-  workOrb?: THREE.Group;
+  carriedGroup?: THREE.Group;
+  carriedKey?: string;
+  workPropGroup?: THREE.Group;
+  workPropRole?: SpiderRole;
   cocoonShell?: THREE.Mesh;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
@@ -100,7 +118,6 @@ export class EntitiesRenderer {
   private glowCocoonInit = false;
   private activeCues: InteractionCue[] = [];
   private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
-  private cueOrbGeo = new THREE.SphereGeometry(0.14, 10, 8);
   private lastTimeSec = 0;
 
   private fountainJetGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
@@ -466,22 +483,11 @@ export class EntitiesRenderer {
     silkFan.visible = false;
     rightArm.add(silkFan);
 
-    // Held flower presented during kneeling spider luring animation
-    const lureFlower = new THREE.Group();
-    const lStem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.24, 6),
-      new THREE.MeshBasicMaterial({ color: 0x43a047 })
-    );
-    lStem.position.set(0, 0.1, 0);
-    const lureFlowerPetalMat = new THREE.MeshBasicMaterial({ color: 0xef5350 });
-    const lPetal = new THREE.Mesh(new THREE.OctahedronGeometry(0.095, 0), lureFlowerPetalMat);
-    lPetal.position.set(0, 0.23, 0);
-    const lCenter = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffeb3b })
-    );
-    lCenter.position.set(0, 0.24, 0.04);
-    lureFlower.add(lStem, lPetal, lCenter);
+    // Held 5-petal mini flower presented during kneeling spider luring animation
+    const lureBuilt = createMiniFlowerMesh('red');
+    const lureFlower = lureBuilt.group;
+    const lureFlowerPetalMat = lureBuilt.petalMat;
+    const lureFlowerCenterMat = lureBuilt.centerMat;
     lureFlower.position.set(0, -0.18, 0.14);
     lureFlower.rotation.x = Math.PI * 0.42;
     lureFlower.visible = false;
@@ -544,6 +550,7 @@ export class EntitiesRenderer {
       silkFan,
       lureFlower,
       lureFlowerPetalMat,
+      lureFlowerCenterMat,
       heldLamp,
       heldMushroom,
       frozenHalo,
@@ -552,100 +559,6 @@ export class EntitiesRenderer {
       currentOpacity: 1,
       kneelBlend: 0,
     };
-  }
-
-  private createSpiderHatMesh(hat: SpiderHat): THREE.Group {
-    const g = new THREE.Group();
-    if (hat === 'beret') {
-      // Painter's tilted beret
-      const mat = new THREE.MeshLambertMaterial({ color: 0x37474f });
-      const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.1, 10), mat);
-      dome.position.set(0.02, 0.45, 0.14);
-      dome.rotation.z = -0.22;
-      const stem = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), mat);
-      stem.position.set(0.04, 0.52, 0.14);
-      g.add(dome, stem);
-    } else if (hat === 'cap') {
-      // Explorer cap with visor
-      const mat = new THREE.MeshLambertMaterial({ color: 0x8d6e63 });
-      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.3), mat);
-      dome.position.set(0, 0.45, 0.2);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.16), mat);
-      visor.position.set(0, 0.41, 0.38);
-      g.add(dome, visor);
-    } else if (hat === 'bow') {
-      // Cheerful pink ribbon bow (fan weaver!)
-      const mat = new THREE.MeshLambertMaterial({ color: 0xff80ab });
-      const l = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), mat);
-      l.position.set(-0.1, 0.48, 0.16);
-      l.rotation.z = 0.25;
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.08), mat);
-      r.position.set(0.1, 0.48, 0.16);
-      r.rotation.z = -0.25;
-      const c = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), new THREE.MeshLambertMaterial({ color: 0xf48fb1 }));
-      c.position.set(0, 0.48, 0.18);
-      g.add(l, r, c);
-    } else if (hat === 'nightcap') {
-      // Cozy curved sleeping cap with white pom-pom
-      const mat = new THREE.MeshLambertMaterial({ color: 0x5c6bc0 });
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.36, 8), mat);
-      cone.position.set(0, 0.56, 0.1);
-      cone.rotation.x = -0.45;
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      pom.position.set(0, 0.69, -0.06);
-      g.add(cone, pom);
-    } else if (hat === 'goggles') {
-      // Aviator goggles (balloon maker!)
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.24), new THREE.MeshLambertMaterial({ color: 0x5d4037 }));
-      band.position.set(0, 0.43, 0.22);
-      const lensMat = new THREE.MeshLambertMaterial({ color: 0x80deea, emissive: 0x006064, emissiveIntensity: 0.25 });
-      const rimMat = new THREE.MeshLambertMaterial({ color: 0xffb300 });
-      for (const sx of [-0.1, 0.1]) {
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), rimMat);
-        rim.rotation.x = Math.PI / 2;
-        rim.position.set(sx, 0.44, 0.34);
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.07, 10), lensMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.position.set(sx, 0.44, 0.345);
-        g.add(rim, lens);
-      }
-      g.add(band);
-    } else if (hat === 'droplet') {
-      // Shimmering cyan water-droplet crown (fountain weaver!)
-      const mat = new THREE.MeshLambertMaterial({ color: 0x29b6f6, emissive: 0x0277bd, emissiveIntensity: 0.3 });
-      const drop = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 8), mat);
-      drop.position.set(0, 0.56, 0.18);
-      const base = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), mat);
-      base.position.set(0, 0.46, 0.18);
-      g.add(drop, base);
-    } else if (hat === 'hardhat') {
-      // Bright yellow construction helmet (woodcutter / material spider!)
-      const mat = new THREE.MeshLambertMaterial({ color: 0xffd54f });
-      const ridgeMat = new THREE.MeshLambertMaterial({ color: 0xffb300 });
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        mat
-      );
-      dome.position.set(0, 0.42, 0.16);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 12), ridgeMat);
-      brim.position.set(0, 0.42, 0.18);
-      const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 0.32), ridgeMat);
-      ridge.position.set(0, 0.61, 0.16);
-      g.add(dome, brim, ridge);
-    } else if (hat === 'glow_halo') {
-      // Soft glowing teal firefly halo (nocturnal glow spider!)
-      const haloMat = new THREE.MeshBasicMaterial({ color: 0xa7ffeb, transparent: true, opacity: 0.9 });
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 8, 18), haloMat);
-      halo.rotation.x = Math.PI / 2;
-      halo.position.set(0, 0.56, 0.12);
-      const star = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.075, 0),
-        new THREE.MeshBasicMaterial({ color: 0xffee58 })
-      );
-      star.position.set(0, 0.62, 0.3);
-      g.add(halo, star);
-    }
-    return g;
   }
 
   private getWantedFlowerTexture(color: SpiderColor): THREE.CanvasTexture {
@@ -997,12 +910,13 @@ export class EntitiesRenderer {
     return grp;
   }
 
-  /** Plays a sweet, loving 3D interaction animation between player and spider (feed / order / deliver / release). */
+  /** Plays a sweet, loving 3D interaction animation between player and spider with real 3D handed-off items. */
   triggerSpiderInteraction(
-    kind: 'feed' | 'order' | 'deliver' | 'release',
+    kind: 'feed' | 'order' | 'deliver' | 'release' | 'joy',
     playerId: string,
     spiderId: string,
-    hexColor = '#ff80ab'
+    hexColor = '#ff80ab',
+    item?: ItemType
   ): void {
     const pRig = this.players.get(playerId);
     const sRig = this.spiders.get(spiderId);
@@ -1012,7 +926,7 @@ export class EntitiesRenderer {
       ? pRig.group.position.clone().add(new THREE.Vector3(0, 0.72, 0))
       : sRig!.group.position.clone().add(new THREE.Vector3(0, 0.7, 0));
     const sPos = sRig
-      ? sRig.group.position.clone().add(new THREE.Vector3(0, 0.42, 0))
+      ? sRig.group.position.clone().add(new THREE.Vector3(0, 0.48, 0))
       : pPos.clone();
     const mid = pPos.clone().lerp(sPos, 0.5);
 
@@ -1020,7 +934,7 @@ export class EntitiesRenderer {
       pRig.waveUntilSec = this.lastTimeSec + 0.95;
     }
 
-    const spawn = (
+    const spawnMesh = (
       geo: THREE.BufferGeometry,
       color: string,
       cueKind: InteractionCue['kind'],
@@ -1036,7 +950,8 @@ export class EntitiesRenderer {
       mesh.visible = delaySec <= 0;
       this.scene.add(mesh);
       this.activeCues.push({
-        mesh,
+        obj: mesh,
+        isOwnedTree: false,
         kind: cueKind,
         startPos,
         endPos,
@@ -1046,10 +961,33 @@ export class EntitiesRenderer {
       });
     };
 
+    const spawnItem = (
+      it: ItemType,
+      cueKind: 'arc' | 'hover',
+      startPos: THREE.Vector3,
+      endPos: THREE.Vector3,
+      durationSec: number
+    ) => {
+      const obj = createMiniItemMesh(it);
+      obj.position.copy(startPos);
+      this.scene.add(obj);
+      this.activeCues.push({
+        obj,
+        isOwnedTree: true,
+        isItemArc: true,
+        kind: cueKind,
+        startPos,
+        endPos,
+        startSec: this.lastTimeSec,
+        durationSec,
+        angle: 0,
+      });
+    };
+
     if (kind === 'feed') {
-      spawn(this.cueOrbGeo, hexColor, 'arc', pPos.clone(), sPos.clone(), 0, 0.55);
+      spawnItem(item ?? 'flower_red', 'arc', pPos.clone(), sPos.clone(), 0.72);
       for (let i = 0; i < 3; i++) {
-        spawn(
+        spawnMesh(
           this.cueHeartGeo,
           i === 1 ? '#ff4081' : '#ff80ab',
           'float_up',
@@ -1060,22 +998,25 @@ export class EntitiesRenderer {
         );
       }
     } else if (kind === 'order') {
+      if (item) {
+        spawnItem(item, 'hover', mid.clone().add(new THREE.Vector3(0, 0.22, 0)), mid.clone().add(new THREE.Vector3(0, 0.65, 0)), 0.98);
+      }
       for (let i = 0; i < 3; i++) {
-        spawn(
+        spawnMesh(
           this.cueHeartGeo,
           i % 2 === 0 ? '#ce93d8' : '#ffe082',
           'orbit',
-          mid.clone(),
-          mid.clone().add(new THREE.Vector3(0, 0.5, 0)),
+          mid.clone().add(new THREE.Vector3(0, 0.2, 0)),
+          mid.clone().add(new THREE.Vector3(0, 0.7, 0)),
           0,
-          0.9,
+          0.95,
           (i / 3) * Math.PI * 2
         );
       }
     } else if (kind === 'deliver') {
-      spawn(this.cueOrbGeo, '#ffeb3b', 'arc', sPos.clone(), pPos.clone(), 0, 0.55);
+      spawnItem(item ?? 'wood', 'arc', sPos.clone(), pPos.clone(), 0.78);
       for (let i = 0; i < 3; i++) {
-        spawn(
+        spawnMesh(
           this.cueHeartGeo,
           i === 1 ? '#ffca28' : '#ff80ab',
           'float_up',
@@ -1085,16 +1026,16 @@ export class EntitiesRenderer {
           0.95
         );
       }
-    } else if (kind === 'release') {
+    } else if (kind === 'joy' || kind === 'release') {
       for (let i = 0; i < 3; i++) {
-        spawn(
+        spawnMesh(
           this.cueHeartGeo,
-          i === 1 ? '#f48fb1' : '#ffe082',
+          i === 1 ? (kind === 'joy' ? hexColor : '#f48fb1') : '#ffe082',
           'float_up',
-          mid.clone().add(new THREE.Vector3((i - 1) * 0.26, 0.05, 0)),
-          mid.clone().add(new THREE.Vector3((i - 1) * 0.4, 1.4, 0)),
-          i * 0.18,
-          1.2
+          (kind === 'joy' ? sPos : mid).clone().add(new THREE.Vector3((i - 1) * 0.26, 0.05, 0)),
+          (kind === 'joy' ? sPos : mid).clone().add(new THREE.Vector3((i - 1) * 0.4, 1.4, 0)),
+          i * 0.16,
+          1.1
         );
       }
     }
@@ -1114,7 +1055,8 @@ export class EntitiesRenderer {
       this.scene.add(mesh);
       const a = (i / 6) * Math.PI * 2;
       this.activeCues.push({
-        mesh,
+        obj: mesh,
+        isOwnedTree: false,
         kind: 'float_up',
         startPos: center.clone(),
         endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.65, 1.0, Math.sin(a) * 0.65)),
@@ -1141,7 +1083,8 @@ export class EntitiesRenderer {
       const up = 0.25 + (i % 3) * 0.45;
       const spread = 1.05 + (i % 2) * 0.55;
       this.activeCues.push({
-        mesh,
+        obj: mesh,
+        isOwnedTree: false,
         kind: 'float_up',
         startPos: center.clone(),
         endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * spread, up, Math.sin(a) * spread)),
@@ -1213,7 +1156,7 @@ export class EntitiesRenderer {
     }
 
     if (hat !== 'none') {
-      group.add(this.createSpiderHatMesh(hat));
+      group.add(createSpiderHatMesh(hat));
     }
 
     return { group, legs, bodyMat, hatStyle: hat, tetherProgress: 0 };
@@ -1317,7 +1260,8 @@ export class EntitiesRenderer {
           this.scene.add(mesh);
           const a = (i / sparkCount) * Math.PI * 2;
           this.activeCues.push({
-            mesh,
+            obj: mesh,
+            isOwnedTree: false,
             kind: 'float_up',
             startPos: center.clone(),
             endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * 0.95, 0.95, Math.sin(a) * 0.95)),
@@ -1420,17 +1364,26 @@ export class EntitiesRenderer {
         rig.leftArm.rotation.z = 0.14;
         rig.rightArm.rotation.x = -1.15 + Math.sin(timeSec * 4) * 0.04;
         rig.rightArm.rotation.z = -0.06;
+        const isGlowLure = p.lure.flower === 'glow_mushroom';
+        const showLure = p.lure.stage === 'approach' || p.lure.stage === 'sniff';
         rig.silkFan.visible = false;
         rig.heldLamp.visible = false;
-        rig.heldMushroom.visible = false;
+        rig.heldMushroom.visible = showLure && isGlowLure;
         rig.lureFlowerPetalMat.color.set(SPIDER_COLOR_HEX[p.lure.flowerColor]);
-        rig.lureFlower.visible = p.lure.stage === 'approach' || p.lure.stage === 'sniff';
+        rig.lureFlowerCenterMat.color.set(p.lure.flowerColor === 'yellow' ? 0xff8f00 : 0xffeb3b);
+        rig.lureFlower.visible = showLure && !isGlowLure;
         if (p.lure.stage !== rig.lastLureStage) {
           rig.lastLureStage = p.lure.stage;
           if (p.lure.stage === 'eat') {
-            this.triggerSpiderInteraction('feed', p.id, p.lure.spiderId, SPIDER_COLOR_HEX[p.lure.flowerColor]);
+            this.triggerSpiderInteraction(
+              'feed',
+              p.id,
+              p.lure.spiderId,
+              SPIDER_COLOR_HEX[p.lure.flowerColor],
+              p.lure.flower
+            );
           } else if (p.lure.stage === 'joy') {
-            this.triggerSpiderInteraction('release', p.id, p.lure.spiderId, '#ff4081');
+            this.triggerSpiderInteraction('joy', p.id, p.lure.spiderId, '#ff4081');
           }
         }
       } else {
@@ -1518,6 +1471,14 @@ export class EntitiesRenderer {
       let rig = this.spiders.get(sp.id);
       if (!rig || rig.hatStyle !== desiredHat) {
         if (rig) {
+          if (rig.carriedGroup) {
+            disposeObjectTree(rig.carriedGroup);
+            rig.carriedGroup = undefined;
+          }
+          if (rig.workPropGroup) {
+            disposeObjectTree(rig.workPropGroup);
+            rig.workPropGroup = undefined;
+          }
           this.scene.remove(rig.group);
           if (rig.threadMesh) this.scene.remove(rig.threadMesh);
           if (rig.wantedBubble) {
@@ -1648,7 +1609,8 @@ export class EntitiesRenderer {
             child !== rig.cocoonShell &&
             child !== rig.wantedBubble &&
             child !== rig.grumpyBubble &&
-            child !== rig.workOrb &&
+            child !== rig.carriedGroup &&
+            child !== rig.workPropGroup &&
             child !== rig.threadMesh
           ) {
             child.visible = true;
@@ -1727,6 +1689,7 @@ export class EntitiesRenderer {
       const isDelivering = ps?.workState === 'delivering' || (ps?.workState === 'bouquet_gathering' && ps?.bouquetStage === 'deliver');
       const isGathering = ps?.workState === 'bouquet_gathering';
       const isGlowSpider = sp.spiderColor === 'glow';
+      const role: SpiderRole = sp.role ?? 'trampoline';
       rig.bodyMat.color.set(hex);
       if (isGlowSpider) {
         rig.bodyMat.emissive.set('#4db6ac');
@@ -1736,6 +1699,36 @@ export class EntitiesRenderer {
           isWorking || isGathering || (ps && ps.happyTimerMs > 0) ? hex : '#000000'
         );
         rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : isGathering ? 0.22 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
+      }
+
+      // Expressive role-specific body & front-leg motions while actively working
+      if (isWorking && !isNightCocoon) {
+        if (role === 'woodcutter' && plantingPhase !== 'pause' && plantingPhase !== 'plant') {
+          rig.group.rotation.x = 0.2 + Math.abs(Math.sin(timeSec * 14)) * 0.2;
+          rig.legs[6].rotation.z = -0.3 + Math.sin(timeSec * 22) * 0.45;
+          rig.legs[7].rotation.z = 0.3 - Math.cos(timeSec * 22) * 0.45;
+        } else if (role === 'paint_base') {
+          rig.group.rotation.x = 0.14 + Math.sin(timeSec * 5.5) * 0.06;
+          rig.group.rotation.z = Math.cos(timeSec * 5.5) * 0.1;
+          rig.legs[6].rotation.z = -0.35 + Math.sin(timeSec * 11) * 0.38;
+          rig.legs[7].rotation.z = 0.35 + Math.cos(timeSec * 11) * 0.38;
+        } else if (role === 'balloon') {
+          const puff = 1 + Math.sin(timeSec * 7.5) * 0.06;
+          rig.group.position.y += Math.max(0, Math.sin(timeSec * 7.5)) * 0.06;
+          rig.group.rotation.x = -0.1 + (puff - 1) * 1.4;
+        } else if (role === 'firefly_lamp') {
+          rig.group.rotation.x = -0.18 + Math.sin(timeSec * 4) * 0.08;
+        } else if (role === 'fountain') {
+          rig.group.rotation.x = 0.12;
+          rig.legs[6].rotation.z = -0.3 + Math.abs(Math.sin(timeSec * 16)) * 0.36;
+          rig.legs[7].rotation.z = 0.3 - Math.abs(Math.cos(timeSec * 16)) * 0.36;
+        } else {
+          // Weaving roles: fan, trampoline, rope, sleeping_bag
+          rig.group.rotation.z = Math.sin(timeSec * 6.5) * 0.09;
+          rig.group.position.y += Math.abs(Math.sin(timeSec * 6.5)) * 0.035;
+          rig.legs[6].rotation.z = -0.3 + Math.sin(timeSec * 16) * 0.42;
+          rig.legs[7].rotation.z = 0.3 + Math.sin(timeSec * 16 + Math.PI) * 0.42;
+        }
       }
 
       // Extra cautious sniffing / eating / joyful bounce when being lured!
@@ -1751,35 +1744,89 @@ export class EntitiesRenderer {
         }
       }
 
-      if (isWorking || isDelivering) {
-        if (!rig.workOrb) {
-          rig.workOrb = new THREE.Group();
-          const parcel = new THREE.Mesh(
-            new THREE.OctahedronGeometry(0.18, 0),
-            new THREE.MeshBasicMaterial({ color: 0xffeb3b })
+      // Recognizable 3D item carried proudly on the spider's back (wood stack, growing bouquet, crafted gift!)
+      let desiredCarriedKey = '';
+      if (!isNightCocoon && ps) {
+        if (ps.workState === 'delivering' && ps.carryingItem) {
+          desiredCarriedKey = `item:${ps.carryingItem}`;
+        } else if (ps.workState === 'bouquet_gathering') {
+          if (ps.bouquetStage === 'deliver') {
+            desiredCarriedKey = 'item:flower_vase';
+          } else {
+            const countMap: Record<string, number> = {
+              flower_red: 0,
+              flower_yellow: 1,
+              flower_blue: 2,
+              flower_purple: 3,
+              vase: 4,
+            };
+            const cnt = countMap[ps.bouquetStage ?? 'flower_red'] ?? 0;
+            if (cnt > 0) desiredCarriedKey = `bouquet:${cnt}`;
+          }
+        } else if (ps.workState === 'working' && role === 'woodcutter' && ps.chopBase) {
+          const collected = Math.max(
+            0,
+            Math.min(4, (ps.chopBase.initialCount ?? 3) - ps.chopBase.remaining)
           );
-          const ring = new THREE.Mesh(
-            new THREE.TorusGeometry(0.32, 0.04, 6, 18),
-            new THREE.MeshBasicMaterial({ color: 0xce93d8 })
-          );
-          ring.rotation.x = Math.PI / 2;
-          rig.workOrb.add(parcel, ring);
-          rig.workOrb.position.set(0, 0.95, 0);
-          rig.group.add(rig.workOrb);
+          if (collected > 0) desiredCarriedKey = `wood:${collected}`;
         }
-        rig.workOrb.visible = true;
-        rig.workOrb.position.y = isWorking ? 0.92 + Math.sin(timeSec * 8) * 0.08 : 1.05 + Math.sin(timeSec * 5) * 0.1;
-        rig.workOrb.rotation.y = timeSec * (isWorking ? 5.5 : 2.5);
-        const parcel = rig.workOrb.children[0] as THREE.Mesh;
-        const ring = rig.workOrb.children[1] as THREE.Mesh;
-        parcel.visible = isDelivering || (ps?.workProgress ?? 0) > 0.5;
-        ring.visible = isWorking;
-        if (isWorking) {
-          const s = 0.6 + (ps?.workProgress ?? 0) * 0.65;
-          ring.scale.set(s, s, s);
+      }
+
+      if (desiredCarriedKey) {
+        if (!rig.carriedGroup || rig.carriedKey !== desiredCarriedKey) {
+          if (rig.carriedGroup) {
+            rig.group.remove(rig.carriedGroup);
+            disposeObjectTree(rig.carriedGroup);
+          }
+          let built: THREE.Group;
+          if (desiredCarriedKey.startsWith('wood:')) {
+            built = createWoodStackMesh(Number(desiredCarriedKey.slice(5)));
+          } else if (desiredCarriedKey.startsWith('bouquet:')) {
+            built = createBouquetBundleMesh(Number(desiredCarriedKey.slice(8)));
+          } else {
+            built = createMiniItemMesh(desiredCarriedKey.slice(5) as ItemType);
+          }
+          built.scale.setScalar(1.18);
+          built.position.set(0, 0.62, -0.04);
+          rig.group.add(built);
+          rig.carriedGroup = built;
+          rig.carriedKey = desiredCarriedKey;
         }
-      } else if (rig.workOrb) {
-        rig.workOrb.visible = false;
+        rig.carriedGroup.visible = true;
+        rig.carriedGroup.position.y = 0.62 + (distSp > 0.04 ? Math.abs(Math.sin(timeSec * 12)) * 0.06 : Math.sin(timeSec * 4) * 0.03);
+        rig.carriedGroup.rotation.y = isDelivering ? Math.sin(timeSec * 3) * 0.35 : 0;
+      } else if (rig.carriedGroup) {
+        rig.group.remove(rig.carriedGroup);
+        disposeObjectTree(rig.carriedGroup);
+        rig.carriedGroup = undefined;
+        rig.carriedKey = undefined;
+      }
+
+      // Role-specific progressive 3D crafting station right in front of the working spider
+      if (isWorking && !isNightCocoon) {
+        if (!rig.workPropGroup || rig.workPropRole !== role) {
+          if (rig.workPropGroup) {
+            rig.group.remove(rig.workPropGroup);
+            disposeObjectTree(rig.workPropGroup);
+          }
+          rig.workPropGroup = createWorkStageProp(role);
+          rig.workPropRole = role;
+          rig.workPropGroup.position.set(0, 0, 0.64);
+          rig.group.add(rig.workPropGroup);
+        }
+        rig.workPropGroup.visible = true;
+        animateWorkStageProp(
+          rig.workPropGroup,
+          role,
+          ps?.workProgress ?? 0,
+          timeSec,
+          ps?.plantingPhase ?? null
+        );
+      } else if (rig.workPropGroup) {
+        rig.group.remove(rig.workPropGroup);
+        disposeObjectTree(rig.workPropGroup);
+        rig.workPropGroup = undefined;
+        rig.workPropRole = undefined;
       }
 
       // Floating comic thought bubble showing the spider's wanted flower upright in world space
@@ -1851,6 +1898,8 @@ export class EntitiesRenderer {
 
     for (const [id, rig] of this.spiders.entries()) {
       if (!seenSpiders.has(id)) {
+        if (rig.carriedGroup) disposeObjectTree(rig.carriedGroup);
+        if (rig.workPropGroup) disposeObjectTree(rig.workPropGroup);
         this.scene.remove(rig.group);
         if (rig.threadMesh) this.scene.remove(rig.threadMesh);
         if (rig.wantedBubble) {
@@ -1949,42 +1998,67 @@ export class EntitiesRenderer {
       }
     }
 
-    // 7. Animate loving spider-player interaction cues (flower/gift arcs, hearts, orbit stars)
+    // 7. Animate loving spider-player interaction cues (real 3D handed-off items, hearts, orbit stars)
     for (let i = this.activeCues.length - 1; i >= 0; i--) {
       const c = this.activeCues[i];
       if (timeSec < c.startSec) {
-        c.mesh.visible = false;
+        c.obj.visible = false;
         continue;
       }
       const t = (timeSec - c.startSec) / c.durationSec;
       if (t >= 1) {
-        this.scene.remove(c.mesh);
-        (c.mesh.material as THREE.Material).dispose();
+        this.scene.remove(c.obj);
+        if (c.isOwnedTree) {
+          disposeObjectTree(c.obj);
+        } else {
+          c.obj.traverse((child) => {
+            if (child instanceof THREE.Mesh && child.material instanceof THREE.Material) {
+              child.material.dispose();
+            }
+          });
+        }
         this.activeCues.splice(i, 1);
         continue;
       }
-      c.mesh.visible = true;
-      const mat = c.mesh.material as THREE.MeshBasicMaterial;
+      c.obj.visible = true;
       if (c.kind === 'arc') {
-        c.mesh.position.lerpVectors(c.startPos, c.endPos, t);
-        c.mesh.position.y += 4 * t * (1 - t) * 0.65;
-        c.mesh.scale.setScalar(1.1 - t * 0.35);
-        mat.opacity = 1 - Math.max(0, t - 0.7) / 0.3;
+        c.obj.position.lerpVectors(c.startPos, c.endPos, t);
+        c.obj.position.y += 4 * t * (1 - t) * (c.isItemArc ? 0.85 : 0.65);
+        if (c.isItemArc) {
+          const s = t < 0.15 ? 0.2 + (t / 0.15) * 0.95 : t > 0.84 ? 1.15 - ((t - 0.84) / 0.16) * 0.9 : 1.15;
+          c.obj.scale.setScalar(s);
+          c.obj.rotation.y = t * Math.PI * 2.2;
+        } else {
+          c.obj.scale.setScalar(1.1 - t * 0.35);
+          if (c.obj instanceof THREE.Mesh && c.obj.material instanceof THREE.MeshBasicMaterial) {
+            c.obj.material.opacity = 1 - Math.max(0, t - 0.7) / 0.3;
+          }
+        }
+      } else if (c.kind === 'hover') {
+        c.obj.position.lerpVectors(c.startPos, c.endPos, Math.min(1, t * 1.4));
+        c.obj.position.y += Math.sin(t * Math.PI * 3) * 0.06;
+        c.obj.rotation.y = timeSec * 3.0;
+        const s = t < 0.16 ? 0.2 + (t / 0.16) * 1.0 : t > 0.82 ? 1.2 - ((t - 0.82) / 0.18) * 1.0 : 1.2;
+        c.obj.scale.setScalar(s);
       } else if (c.kind === 'float_up') {
-        c.mesh.position.lerpVectors(c.startPos, c.endPos, t);
-        c.mesh.rotation.y = timeSec * 4;
-        c.mesh.scale.setScalar(0.8 + Math.sin(t * Math.PI) * 0.45);
-        mat.opacity = 1 - t * t;
+        c.obj.position.lerpVectors(c.startPos, c.endPos, t);
+        c.obj.rotation.y = timeSec * 4;
+        c.obj.scale.setScalar(0.8 + Math.sin(t * Math.PI) * 0.45);
+        if (c.obj instanceof THREE.Mesh && c.obj.material instanceof THREE.MeshBasicMaterial) {
+          c.obj.material.opacity = 1 - t * t;
+        }
       } else {
         const a = c.angle + t * Math.PI * 2.5;
-        const r = 0.42 + Math.sin(t * Math.PI) * 0.15;
-        c.mesh.position.set(
+        const r = 0.46 + Math.sin(t * Math.PI) * 0.14;
+        c.obj.position.set(
           c.startPos.x + Math.cos(a) * r,
-          c.startPos.y + t * 0.55,
+          c.startPos.y + t * 0.45,
           c.startPos.z + Math.sin(a) * r
         );
-        c.mesh.rotation.y = timeSec * 6;
-        mat.opacity = 1 - t * t;
+        c.obj.rotation.y = timeSec * 6;
+        if (c.obj instanceof THREE.Mesh && c.obj.material instanceof THREE.MeshBasicMaterial) {
+          c.obj.material.opacity = 1 - t * t;
+        }
       }
     }
 

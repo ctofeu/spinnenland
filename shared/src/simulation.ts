@@ -3687,7 +3687,11 @@ export class WorldSimulation {
         }
       } else {
         spider.plantingPhase = null;
-        spider.yaw = (spider.yaw + dtSec * 3.8) % (Math.PI * 2);
+        const wtx = spider.workTarget.x - spider.x;
+        const wtz = spider.workTarget.z - spider.z;
+        if (Math.hypot(wtx, wtz) > 0.08) {
+          spider.yaw = Math.atan2(wtx, wtz);
+        }
       }
 
       if (nextProgress >= 1) {

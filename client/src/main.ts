@@ -765,13 +765,13 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'spiderWorkDone':
-          entities.triggerSpiderInteraction('deliver', ev.playerId, ev.spiderId, '#ffca28');
+          entities.triggerSpiderInteraction('deliver', ev.playerId, ev.spiderId, '#ffca28', ev.item);
           sound.playCraft();
           fallback.recordSuccess();
           break;
         case 'spiderAdopted':
           entities.triggerSpiderInteraction(
-            'feed',
+            'joy',
             ev.playerId,
             ev.spiderId,
             SPIDER_COLOR_HEX[ev.flowerColor ?? 'purple']
@@ -780,7 +780,7 @@ async function bootstrap(): Promise<void> {
           fallback.recordSuccess();
           break;
         case 'spiderOrdered':
-          entities.triggerSpiderInteraction('order', ev.playerId, ev.spiderId, '#ce93d8');
+          entities.triggerSpiderInteraction('order', ev.playerId, ev.spiderId, '#ce93d8', ev.item);
           sound.playSpider();
           fallback.recordSuccess();
           break;
