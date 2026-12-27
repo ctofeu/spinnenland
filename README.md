@@ -26,9 +26,9 @@ Die vollständige Spezifikation befindet sich in [`SPECS.md`](SPECS.md).
 
 ## Projektstruktur
 
-- `client/` — Browser-Client (WebGL/Three.js + TypeScript + Vite, inkl. `trystero` WebRTC-P2P & `qrcode`)
+- `client/` — Browser-Client (WebGL/Three.js + TypeScript + Vite; u. a. `net/`, `hud/`, `itemMeshes.ts`, `placementGhost.ts`, `placementHelper.ts`, `playerRig.ts`, `thoughtBubbles.ts`, `trystero` WebRTC-P2P & `qrcode`)
 - `host/` — Lokaler Offline-LAN-Host (Node.js-Server `host/dist/server.mjs` mit HTTP, WebSocket, Autosave & Terminal-/SVG-QR-Code)
-- `shared/` — Gemeinsame Simulation (inkl. `systems/waterSystem.ts`, `systems/cloudSystem.ts`, `systems/dayNightSystem.ts`), Laufzeit-Validierung (`validation.ts`), Typen, Konstanten und Save-Format (`.spinnenland.json`)
+- `shared/` — Gemeinsame Simulation (modular in `systems/`: `waterSystem.ts`, `cloudSystem.ts`, `dayNightSystem.ts`, `foliageSystem.ts`, `spiderSystem.ts`, `playerPhysicsSystem.ts`), Laufzeit-Validierung (`validation.ts`), Typen, Konstanten und Save-Format (`.spinnenland.json`)
 
 ## Lokal entwickeln & Offline-LAN-Host
 

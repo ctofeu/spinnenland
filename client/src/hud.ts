@@ -1,6 +1,5 @@
 import {
   ACCENT_COLORS,
-  ALLOWED_WORLD_SIZES,
   BODY_COLORS,
   CRAFTING_RECIPES,
   DEFAULT_HOTBAR_SLOTS,
@@ -14,20 +13,18 @@ import {
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   SPIDER_WORK_SPECS,
-  randomWorldSeed,
 } from '@shared/constants';
 
 import {
-  LOCALE_LIST,
   formatMessage,
   getDict,
   getLocale,
   onLocaleChange,
-  setLocale,
   t,
-  type LocaleCode,
   type TranslationUi,
 } from './i18n';
+import { InfoModalController } from './hud/infoModal';
+import { QrModalController, type HudDomHelpers } from './hud/qrModal';
 
 function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
   const dict = getDict();
@@ -193,7 +190,6 @@ export class HudUI {
   private readyRecipes = new Set<RecipeId>();
   private localizedRefreshers: (() => void)[] = [];
   private lastState: HudRenderState | null = null;
-  private langSelect!: HTMLSelectElement;
 
   private customizerPopover!: HTMLDivElement;
   private spiderPopover!: HTMLDivElement;
@@ -215,24 +211,10 @@ export class HudUI {
   private arrowScreenX: number | null = null;
   private arrowScreenY: number | null = null;
 
-  private qrModal!: HTMLDivElement;
-  private qrFrame!: HTMLDivElement;
-  private roomCodePill!: HTMLDivElement;
-  private qrLink!: HTMLAnchorElement;
-  private infoModal!: HTMLDivElement;
-  private worldGenSection!: HTMLDivElement;
-  private bedtimeSection!: HTMLDivElement;
-  private bedtimeBtns = new Map<0 | 1 | 2, HTMLButtonElement>();
+  private qrModal!: QrModalController;
+  private infoModal!: InfoModalController;
   private bedtimeBadgeBtn!: HTMLButtonElement;
   private bedtimeBadgeCount!: HTMLSpanElement;
-  private goodnightOverlay!: HTMLDivElement;
-  private worldMetaEl!: HTMLDivElement;
-  private seedInput!: HTMLInputElement;
-  private sizeBtns = new Map<number, HTMLButtonElement>();
-  private cloudsCheckbox!: HTMLInputElement;
-  private nightCheckbox!: HTMLInputElement;
-  private draftSizeChunks = 7;
-  private lastSyncedWorldSeed: number | null = null;
   private fileInput!: HTMLInputElement;
 
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
@@ -260,8 +242,8 @@ export class HudUI {
     for (const refresh of this.localizedRefreshers) {
       refresh();
     }
-    if (this.langSelect) {
-      this.langSelect.value = getLocale();
+    if (this.infoModal) {
+      this.infoModal.langSelect.value = getLocale();
     }
     if (this.lastState) {
       this.update(this.lastState);
@@ -399,7 +381,7 @@ export class HudUI {
       ICONS.qr,
       () => {
         this.cb.onOpenQr();
-        this.qrModal.classList.remove('hidden');
+        this.qrModal.open();
       },
       ''
     );
@@ -423,8 +405,8 @@ export class HudUI {
         this.customizerPopover.classList.add('hidden');
         this.spiderPopover.classList.add('hidden');
         this.inventoryModal.classList.add('hidden');
-        this.qrModal.classList.add('hidden');
-        this.infoModal.classList.toggle('hidden');
+        this.qrModal.close();
+        this.infoModal.toggle();
       },
       ''
     );
@@ -443,8 +425,8 @@ export class HudUI {
         this.customizerPopover.classList.add('hidden');
         this.spiderPopover.classList.add('hidden');
         this.inventoryModal.classList.add('hidden');
-        this.qrModal.classList.add('hidden');
-        this.infoModal.classList.remove('hidden');
+        this.qrModal.close();
+        this.infoModal.open();
       },
       'hidden'
     );
@@ -850,261 +832,18 @@ export class HudUI {
     this.mineRing.append(bg, this.mineCircle);
     this.root.appendChild(this.mineRing);
 
-    // LAN QR Modal (minimal icon/QR/code only)
-    this.qrModal = document.createElement('div');
-    this.qrModal.className = 'modal-backdrop hidden';
-    this.qrModal.addEventListener('click', () => this.qrModal.classList.add('hidden'));
-    const card = document.createElement('div');
-    card.className = 'modal-card';
-    card.addEventListener('click', (e) => e.stopPropagation());
-    this.qrFrame = document.createElement('div');
-    this.qrFrame.className = 'qr-frame';
-    this.roomCodePill = document.createElement('div');
-    this.roomCodePill.className = 'room-code-pill';
-    this.qrLink = document.createElement('a');
-    this.qrLink.target = '_blank';
-    this.qrLink.rel = 'noopener';
-    this.qrLink.style.color = '#1e88e5';
-    this.qrLink.style.fontWeight = '700';
-    this.qrLink.style.fontSize = '14px';
-    const qrPrivacyLink = document.createElement('a');
-    qrPrivacyLink.href = './datenschutz.html';
-    qrPrivacyLink.target = '_blank';
-    qrPrivacyLink.rel = 'noopener nofollow';
-    qrPrivacyLink.className = 'qr-privacy-link';
-    this.bindText(qrPrivacyLink, () => t('privacyP2pLink'));
-    const closeBtn = this.makeBtn(ICONS.close, () => this.qrModal.classList.add('hidden'), '');
-    this.bindTooltip(closeBtn, () => t('close'));
-    card.append(this.qrFrame, this.roomCodePill, this.qrLink, qrPrivacyLink, closeBtn);
-    this.qrModal.appendChild(card);
-    this.root.appendChild(this.qrModal);
-
-    // Unobtrusive Info / License / Legal modal for parents & visitors
-    this.infoModal = document.createElement('div');
-    this.infoModal.className = 'modal-backdrop hidden';
-    this.infoModal.addEventListener('click', () => this.infoModal.classList.add('hidden'));
-    const infoCard = document.createElement('div');
-    infoCard.className = 'modal-card info-card';
-    infoCard.addEventListener('click', (e) => e.stopPropagation());
-
-    const infoTitleRow = document.createElement('div');
-    infoTitleRow.className = 'info-title-row';
-    const infoHeading = document.createElement('strong');
-    infoHeading.textContent = 'Spinnenland';
-    const licensePill = document.createElement('span');
-    licensePill.className = 'license-pill';
-    this.bindText(licensePill, () => t('licensePill'));
-    infoTitleRow.append(infoHeading, licensePill);
-
-    const infoCredit = document.createElement('div');
-    infoCredit.className = 'info-credit';
-    const devSpan = document.createElement('span');
-    this.bindText(devSpan, () => t('developedBy'));
-    const mailSep = document.createTextNode(' · ');
-    const mailLink = document.createElement('a');
-    mailLink.href = 'mailto:code@ctof.eu';
-    mailLink.textContent = 'code@ctof.eu';
-    infoCredit.append(devSpan, mailSep, mailLink);
-
-    // Language selector (all 24 EU languages + 12 additional major languages)
-    const langRow = document.createElement('label');
-    langRow.className = 'lang-row';
-    const globeIcon = document.createElement('span');
-    globeIcon.className = 'world-inline-icon';
-    globeIcon.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9h17M3.5 15h17" stroke="currentColor" stroke-width="1.6"/></svg>`;
-    this.bindTooltip(globeIcon, () => t('languageLabel'));
-    this.langSelect = document.createElement('select');
-    this.langSelect.className = 'lang-select';
-    for (const meta of LOCALE_LIST) {
-      const opt = document.createElement('option');
-      opt.value = meta.code;
-      opt.textContent = meta.nativeName;
-      this.langSelect.appendChild(opt);
-    }
-    this.langSelect.value = getLocale();
-    this.bindTooltip(this.langSelect, () => t('languageLabel'));
-    this.langSelect.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.langSelect.addEventListener('keydown', (e) => e.stopPropagation());
-    this.langSelect.addEventListener('change', () => {
-      void setLocale(this.langSelect.value as LocaleCode);
-    });
-    langRow.append(globeIcon, this.langSelect);
-
-    // Compact World Generator / Parameters section inside ⓘ-Modal
-    this.worldMetaEl = document.createElement('div');
-    this.worldMetaEl.className = 'world-meta-pill';
-
-    this.worldGenSection = document.createElement('div');
-    this.worldGenSection.className = 'world-gen-section';
-
-    const seedRow = document.createElement('div');
-    seedRow.className = 'world-gen-row';
-    const seedLabel = document.createElement('span');
-    seedLabel.className = 'world-gen-label';
-    this.bindText(seedLabel, () => t('seedLabel'));
-    this.seedInput = document.createElement('input');
-    this.seedInput.type = 'number';
-    this.seedInput.className = 'world-seed-input';
-    this.seedInput.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.seedInput.addEventListener('keydown', (e) => e.stopPropagation());
-    const diceBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><rect x="5" y="5" width="22" height="22" rx="5" fill="#fff" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="11" r="2" fill="currentColor"/><circle cx="21" cy="11" r="2" fill="currentColor"/><circle cx="16" cy="16" r="2" fill="currentColor"/><circle cx="11" cy="21" r="2" fill="currentColor"/><circle cx="21" cy="21" r="2" fill="currentColor"/></svg>`,
-      () => {
-        this.seedInput.value = `${randomWorldSeed()}`;
-      },
-      'world-dice-btn'
-    );
-    this.bindTooltip(diceBtn, () => t('rollSeedTooltip'));
-    seedRow.append(seedLabel, this.seedInput, diceBtn);
-
-    const sizeRow = document.createElement('div');
-    sizeRow.className = 'world-gen-row';
-    for (const sz of ALLOWED_WORLD_SIZES) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'world-size-btn';
-      b.textContent = `${sz}×${sz}`;
-      this.bindTooltip(b, () => t('worldSizeTooltip', { size: sz * 16 }));
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.draftSizeChunks = sz;
-        for (const [k, btn] of this.sizeBtns.entries()) {
-          btn.classList.toggle('active', k === sz);
-        }
-      });
-      sizeRow.appendChild(b);
-      this.sizeBtns.set(sz, b);
-    }
-
-    const cloudsRow = document.createElement('label');
-    cloudsRow.className = 'world-clouds-row';
-    this.cloudsCheckbox = document.createElement('input');
-    this.cloudsCheckbox.type = 'checkbox';
-    this.cloudsCheckbox.checked = true;
-    const cloudsIcon = document.createElement('span');
-    cloudsIcon.className = 'world-inline-icon';
-    cloudsIcon.innerHTML = itemSvg('cloud');
-    const cloudsTxt = document.createElement('span');
-    this.bindText(cloudsTxt, () => t('walkableClouds'));
-    cloudsRow.append(this.cloudsCheckbox, cloudsIcon, cloudsTxt);
-
-    const nightRow = document.createElement('label');
-    nightRow.className = 'world-clouds-row';
-    this.nightCheckbox = document.createElement('input');
-    this.nightCheckbox.type = 'checkbox';
-    this.nightCheckbox.checked = true;
-    const nightIcon = document.createElement('span');
-    nightIcon.className = 'world-inline-icon';
-    nightIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/><circle cx="26" cy="16" r="1" fill="#fff59d"/></svg>`;
-    const nightTxt = document.createElement('span');
-    this.bindText(nightTxt, () => t('nightModeLabel'));
-    nightRow.append(this.nightCheckbox, nightIcon, nightTxt);
-
-    const newWorldBtn = document.createElement('button');
-    newWorldBtn.type = 'button';
-    newWorldBtn.className = 'world-create-btn';
-    const newWorldIcon = document.createElement('span');
-    newWorldIcon.className = 'world-inline-icon';
-    newWorldIcon.innerHTML = ICONS.camReset;
-    const newWorldLabel = document.createElement('span');
-    this.bindText(newWorldLabel, () => t('newWorldBtn'));
-    newWorldBtn.append(newWorldIcon, newWorldLabel);
-    newWorldBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const parsed = Number.parseInt(this.seedInput.value, 10);
-      const nextSeed = Number.isFinite(parsed) ? parsed : randomWorldSeed();
-      this.cb.onNewWorld({
-        seed: nextSeed,
-        sizeChunks: this.draftSizeChunks,
-        walkableClouds: this.cloudsCheckbox.checked,
-        nightMode: this.nightCheckbox.checked,
-      });
-      this.infoModal.classList.add('hidden');
-    });
-
-    this.worldGenSection.append(seedRow, sizeRow, cloudsRow, nightRow, newWorldBtn);
-
-    // Host-only Bedtime Mode (Safe-Exit) selector inside ⓘ-Modal
-    this.bedtimeSection = document.createElement('div');
-    this.bedtimeSection.className = 'world-gen-section bedtime-section';
-    const bedtimeLabelRow = document.createElement('div');
-    bedtimeLabelRow.className = 'world-gen-row';
-    const bedtimeIcon = document.createElement('span');
-    bedtimeIcon.className = 'world-inline-icon';
-    bedtimeIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/></svg>`;
-    const bedtimeLabel = document.createElement('span');
-    bedtimeLabel.className = 'world-gen-label';
-    this.bindText(bedtimeLabel, () => t('bedtimeLabel'));
-    bedtimeLabelRow.append(bedtimeIcon, bedtimeLabel);
-
-    const bedtimeBtnRow = document.createElement('div');
-    bedtimeBtnRow.className = 'world-gen-row';
-    const bedtimeChoices: { value: 0 | 1 | 2; labelKey: keyof TranslationUi }[] = [
-      { value: 0, labelKey: 'bedtimeOff' },
-      { value: 1, labelKey: 'bedtimeNextDusk' },
-      { value: 2, labelKey: 'bedtimeSecondDusk' },
-    ];
-    for (const choice of bedtimeChoices) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'world-size-btn';
-      this.bindText(b, () => t(choice.labelKey));
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.cb.onSetBedtimeMode(choice.value);
-      });
-      bedtimeBtnRow.appendChild(b);
-      this.bedtimeBtns.set(choice.value, b);
-    }
-    this.bedtimeSection.append(bedtimeLabelRow, bedtimeBtnRow);
-
-    const infoLinks = document.createElement('div');
-    infoLinks.className = 'info-links';
-    const makeInfoLink = (getLabel: () => string, href: string, rel: string): HTMLAnchorElement => {
-      const a = document.createElement('a');
-      this.bindText(a, getLabel);
-      a.href = href;
-      a.target = '_blank';
-      a.rel = rel;
-      return a;
+    // Shared DOM helpers for extracted modal controllers
+    const domHelpers: HudDomHelpers = {
+      makeBtn: (svg, onClick, extraClass) => this.makeBtn(svg, onClick, extraClass),
+      bindTooltip: (el, getText) => this.bindTooltip(el, getText),
+      bindText: (el, getText) => this.bindText(el, getText),
     };
-    infoLinks.append(
-      makeInfoLink(() => t('imprintLink'), './impressum.html', 'noopener nofollow'),
-      makeInfoLink(() => t('privacyLink'), './datenschutz.html', 'noopener nofollow'),
-      makeInfoLink(() => 'GitHub (MIT)', 'https://github.com/ctofeu/spinnenland', 'noopener')
-    );
-
-    const infoCloseBtn = this.makeBtn(ICONS.close, () => this.infoModal.classList.add('hidden'), '');
-    this.bindTooltip(infoCloseBtn, () => t('close'));
-    infoCard.append(infoTitleRow, infoCredit, langRow, this.worldMetaEl, this.worldGenSection, this.bedtimeSection, infoLinks, infoCloseBtn);
-    this.infoModal.appendChild(infoCard);
-    this.root.appendChild(this.infoModal);
-
-    // Soothing Goodnight Safe-Exit Overlay shown to all players when bedtime dusk is reached
-    this.goodnightOverlay = document.createElement('div');
-    this.goodnightOverlay.className = 'goodnight-overlay hidden';
-    const gnCard = document.createElement('div');
-    gnCard.className = 'goodnight-card';
-    const gnArt = document.createElement('div');
-    gnArt.className = 'goodnight-art';
-    gnArt.innerHTML = `<svg viewBox="0 0 180 120"><circle cx="32" cy="24" r="2.2" fill="#fff59d"/><circle cx="148" cy="28" r="2.6" fill="#fff59d"/><circle cx="122" cy="18" r="1.8" fill="#ffe082"/><circle cx="58" cy="40" r="1.6" fill="#ffe082"/><path d="M98 18a30 30 0 1 0 18 52 24 24 0 1 1-18-52z" fill="#ffe082"/><ellipse cx="90" cy="96" rx="22" ry="13" fill="#7e57c2"/><circle cx="82" cy="94" r="2.5" fill="#fff"/><circle cx="98" cy="94" r="2.5" fill="#fff"/><path d="M79 94h6M95 94h6" stroke="#2a2018" stroke-width="2" stroke-linecap="round"/><path d="M68 92l-14-8M68 98l-16 2M70 103l-12 9M112 92l14-8M112 98l16 2M110 103l12 9" stroke="#3b2f42" stroke-width="3.2" stroke-linecap="round"/></svg>`;
-    const gnTitle = document.createElement('h2');
-    gnTitle.className = 'goodnight-title';
-    this.bindText(gnTitle, () => t('goodnightTitle'));
-    const gnSubtitle = document.createElement('p');
-    gnSubtitle.className = 'goodnight-subtitle';
-    this.bindText(gnSubtitle, () => t('goodnightSubtitle'));
-    const gnSaveBtn = document.createElement('button');
-    gnSaveBtn.type = 'button';
-    gnSaveBtn.className = 'goodnight-save-btn';
-    this.bindText(gnSaveBtn, () => t('goodnightSaveBtn'));
-    gnSaveBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.cb.onExportSave();
+    this.qrModal = new QrModalController(this.root, domHelpers);
+    this.infoModal = new InfoModalController(this.root, domHelpers, {
+      onNewWorld: (opts) => this.cb.onNewWorld(opts),
+      onSetBedtimeMode: (dusks) => this.cb.onSetBedtimeMode(dusks),
+      onExportSave: () => this.cb.onExportSave(),
     });
-    gnCard.append(gnArt, gnTitle, gnSubtitle, gnSaveBtn);
-    this.goodnightOverlay.appendChild(gnCard);
-    this.root.appendChild(this.goodnightOverlay);
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
     this.crosshairEl = document.createElement('div');
@@ -1277,8 +1016,8 @@ export class HudUI {
   toggleInventory(): void {
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
-    this.qrModal.classList.add('hidden');
-    this.infoModal.classList.add('hidden');
+    this.qrModal.close();
+    this.infoModal.close();
     this.inventoryModal.classList.toggle('hidden');
   }
 
@@ -1320,8 +1059,8 @@ export class HudUI {
   }
 
   closeModals(): void {
-    this.qrModal.classList.add('hidden');
-    this.infoModal.classList.add('hidden');
+    this.qrModal.close();
+    this.infoModal.close();
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
     this.inventoryModal.classList.add('hidden');
@@ -1514,10 +1253,7 @@ export class HudUI {
       this.setTooltip(this.qrBtn, t('inviteLocal'));
     }
     if (state.roomCode) {
-      this.qrFrame.innerHTML = state.qrSvg;
-      this.roomCodePill.textContent = state.roomCode;
-      this.qrLink.textContent = state.joinUrl;
-      this.qrLink.href = state.joinUrl;
+      this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl);
     }
 
     // Host cleanup button (shown when frozen players exist and viewer is the host admin)
@@ -1653,13 +1389,14 @@ export class HudUI {
       (state.sessionMode === 'local' ||
         state.sessionMode === 'p2p-host' ||
         state.sessionMode === 'lan');
-    this.worldGenSection.classList.toggle('hidden', !canGenerateWorld);
-    this.bedtimeSection.classList.toggle('hidden', !canGenerateWorld);
-
-    const activeBedtime = state.bedtime && !state.bedtime.triggered ? state.bedtime.dusksRemaining : 0;
-    for (const [val, btn] of this.bedtimeBtns.entries()) {
-      btn.classList.toggle('active', val === activeBedtime);
-    }
+    this.infoModal.update({
+      canGenerateWorld,
+      worldSeed: state.worldSeed,
+      worldSizeChunks: state.worldSizeChunks,
+      walkableClouds: state.walkableClouds,
+      nightMode: state.nightMode ?? true,
+      bedtime: state.bedtime ?? null,
+    });
     const showBedtimeBadge = Boolean(state.bedtime && !state.bedtime.triggered);
     this.bedtimeBadgeBtn.classList.toggle('hidden', !showBedtimeBadge);
     if (showBedtimeBadge && state.bedtime) {
@@ -1668,23 +1405,6 @@ export class HudUI {
         this.bedtimeBadgeBtn,
         t('bedtimeArmedTooltip', { count: state.bedtime.dusksRemaining })
       );
-    }
-    this.goodnightOverlay.classList.toggle('hidden', !state.bedtime?.triggered);
-    this.worldMetaEl.textContent = t('worldMeta', {
-      chunks: state.worldSizeChunks,
-      blocks: state.worldSizeChunks * 16,
-      seed: state.worldSeed || '—',
-      clouds: state.walkableClouds ? t('cloudsOn') : t('cloudsOff'),
-    });
-    if (canGenerateWorld && state.worldSeed && this.lastSyncedWorldSeed !== state.worldSeed) {
-      this.lastSyncedWorldSeed = state.worldSeed;
-      this.seedInput.value = `${state.worldSeed}`;
-      this.draftSizeChunks = state.worldSizeChunks;
-      this.cloudsCheckbox.checked = state.walkableClouds;
-      this.nightCheckbox.checked = state.nightMode ?? true;
-      for (const [k, btn] of this.sizeBtns.entries()) {
-        btn.classList.toggle('active', k === state.worldSizeChunks);
-      }
     }
 
     // Chasm edge indicator

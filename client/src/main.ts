@@ -7,22 +7,15 @@ import {
   HOLD_MINE_DURATION_MS,
   MINE_RADIUS,
   PLACE_RADIUS,
-  PLAYER_HEIGHT,
   PLAYER_PALETTE,
   RECIPE_ORDER,
-  SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
   isFlowerBlock,
 } from '@shared/constants';
-import {
-  computeAutoBlockRotation,
-  evaluatePlacement,
-  isDualActionTarget,
-  isRotatableBlock,
-} from '@shared/simulation';
+import { isDualActionTarget, isRotatableBlock } from '@shared/simulation';
 import type {
   BlockRotation,
   BlockType,
@@ -43,6 +36,17 @@ import { HudUI } from './hud';
 import { initI18n } from './i18n';
 import { AutoFallbackDetector } from './input';
 import { createGameAdapter, type GameAdapter } from './network';
+import {
+  checkPlacementPreview as evalPlacementPreview,
+  ghostShapeForItem,
+  hasAnyPaint,
+  isPaintableWoodBlock,
+  isVoxelInMineRange as checkVoxelInMineRange,
+  paintItemToColor,
+  resolvePlacementRotation as computePlacementRotation,
+  resolvePlacementTarget as computePlacementTarget,
+  type PlacementQueryContext,
+} from './placementHelper';
 import { GameScene, type RayHitResult } from './scene';
 import { createVoxelMaterials } from './textures';
 
@@ -80,16 +84,6 @@ async function bootstrap(): Promise<void> {
   let paintTargetVoxel: { x: number; y: number; z: number } | null = null;
   let controlMode: ControlMode = 'one-button';
 
-  const isPaintableWoodBlock = (block: BlockType): boolean =>
-    block === 'wood' ||
-    block === 'wood_wall' ||
-    block === 'wood_door' ||
-    block === 'wood_stairs' ||
-    block === 'wood_window';
-
-  const hasAnyPaint = (inv: Partial<Record<ItemType, number>>): boolean =>
-    SPIDER_COLORS.some((c) => (inv[`paint_${c}` as ItemType] ?? 0) > 0);
-
   const exitPaintMode = (): void => {
     paintModeActive = false;
     activeBrushColor = null;
@@ -101,18 +95,6 @@ async function bootstrap(): Promise<void> {
       document.fullscreenElement ||
         (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
     );
-
-  const paintItemToColor = (item: ItemType): SpiderColor | null => {
-    if (
-      item === 'paint_red' ||
-      item === 'paint_yellow' ||
-      item === 'paint_blue' ||
-      item === 'paint_purple'
-    ) {
-      return item.slice(6) as SpiderColor;
-    }
-    return null;
-  };
   let buildDownMode = false;
   let cameraMode: CameraMode = 'follow';
   const colorIndex = 0;
@@ -178,93 +160,22 @@ async function bootstrap(): Promise<void> {
     return x >= 0 && x < widthX && z >= 0 && z < widthZ && y >= 0 && y < WORLD_HEIGHT;
   };
 
-  const hasAdjacentSupport = (vx: number, vy: number, vz: number): boolean => {
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          if (dx === 0 && dy === 0 && dz === 0) continue;
-          const b = adapter.getBlock(vx + dx, vy + dy, vz + dz);
-          if (b !== 'air' && b !== 'water') return true;
-        }
-      }
-    }
-    return false;
+  const placementCtx: PlacementQueryContext = {
+    getBlock: (x, y, z) => adapter.getBlock(x, y, z),
+    getBlockRotation: (x, y, z) => adapter.getBlockRotation(x, y, z),
+    getWaterSourceCount: () => adapter.getWaterSourceCount(),
+    inWorldBounds,
+    intersectHorizontalPlane: (cx, cy, yPlane) => gameScene.intersectHorizontalPlane(cx, cy, yPlane),
   };
 
-  /**
-   * Single source of truth for BOTH ghost preview AND click placement.
-   * Ensures the block ALWAYS lands exactly where the ghost is displayed.
-   */
   const resolvePlacementTarget = (
     clientX: number,
     clientY: number,
     hit: RayHitResult,
     p: PlayerState,
     item: ItemType
-  ): { x: number; y: number; z: number } | null => {
-    const isBalloon = item === 'silk_balloon';
-    const feetY = Math.floor(p.y + 0.01);
-
-    // Explicit step-down mode (↘ icon) for effortless downward stairs & ladders
-    if (buildDownMode && !isBalloon) {
-      if (hit.kind === 'terrain' && hit.voxel) {
-        if (item === 'ladder') {
-          const below = { x: hit.voxel.x, y: hit.voxel.y - 1, z: hit.voxel.z };
-          if (inWorldBounds(below.x, below.y, below.z) && adapter.getBlock(below.x, below.y, below.z) === 'air') {
-            return below;
-          }
-          if (hit.placeVoxel) {
-            return { x: hit.placeVoxel.x, y: Math.max(1, hit.placeVoxel.y - 1), z: hit.placeVoxel.z };
-          }
-        }
-        if (hit.placeVoxel) {
-          return { x: hit.placeVoxel.x, y: Math.max(1, hit.placeVoxel.y - 1), z: hit.placeVoxel.z };
-        }
-      }
-      // Looking past a ledge into air -> snap to feetY - 1 plane
-      const planePt = gameScene.intersectHorizontalPlane(clientX, clientY, feetY);
-      if (planePt) {
-        const vx = Math.floor(planePt.x);
-        const vy = Math.max(1, feetY - 1);
-        const vz = Math.floor(planePt.z);
-        if (inWorldBounds(vx, vy, vz)) return { x: vx, y: vy, z: vz };
-      }
-      return null;
-    }
-
-    // Standard placement on hit face adjacent voxel
-    if (hit.kind === 'terrain' && hit.placeVoxel) {
-      const dist = Math.hypot(
-        hit.placeVoxel.x + 0.5 - p.x,
-        hit.placeVoxel.y + 0.5 - (p.y + 0.6),
-        hit.placeVoxel.z + 0.5 - p.z
-      );
-      if (dist <= PLACE_RADIUS || isBalloon) {
-        return hit.placeVoxel;
-      }
-    }
-
-    // Automatic ledge step-down snap: if ray misses terrain or hits far ground while
-    // looking down over an edge, snap to y = feetY - 1 next to any solid/ladder support
-    if (!isBalloon) {
-      const planePt = gameScene.intersectHorizontalPlane(clientX, clientY, feetY);
-      if (planePt) {
-        const vx = Math.floor(planePt.x);
-        const vy = Math.max(1, feetY - 1);
-        const vz = Math.floor(planePt.z);
-        if (
-          inWorldBounds(vx, vy, vz) &&
-          adapter.getBlock(vx, vy, vz) === 'air' &&
-          hasAdjacentSupport(vx, vy, vz) &&
-          Math.hypot(vx + 0.5 - p.x, vy + 0.5 - (p.y + 0.6), vz + 0.5 - p.z) <= PLACE_RADIUS
-        ) {
-          return { x: vx, y: vy, z: vz };
-        }
-      }
-    }
-
-    return hit.kind === 'terrain' && hit.placeVoxel ? hit.placeVoxel : null;
-  };
+  ): { x: number; y: number; z: number } | null =>
+    computePlacementTarget(placementCtx, clientX, clientY, hit, p, item, buildDownMode);
 
   const checkPlacementPreview = (
     p: PlayerState,
@@ -272,37 +183,12 @@ async function bootstrap(): Promise<void> {
     vy: number,
     vz: number,
     item: ItemType
-  ): boolean => {
-    if (item === 'silk_balloon') {
-      return (p.inventory[item] ?? 0) > 0 && Math.hypot(vx + 0.5 - p.x, vz + 0.5 - p.z) <= PLACE_RADIUS + 1;
-    }
-    return evaluatePlacement(
-      p,
-      vx,
-      vy,
-      vz,
-      item,
-      (bx, by, bz) => adapter.getBlock(bx, by, bz),
-      inWorldBounds,
-      adapter.getWaterSourceCount()
-    ).ok;
-  };
+  ): boolean => evalPlacementPreview(placementCtx, p, vx, vy, vz, item);
 
   const isVoxelInMineRange = (
     p: PlayerState | null,
     voxel: { x: number; y: number; z: number }
-  ): boolean => {
-    if (!p || voxel.y <= 0) return false;
-    const block = adapter.getBlock(voxel.x, voxel.y, voxel.z);
-    if (block === 'air' || block === 'water_flow') return false;
-    return (
-      Math.hypot(
-        voxel.x + 0.5 - p.x,
-        voxel.y + 0.5 - (p.y + PLAYER_HEIGHT * 0.5),
-        voxel.z + 0.5 - p.z
-      ) <= MINE_RADIUS
-    );
-  };
+  ): boolean => checkVoxelInMineRange((x, y, z) => adapter.getBlock(x, y, z), p, voxel);
 
   const triggerFallbackIfNeeded = (reason: 'blocked' | 'inactivity'): void => {
     const shouldSwitch =
@@ -320,30 +206,8 @@ async function bootstrap(): Promise<void> {
     target: { x: number; y: number; z: number },
     p: PlayerState,
     item: ItemType
-  ): BlockRotation => {
-    const auto = computeAutoBlockRotation(
-      item,
-      target.x,
-      target.y,
-      target.z,
-      p.yaw,
-      buildDownMode,
-      (bx, by, bz) => adapter.getBlock(bx, by, bz),
-      (bx, by, bz) => adapter.getBlockRotation(bx, by, bz)
-    );
-    return ((auto + ghostRotationOffset) % 4) as BlockRotation;
-  };
-
-  const ghostShapeForItem = (
-    item: ItemType
-  ): 'cube' | 'stairs' | 'door' | 'window' | 'ladder' | 'trampoline' => {
-    if (item === 'wood_stairs') return 'stairs';
-    if (item === 'wood_door') return 'door';
-    if (item === 'wood_window') return 'window';
-    if (item === 'ladder') return 'ladder';
-    if (item === 'web_trampoline') return 'trampoline';
-    return 'cube';
-  };
+  ): BlockRotation =>
+    computePlacementRotation(placementCtx, target, p, item, buildDownMode, ghostRotationOffset);
 
   const hud = new HudUI(hudRoot, {
     onSelectItem(item) {
