@@ -14,10 +14,10 @@ export type BlockType =
   | 'flower_purple'
   | 'rope'
   | 'web_trampoline'
-  | 'sleeping_bag';
+  | 'sleeping_bag'
+  | 'leaves';
 
 export type ItemType =
-  | 'grass'
   | 'dirt'
   | 'sand'
   | 'stone'
@@ -271,7 +271,7 @@ export type ClientCommand =
 
 export type SimEvent =
   | { type: 'placed'; playerId: string; x: number; y: number; z: number; block: BlockType; pillarLift: boolean }
-  | { type: 'mined'; playerId: string; x: number; y: number; z: number; block: BlockType; dropped: ItemType }
+  | { type: 'mined'; playerId: string; x: number; y: number; z: number; block: BlockType; dropped?: ItemType }
   | { type: 'rejected'; playerId: string; action: string; reason: string; x?: number; y?: number; z?: number }
   | { type: 'jumped'; playerId: string }
   | { type: 'bounced'; playerId: string }

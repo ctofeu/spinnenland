@@ -6,6 +6,7 @@ import {
   FALLBACK_BLOCKED_THRESHOLD,
   FALLBACK_INACTIVITY_MS,
   FOUNTAIN_STRENGTH_BUDGETS,
+  GRASS_GROW_DELAY_MS,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
   SAVE_FORMAT_ID,
@@ -1081,6 +1082,41 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sawRappel).toBe(true);
     expect(sawAnchor).toBe(true);
     expect(pet.y).toBeCloseTo(6, 1);
+  });
+
+  it('mines grass as dirt, auto-grows exposed dirt into grass, and generates slim leaf-canopy trees', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+
+    // Mining grass drops dirt (no grass item in inventory!)
+    const startDirt = p.inventory.dirt ?? 0;
+    expect(sim.getBlock(sx, sy - 1, sz)).toBe('grass');
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: sx, y: sy - 1, z: sz });
+    const ev = sim.tick(TICK_INTERVAL_MS);
+    expect(ev.some((e) => e.type === 'mined' && e.dropped === 'dirt')).toBe(true);
+    expect(p.inventory.dirt).toBe(startDirt + 1);
+
+    // Placing dirt exposed to open air automatically grows grass after GRASS_GROW_DELAY_MS
+    sim.setBlock(24, 6, 25, 'dirt');
+    sim.setBlock(24, 7, 25, 'air');
+    for (let i = 0; i < Math.ceil(GRASS_GROW_DELAY_MS / 100) + 20; i++) {
+      sim.tick(100);
+    }
+    expect(sim.getBlock(24, 6, 25)).toBe('grass');
+
+    // Starter trees have slender leaves blocks (not solid wood cubes!)
+    let leafCount = 0;
+    for (let y = 0; y < 24; y++) {
+      for (let z = 0; z < 48; z++) {
+        for (let x = 0; x < 48; x++) {
+          if (sim.getBlock(x, y, z) === 'leaves') leafCount++;
+        }
+      }
+    }
+    expect(leafCount).toBeGreaterThan(20);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

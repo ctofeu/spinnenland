@@ -35,6 +35,7 @@ export const GRAVITY = 18.0;
 
 export const MAX_WATER_SOURCES = 8;
 export const WATER_TICK_INTERVAL = 3;
+export const GRASS_GROW_DELAY_MS = 8000;
 
 export type FountainStrength = 1 | 2 | 3;
 export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
@@ -199,6 +200,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'rope',
   'web_trampoline',
   'sleeping_bag',
+  'leaves',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -218,10 +220,10 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   rope: 13,
   web_trampoline: 14,
   sleeping_bag: 15,
+  leaves: 16,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
-  'grass',
   'dirt',
   'sand',
   'stone',
@@ -274,7 +276,6 @@ export const RECIPE_ORDER: RecipeId[] = [
 ];
 
 export const HOTBAR_BUILD_ITEMS: ItemType[] = [
-  'grass',
   'dirt',
   'sand',
   'stone',
@@ -341,8 +342,7 @@ export const HAT_STYLES: HatStyle[] = ['cap', 'crown', 'beanie', 'ears', 'none']
 export const FACE_STYLES: FaceStyle[] = ['smile', 'glasses', 'blush', 'star'];
 
 export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {
-  grass: 6,
-  dirt: 6,
+  dirt: 12,
   sand: 4,
   stone: 4,
   wood: 6,
@@ -373,6 +373,7 @@ export function isSolidBlock(block: BlockType): boolean {
     block !== 'rope' &&
     block !== 'web_trampoline' &&
     block !== 'sleeping_bag' &&
+    block !== 'leaves' &&
     !isFlowerBlock(block)
   );
 }

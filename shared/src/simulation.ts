@@ -7,6 +7,7 @@ import {
   CRAFTING_RECIPES,
   DEFAULT_FOUNTAIN_STRENGTH,
   FOUNTAIN_STRENGTH_BUDGETS,
+  GRASS_GROW_DELAY_MS,
   GRAVITY,
   type FountainStrength,
   INTERACT_RADIUS,
@@ -174,6 +175,7 @@ export class WorldSimulation {
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
+  private exposedDirt = new Map<string, number>();
   private activeFlowCells = new Set<number>();
   spawnPoint: { x: number; y: number; z: number };
 
@@ -342,6 +344,29 @@ export class WorldSimulation {
     }
     if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
+    const voxelKey = `${ix},${iy},${iz}`;
+    if (block === 'dirt') {
+      const above = this.getBlock(ix, iy + 1, iz);
+      if (!isSolidBlock(above) && !isWaterBlock(above)) {
+        this.exposedDirt.set(voxelKey, this.simTimeMs);
+      } else {
+        this.exposedDirt.delete(voxelKey);
+      }
+    } else {
+      this.exposedDirt.delete(voxelKey);
+    }
+    if (iy > 0) {
+      const belowKey = `${ix},${iy - 1},${iz}`;
+      const below = this.getBlock(ix, iy - 1, iz);
+      if (isSolidBlock(block) || isWaterBlock(block)) {
+        if (below === 'grass') {
+          this.setBlock(ix, iy - 1, iz, 'dirt');
+        }
+        this.exposedDirt.delete(belowKey);
+      } else if (below === 'dirt' && !this.exposedDirt.has(belowKey)) {
+        this.exposedDirt.set(belowKey, this.simTimeMs);
+      }
+    }
     if (touchesWater) {
       this.waterDirty = true;
       this.waterChangedThisTick = true;
@@ -549,6 +574,11 @@ export class WorldSimulation {
     // 6. Step flowing water physics (sources limited; flow falls down & spreads gently)
     if (this.tickCount % WATER_TICK_INTERVAL === 0) {
       this.stepWaterPhysics();
+    }
+
+    // 7. Auto-grow grass on exposed dirt blocks over time
+    if (this.tickCount % 15 === 0) {
+      this.stepGrassGrowth();
     }
 
     const events = this.pendingEvents;
@@ -854,7 +884,12 @@ export class WorldSimulation {
         if (isFlowerBlock(block)) {
           this.regrowFlowerElsewhere(block, ix, iz);
         }
-        const dropped: ItemType = block as ItemType;
+        if (block === 'leaves') {
+          this.pendingEvents.push({ type: 'mined', playerId, x: ix, y: iy, z: iz, block });
+          return;
+        }
+        // Mining grass drops dirt (exposed dirt regrows grass automatically!)
+        const dropped: ItemType = block === 'grass' ? 'dirt' : (block as ItemType);
         this.addInventory(player, dropped, 1);
         this.pendingEvents.push({
           type: 'mined',
@@ -1484,6 +1519,26 @@ export class WorldSimulation {
     }
     // Always sleep on equilibrium (setBlock above re-marks waterDirty=true)
     this.waterDirty = false;
+  }
+
+  private stepGrassGrowth(): void {
+    if (this.exposedDirt.size === 0) return;
+    for (const [key, sinceMs] of this.exposedDirt.entries()) {
+      if (this.simTimeMs - sinceMs < GRASS_GROW_DELAY_MS) continue;
+      const [xs, ys, zs] = key.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      const z = Number(zs);
+      if (this.getBlock(x, y, z) !== 'dirt') {
+        this.exposedDirt.delete(key);
+        continue;
+      }
+      const above = this.getBlock(x, y + 1, z);
+      if (!isSolidBlock(above) && !isWaterBlock(above)) {
+        this.setBlock(x, y, z, 'grass');
+      }
+      this.exposedDirt.delete(key);
+    }
   }
 
   private updatePlayerPhysics(player: PlayerState, dtSec: number): void {

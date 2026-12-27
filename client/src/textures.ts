@@ -44,6 +44,7 @@ export interface VoxelMaterialSet {
   waterFlow: THREE.MeshLambertMaterial;
   woodTop: THREE.MeshLambertMaterial;
   woodSide: THREE.MeshLambertMaterial;
+  leaves: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
   flowerRed: THREE.MeshLambertMaterial;
   flowerYellow: THREE.MeshLambertMaterial;
@@ -152,9 +153,28 @@ export function createVoxelMaterials(): VoxelMaterialSet {
   addNoise(wsctx, 32, 24, 88);
 
   const [wt, wtctx] = makeCanvas();
-  wtctx.fillStyle = '#59a63d';
+  wtctx.fillStyle = '#a87447';
   wtctx.fillRect(0, 0, 32, 32);
-  addNoise(wtctx, 32, 34, 99);
+  wtctx.strokeStyle = '#7c512d';
+  wtctx.lineWidth = 2;
+  wtctx.strokeRect(4, 4, 24, 24);
+  wtctx.strokeRect(10, 10, 12, 12);
+
+  // Airy translucent leaves canopy (dappled green pixel pattern with sky gaps)
+  const [lvc, lvctx] = makeCanvas(32);
+  lvctx.clearRect(0, 0, 32, 32);
+  const leafPalette = ['#4caf50', '#66bb6a', '#81c784', '#43a047'];
+  let ls = 12345;
+  for (let y = 0; y < 32; y += 4) {
+    for (let x = 0; x < 32; x += 4) {
+      ls = (Math.imul(ls, 1664525) + 1013904223) >>> 0;
+      const r = ls / 4294967296;
+      if (r > 0.24) {
+        lvctx.fillStyle = leafPalette[Math.floor((r * 13) % leafPalette.length)];
+        lvctx.fillRect(x, y, 4, 4);
+      }
+    }
+  }
 
   // Ladder (transparent background with crisp wooden rungs)
   const [lc, lctx] = makeCanvas();
@@ -267,6 +287,14 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }),
     woodTop: new THREE.MeshLambertMaterial({ map: toTexture(wt), vertexColors: true }),
     woodSide: new THREE.MeshLambertMaterial({ map: toTexture(ws), vertexColors: true }),
+    leaves: new THREE.MeshLambertMaterial({
+      map: toTexture(lvc),
+      transparent: true,
+      opacity: 0.78,
+      alphaTest: 0.15,
+      side: THREE.DoubleSide,
+      vertexColors: true,
+    }),
     ladder: new THREE.MeshLambertMaterial({
       map: toTexture(lc),
       transparent: true,

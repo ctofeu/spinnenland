@@ -93,6 +93,10 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       'flower_yellow',
       'flower_blue',
       'flower_purple',
+      'rope',
+      'web_trampoline',
+      'sleeping_bag',
+      'leaves',
     ];
     return names[id] ?? 'air';
   };
@@ -255,7 +259,7 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
     return baseHeight;
   };
 
-  // Plant a tree (wood)
+  // Plant a slim, airy tree (slender wood trunk + narrow translucent leaves canopy)
   const plantTree = (tx: number, tz: number, trunkHeight: number) => {
     const groundY = findSurfaceY(tx, tz);
     if (groundY < 2 || groundY + trunkHeight + 3 >= WORLD_HEIGHT) return;
@@ -265,20 +269,30 @@ export function generateStarterWorld(seed: number): GeneratedWorld {
       setVoxel(tx, groundY + i, tz, 'wood');
     }
     const top = groundY + trunkHeight;
-    for (let dy = 0; dy <= 2; dy++) {
-      const r = dy === 2 ? 1 : 2;
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && dy === 0) continue;
-          if (dx === 0 && dz === 0 && dy === 0) continue;
-          const bx = tx + dx;
-          const by = top + dy;
-          const bz = tz + dz;
-          if (getVoxel(bx, by, bz) === 'air') {
-            setVoxel(bx, by, bz, 'wood');
-          }
+    // Lower airy ring: only the 4 orthogonal leaves around the upper trunk
+    const sideOffsets: [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dz] of sideOffsets) {
+      if (getVoxel(tx + dx, top, tz + dz) === 'air') {
+        setVoxel(tx + dx, top, tz + dz, 'leaves');
+      }
+    }
+    // Mid crown: slim rounded 3x3 without corners
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (Math.abs(dx) === 1 && Math.abs(dz) === 1) continue;
+        if (getVoxel(tx + dx, top + 1, tz + dz) === 'air') {
+          setVoxel(tx + dx, top + 1, tz + dz, 'leaves');
         }
       }
+    }
+    // Slender top tip
+    if (getVoxel(tx, top + 2, tz) === 'air') {
+      setVoxel(tx, top + 2, tz, 'leaves');
     }
   };
 

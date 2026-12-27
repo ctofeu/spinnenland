@@ -103,6 +103,8 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'waterFlow';
     case 'wood':
       return face === 'py' || face === 'ny' ? 'woodTop' : 'woodSide';
+    case 'leaves':
+      return 'leaves';
     case 'ladder':
       return 'ladder';
     case 'flower_red':
@@ -444,6 +446,44 @@ export class ChunkMesher {
             continue;
           }
 
+          if (block === 'wood') {
+            // Render natural living tree trunks sleekly (0.62 wide) when leaves sit above in same column
+            let hasLeavesAbove = false;
+            for (let dy = 1; dy <= 5; dy++) {
+              if (this.getBlock(x, y + dy, z) === 'leaves') {
+                hasLeavesAbove = true;
+                break;
+              }
+            }
+            if (hasLeavesAbove) {
+              const p0 = 0.19;
+              const p1 = 0.81;
+              const trunkFaces: { name: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz'; corners: [number, number, number][]; dir: [number, number, number] }[] = [
+                { name: 'px', dir: [1, 0, 0], corners: [[p1, 0, p1], [p1, 0, p0], [p1, 1, p0], [p1, 1, p1]] },
+                { name: 'nx', dir: [-1, 0, 0], corners: [[p0, 0, p0], [p0, 0, p1], [p0, 1, p1], [p0, 1, p0]] },
+                { name: 'pz', dir: [0, 0, 1], corners: [[p0, 0, p1], [p1, 0, p1], [p1, 1, p1], [p0, 1, p1]] },
+                { name: 'nz', dir: [0, 0, -1], corners: [[p1, 0, p0], [p0, 0, p0], [p0, 1, p0], [p1, 1, p0]] },
+              ];
+              for (const tf of trunkFaces) {
+                pushQuad(getBucket('woodSide'), x, y, z, tf.corners, tf.dir, 1, tint);
+              }
+              continue;
+            }
+          }
+
+          if (block === 'leaves') {
+            const bucket = getBucket('leaves');
+            for (const { name, spec } of FACES) {
+              const nx = x + spec.dir[0];
+              const ny = y + spec.dir[1];
+              const nz = z + spec.dir[2];
+              if (this.getBlock(nx, ny, nz) === 'leaves') continue;
+              const mk = materialKeyForFace(block, name);
+              pushQuad(bucket ?? getBucket(mk), x, y, z, spec.corners, spec.dir, 1, tint);
+            }
+            continue;
+          }
+
           const isCutaway = this.occludingVoxels.has(`${x},${y},${z}`);
           for (const { name, spec } of FACES) {
             const nx = x + spec.dir[0];
@@ -463,7 +503,8 @@ export class ChunkMesher {
               neighbor !== 'flower_purple' &&
               neighbor !== 'rope' &&
               neighbor !== 'web_trampoline' &&
-              neighbor !== 'sleeping_bag';
+              neighbor !== 'sleeping_bag' &&
+              neighbor !== 'leaves';
             if (occluded) continue;
 
             const mk: MatKey = isCutaway ? 'cutaway' : materialKeyForFace(block, name);
@@ -488,7 +529,7 @@ export class ChunkMesher {
 
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
-      const isTransparentPass = isWater || mk === 'cutaway' || mk === 'web';
+      const isTransparentPass = isWater || mk === 'cutaway' || mk === 'web' || mk === 'leaves';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';
@@ -499,7 +540,7 @@ export class ChunkMesher {
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
-      mesh.userData.isTerrain = !isTransparentPass || mk === 'web';
+      mesh.userData.isTerrain = !isTransparentPass || mk === 'web' || mk === 'leaves';
       mesh.userData.isWater = isWater;
       group.add(mesh);
     }

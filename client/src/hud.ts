@@ -15,8 +15,7 @@ import {
 } from '@shared/constants';
 
 const ITEM_LABELS: Record<ItemType, string> = {
-  grass: 'Gras',
-  dirt: 'Erde',
+  dirt: 'Erde (bewächst sich von selbst mit Gras)',
   sand: 'Sand',
   stone: 'Stein',
   water: 'Sprudelquelle (Klick = Stärke 1–3)',
@@ -138,8 +137,6 @@ function faceIconSvg(face: FaceStyle): string {
 
 function itemSvg(item: ItemType): string {
   switch (item) {
-    case 'grass':
-      return `<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#9c6b43"/><path d="M4 10a4 4 0 0 1 4-4h16a4 4 0 0 1 4 4v4H4z" fill="#6ec04f"/></svg>`;
     case 'dirt':
       return `<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="22" rx="4" fill="#9c6b43"/><circle cx="11" cy="14" r="2" fill="#7c512d"/><circle cx="21" cy="20" r="2.2" fill="#7c512d"/></svg>`;
     case 'sand':
