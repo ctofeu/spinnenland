@@ -605,8 +605,8 @@ async function bootstrap(): Promise<void> {
     );
     hoverHit = hit;
 
-    // Unified click-vs-hold: hold mines ANY block OR collects a placed balloon
-    if (selectedItem === null) {
+    // Unified click-vs-hold: hold mines ANY block OR collects a placed balloon (auto-selects pointer!)
+    if (selectedItem !== 'boomerang') {
       if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
         holdBalloonId = hit.targetId;
       } else if (hit.kind === 'terrain' && hit.voxel) {
@@ -700,10 +700,11 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
-    // 3D Brush tool: paint blocks or balloons in reach; clicking too far switches back to pointer & walks
+    // 3D Brush tool: paint blocks or balloons in reach; clicking out of reach, empty air, or non-balloon switches back to pointer & interacts/walks
     if (activeBrushColor) {
       const dist = hit.kind === 'none' ? Infinity : Math.hypot(hit.point.x - p.x, hit.point.z - p.z);
-      if (dist > PLACE_RADIUS + 1.5) {
+      const invalidEntity = hit.kind === 'entity' && hit.targetType !== 'balloon';
+      if (hit.kind === 'none' || dist > PLACE_RADIUS + 1.5 || invalidEntity) {
         activeBrushColor = null;
         syncHud();
       } else if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
@@ -769,7 +770,8 @@ async function bootstrap(): Promise<void> {
     }
 
     // 1-Button placement flow: ALWAYS place at exact same voxel as ghost preview.
-    // If clicking a spot that is too far away, auto-return to pointer and walk there!
+    // If the outline is red (occupied, invalid ground, out of range) or an entity is clicked,
+    // auto-return to pointer and fall through cleanly to interact / move!
     if (selectedItem) {
       const isBalloon = selectedItem === 'silk_balloon';
       const maxDist = isBalloon ? PLACE_RADIUS + 1 : PLACE_RADIUS;
@@ -777,8 +779,13 @@ async function bootstrap(): Promise<void> {
       const targetDist = target
         ? Math.hypot(target.x + 0.5 - p.x, target.y + 0.5 - (p.y + 0.6), target.z + 0.5 - p.z)
         : Infinity;
+      const previewOk =
+        hit.kind !== 'entity' &&
+        target !== null &&
+        targetDist <= maxDist &&
+        checkPlacementPreview(p, target.x, target.y, target.z, selectedItem);
 
-      if (!target || targetDist > maxDist) {
+      if (!previewOk || !target) {
         selectedItem = null;
         syncHud();
         // Fall through cleanly to normal click-to-move / interact
@@ -1088,6 +1095,11 @@ async function bootstrap(): Promise<void> {
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
         hud.setMineProgress(downX, downY, null);
+        if (selectedItem !== null || activeBrushColor !== null) {
+          selectedItem = null;
+          activeBrushColor = null;
+          syncHud();
+        }
         if (holdBalloonId) {
           adapter.sendCommand({ type: 'collectBalloon', balloonId: holdBalloonId });
           holdBalloonId = null;
