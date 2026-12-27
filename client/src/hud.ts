@@ -2,10 +2,11 @@ import {
   ACCENT_COLORS,
   BODY_COLORS,
   CRAFTING_RECIPES,
+  DEFAULT_HOTBAR_SLOTS,
   FACE_STYLES,
   HAT_STYLES,
-  HOTBAR_BUILD_ITEMS,
-  HOTBAR_EXTRA_ITEMS,
+  INVENTORY_CATEGORIES,
+  PASSIVE_INVENTORY_ITEMS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
   SKIN_TONES,
@@ -313,13 +314,18 @@ export class HudUI {
   private brushColorBtns = new Map<SpiderColor, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
   private toolWrap!: HTMLDivElement;
   private crosshairEl!: HTMLDivElement;
-  private itemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
-  private extraItemSet = new Set<ItemType>(HOTBAR_EXTRA_ITEMS);
-  private showExtraItems = false;
+  private hotbarSlots: ItemType[] = [...DEFAULT_HOTBAR_SLOTS];
+  private hotbarSlotEls: { btn: HTMLButtonElement; iconWrap: HTMLSpanElement; badge: HTMLSpanElement }[] = [];
+  private invItemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private inventoryModal!: HTMLDivElement;
   private bagBtn!: HTMLButtonElement;
   private bagBadge!: HTMLSpanElement;
+  private craftOpenBtn!: HTMLButtonElement;
+  private craftOpenBadge!: HTMLSpanElement;
   private noneBtn!: HTMLButtonElement;
   private craftButtons = new Map<RecipeId, HTMLButtonElement>();
+  private lastInventory: Partial<Record<ItemType, number>> = {};
+  private hasSeenInventory = false;
 
   private multiPad!: HTMLDivElement;
   private dpadLeft!: HTMLDivElement;
@@ -634,24 +640,27 @@ export class HudUI {
     );
     hotbarGroup.appendChild(this.noneBtn);
 
-    for (const item of HOTBAR_BUILD_ITEMS) {
-      const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item), '', ITEM_LABELS[item]);
+    for (let i = 0; i < this.hotbarSlots.length; i++) {
+      const btn = this.makeBtn('', () => this.cb.onSelectItem(this.hotbarSlots[i]), '');
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'hotbar-icon-wrap';
+      iconWrap.innerHTML = itemSvg(this.hotbarSlots[i]);
       const badge = document.createElement('span');
-      badge.className = 'count-badge';
+      badge.className = 'count-badge zero';
       badge.textContent = '0';
-      btn.appendChild(badge);
+      btn.append(iconWrap, badge);
       hotbarGroup.appendChild(btn);
-      this.itemButtons.set(item, { btn, badge });
+      this.hotbarSlotEls.push({ btn, iconWrap, badge });
     }
 
+    const bagSvg = `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="17" rx="5" fill="#8d6e63" stroke="#4e342e" stroke-width="2"/><path d="M11 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#4e342e" stroke-width="2.4"/><rect x="13" y="16" width="6" height="5" rx="1.5" fill="#ffca28"/></svg>`;
+    const craftHammerSvg = `<svg viewBox="0 0 32 32"><path d="M8 25L20 13" stroke="#8d6e63" stroke-width="4" stroke-linecap="round"/><path d="M14 7l11 11-4 4-4-4-3-3-4-4z" fill="#607d8b" stroke="#37474f" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
     this.bagBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><rect x="6" y="10" width="20" height="17" rx="5" fill="#8d6e63" stroke="#4e342e" stroke-width="2"/><path d="M11 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#4e342e" stroke-width="2.4"/><rect x="13" y="16" width="6" height="5" rx="1.5" fill="#ffca28"/></svg>`,
-      () => {
-        this.showExtraItems = !this.showExtraItems;
-        this.syncExtraVisibility();
-      },
+      bagSvg,
+      () => this.toggleInventory(),
       '',
-      'Weitere Gegenstände (Blumen, Farbbasis, Fächer)'
+      'Inventar & Basteln öffnen (I)'
     );
     this.bagBadge = document.createElement('span');
     this.bagBadge.className = 'count-badge zero';
@@ -659,18 +668,114 @@ export class HudUI {
     this.bagBtn.appendChild(this.bagBadge);
     hotbarGroup.appendChild(this.bagBtn);
 
-    for (const item of HOTBAR_EXTRA_ITEMS) {
-      const btn = this.makeBtn(itemSvg(item), () => this.cb.onSelectItem(item), 'hidden', ITEM_LABELS[item]);
-      const badge = document.createElement('span');
-      badge.className = 'count-badge';
-      badge.textContent = '0';
-      btn.appendChild(badge);
-      hotbarGroup.appendChild(btn);
-      this.itemButtons.set(item, { btn, badge });
+    this.craftOpenBtn = this.makeBtn(
+      craftHammerSvg,
+      () => this.toggleInventory(),
+      'craft-disabled',
+      'Bastel-Rezepte öffnen (I)'
+    );
+    this.craftOpenBadge = document.createElement('span');
+    this.craftOpenBadge.className = 'count-badge zero';
+    this.craftOpenBadge.textContent = '0';
+    this.craftOpenBtn.appendChild(this.craftOpenBadge);
+    hotbarGroup.appendChild(this.craftOpenBtn);
+
+    bottomRow.append(modeGroup, hotbarGroup);
+    this.root.append(topRow, this.chasmChip, bottomRow);
+
+    // Fullscreen semi-opaque Luanti-style Inventory & Crafting Overlay
+    this.inventoryModal = document.createElement('div');
+    this.inventoryModal.className = 'inventory-modal hidden';
+    this.inventoryModal.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.target === this.inventoryModal) {
+        this.inventoryModal.classList.add('hidden');
+      }
+    });
+
+    const invCard = document.createElement('div');
+    invCard.className = 'inventory-card';
+    invCard.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    const invHeader = document.createElement('div');
+    invHeader.className = 'inventory-header';
+    const invTitleIcon = document.createElement('div');
+    invTitleIcon.className = 'cat-icon';
+    invTitleIcon.innerHTML = bagSvg;
+    this.setTooltip(invTitleIcon, 'Inventar & Basteln');
+    const invCloseBtn = this.makeBtn(
+      ICONS.close,
+      () => this.inventoryModal.classList.add('hidden'),
+      '',
+      'Inventar schließen (Esc / I)'
+    );
+    invHeader.append(invTitleIcon, invCloseBtn);
+    invCard.appendChild(invHeader);
+
+    const catSvgs: Record<'blocks' | 'woodwork' | 'toys' | 'nature', string> = {
+      blocks: itemSvg('dirt'),
+      woodwork: itemSvg('wood_wall'),
+      toys: itemSvg('silk_balloon'),
+      nature: itemSvg('flower_red'),
+    };
+    const catLabels: Record<'blocks' | 'woodwork' | 'toys' | 'nature', string> = {
+      blocks: 'Bausteine',
+      woodwork: 'Holz-Bauteile',
+      toys: 'Spielzeug & Seile',
+      nature: 'Blumen & Farben',
+    };
+
+    for (const cat of INVENTORY_CATEGORIES) {
+      const row = document.createElement('div');
+      row.className = 'inventory-row';
+      const catIcon = document.createElement('div');
+      catIcon.className = 'cat-icon';
+      catIcon.innerHTML = catSvgs[cat.id];
+      this.setTooltip(catIcon, catLabels[cat.id]);
+      row.appendChild(catIcon);
+      for (const item of cat.items) {
+        const btn = this.makeBtn(
+          itemSvg(item),
+          () => {
+            if (
+              item === 'paint_red' ||
+              item === 'paint_yellow' ||
+              item === 'paint_blue' ||
+              item === 'paint_purple'
+            ) {
+              const color = item.slice(6) as SpiderColor;
+              this.cb.onSelectBrush(color);
+              this.inventoryModal.classList.add('hidden');
+              return;
+            }
+            this.promoteToHotbar(item, this.lastInventory);
+            this.cb.onSelectItem(item);
+            this.inventoryModal.classList.add('hidden');
+          },
+          '',
+          ITEM_LABELS[item]
+        );
+        const badge = document.createElement('span');
+        badge.className = 'count-badge zero';
+        badge.textContent = '0';
+        btn.appendChild(badge);
+        row.appendChild(btn);
+        this.invItemButtons.set(item, { btn, badge });
+      }
+      invCard.appendChild(row);
     }
 
-    const craftGroup = document.createElement('div');
-    craftGroup.className = 'hud-group';
+    const invDivider = document.createElement('div');
+    invDivider.className = 'inventory-divider';
+    invCard.appendChild(invDivider);
+
+    const craftRow = document.createElement('div');
+    craftRow.className = 'inventory-row';
+    const craftCatIcon = document.createElement('div');
+    craftCatIcon.className = 'cat-icon';
+    craftCatIcon.innerHTML = craftHammerSvg;
+    this.setTooltip(craftCatIcon, 'Basteln');
+    craftRow.appendChild(craftCatIcon);
     for (const recipeId of RECIPE_ORDER) {
       const btn = this.makeBtn(
         itemSvg(recipeId),
@@ -680,12 +785,13 @@ export class HudUI {
         'craft-disabled',
         recipeTooltip(recipeId, false)
       );
-      craftGroup.appendChild(btn);
+      craftRow.appendChild(btn);
       this.craftButtons.set(recipeId, btn);
     }
+    invCard.appendChild(craftRow);
 
-    bottomRow.append(modeGroup, hotbarGroup, craftGroup);
-    this.root.append(topRow, this.chasmChip, bottomRow);
+    this.inventoryModal.appendChild(invCard);
+    this.root.appendChild(this.inventoryModal);
 
     // Multi-Button touch controls (ONLY shown on mobile/touch devices)
     this.multiPad = document.createElement('div');
@@ -914,18 +1020,23 @@ export class HudUI {
     this.initTooltipListeners();
   }
 
-  private syncExtraVisibility(): void {
-    this.bagBtn.classList.toggle('active', this.showExtraItems);
-    this.setTooltip(
-      this.bagBtn,
-      this.showExtraItems
-        ? 'Weitere Gegenstände ausblenden (Blumen, Farbbasis, Fächer)'
-        : 'Weitere Gegenstände anzeigen (Blumen, Farbbasis, Fächer)'
-    );
-    for (const item of this.extraItemSet) {
-      const entry = this.itemButtons.get(item);
-      if (entry) entry.btn.classList.toggle('hidden', !this.showExtraItems);
-    }
+  getHotbarSlots(): ItemType[] {
+    return [...this.hotbarSlots];
+  }
+
+  private promoteToHotbar(item: ItemType, inventory: Partial<Record<ItemType, number>>): void {
+    if (this.hotbarSlots.includes(item)) return;
+    const emptyIdx = this.hotbarSlots.findIndex((slot) => (inventory[slot] ?? 0) <= 0);
+    const targetIdx = emptyIdx !== -1 ? emptyIdx : this.hotbarSlots.length - 1;
+    this.hotbarSlots[targetIdx] = item;
+  }
+
+  toggleInventory(): void {
+    this.customizerPopover.classList.add('hidden');
+    this.spiderPopover.classList.add('hidden');
+    this.brushPopover.classList.add('hidden');
+    this.qrModal.classList.add('hidden');
+    this.inventoryModal.classList.toggle('hidden');
   }
 
   setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
@@ -969,6 +1080,7 @@ export class HudUI {
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
     this.brushPopover.classList.add('hidden');
+    this.inventoryModal.classList.add('hidden');
   }
 
   pulseFallback(): void {
@@ -1175,23 +1287,72 @@ export class HudUI {
       entry.btn.classList.toggle('craft-disabled', cnt <= 0);
     }
 
-    // Hotbar (auto-expand bag if user picked a non-building item via hotkey)
-    if (state.selectedItem && this.extraItemSet.has(state.selectedItem) && !this.showExtraItems) {
-      this.showExtraItems = true;
+    // Auto-promote newly acquired active items (0 -> >0) into empty hotbar slots
+    if (this.hasSeenInventory) {
+      for (const cat of INVENTORY_CATEGORIES) {
+        for (const item of cat.items) {
+          if (PASSIVE_INVENTORY_ITEMS.has(item)) continue;
+          const prev = this.lastInventory[item] ?? 0;
+          const cur = state.inventory[item] ?? 0;
+          if (prev <= 0 && cur > 0 && !this.hotbarSlots.includes(item)) {
+            const emptyIdx = this.hotbarSlots.findIndex((slot) => (state.inventory[slot] ?? 0) <= 0);
+            if (emptyIdx !== -1) {
+              this.hotbarSlots[emptyIdx] = item;
+            }
+          }
+        }
+      }
     }
+    this.lastInventory = { ...state.inventory };
+    this.hasSeenInventory = true;
+
+    // Luanti-style dynamic 8-slot hotbar
     this.noneBtn.classList.toggle('active', state.selectedItem === null && state.activeBrushColor === null);
-    let extraTotal = 0;
-    for (const [item, { btn, badge }] of this.itemButtons.entries()) {
+    for (let i = 0; i < this.hotbarSlots.length; i++) {
+      const item = this.hotbarSlots[i];
+      const slotEl = this.hotbarSlotEls[i];
       const count = state.inventory[item] ?? 0;
-      if (this.extraItemSet.has(item)) extraTotal += count;
+      if (slotEl.iconWrap.dataset.item !== item) {
+        slotEl.iconWrap.dataset.item = item;
+        slotEl.iconWrap.innerHTML = itemSvg(item);
+      }
+      slotEl.badge.textContent = `${count}`;
+      slotEl.badge.classList.toggle('zero', count <= 0);
+      slotEl.btn.classList.toggle('active', state.selectedItem === item);
+      this.setTooltip(slotEl.btn, `${ITEM_LABELS[item]} (${count}) [${i + 1}]`);
+    }
+
+    // Fullscreen inventory category items + bag badge for items not in hotbar
+    const hotbarSet = new Set<ItemType>(this.hotbarSlots);
+    let hiddenTotal = 0;
+    for (const [item, { btn, badge }] of this.invItemButtons.entries()) {
+      const count = state.inventory[item] ?? 0;
+      if (!hotbarSet.has(item)) hiddenTotal += count;
       badge.textContent = `${count}`;
       badge.classList.toggle('zero', count <= 0);
-      btn.classList.toggle('active', state.selectedItem === item);
+      const isActiveBrush =
+        state.activeBrushColor !== null && item === (`paint_${state.activeBrushColor}` as ItemType);
+      btn.classList.toggle('active', state.selectedItem === item || isActiveBrush);
+      btn.classList.toggle('in-hotbar', hotbarSet.has(item));
       this.setTooltip(btn, `${ITEM_LABELS[item]} (${count})`);
     }
-    this.bagBadge.textContent = `${extraTotal}`;
-    this.bagBadge.classList.toggle('zero', extraTotal <= 0);
-    this.syncExtraVisibility();
+    this.bagBadge.textContent = `${hiddenTotal}`;
+    this.bagBadge.classList.toggle('zero', hiddenTotal <= 0);
+    const invOpen = !this.inventoryModal.classList.contains('hidden');
+    this.bagBtn.classList.toggle('active', invOpen);
+
+    // Craft button on hotbar highlights when recipes are ready
+    const readyCount = state.availableRecipes.length;
+    this.craftOpenBtn.classList.toggle('craft-ready', readyCount > 0);
+    this.craftOpenBtn.classList.toggle('craft-disabled', readyCount <= 0);
+    this.craftOpenBadge.textContent = `${readyCount}`;
+    this.craftOpenBadge.classList.toggle('zero', readyCount <= 0);
+    this.setTooltip(
+      this.craftOpenBtn,
+      readyCount > 0
+        ? `Basteln öffnen: ${readyCount} Rezept${readyCount === 1 ? '' : 'e'} bereit (I)`
+        : 'Bastel-Rezepte öffnen (I)'
+    );
 
     // Crafting tiles (only valid recipes active; dimmed tiles remain hoverable for tooltips!)
     this.readyRecipes = new Set(state.availableRecipes);

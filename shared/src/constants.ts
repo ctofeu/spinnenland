@@ -317,6 +317,55 @@ export const RECIPE_ORDER: RecipeId[] = [
   'paint_purple',
 ];
 
+export const HOTBAR_SLOT_COUNT = 8;
+
+export const DEFAULT_HOTBAR_SLOTS: ItemType[] = [
+  'dirt',
+  'stone',
+  'wood',
+  'wood_wall',
+  'wood_stairs',
+  'ladder',
+  'water',
+  'silk_balloon',
+];
+
+export const PASSIVE_INVENTORY_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
+  'flower_red',
+  'flower_yellow',
+  'flower_blue',
+  'flower_purple',
+  'paint_base',
+  'paint_red',
+  'paint_yellow',
+  'paint_blue',
+  'paint_purple',
+  'silk_fan',
+]);
+
+export const INVENTORY_CATEGORIES: {
+  id: 'blocks' | 'woodwork' | 'toys' | 'nature';
+  items: ItemType[];
+}[] = [
+  { id: 'blocks', items: ['dirt', 'sand', 'stone', 'wood', 'water'] },
+  { id: 'woodwork', items: ['wood_wall', 'wood_window', 'wood_door', 'wood_stairs', 'ladder'] },
+  { id: 'toys', items: ['rope', 'web_trampoline', 'sleeping_bag', 'silk_balloon', 'boomerang', 'silk_fan'] },
+  {
+    id: 'nature',
+    items: [
+      'flower_red',
+      'flower_yellow',
+      'flower_blue',
+      'flower_purple',
+      'paint_base',
+      'paint_red',
+      'paint_yellow',
+      'paint_blue',
+      'paint_purple',
+    ],
+  },
+];
+
 export const HOTBAR_BUILD_ITEMS: ItemType[] = [
   'dirt',
   'sand',

@@ -4,7 +4,6 @@ import {
   CRAFTING_RECIPES,
   DOUBLE_CLICK_WINDOW_MS,
   HOLD_MINE_DURATION_MS,
-  HOTBAR_ITEMS,
   PLACE_RADIUS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
@@ -67,7 +66,6 @@ async function bootstrap(): Promise<void> {
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
     navigator.maxTouchPoints > 0;
   let mouseLookActive = false;
-  const hotbarCycle: (ItemType | null)[] = [null, ...HOTBAR_ITEMS];
 
   let hoverClientX = window.innerWidth / 2;
   let hoverClientY = window.innerHeight / 2;
@@ -879,9 +877,10 @@ async function bootstrap(): Promise<void> {
   };
 
   const cycleHotbar = (delta: number): void => {
-    const idx = hotbarCycle.indexOf(selectedItem);
-    const nextIdx = (idx + delta + hotbarCycle.length) % hotbarCycle.length;
-    selectedItem = hotbarCycle[nextIdx];
+    const cycle: (ItemType | null)[] = [null, ...hud.getHotbarSlots()];
+    const idx = cycle.indexOf(selectedItem);
+    const nextIdx = (idx + delta + cycle.length) % cycle.length;
+    selectedItem = cycle[nextIdx];
     syncHud();
   };
 
@@ -1004,7 +1003,13 @@ async function bootstrap(): Promise<void> {
       syncHud();
       return;
     }
-    // Luanti-style hotbar selection: 1-9, 0/` returns to pointer, [ / ] cycle
+    // Toggle fullscreen Luanti-style inventory & crafting overlay
+    if (e.code === 'KeyI') {
+      hud.toggleInventory();
+      syncHud();
+      return;
+    }
+    // Luanti-style hotbar selection: 1-8, 0/` returns to pointer, [ / ] cycle
     if (e.code === 'Digit0' || e.code === 'Backquote') {
       selectedItem = null;
       syncHud();
@@ -1012,8 +1017,9 @@ async function bootstrap(): Promise<void> {
     }
     if (e.code.startsWith('Digit')) {
       const n = Number(e.code.slice(5));
-      if (n >= 1 && n <= 9 && HOTBAR_ITEMS[n - 1]) {
-        selectedItem = HOTBAR_ITEMS[n - 1];
+      const slots = hud.getHotbarSlots();
+      if (n >= 1 && n <= 8 && slots[n - 1]) {
+        selectedItem = slots[n - 1];
         syncHud();
         return;
       }
