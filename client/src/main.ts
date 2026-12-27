@@ -1248,8 +1248,15 @@ async function bootstrap(): Promise<void> {
       }
     }
 
-    // Simultaneous vertical key input when flying a balloon
-    if (p && p.ridingBalloonId) {
+    const isOnOrAboveClimbable = (pl: PlayerState | null): boolean => {
+      if (!pl) return false;
+      if (pl.onLadder) return true;
+      const below = adapter.getBlock(Math.floor(pl.x), Math.floor(pl.y - 0.25), Math.floor(pl.z));
+      return below === 'rope' || below === 'ladder';
+    };
+
+    // Simultaneous vertical key input when flying a balloon or climbing a rope/ladder
+    if (p && (p.ridingBalloonId || isOnOrAboveClimbable(p))) {
       let vert = 0;
       if (keysHeld.has('Space') || keysHeld.has('KeyE')) vert += 1;
       if (keysHeld.has('KeyQ') || keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight')) vert -= 1;
@@ -1324,7 +1331,11 @@ async function bootstrap(): Promise<void> {
     } else if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       keysHeld.add(e.code);
       const p = getLocalPlayer();
-      if (p && p.ridingBalloonId) {
+      const below = p
+        ? adapter.getBlock(Math.floor(p.x), Math.floor(p.y - 0.25), Math.floor(p.z))
+        : 'air';
+      const nearClimbable = Boolean(p?.onLadder) || below === 'rope' || below === 'ladder';
+      if (p && (p.ridingBalloonId || (nearClimbable && e.code !== 'Space'))) {
         sendFacingAlignedKeyMove();
       } else if (e.code === 'Space') {
         const fwd = gameScene.getCameraForwardFlat();

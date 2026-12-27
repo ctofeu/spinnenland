@@ -938,7 +938,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.y).toBeGreaterThan(sy - 0.5);
 
     // 2. Web trampoline bounces player joyfully upward, allows air tricks, and steers cleanly off!
-    const bx = Math.floor(sim.spawnPoint.x);
+    const bx = Math.floor(sim.spawnPoint.x) + 4;
     const bz = Math.floor(sim.spawnPoint.z);
     const by = sim.findSurfaceY(bx, bz);
     sim.setBlock(bx, by, bz, 'web_trampoline');
@@ -2123,6 +2123,92 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.openDoors.has(`${baseX + 2},${baseY},${baseZ}`)).toBe(true);
     expect(sim.openDoors.has(`${baseX},${baseY},${baseZ}`)).toBe(false);
     expect(sim.openDoors.has(`${baseX + 1},${baseY},${baseZ}`)).toBe(false);
+  });
+
+  it('climbs down hanging ropes smoothly via click, S, or Q/Shift, holds calmly when idle, and dismounts cleanly at bottom', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3 });
+    const p = sim.connectPlayer('p1');
+    const rx = Math.floor(p.x) + 1;
+    const rz = Math.floor(p.z);
+    const groundY = sim.findSurfaceY(rx, rz);
+    const topY = groundY + 4;
+
+    // Clear shaft & build a high stone ledge beside a rope reaching down to groundY
+    for (let y = groundY; y <= topY + 2; y++) {
+      sim.setBlock(rx, y, rz, 'air');
+      sim.setBlock(rx - 1, y, rz, 'air');
+    }
+    sim.setBlock(rx, groundY - 1, rz, 'stone');
+    sim.setBlock(rx - 1, topY - 1, rz, 'stone');
+    for (let y = groundY; y <= topY; y++) {
+      sim.setBlock(rx, y, rz, 'rope');
+    }
+
+    // 1. Standing on high ledge next to rope, 1-click the rope below -> walks onto rope, climbs all the way down & lands!
+    p.x = rx - 0.5;
+    p.y = topY;
+    p.z = rz + 0.5;
+    p.onGround = true;
+    p.onLadder = false;
+    sim.enqueueCommand(p.id, {
+      type: 'interact',
+      x: rx + 0.5,
+      y: topY - 1,
+      z: rz + 0.5,
+      targetType: 'block',
+    });
+    for (let i = 0; i < 45; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(groundY, 1);
+    expect(p.onGround).toBe(true);
+    expect(p.onLadder).toBe(false);
+
+    // Idle ticks at bottom must NOT bounce the player back up the rope!
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(groundY, 1);
+    expect(p.onLadder).toBe(false);
+
+    // 2. Pressing S (forward: -1) at bottom walks cleanly off the rope without getting trapped
+    p.x = rx + 0.5;
+    p.z = rz + 0.5;
+    p.yaw = Math.PI / 2; // facing +X, so back is -X
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: -1, turn: 0 });
+    for (let i = 0; i < 8; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeLessThan(rx);
+    expect(p.onLadder).toBe(false);
+
+    // 3. Mid-rope idle holds calmly in place without shooting up
+    p.x = rx + 0.5;
+    p.y = groundY + 2.2;
+    p.z = rz + 0.5;
+    p.onGround = false;
+    p.onLadder = true;
+    p.moveTarget = null;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: 0, dz: 0 });
+    const midY = p.y;
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(midY, 2);
+
+    // 4. Descending with move3d (Q/Shift -> dy: -1) climbs smoothly down to ground
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 25; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(groundY, 1);
+    expect(p.onGround).toBe(true);
+    expect(p.onLadder).toBe(false);
+
+    // 5. Mid-air rope end lets player drop cleanly onto the solid floor below
+    sim.setBlock(rx, groundY, rz, 'air');
+    sim.setBlock(rx, groundY + 1, rz, 'air');
+    p.x = rx + 0.5;
+    p.y = groundY + 2.3;
+    p.z = rz + 0.5;
+    p.onGround = false;
+    p.onLadder = true;
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 30; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.y).toBeCloseTo(groundY, 1);
+    expect(p.onGround).toBe(true);
+    expect(p.onLadder).toBe(false);
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

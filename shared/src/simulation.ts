@@ -1945,10 +1945,28 @@ export class WorldSimulation {
       return;
     }
     if (block === 'ladder' || block === 'rope') {
+      const ix = Math.floor(command.x);
+      const iy = Math.floor(command.y);
+      const iz = Math.floor(command.z);
+      let bottomY = iy;
+      while (bottomY > 0) {
+        const b = this.getBlock(ix, bottomY - 1, iz);
+        if (b !== 'ladder' && b !== 'rope') break;
+        bottomY--;
+      }
+      let topY = iy;
+      while (topY < WORLD_HEIGHT - 1) {
+        const b = this.getBlock(ix, topY + 1, iz);
+        if (b !== 'ladder' && b !== 'rope') break;
+        topY++;
+      }
+      const sameColumn = Math.floor(player.x) === ix && Math.floor(player.z) === iz;
+      const wantDown =
+        iy < Math.floor(player.y) || (sameColumn && Math.floor(player.y) >= topY);
       player.moveTarget = {
-        x: Math.floor(command.x) + 0.5,
-        y: Math.floor(command.y) + 1,
-        z: Math.floor(command.z) + 0.5,
+        x: ix + 0.5,
+        y: wantDown ? bottomY : topY + 1,
+        z: iz + 0.5,
       };
       return;
     }
@@ -1990,6 +2008,14 @@ export class WorldSimulation {
     const solid1 = isSolidBlock(b1) && !(b1 === 'wood_door' && this.openDoors.has(`${ix},${y1},${iz}`));
     const solid2 = isSolidBlock(b2) && !(b2 === 'wood_door' && this.openDoors.has(`${ix},${y2},${iz}`));
     return solid1 || solid2;
+  }
+
+  private hasSolidFloorAt(x: number, feetY: number, z: number): boolean {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const belowY = Math.floor(feetY - 0.05);
+    if (belowY < 0) return true;
+    return isSolidBlock(this.getBlock(ix, belowY, iz));
   }
 
   private hasFloorAt(x: number, feetY: number, z: number): boolean {
@@ -2690,15 +2716,26 @@ export class WorldSimulation {
       this.pendingEvents.push({ type: 'bounced', playerId: player.id });
       return;
     }
-    const wantDescendFromTop =
-      ladderBelow &&
-      ((player.moveTarget !== null && player.moveTarget.y < player.y - 0.3) ||
-        (this.moveDirByPlayer.get(player.id)?.dz ?? 0) > 0.5 ||
-        (this.moveDirByPlayer.get(player.id)?.forward ?? 0) < -0.5);
-    const touchingLadder =
+    const heldDirLadder = this.moveDirByPlayer.get(player.id);
+    const heldVert = this.move3dByPlayer.get(player.id)?.dy ?? 0;
+    const wantClimbDown =
+      (player.moveTarget !== null && player.moveTarget.y < player.y - 0.15) ||
+      (heldDirLadder?.dz ?? 0) > 0.5 ||
+      (heldDirLadder?.forward ?? 0) < -0.5 ||
+      heldVert < -0.2;
+    const wantClimbUp =
+      (player.moveTarget !== null && player.moveTarget.y > player.y + 0.15) ||
+      (heldDirLadder?.dz ?? 0) < -0.5 ||
+      (heldDirLadder?.forward ?? 0) > 0.5 ||
+      heldVert > 0.2;
+    const wantDescendFromTop = ladderBelow && wantClimbDown;
+    const onClimbableNow =
       this.isLadderAt(player.x, player.y, player.z) ||
-      this.isLadderAt(player.x, player.y + 0.6, player.z) ||
-      wantDescendFromTop;
+      this.isLadderAt(player.x, player.y + 0.6, player.z);
+    // Avoid trapping the player on a rope/ladder when standing on solid ground at the bottom!
+    const standingAtBottom =
+      player.onGround && this.hasSolidFloorAt(player.x, player.y, player.z) && !wantClimbUp;
+    const touchingLadder = !standingAtBottom && (onClimbableNow || wantDescendFromTop);
 
     // Airborne jump physics (ignore click-to-move while in air!)
     if (!player.onGround && !touchingLadder) {
@@ -2745,23 +2782,37 @@ export class WorldSimulation {
       return;
     }
 
-    // Ladder climbing (both UP and DOWN)
+    // Ladder / hanging rope climbing (UP, DOWN, calm HOLD, and effortless dismounting!)
     if (touchingLadder) {
       player.onLadder = true;
-      const wantClimbDown =
-        (player.moveTarget !== null && player.moveTarget.y < player.y - 0.3) ||
-        (this.moveDirByPlayer.get(player.id)?.dz ?? 0) > 0.5 ||
-        (this.moveDirByPlayer.get(player.id)?.forward ?? 0) < -0.5;
       if (wantClimbDown) {
         const nextY = player.y - CLIMB_SPEED * dtSec;
-        if (this.hasFloorAt(player.x, nextY, player.z) && !this.isLadderAt(player.x, nextY - 0.1, player.z)) {
+        const cx = Math.floor(player.x) + 0.5;
+        const cz = Math.floor(player.z) + 0.5;
+        player.x += (cx - player.x) * Math.min(1, dtSec * 10);
+        player.z += (cz - player.z) * Math.min(1, dtSec * 10);
+        if (this.hasSolidFloorAt(player.x, nextY, player.z)) {
           player.y = Math.max(1, Math.floor(nextY - 0.05) + 1);
           player.vy = 0;
           player.onGround = true;
           player.onLadder = false;
-          if (player.moveTarget && Math.abs(player.moveTarget.y - player.y) < 0.8) {
+          player.moving = false;
+          if (
+            player.moveTarget &&
+            Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) < 0.7
+          ) {
             player.moveTarget = null;
           }
+        } else if (
+          !this.isLadderAt(player.x, nextY, player.z) &&
+          !this.isLadderAt(player.x, nextY + 0.6, player.z)
+        ) {
+          // Reached the end of a mid-air hanging rope -> drop gently downward
+          player.y = Math.max(1, nextY);
+          player.vy = 0;
+          player.onLadder = false;
+          player.onGround = false;
+          player.moving = true;
         } else {
           player.y = Math.max(1, nextY);
           player.vy = 0;
@@ -2771,42 +2822,99 @@ export class WorldSimulation {
         return;
       }
 
-      const ladderTopClear = !this.isLadderAt(player.x, player.y + 0.9, player.z);
-      const nextY = player.y + CLIMB_SPEED * dtSec;
-      if (
-        !isSolidBlock(
-          this.getBlock(Math.floor(player.x), Math.floor(nextY + PLAYER_HEIGHT), Math.floor(player.z))
-        )
-      ) {
-        player.y = Math.min(WORLD_HEIGHT - 2, nextY);
-        player.vy = 0;
-        player.onGround = false;
-        player.moving = true;
-        if (ladderTopClear && player.moveTarget) {
-          // Step smoothly onto top edge behind the ladder
-          const stepDirs = [
-            [0, -1],
-            [0, 1],
-            [1, 0],
-            [-1, 0],
-          ];
-          for (const [sdx, sdz] of stepDirs) {
-            const lx = Math.floor(player.x) + sdx + 0.5;
-            const lz = Math.floor(player.z) + sdz + 0.5;
-            if (
-              this.hasFloorAt(lx, Math.floor(player.y), lz) &&
-              !this.isColumnBlocked(lx, Math.floor(player.y), lz)
-            ) {
-              player.x = lx;
-              player.z = lz;
-              player.y = Math.floor(player.y);
-              player.onLadder = false;
-              player.onGround = true;
-              player.moveTarget = null;
-              break;
+      if (wantClimbUp) {
+        const cx = Math.floor(player.x) + 0.5;
+        const cz = Math.floor(player.z) + 0.5;
+        player.x += (cx - player.x) * Math.min(1, dtSec * 10);
+        player.z += (cz - player.z) * Math.min(1, dtSec * 10);
+        const ladderTopClear = !this.isLadderAt(player.x, player.y + 0.9, player.z);
+        const nextY = player.y + CLIMB_SPEED * dtSec;
+        if (
+          !isSolidBlock(
+            this.getBlock(Math.floor(player.x), Math.floor(nextY + PLAYER_HEIGHT), Math.floor(player.z))
+          )
+        ) {
+          player.y = Math.min(WORLD_HEIGHT - 2, nextY);
+          player.vy = 0;
+          player.onGround = false;
+          player.moving = true;
+          if (ladderTopClear && player.moveTarget) {
+            // Step smoothly onto top edge behind the ladder
+            const stepDirs = [
+              [0, -1],
+              [0, 1],
+              [1, 0],
+              [-1, 0],
+            ];
+            for (const [sdx, sdz] of stepDirs) {
+              const lx = Math.floor(player.x) + sdx + 0.5;
+              const lz = Math.floor(player.z) + sdz + 0.5;
+              if (
+                this.hasFloorAt(lx, Math.floor(player.y), lz) &&
+                !this.isColumnBlocked(lx, Math.floor(player.y), lz)
+              ) {
+                player.x = lx;
+                player.z = lz;
+                player.y = Math.floor(player.y);
+                player.onLadder = false;
+                player.onGround = true;
+                player.moveTarget = null;
+                break;
+              }
             }
+          } else if (ladderTopClear && !this.isLadderAt(player.x, nextY, player.z)) {
+            // Stop neatly standing on top of the rope/ladder instead of floating endlessly
+            player.y = Math.floor(player.y) + 1;
+            player.onGround = true;
+            player.onLadder = false;
+            player.moving = false;
           }
+          return;
         }
+      }
+
+      // Idle or horizontal dismount intent on a rope/ladder
+      if (
+        player.moveTarget &&
+        Math.hypot(player.moveTarget.x - player.x, player.moveTarget.z - player.z) > 0.35 &&
+        Math.abs(player.moveTarget.y - player.y) <= 0.8
+      ) {
+        const dx = player.moveTarget.x - player.x;
+        const dz = player.moveTarget.z - player.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const sx = player.x + (dx / len) * 0.65;
+        const sz = player.z + (dz / len) * 0.65;
+        if (this.hasFloorAt(sx, player.y, sz) && !this.isColumnBlocked(sx, player.y, sz)) {
+          player.x = sx;
+          player.z = sz;
+          player.onLadder = false;
+          player.onGround = true;
+          player.moving = true;
+          return;
+        }
+      } else if (heldDirLadder?.turn) {
+        player.yaw += heldDirLadder.turn * PLAYER_TURN_SPEED * dtSec;
+        const fx = Math.sin(player.yaw);
+        const fz = Math.cos(player.yaw);
+        const sx = player.x + fx * 0.65;
+        const sz = player.z + fz * 0.65;
+        if (this.hasFloorAt(sx, player.y, sz) && !this.isColumnBlocked(sx, player.y, sz)) {
+          player.x = sx;
+          player.z = sz;
+          player.onLadder = false;
+          player.onGround = true;
+          player.moving = true;
+          return;
+        }
+      }
+
+      if (this.hasSolidFloorAt(player.x, player.y, player.z)) {
+        player.onLadder = false;
+        player.onGround = true;
+      } else {
+        // Hold calmly in place on the rope without shooting back up!
+        player.vy = 0;
+        player.moving = false;
         return;
       }
     } else {
@@ -2871,8 +2979,11 @@ export class WorldSimulation {
     const nx = Math.max(0.4, Math.min(this.worldWidthX - 0.4, player.x + dirX * stepDist));
     const nz = Math.max(0.4, Math.min(this.worldWidthZ - 0.4, player.z + dirZ * stepDist));
 
-    // Check if next step enters a ladder voxel
-    if (this.isLadderAt(nx, player.y, nz)) {
+    // Check if next step enters a NEW ladder/rope voxel (never trap player while walking off the bottom!)
+    const enteringNewLadder =
+      (Math.floor(nx) !== Math.floor(player.x) || Math.floor(nz) !== Math.floor(player.z)) &&
+      this.isLadderAt(nx, player.y, nz);
+    if (enteringNewLadder) {
       player.x = Math.floor(nx) + 0.5;
       player.z = Math.floor(nz) + 0.5;
       player.onLadder = true;
