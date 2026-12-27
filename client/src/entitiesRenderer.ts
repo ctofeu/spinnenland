@@ -4,10 +4,10 @@ import type {
   Balloon,
   BlockRotation,
   BoomerangProjectile,
-  FaceStyle,
   Firefly,
   GlowCocoonState,
   HatStyle,
+  FaceStyle,
   ItemType,
   NightBalloonState,
   PersonalSpider,
@@ -20,44 +20,16 @@ import type {
 import {
   animateWorkStageProp,
   createBouquetBundleMesh,
-  createMiniFlowerMesh,
   createMiniItemMesh,
   createSpiderHatMesh,
   createWoodStackMesh,
   createWorkStageProp,
   disposeObjectTree,
 } from './itemMeshes';
+import { PlacementGhost, type GhostShape } from './placementGhost';
+import { createPlayerRig, type PlayerRig } from './playerRig';
+import { ThoughtBubbleFactory } from './thoughtBubbles';
 import type { VoxelMaterialSet } from './textures';
-
-interface PlayerRig {
-  group: THREE.Group;
-  bodyPivot: THREE.Group;
-  upperBody: THREE.Group;
-  bodyMat: THREE.MeshLambertMaterial;
-  accentMat: THREE.MeshLambertMaterial;
-  skinMat: THREE.MeshLambertMaterial;
-  eyeMat: THREE.MeshBasicMaterial;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
-  silkFan: THREE.Group;
-  lureFlower: THREE.Group;
-  lureFlowerPetalMat: THREE.MeshBasicMaterial;
-  lureFlowerCenterMat: THREE.MeshBasicMaterial;
-  heldLamp: THREE.Group;
-  heldMushroom: THREE.Group;
-  sleepMotes?: THREE.Group;
-  frozenHalo: THREE.Mesh;
-  hatStyle: HatStyle;
-  faceStyle: FaceStyle;
-  currentOpacity: number;
-  kneelBlend: number;
-  waveUntilSec?: number;
-  lastTrickSeq?: number;
-  trickStartSec?: number;
-  lastLureStage?: string;
-}
 
 interface InteractionCue {
   obj: THREE.Object3D;
@@ -102,9 +74,8 @@ export class EntitiesRenderer {
   private balloons = new Map<string, THREE.Group>();
   private boomerangs = new Map<string, THREE.Group>();
   private fountains = new Map<string, FountainRig>();
-  private wantedBubbleTextures = new Map<SpiderColor, THREE.CanvasTexture>();
+  private bubbles = new ThoughtBubbleFactory();
   private wantedFlowerTimers = new Map<string, { color: SpiderColor; startSec: number; untilSec: number }>();
-  private grumpyBubbleTexture: THREE.CanvasTexture | null = null;
   private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
   private nightBalloonGroup: THREE.Group | null = null;
   private nightBalloonTether: THREE.Mesh | null = null;
@@ -133,15 +104,7 @@ export class EntitiesRenderer {
   private tmpThreadDelta = new THREE.Vector3();
   private readonly upVec = new THREE.Vector3(0, 1, 0);
 
-  private ghostMesh: THREE.Group;
-  private ghostFillMat: THREE.MeshBasicMaterial;
-  private ghostEdgeMat: THREE.LineBasicMaterial;
-  private ghostCubeShape: THREE.Group;
-  private ghostStairsShape: THREE.Group;
-  private ghostDoorShape: THREE.Group;
-  private ghostWindowShape: THREE.Group;
-  private ghostLadderShape: THREE.Group;
-  private ghostTrampolineShape: THREE.Group;
+  private ghost: PlacementGhost;
   private moveMarker: THREE.Mesh;
 
   private raycaster = new THREE.Raycaster();
@@ -152,68 +115,7 @@ export class EntitiesRenderer {
   constructor(scene: THREE.Scene, _materials: VoxelMaterialSet) {
     this.scene = scene;
 
-    // Placement Ghost (green = valid, red = rejected/occupied) with directional 3D previews!
-    this.ghostMesh = new THREE.Group();
-    this.ghostFillMat = new THREE.MeshBasicMaterial({
-      color: 0x4caf50,
-      transparent: true,
-      opacity: 0.35,
-      depthWrite: false,
-    });
-    this.ghostEdgeMat = new THREE.LineBasicMaterial({ color: 0x2e7d32 });
-
-    const makeBoxGhost = (w: number, h: number, d: number, px: number, py: number, pz: number) => {
-      const grp = new THREE.Group();
-      const g = new THREE.BoxGeometry(w, h, d);
-      const fill = new THREE.Mesh(g, this.ghostFillMat);
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(g), this.ghostEdgeMat);
-      grp.add(fill, edge);
-      grp.position.set(px, py, pz);
-      return grp;
-    };
-
-    this.ghostCubeShape = new THREE.Group();
-    this.ghostCubeShape.add(makeBoxGhost(1.01, 1.01, 1.01, 0, 0, 0));
-
-    // Stairs preview: high step sits on +Z for rotation 0
-    this.ghostStairsShape = new THREE.Group();
-    this.ghostStairsShape.add(makeBoxGhost(1.0, 0.5, 1.0, 0, -0.25, 0));
-    this.ghostStairsShape.add(makeBoxGhost(1.0, 0.5, 0.5, 0, 0.25, 0.25));
-    this.ghostStairsShape.visible = false;
-
-    // 2-block-tall arched door preview (1.6 leaf + 0.4 rounded arch lintel frame)
-    this.ghostDoorShape = new THREE.Group();
-    this.ghostDoorShape.add(makeBoxGhost(0.78, 1.6, 0.14, 0, 0.3, 0));
-    this.ghostDoorShape.add(makeBoxGhost(0.11, 2.0, 0.24, -0.445, 0.5, 0));
-    this.ghostDoorShape.add(makeBoxGhost(0.11, 2.0, 0.24, 0.445, 0.5, 0));
-    this.ghostDoorShape.add(makeBoxGhost(0.78, 0.4, 0.24, 0, 1.3, 0));
-    this.ghostDoorShape.visible = false;
-
-    // Window pane preview (matches 3D window frame thickness)
-    this.ghostWindowShape = new THREE.Group();
-    this.ghostWindowShape.add(makeBoxGhost(1.0, 1.0, 0.32, 0, 0, 0));
-    this.ghostWindowShape.visible = false;
-
-    // Ladder preview flush on -Z for rotation 0
-    this.ghostLadderShape = new THREE.Group();
-    this.ghostLadderShape.add(makeBoxGhost(0.9, 1.0, 0.08, 0, 0, -0.42));
-    this.ghostLadderShape.visible = false;
-
-    // 2×2 trampoline preview spanning (x..x+2, z..z+2)
-    this.ghostTrampolineShape = new THREE.Group();
-    this.ghostTrampolineShape.add(makeBoxGhost(2.0, 0.26, 2.0, 0.5, -0.32, 0.5));
-    this.ghostTrampolineShape.visible = false;
-
-    this.ghostMesh.add(
-      this.ghostCubeShape,
-      this.ghostStairsShape,
-      this.ghostDoorShape,
-      this.ghostWindowShape,
-      this.ghostLadderShape,
-      this.ghostTrampolineShape
-    );
-    this.ghostMesh.visible = false;
-    this.scene.add(this.ghostMesh);
+    this.ghost = new PlacementGhost(scene);
 
     // Click-to-move destination ring
     const ringGeo = new THREE.RingGeometry(0.24, 0.38, 24);
@@ -295,454 +197,11 @@ export class EntitiesRenderer {
     pos: { x: number; y: number; z: number } | null,
     valid: boolean,
     timeSec: number,
-    shape: 'cube' | 'stairs' | 'door' | 'window' | 'ladder' | 'trampoline' = 'cube',
+    shape: GhostShape = 'cube',
     rotation: BlockRotation = 0,
     tintHex?: string
   ): void {
-    if (!pos) {
-      this.ghostMesh.visible = false;
-      return;
-    }
-    this.ghostMesh.visible = true;
-    this.ghostMesh.position.set(Math.floor(pos.x) + 0.5, Math.floor(pos.y) + 0.5, Math.floor(pos.z) + 0.5);
-    this.ghostMesh.rotation.y =
-      shape === 'stairs'
-        ? rotation * (Math.PI / 2)
-        : shape === 'ladder'
-        ? -rotation * (Math.PI / 2)
-        : shape === 'trampoline'
-        ? 0
-        : (rotation % 2) * (Math.PI / 2);
-    this.ghostCubeShape.visible = shape === 'cube';
-    this.ghostStairsShape.visible = shape === 'stairs';
-    this.ghostDoorShape.visible = shape === 'door';
-    this.ghostWindowShape.visible = shape === 'window';
-    this.ghostLadderShape.visible = shape === 'ladder';
-    this.ghostTrampolineShape.visible = shape === 'trampoline';
-    const pulse = 0.28 + Math.sin(timeSec * (valid ? 4 : 10)) * 0.12;
-    if (tintHex) {
-      this.ghostFillMat.color.set(tintHex);
-      this.ghostFillMat.opacity = pulse + 0.08;
-      this.ghostEdgeMat.color.set(tintHex);
-    } else {
-      this.ghostFillMat.color.setHex(valid ? 0x4caf50 : 0xe53935);
-      this.ghostFillMat.opacity = valid ? pulse : pulse + 0.15;
-      this.ghostEdgeMat.color.setHex(valid ? 0x2e7d32 : 0xb71c1c);
-    }
-  }
-
-  private createPlayerRig(p: PlayerState): PlayerRig {
-    const group = new THREE.Group();
-    const hatStyle: HatStyle = p.look.hatStyle ?? 'cap';
-    const faceStyle: FaceStyle = p.look.faceStyle ?? 'smile';
-    const skinColor = p.look.skinColor ?? '#ffdcb8';
-
-    const bodyMat = new THREE.MeshLambertMaterial({ color: p.look.bodyColor, transparent: true, opacity: 1 });
-    const accentMat = new THREE.MeshLambertMaterial({ color: p.look.accentColor, transparent: true, opacity: 1 });
-    const skinMat = new THREE.MeshLambertMaterial({ color: skinColor, transparent: true, opacity: 1 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 1 });
-
-    // Center-of-mass pivot (y = 0.6) so frontflips & spins rotate around the body center, not the feet!
-    const bodyPivot = new THREE.Group();
-    bodyPivot.position.y = 0.6;
-    const bodyOffset = new THREE.Group();
-    bodyOffset.position.y = -0.6;
-    bodyPivot.add(bodyOffset);
-    group.add(bodyPivot);
-
-    // Upper body pivot at hip (y = 0.34) for graceful kneeling without sinking into the ground!
-    const upperBody = new THREE.Group();
-    upperBody.position.y = 0.34;
-    const upperOffset = new THREE.Group();
-    upperOffset.position.y = -0.34;
-    upperBody.add(upperOffset);
-    bodyOffset.add(upperBody);
-
-    // Total height = PLAYER_HEIGHT = 1.2 blocks
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), bodyMat);
-    torso.position.y = 0.56;
-    torso.castShadow = true;
-    upperOffset.add(torso);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.4), skinMat);
-    head.position.y = 0.98;
-    head.castShadow = true;
-    upperOffset.add(head);
-
-    // Hat styles
-    if (hatStyle === 'cap') {
-      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.44), accentMat);
-      hat.position.y = 1.16;
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.18), accentMat);
-      visor.position.set(0, 1.13, 0.24);
-      upperOffset.add(hat, visor);
-    } else if (hatStyle === 'crown') {
-      const goldMat = new THREE.MeshLambertMaterial({ color: 0xffd54f, emissive: 0x5c3c00, emissiveIntensity: 0.25 });
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), goldMat);
-      band.position.y = 1.17;
-      upperOffset.add(band);
-      for (const sx of [-0.14, 0, 0.14]) {
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), goldMat);
-        tip.position.set(sx, 1.27, 0.14);
-        upperOffset.add(tip);
-      }
-    } else if (hatStyle === 'beanie') {
-      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.44), accentMat);
-      dome.position.y = 1.2;
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bodyMat);
-      pom.position.y = 1.34;
-      upperOffset.add(dome, pom);
-    } else if (hatStyle === 'ears') {
-      const hat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), accentMat);
-      hat.position.y = 1.16;
-      const lEar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.09), accentMat);
-      lEar.position.set(-0.15, 1.28, 0);
-      lEar.rotation.z = 0.18;
-      const rEar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.09), accentMat);
-      rEar.position.set(0.15, 1.28, 0);
-      rEar.rotation.z = -0.18;
-      upperOffset.add(hat, lEar, rEar);
-    }
-
-    // Eyes on +Z front face
-    const eyeGeo = new THREE.BoxGeometry(0.07, 0.08, 0.04);
-    const lEye = new THREE.Mesh(eyeGeo, eyeMat);
-    lEye.position.set(-0.09, 1.0, 0.2);
-    const rEye = new THREE.Mesh(eyeGeo, eyeMat);
-    rEye.position.set(0.09, 1.0, 0.2);
-    upperOffset.add(lEye, rEye);
-
-    // Face accessories / styles
-    if (faceStyle === 'glasses') {
-      const gMat = new THREE.MeshBasicMaterial({ color: 0x37474f });
-      const lFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.03), gMat);
-      lFrame.position.set(-0.095, 1.0, 0.215);
-      const rFrame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.03), gMat);
-      rFrame.position.set(0.095, 1.0, 0.215);
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), gMat);
-      bridge.position.set(0, 1.01, 0.215);
-      upperOffset.add(lFrame, rFrame, bridge);
-    } else if (faceStyle === 'blush') {
-      const blushMat = new THREE.MeshBasicMaterial({ color: 0xff8a80, transparent: true, opacity: 0.75 });
-      const lb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
-      lb.position.set(-0.14, 0.91, 0.2);
-      const rb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
-      rb.position.set(0.14, 0.91, 0.2);
-      upperOffset.add(lb, rb);
-    } else if (faceStyle === 'star') {
-      const starMat = new THREE.MeshBasicMaterial({ color: 0xffca28 });
-      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), starMat);
-      st.position.set(0.13, 0.91, 0.21);
-      upperOffset.add(st);
-    }
-
-    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), eyeMat);
-    smile.position.set(0, 0.89, 0.2);
-    upperOffset.add(smile);
-
-    const legGeo = new THREE.BoxGeometry(0.16, 0.34, 0.18);
-    const leftLeg = new THREE.Mesh(legGeo, accentMat);
-    leftLeg.position.set(-0.11, 0.17, 0);
-    leftLeg.castShadow = true;
-    const rightLeg = new THREE.Mesh(legGeo, accentMat);
-    rightLeg.position.set(0.11, 0.17, 0);
-    rightLeg.castShadow = true;
-    bodyOffset.add(leftLeg, rightLeg);
-
-    const armGeo = new THREE.BoxGeometry(0.13, 0.36, 0.16);
-    const leftArm = new THREE.Mesh(armGeo, bodyMat);
-    leftArm.position.set(-0.31, 0.58, 0);
-    const rightArm = new THREE.Mesh(armGeo, bodyMat);
-    rightArm.position.set(0.31, 0.58, 0);
-
-    // Cute 3D pleated Silk Fan held in right hand while flying
-    const silkFan = new THREE.Group();
-    const handleMat = new THREE.MeshLambertMaterial({ color: 0x8d6e63 });
-    const fanHandle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.03), handleMat);
-    fanHandle.position.set(0, 0.08, 0);
-    silkFan.add(fanHandle);
-    const fanBladeMat = new THREE.MeshLambertMaterial({
-      color: 0xf3e5f5,
-      emissive: 0x7e57c2,
-      emissiveIntensity: 0.2,
-      side: THREE.DoubleSide,
-    });
-    const bladeAngles = [-0.55, -0.28, 0, 0.28, 0.55];
-    for (let i = 0; i < bladeAngles.length; i++) {
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.075, 0.28, i % 2 === 0 ? 0.018 : 0.012),
-        fanBladeMat
-      );
-      const a = bladeAngles[i];
-      blade.position.set(Math.sin(a) * 0.14, 0.18 + Math.cos(a) * 0.08, (i - 2) * 0.008);
-      blade.rotation.z = -a;
-      silkFan.add(blade);
-    }
-    silkFan.position.set(0, -0.18, 0.12);
-    silkFan.rotation.x = 0.5;
-    silkFan.visible = false;
-    rightArm.add(silkFan);
-
-    // Held 5-petal mini flower presented during kneeling spider luring animation
-    const lureBuilt = createMiniFlowerMesh('red');
-    const lureFlower = lureBuilt.group;
-    const lureFlowerPetalMat = lureBuilt.petalMat;
-    const lureFlowerCenterMat = lureBuilt.centerMat;
-    lureFlower.position.set(0, -0.18, 0.14);
-    lureFlower.rotation.x = Math.PI * 0.42;
-    lureFlower.visible = false;
-    rightArm.add(lureFlower);
-
-    // Held permanent Firefly Lamp in hand
-    const heldLamp = new THREE.Group();
-    const lampFrameMat = new THREE.MeshLambertMaterial({ color: 0x5d4037 });
-    const lampGlassMat = new THREE.MeshBasicMaterial({ color: 0xfff59d });
-    const lampCore = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.18), lampGlassMat);
-    const lampCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.24), lampFrameMat);
-    lampCap.position.y = 0.12;
-    const lampBase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.22), lampFrameMat);
-    lampBase.position.y = -0.12;
-    heldLamp.add(lampCore, lampCap, lampBase);
-    heldLamp.position.set(0, -0.22, 0.14);
-    heldLamp.visible = false;
-    rightArm.add(heldLamp);
-
-    // Held temporary glowing mushroom flashlight (25s)
-    const heldMushroom = new THREE.Group();
-    const mStem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.05, 0.18, 6),
-      new THREE.MeshBasicMaterial({ color: 0xe0f2f1 })
-    );
-    const mCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      new THREE.MeshBasicMaterial({ color: 0x64ffda })
-    );
-    mCap.position.y = 0.06;
-    heldMushroom.add(mStem, mCap);
-    heldMushroom.position.set(0, -0.18, 0.14);
-    heldMushroom.visible = false;
-    rightArm.add(heldMushroom);
-
-    upperOffset.add(leftArm, rightArm);
-
-    // Ice halo ring shown only when disconnected & frozen
-    const haloGeo = new THREE.TorusGeometry(0.46, 0.04, 8, 24);
-    haloGeo.rotateX(Math.PI / 2);
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.85 });
-    const frozenHalo = new THREE.Mesh(haloGeo, haloMat);
-    frozenHalo.position.y = 0.08;
-    frozenHalo.visible = false;
-    group.add(frozenHalo);
-
-    this.scene.add(group);
-    return {
-      group,
-      bodyPivot,
-      upperBody,
-      bodyMat,
-      accentMat,
-      skinMat,
-      eyeMat,
-      leftLeg,
-      rightLeg,
-      leftArm,
-      rightArm,
-      silkFan,
-      lureFlower,
-      lureFlowerPetalMat,
-      lureFlowerCenterMat,
-      heldLamp,
-      heldMushroom,
-      frozenHalo,
-      hatStyle,
-      faceStyle,
-      currentOpacity: 1,
-      kneelBlend: 0,
-    };
-  }
-
-  private getWantedFlowerTexture(color: SpiderColor): THREE.CanvasTexture {
-    const cached = this.wantedBubbleTextures.get(color);
-    if (cached) return cached;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, 256, 256);
-
-    const cloudPuffs: [number, number, number][] = [
-      [128, 94, 58],
-      [74, 102, 36],
-      [90, 62, 36],
-      [130, 50, 38],
-      [168, 62, 36],
-      [182, 102, 36],
-      [162, 134, 34],
-      [98, 134, 34],
-    ];
-    const dots: [number, number, number][] = [
-      [116, 178, 14],
-      [106, 206, 9.5],
-      [100, 227, 6],
-    ];
-
-    const tracePuffs = (ox = 0, oy = 0, grow = 0): void => {
-      for (const [cx, cy, r] of cloudPuffs) {
-        ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy, r + grow, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-
-    // Subtle soft drop shadow
-    ctx.fillStyle = 'rgba(35, 50, 70, 0.22)';
-    tracePuffs(3, 5, 4);
-    for (const [dx, dy, dr] of dots) {
-      ctx.beginPath();
-      ctx.arc(dx + 2, dy + 4, dr + 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Outer crisp border pass (no interior seam lines)
-    ctx.fillStyle = '#546e7a';
-    tracePuffs(0, 0, 5.5);
-
-    // Clean bright white thought-cloud fill
-    ctx.fillStyle = '#ffffff';
-    tracePuffs(0, 0, 0);
-
-    // 3 descending trailing thought dots pointing toward spider head
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#546e7a';
-    ctx.lineWidth = 4.5;
-    for (const [dx, dy, dr] of dots) {
-      ctx.beginPath();
-      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // If nocturnal glow spider wants a glow mushroom, draw a glowing mint mushroom instead of flower petals!
-    if (color === 'glow') {
-      ctx.fillStyle = '#e0f2f1';
-      ctx.strokeStyle = '#00897b';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(114, 96, 28, 42, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#64ffda';
-      ctx.strokeStyle = '#00796b';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(128, 96, 36, Math.PI, 0, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#e0fff9';
-      ctx.beginPath();
-      ctx.arc(114, 80, 6, 0, Math.PI * 2);
-      ctx.arc(138, 76, 5, 0, Math.PI * 2);
-      ctx.arc(126, 88, 4, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      // Curved green stem
-      ctx.strokeStyle = '#43a047';
-      ctx.lineWidth = 8;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(128, 92);
-      ctx.quadraticCurveTo(132, 116, 125, 138);
-      ctx.stroke();
-
-      // Two cute flanking green leaves
-      ctx.fillStyle = '#66bb6a';
-      ctx.strokeStyle = '#2e7d32';
-      ctx.lineWidth = 3;
-      ctx.save();
-      ctx.translate(110, 124);
-      ctx.rotate(-0.55);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 14, 7.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(143, 120);
-      ctx.rotate(0.5);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-
-      // 5 plump rounded flower petals in the spider's wanted color
-      const strokeByColor: Record<SpiderColor, string> = {
-        red: '#b71c1c',
-        yellow: '#d89000',
-        blue: '#1565c0',
-        purple: '#6a1b9a',
-        glow: '#00897b',
-      };
-      ctx.fillStyle = SPIDER_COLOR_HEX[color];
-      ctx.strokeStyle = strokeByColor[color];
-      ctx.lineWidth = 3.5;
-      for (let i = 0; i < 5; i++) {
-        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-        const px = 128 + Math.cos(a) * 20;
-        const py = 86 + Math.sin(a) * 20;
-        ctx.beginPath();
-        ctx.arc(px, py, 16.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Inner petal fill pass to keep petal center crisp without crossing strokes
-      ctx.fillStyle = SPIDER_COLOR_HEX[color];
-      for (let i = 0; i < 5; i++) {
-        const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
-        const px = 128 + Math.cos(a) * 20;
-        const py = 86 + Math.sin(a) * 20;
-        ctx.beginPath();
-        ctx.arc(px, py, 14.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Sunny flower center with warm outline & tiny white shine dot
-      ctx.fillStyle = color === 'yellow' ? '#ff8f00' : '#ffeb3b';
-      ctx.strokeStyle = color === 'yellow' ? '#e65100' : '#f9a825';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(128, 86, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      ctx.beginPath();
-      ctx.arc(124, 82, 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    this.wantedBubbleTextures.set(color, tex);
-    return tex;
-  }
-
-  private createWantedFlowerBubble(color: SpiderColor): THREE.Sprite {
-    const mat = new THREE.SpriteMaterial({
-      map: this.getWantedFlowerTexture(color),
-      transparent: true,
-      depthWrite: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.renderOrder = 25;
-    sprite.center.set(0.5, 0.05);
-    return sprite;
+    this.ghost.setGhost(pos, valid, timeSec, shape, rotation, tintHex);
   }
 
   showSpiderWantedFlower(spiderId: string, color: SpiderColor): void {
@@ -751,84 +210,6 @@ export class EntitiesRenderer {
       startSec: this.lastTimeSec,
       untilSec: this.lastTimeSec + 3.8,
     });
-  }
-
-  private getGrumpyBubbleTexture(): THREE.CanvasTexture {
-    if (this.grumpyBubbleTexture) return this.grumpyBubbleTexture;
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, 256, 256);
-
-    const cloudPuffs: [number, number, number][] = [
-      [128, 94, 58],
-      [74, 102, 36],
-      [90, 62, 36],
-      [130, 50, 38],
-      [168, 62, 36],
-      [182, 102, 36],
-      [162, 134, 34],
-      [98, 134, 34],
-    ];
-    const dots: [number, number, number][] = [
-      [116, 178, 14],
-      [106, 206, 9.5],
-      [100, 227, 6],
-    ];
-    const tracePuffs = (ox = 0, oy = 0, grow = 0): void => {
-      for (const [cx, cy, r] of cloudPuffs) {
-        ctx.beginPath();
-        ctx.arc(cx + ox, cy + oy, r + grow, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-    ctx.fillStyle = 'rgba(35, 50, 70, 0.22)';
-    tracePuffs(3, 5, 4);
-    ctx.fillStyle = '#546e7a';
-    tracePuffs(0, 0, 5.5);
-    ctx.fillStyle = '#fff3e0';
-    tracePuffs(0, 0, 0);
-    ctx.fillStyle = '#fff3e0';
-    ctx.strokeStyle = '#546e7a';
-    ctx.lineWidth = 4.5;
-    for (const [dx, dy, dr] of dots) {
-      ctx.beginPath();
-      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // Sleepy / grumpy face inside thought bubble (no text!)
-    ctx.strokeStyle = '#4e342e';
-    ctx.lineWidth = 6.5;
-    ctx.lineCap = 'round';
-    // Furrowed brows / closed tired eyes
-    ctx.beginPath();
-    ctx.moveTo(92, 82);
-    ctx.lineTo(114, 92);
-    ctx.moveTo(164, 82);
-    ctx.lineTo(142, 92);
-    ctx.stroke();
-    // Grumpy frown
-    ctx.beginPath();
-    ctx.arc(128, 128, 20, Math.PI * 1.18, Math.PI * 1.82);
-    ctx.stroke();
-    // Tiny sleepy moon/zzz accent
-    ctx.fillStyle = '#ff7043';
-    ctx.beginPath();
-    ctx.arc(162, 58, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff3e0';
-    ctx.beginPath();
-    ctx.arc(166, 55, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-    this.grumpyBubbleTexture = tex;
-    return tex;
   }
 
   showSpiderGrumpy(spiderId: string): void {
@@ -1223,7 +604,7 @@ export class EntitiesRenderer {
       const desiredFace: FaceStyle = p.look.faceStyle ?? 'smile';
       if (!rig || rig.hatStyle !== desiredHat || rig.faceStyle !== desiredFace) {
         if (rig) this.scene.remove(rig.group);
-        rig = this.createPlayerRig(p);
+        rig = createPlayerRig(this.scene, p);
         rig.group.position.set(p.x, p.y, p.z);
         this.players.set(p.id, rig);
       } else {
@@ -1837,7 +1218,7 @@ export class EntitiesRenderer {
             this.scene.remove(rig.wantedBubble);
             rig.wantedBubble.material.dispose();
           }
-          rig.wantedBubble = this.createWantedFlowerBubble(wanted.color);
+          rig.wantedBubble = this.bubbles.createWantedFlowerBubble(wanted.color);
           rig.wantedBubbleColor = wanted.color;
           this.scene.add(rig.wantedBubble);
         }
@@ -1870,14 +1251,7 @@ export class EntitiesRenderer {
       const grumpy = !isPersonal ? this.grumpyTimers.get(sp.id) : undefined;
       if (grumpy && grumpy.untilSec > timeSec) {
         if (!rig.grumpyBubble) {
-          const mat = new THREE.SpriteMaterial({
-            map: this.getGrumpyBubbleTexture(),
-            transparent: true,
-            depthWrite: false,
-          });
-          rig.grumpyBubble = new THREE.Sprite(mat);
-          rig.grumpyBubble.renderOrder = 26;
-          rig.grumpyBubble.center.set(0.5, 0.05);
+          rig.grumpyBubble = this.bubbles.createGrumpyBubble();
           this.scene.add(rig.grumpyBubble);
         }
         const remaining = Math.max(0, grumpy.untilSec - timeSec);
