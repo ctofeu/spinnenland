@@ -78,8 +78,6 @@ const da: TranslationDict = {
     callSpiderHave: 'Kald på din edderkop (klik i 3D for ordrer)',
     muteOff: 'Slå lyd fra',
     muteOn: 'Slå lyd til',
-    musicMuteOff: 'Slå musik og vand fra',
-    musicMuteOn: 'Slå musik og vand til',
     saveWorld: 'Gem verden (.spinnenland.json)',
     loadWorld: 'Indlæs verden (.spinnenland.json)',
     inviteLocal: 'Inviter venner (åbn browserrum med QR-kode)',

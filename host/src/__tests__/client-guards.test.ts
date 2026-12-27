@@ -29,11 +29,9 @@ describe('Client resilience & HUD asset guards', () => {
     }
   });
 
-  it('provides valid sound & music icons and accepts legacy saves with silkBalls', () => {
+  it('provides valid sound icons and accepts legacy saves with silkBalls', () => {
     expect(ICONS.soundOn).toContain('<svg');
     expect(ICONS.soundOff).toContain('<svg');
-    expect(ICONS.musicOn).toContain('<svg');
-    expect(ICONS.musicOff).toContain('<svg');
 
     const sim = new WorldSimulation(404, { sizeChunks: 3 });
     const legacyJson = JSON.stringify({ ...sim.exportSave(), silkBalls: [] });

@@ -78,8 +78,6 @@ const pl: TranslationDict = {
     callSpiderHave: 'Zawołaj swojego pająka (kliknij w 3D dla poleceń)',
     muteOff: 'Wycisz dźwięk',
     muteOn: 'Włącz dźwięk',
-    musicMuteOff: 'Wycisz muzykę i wodę',
-    musicMuteOn: 'Włącz muzykę i wodę',
     saveWorld: 'Zapisz świat (.spinnenland.json)',
     loadWorld: 'Wczytaj świat (.spinnenland.json)',
     inviteLocal: 'Zaproś znajomych (otwórz pokój w przeglądarce z QR)',

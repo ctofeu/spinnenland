@@ -78,8 +78,6 @@ const lt: TranslationDict = {
     callSpiderHave: 'Pašauk savo vorą (paspausk 3D komandoms)',
     muteOff: 'Išjungti garsą',
     muteOn: 'Įjungti garsą',
-    musicMuteOff: 'Nutildyti muziką ir vandenį',
-    musicMuteOn: 'Įjungti muziką ir vandenį',
     saveWorld: 'Išsaugoti pasaulį (.spinnenland.json)',
     loadWorld: 'Įkelti pasaulį (.spinnenland.json)',
     inviteLocal: 'Pakviesti draugų (naršyklės kambarys su QR kodu)',

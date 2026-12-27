@@ -608,7 +608,7 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
 
     let sawSerenade = false;
     let sawFloating = false;
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 380; i++) {
       sim.tick(100);
       if (sim.nightBalloon?.phase === 'serenade') {
         sawSerenade = true;

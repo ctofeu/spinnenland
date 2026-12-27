@@ -78,8 +78,6 @@ const nb: TranslationDict = {
     callSpiderHave: 'Kall inn edderkoppen (klikk i 3D for oppgaver)',
     muteOff: 'Demp lyd',
     muteOn: 'Slå på lyd',
-    musicMuteOff: 'Demp musikk og vann',
-    musicMuteOn: 'Slå på musikk og vann',
     saveWorld: 'Lagre verden (.spinnenland.json)',
     loadWorld: 'Last verden (.spinnenland.json)',
     inviteLocal: 'Inviter venner (åpne nettleserrom med QR-kode)',

@@ -176,23 +176,31 @@ export function createSpiderHatMesh(hat: SpiderHat): THREE.Group {
     pom.position.set(0, 0.75, -0.1);
     g.add(cuff, cone, pom);
   } else if (hat === 'droplet') {
-    // Shimmering cyan water-droplet crown with tiny golden tiara circlet
-    const dropMat = new THREE.MeshLambertMaterial({
-      color: 0x29b6f6,
-      emissive: 0x0277bd,
-      emissiveIntensity: 0.32,
-    });
-    const tiara = new THREE.Mesh(
-      new THREE.TorusGeometry(0.17, 0.025, 6, 14),
-      new THREE.MeshLambertMaterial({ color: 0xffd54f })
-    );
-    tiara.rotation.x = Math.PI / 2;
-    tiara.position.set(0, 0.42, 0.18);
-    const drop = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.32, 8), dropMat);
-    drop.position.set(0, 0.6, 0.18);
-    const base = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), dropMat);
-    base.position.set(0, 0.48, 0.18);
-    g.add(tiara, drop, base);
+    // Wide, low stone fountain basin with cyan water pool & 3 arched spraying water jets (distinct from tall nightcap!)
+    const basinMat = new THREE.MeshLambertMaterial({ color: 0x90a4ae });
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6 });
+    const sprayMat = new THREE.MeshBasicMaterial({ color: 0x80deea });
+    const foamMat = new THREE.MeshBasicMaterial({ color: 0xe0f7fa });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.08, 12), basinMat);
+    basin.position.set(0, 0.43, 0.17);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 12), waterMat);
+    pool.position.set(0, 0.47, 0.17);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 6, 14), basinMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(0, 0.47, 0.17);
+    g.add(basin, pool, rim);
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3 + 0.3;
+      const jetGroup = new THREE.Group();
+      jetGroup.position.set(0, 0.48, 0.17);
+      jetGroup.rotation.y = a;
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 6, 12, Math.PI), sprayMat);
+      arc.position.set(0.11, 0.01, 0);
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.038, 7, 6), foamMat);
+      drop.position.set(0.22, 0.01, 0);
+      jetGroup.add(arc, drop);
+      g.add(jetGroup);
+    }
   } else if (hat === 'glow_halo') {
     // Soft glowing teal firefly halo with golden star
     const haloMat = new THREE.MeshBasicMaterial({ color: 0xa7ffeb, transparent: true, opacity: 0.9 });

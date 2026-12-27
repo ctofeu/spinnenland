@@ -67,8 +67,7 @@ export interface HudCallbacks {
   onCommandSpiderWork(): void;
   onSetSpiderLoop(loop: boolean): void;
   onReleaseSpider(): void;
-  onToggleSfxMute(): void;
-  onToggleAmbientMute(): void;
+  onToggleMute(): void;
   onToggleFullscreen(): void;
   onCraft(recipeId: RecipeId): void;
   onExportSave(): void;
@@ -111,8 +110,7 @@ export interface HudRenderState {
   spiderWorkProgress?: number;
   spiderLoopWork?: boolean;
   hasSilkFan: boolean;
-  sfxMuted: boolean;
-  ambientMuted: boolean;
+  muted: boolean;
   isFullscreen: boolean;
   sessionMode: 'local' | 'lan' | 'p2p-host' | 'p2p-client';
   sessionConnected: boolean;
@@ -146,7 +144,6 @@ export class HudUI {
   private spiderBtn!: HTMLButtonElement;
   private spiderBadge!: HTMLSpanElement;
   private muteBtn!: HTMLButtonElement;
-  private musicBtn!: HTMLButtonElement;
   private fullscreenBtn!: HTMLButtonElement;
   private qrBtn!: HTMLButtonElement;
   private cleanupBtn!: HTMLButtonElement;
@@ -358,10 +355,8 @@ export class HudUI {
     const topRight = document.createElement('div');
     topRight.className = 'hud-group';
 
-    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleSfxMute(), '');
+    this.muteBtn = this.makeBtn(ICONS.soundOn, () => this.cb.onToggleMute(), '');
     this.bindTooltip(this.muteBtn, () => t('muteOff'));
-    this.musicBtn = this.makeBtn(ICONS.musicOn, () => this.cb.onToggleAmbientMute(), '');
-    this.bindTooltip(this.musicBtn, () => t('musicMuteOff'));
     const saveBtn = this.makeBtn(ICONS.save, () => this.cb.onExportSave(), '');
     this.bindTooltip(saveBtn, () => t('saveWorld'));
 
@@ -434,7 +429,7 @@ export class HudUI {
     this.bedtimeBadgeCount.className = 'count-badge';
     this.bedtimeBadgeBtn.appendChild(this.bedtimeBadgeCount);
 
-    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.musicBtn, this.fullscreenBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
+    topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.fullscreenBtn, saveBtn, loadBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
     topRow.append(topLeft, topRight);
 
     // Chasm edge jump indicator (double-click icon)
@@ -1217,11 +1212,9 @@ export class HudUI {
       );
     }
 
-    // Mute (SFX & Music+Water) & Fullscreen
-    this.muteBtn.innerHTML = state.sfxMuted ? ICONS.soundOff : ICONS.soundOn;
-    this.setTooltip(this.muteBtn, state.sfxMuted ? t('muteOn') : t('muteOff'));
-    this.musicBtn.innerHTML = state.ambientMuted ? ICONS.musicOff : ICONS.musicOn;
-    this.setTooltip(this.musicBtn, state.ambientMuted ? t('musicMuteOn') : t('musicMuteOff'));
+    // Mute & Fullscreen
+    this.muteBtn.innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
+    this.setTooltip(this.muteBtn, state.muted ? t('muteOn') : t('muteOff'));
     this.fullscreenBtn.innerHTML = state.isFullscreen ? ICONS.fullscreenExit : ICONS.fullscreenEnter;
     this.fullscreenBtn.classList.toggle('active', state.isFullscreen);
     this.setTooltip(

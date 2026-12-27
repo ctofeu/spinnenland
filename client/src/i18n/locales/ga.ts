@@ -78,8 +78,6 @@ const ga: TranslationDict = {
     callSpiderHave: 'Glaoigh ar do dhamhán alla (clic i 3D d’orduithe)',
     muteOff: 'Balbhaigh fuaim',
     muteOn: 'Cuir fuaim ar siúl',
-    musicMuteOff: 'Balbhaigh ceol agus uisce',
-    musicMuteOn: 'Cuir ceol agus uisce ar siúl',
     saveWorld: 'Sábháil an domhan (.spinnenland.json)',
     loadWorld: 'Lódáil an domhan (.spinnenland.json)',
     inviteLocal: 'Tabhair cuireadh do chairde (seomra brabhsálaí le QR)',

@@ -78,8 +78,6 @@ const uk: TranslationDict = {
     callSpiderHave: 'Покликати павука (клік у 3D для команд)',
     muteOff: 'Вимкнути звук',
     muteOn: 'Увімкнути звук',
-    musicMuteOff: 'Вимкнути музику і воду',
-    musicMuteOn: 'Увімкнути музику і воду',
     saveWorld: 'Зберегти світ (.spinnenland.json)',
     loadWorld: 'Завантажити світ (.spinnenland.json)',
     inviteLocal: 'Запросити друзів (кімната в браузері з QR)',

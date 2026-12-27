@@ -78,8 +78,6 @@ const sv: TranslationDict = {
     callSpiderHave: 'Kalla hit din spindel (klicka i 3D för kommandon)',
     muteOff: 'Stäng av ljud',
     muteOn: 'Slå på ljud',
-    musicMuteOff: 'Stäng av musik och vatten',
-    musicMuteOn: 'Slå på musik och vatten',
     saveWorld: 'Spara värld (.spinnenland.json)',
     loadWorld: 'Ladda värld (.spinnenland.json)',
     inviteLocal: 'Bjud in vänner (öppna webbläsarrum med QR-kod)',

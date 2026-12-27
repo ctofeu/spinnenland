@@ -793,8 +793,8 @@ export function updateWorldSpider(
           spider.rappelAnchor = null;
         }
       } else if (nb.phase === 'serenade') {
-        // One joyful full circle lap around the balloon playing together before sleep!
-        const lapAngle = angle + nb.progress * Math.PI * 2;
+        // Two joyful full dance laps around the balloon playing together before sleep!
+        const lapAngle = angle + nb.progress * Math.PI * 4;
         const rx = nb.x + Math.cos(lapAngle) * 1.85;
         const rz = nb.z + Math.sin(lapAngle) * 1.85;
         spider.x += (rx - spider.x) * Math.min(1, dtSec * 7);

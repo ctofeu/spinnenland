@@ -78,8 +78,6 @@ const hi: TranslationDict = {
     callSpiderHave: 'अपनी मकड़ी बुलाएँ (आदेश के लिए 3D में क्लिक करें)',
     muteOff: 'आवाज़ बंद करें',
     muteOn: 'आवाज़ चालू करें',
-    musicMuteOff: 'संगीत और पानी बंद करें',
-    musicMuteOn: 'संगीत और पानी चालू करें',
     saveWorld: 'दुनिया सहेजें (.spinnenland.json)',
     loadWorld: 'दुनिया लोड करें (.spinnenland.json)',
     inviteLocal: 'दोस्तों को बुलाएँ (QR कोड वाला रूम खोलें)',

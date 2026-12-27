@@ -78,8 +78,6 @@ const bg: TranslationDict = {
     callSpiderHave: 'Извикай паяка си (кликни в 3D за задачи)',
     muteOff: 'Изключи звука',
     muteOn: 'Включи звука',
-    musicMuteOff: 'Изключване на музика и вода',
-    musicMuteOn: 'Включване на музика и вода',
     saveWorld: 'Запази света (.spinnenland.json)',
     loadWorld: 'Зареди света (.spinnenland.json)',
     inviteLocal: 'Покани приятели (стая в браузъра с QR код)',

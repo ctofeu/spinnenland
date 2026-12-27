@@ -31,13 +31,14 @@ interface SpiderVoiceState {
   noteIdx: number;
   phraseLeft: number;
   restSteps: number;
+  lastFreq?: number;
 }
 
 // Shared F-major pentatonic registers so nearby spiders always harmonize gently
 const SPIDER_SCALES: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
-  yellow: [523.25, 587.33, 698.46, 783.99, 880.0], // C5–A5 airy flute-like soprano
-  red: [349.23, 392.0, 440.0, 523.25, 587.33],     // F4–D5 warm woody marimba/cello alto
-  blue: [174.61, 196.0, 220.0, 261.63, 293.66],    // F3–D4 deep velvet horn/bass
+  yellow: [523.25, 587.33, 698.46, 783.99, 880.0], // C5–A5 delicate kalimba/glockenspiel soprano
+  red: [349.23, 392.0, 440.0, 523.25, 587.33],     // F4–D5 warm wooden marimba/plucked alto
+  blue: [174.61, 196.0, 220.0, 261.63, 293.66],    // F3–D4 velvet bowed cello/vocal humming bass
 };
 
 const GROOVE_STEP_SEC = 0.357; // ~84 BPM shared 8th-note grid
@@ -51,15 +52,10 @@ export class SoundFX {
   private spiderGridAccumSec = 0;
   private globalBeatStep = 0;
   private spiderVoices = new Map<string, SpiderVoiceState>();
-  sfxMuted = false;
-  ambientMuted = false;
-
-  get muted(): boolean {
-    return this.sfxMuted && this.ambientMuted;
-  }
+  muted = false;
 
   unlock(): void {
-    if (this.sfxMuted && this.ambientMuted) return;
+    if (this.muted) return;
     if (!this.ctx && typeof AudioContext !== 'undefined') {
       this.ctx = new AudioContext();
     }
@@ -69,15 +65,8 @@ export class SoundFX {
     this.ensureAmbientNodes();
   }
 
-  setSfxMuted(muted: boolean): void {
-    this.sfxMuted = muted;
-    if (!muted) {
-      this.unlock();
-    }
-  }
-
-  setAmbientMuted(muted: boolean): void {
-    this.ambientMuted = muted;
+  setMuted(muted: boolean): void {
+    this.muted = muted;
     if (muted && this.fountainGain && this.ctx) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
     } else if (!muted) {
@@ -130,15 +119,8 @@ export class SoundFX {
     this.fountainGain = gain;
   }
 
-  private tone(
-    freq: number,
-    endFreq: number,
-    dur: number,
-    type: OscillatorType,
-    gainVal = 0.08,
-    channel: 'sfx' | 'ambient' = 'sfx'
-  ): void {
-    if ((channel === 'sfx' ? this.sfxMuted : this.ambientMuted) || !this.ctx || gainVal <= 0.001) return;
+  private tone(freq: number, endFreq: number, dur: number, type: OscillatorType, gainVal = 0.08): void {
+    if (this.muted || !this.ctx || gainVal <= 0.001) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -158,10 +140,9 @@ export class SoundFX {
     filterFreq: number,
     filterQ: number,
     filterType: BiquadFilterType,
-    gainVal: number,
-    channel: 'sfx' | 'ambient' = 'sfx'
+    gainVal: number
   ): void {
-    if ((channel === 'sfx' ? this.sfxMuted : this.ambientMuted) || !this.ctx || gainVal <= 0.001) return;
+    if (this.muted || !this.ctx || gainVal <= 0.001) return;
     const buf = this.ensureNoiseBuffer();
     if (!buf) return;
     const now = this.ctx.currentTime;
@@ -185,7 +166,7 @@ export class SoundFX {
   }
 
   playBlockSound(kind: 'mine' | 'place', block: BlockType, volume = 1): void {
-    if (volume <= 0.02 || this.sfxMuted || !this.ctx) return;
+    if (volume <= 0.02 || this.muted || !this.ctx) return;
     const v = Math.max(0, Math.min(1, volume));
     const isPlace = kind === 'place';
 
@@ -240,7 +221,7 @@ export class SoundFX {
     this.ensureAmbientNodes();
     if (!this.fountainGain || !this.fountainFilter) return;
 
-    if (this.ambientMuted || !listenerPos || fountains.length === 0) {
+    if (this.muted || !listenerPos || fountains.length === 0) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.16);
       return;
     }
@@ -269,7 +250,7 @@ export class SoundFX {
       if (this.nextDropCooldownSec <= 0) {
         this.nextDropCooldownSec = 0.25 + Math.random() * 0.3;
         const fStart = 580 + Math.random() * 400;
-        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel), 'ambient');
+        this.tone(fStart, fStart * 1.28, 0.065, 'sine', Math.min(0.02, 0.018 * bestLevel));
       }
     }
   }
@@ -278,117 +259,195 @@ export class SoundFX {
     freq: number,
     durSec: number,
     timbre: 'yellow' | 'red' | 'blue',
-    gainVal: number
+    gainVal: number,
+    prevFreq?: number
   ): void {
-    if (this.ambientMuted || !this.ctx || gainVal <= 0.0008) return;
+    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
     const now = this.ctx.currentTime;
 
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    const mix2 = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
-    const env = this.ctx.createGain();
-
-    filter.type = 'lowpass';
     if (timbre === 'yellow') {
-      // Airy wooden flute / bell-hum
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, now);
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(freq * 2, now);
-      mix2.gain.value = 0.11;
-      filter.frequency.value = 1350;
-      filter.Q.value = 0.7;
-      lfo.frequency.value = 4.8;
-      lfoGain.gain.value = freq * 0.006;
-      this.noiseBurst(0.028, 1900, 1.8, 'bandpass', gainVal * 0.18, 'ambient');
-    } else if (timbre === 'red') {
-      // Warm woody marimba / cello-alto
-      osc1.type = 'triangle';
-      osc1.frequency.setValueAtTime(freq, now);
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(freq, now);
-      mix2.gain.value = 0.45;
-      filter.frequency.value = 640;
-      filter.Q.value = 1.6;
-      lfo.frequency.value = 3.9;
-      lfoGain.gain.value = freq * 0.0045;
-    } else {
-      // Deep velvet muted horn / bass
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, now);
-      osc2.type = 'sawtooth';
-      osc2.frequency.setValueAtTime(freq, now);
-      mix2.gain.value = 0.1;
-      filter.frequency.value = 320;
-      filter.Q.value = 0.9;
-      lfo.frequency.value = 2.8;
-      lfoGain.gain.value = freq * 0.0035;
+      // Delicate Kalimba / Wooden Glockenspiel: crisp soft attack + fast-decaying harmonic shimmer
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 3600;
+      filter.Q.value = 0.6;
+      filter.connect(this.ctx.destination);
+
+      const partials: { mult: number; amp: number; decayRatio: number }[] = [
+        { mult: 1, amp: 1.0, decayRatio: 1.0 },
+        { mult: 2, amp: 0.36, decayRatio: 0.45 },
+        { mult: 3, amp: 0.14, decayRatio: 0.28 },
+      ];
+      for (const p of partials) {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        const pDur = Math.max(0.08, durSec * p.decayRatio);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * p.mult, now);
+        env.gain.setValueAtTime(0.0001, now);
+        env.gain.linearRampToValueAtTime(gainVal * p.amp, now + 0.008);
+        env.gain.exponentialRampToValueAtTime(0.0001, now + pDur + 0.08);
+        osc.connect(env);
+        env.connect(filter);
+        osc.start(now);
+        osc.stop(now + pDur + 0.1);
+      }
+      return;
     }
 
+    if (timbre === 'red') {
+      // Warm Wooden Marimba / Plucked Harp: soft mallet click + dynamic filter sweep + natural decay
+      this.noiseBurst(0.014, 1150, 2.2, 'bandpass', gainVal * 0.45);
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const mix2 = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      const env = this.ctx.createGain();
+
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.type = 'square';
+      osc2.frequency.setValueAtTime(freq, now);
+      mix2.gain.value = 0.22;
+
+      filter.type = 'lowpass';
+      filter.Q.value = 1.4;
+      filter.frequency.setValueAtTime(1900, now);
+      filter.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+
+      const attack = 0.006;
+      const tail = Math.max(0.16, durSec * 0.92);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(gainVal, now + attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + tail + 0.04);
+
+      osc1.connect(filter);
+      osc2.connect(mix2);
+      mix2.connect(filter);
+      filter.connect(env);
+      env.connect(this.ctx.destination);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + tail + 0.06);
+      osc2.stop(now + tail + 0.06);
+      return;
+    }
+
+    // Blue: Velvet Bowed Cello / Vocal Humming ("Mmm/Ooo") with portamento & parallel formant filters
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const mix2 = this.ctx.createGain();
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    const form1 = this.ctx.createBiquadFilter();
+    const form1Gain = this.ctx.createGain();
+    const form2 = this.ctx.createBiquadFilter();
+    const form2Gain = this.ctx.createGain();
+    const env = this.ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc2.type = 'triangle';
+    sub.type = 'sine';
+    const startFreq = prevFreq && prevFreq > 40 ? prevFreq : freq;
+    osc1.frequency.setValueAtTime(startFreq, now);
+    osc2.frequency.setValueAtTime(startFreq, now);
+    sub.frequency.setValueAtTime(startFreq, now);
+    if (startFreq !== freq) {
+      osc1.frequency.exponentialRampToValueAtTime(freq, now + 0.075);
+      osc2.frequency.exponentialRampToValueAtTime(freq, now + 0.075);
+      sub.frequency.exponentialRampToValueAtTime(freq, now + 0.075);
+    }
+
+    mix2.gain.value = 0.82;
+    subGain.gain.value = 0.35;
+
     lfo.type = 'sine';
+    lfo.frequency.value = 3.2;
+    lfoGain.gain.value = freq * 0.008;
     lfo.connect(lfoGain);
     lfoGain.connect(osc1.frequency);
+    lfoGain.connect(osc2.frequency);
 
-    const attack = timbre === 'red' ? Math.min(0.035, durSec * 0.18) : Math.min(0.095, durSec * 0.24);
-    const release = Math.min(0.24, durSec * 0.44);
+    form1.type = 'bandpass';
+    form1.frequency.value = 360;
+    form1.Q.value = 3.0;
+    form1Gain.gain.value = 0.9;
+
+    form2.type = 'bandpass';
+    form2.frequency.value = 780;
+    form2.Q.value = 3.8;
+    form2Gain.gain.value = 0.55;
+
+    const attack = Math.min(0.14, durSec * 0.32);
+    const release = Math.min(0.22, durSec * 0.42);
     env.gain.setValueAtTime(0.0001, now);
     env.gain.linearRampToValueAtTime(gainVal, now + attack);
-    env.gain.setValueAtTime(gainVal * 0.84, Math.max(now + attack, now + durSec - release));
-    env.gain.exponentialRampToValueAtTime(0.0001, now + durSec + 0.03);
+    env.gain.setValueAtTime(gainVal * 0.86, Math.max(now + attack, now + durSec - release));
+    env.gain.exponentialRampToValueAtTime(0.0001, now + durSec + 0.05);
 
-    osc1.connect(filter);
+    osc1.connect(form1);
+    osc1.connect(form2);
     osc2.connect(mix2);
-    mix2.connect(filter);
-    filter.connect(env);
+    mix2.connect(form1);
+    mix2.connect(form2);
+    form1.connect(form1Gain);
+    form2.connect(form2Gain);
+    form1Gain.connect(env);
+    form2Gain.connect(env);
+    sub.connect(subGain);
+    subGain.connect(env);
     env.connect(this.ctx.destination);
 
     osc1.start(now);
     osc2.start(now);
+    sub.start(now);
     lfo.start(now);
-    osc1.stop(now + durSec + 0.05);
-    osc2.stop(now + durSec + 0.05);
-    lfo.stop(now + durSec + 0.05);
+    osc1.stop(now + durSec + 0.07);
+    osc2.stop(now + durSec + 0.07);
+    sub.stop(now + durSec + 0.07);
+    lfo.stop(now + durSec + 0.07);
   }
 
   private beatboxHit(kind: 'kick' | 'hat' | 'pop' | 'bup', gainVal: number): void {
-    if (this.ambientMuted || !this.ctx || gainVal <= 0.0008) return;
+    if (this.muted || !this.ctx || gainVal <= 0.0008) return;
     if (kind === 'kick') {
-      // Soft muted mouth-kick ("bm")
+      // Cozy deep mouth-kick ("bm")
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(125, now);
+      osc.frequency.setValueAtTime(145, now);
       osc.frequency.exponentialRampToValueAtTime(48, now + 0.095);
       filter.type = 'lowpass';
-      filter.frequency.value = 220;
-      gain.gain.setValueAtTime(gainVal * 1.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      filter.frequency.value = 260;
+      gain.gain.setValueAtTime(gainVal * 1.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.115);
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(this.ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.12);
+      osc.stop(now + 0.125);
     } else if (kind === 'hat') {
-      // Quiet airy mouth brush ("ts")
-      this.noiseBurst(0.045, 4800, 1.4, 'highpass', gainVal * 0.42, 'ambient');
+      // Crisp airy mouth brush ("ts")
+      this.noiseBurst(0.042, 5200, 1.4, 'highpass', gainVal * 0.55);
     } else if (kind === 'bup') {
-      // Warm short vocal bass-pop ("bup" in F-major tonic/fifth)
+      // Warm vocal bass-pop ("bup" in F-major tonic/fifth)
       const freq = Math.random() < 0.65 ? 174.61 : 261.63;
-      this.tone(freq * 1.18, freq * 0.96, 0.11, 'sine', gainVal * 0.72, 'ambient');
+      this.tone(freq * 1.2, freq * 0.96, 0.115, 'sine', gainVal * 0.85);
     } else {
-      // Gentle tongue pop ("pk")
-      this.noiseBurst(0.032, 1250, 3.6, 'bandpass', gainVal * 0.65, 'ambient');
+      // Woody tongue-click ("tk/pk")
+      this.noiseBurst(0.028, 1450, 4.0, 'bandpass', gainVal * 0.9);
+      this.tone(420, 280, 0.045, 'triangle', gainVal * 0.48);
     }
   }
 
   /** Soft, soothing nocturnal purring-coo paired with a delicate cricket micro-chirp ("gurrendes Zirpen"). */
   private glowCooChirp(gainVal: number): void {
-    if (this.ambientMuted || !this.ctx || gainVal <= 0.0005) return;
+    if (this.muted || !this.ctx || gainVal <= 0.0005) return;
     const now = this.ctx.currentTime;
 
     // 1. Warm muted purring coo (gentle descending sine with 19 Hz purr flutter)
@@ -491,7 +550,7 @@ export class SoundFX {
     spiders: AmbientSpiderInfo[],
     dtSec: number
   ): void {
-    if (!this.ctx || this.ctx.state !== 'running' || this.ambientMuted || !listenerPos) return;
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted || !listenerPos) return;
     if (spiders.length === 0) return;
 
     this.spiderGridAccumSec += Math.min(0.25, dtSec);
@@ -575,7 +634,7 @@ export class SoundFX {
         if (hit && !isDownbeat && Math.random() < (ensemble ? 0.12 : 0.22)) hit = null;
         else if (!hit && Math.random() < (ensemble ? 0.18 : 0.1)) hit = 'hat';
         if (hit) {
-          this.beatboxHit(hit, Math.min(0.028, 0.028 * vol));
+          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol));
         }
         st.phraseLeft--;
         if (st.phraseLeft <= 0) {
@@ -585,14 +644,16 @@ export class SoundFX {
       }
 
       const scale = SPIDER_SCALES[color];
-      const baseGain = color === 'yellow' ? 0.017 : color === 'red' ? 0.02 : 0.025;
+      const baseGain = color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032;
 
       if (style === 'drone') {
         // Single calm sustained tone (4–7 steps) anchored on tonic/fifth/third
         const dronePool = [0, 2, 0, 3, 2, 1];
         st.noteIdx = isDownbeat ? (Math.random() < 0.65 ? 0 : 2) : dronePool[Math.floor(Math.random() * dronePool.length)];
         const durSteps = 4 + Math.floor(Math.random() * 4);
-        this.humNote(scale[st.noteIdx], durSteps * GROOVE_STEP_SEC * 0.96, color, Math.min(baseGain, baseGain * vol));
+        const f = scale[st.noteIdx];
+        this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.96, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+        st.lastFreq = f;
         st.phraseLeft = 0;
         st.restSteps = durSteps - 1 + (ensemble ? 2 : 5 + Math.floor(Math.random() * 6));
         continue;
@@ -607,7 +668,9 @@ export class SoundFX {
         if (hitMask[barStep]) {
           if (barStep === 0) st.noteIdx = color === 'blue' ? 0 : Math.random() < 0.6 ? 0 : 2;
           else st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (barStep % 2 === 0 ? 1 : -1)));
-          this.humNote(scale[st.noteIdx], GROOVE_STEP_SEC * 0.62, color, Math.min(baseGain, baseGain * vol));
+          const f = scale[st.noteIdx];
+          this.humNote(f, GROOVE_STEP_SEC * 0.62, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+          st.lastFreq = f;
         }
         st.phraseLeft--;
         if (st.phraseLeft <= 0) {
@@ -632,7 +695,9 @@ export class SoundFX {
       }
       const isBass = color === 'blue';
       const durSteps = isBass ? 2 + Math.floor(Math.random() * 2) : st.phraseLeft === 1 ? 2 : 1;
-      this.humNote(scale[st.noteIdx], durSteps * GROOVE_STEP_SEC * 0.94, color, Math.min(baseGain, baseGain * vol));
+      const f = scale[st.noteIdx];
+      this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.94, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
+      st.lastFreq = f;
       st.phraseLeft--;
       if (st.phraseLeft <= 0) {
         st.restSteps = ensemble ? 2 + Math.floor(Math.random() * 2) : (isBass ? 7 : 5) + Math.floor(Math.random() * 9);

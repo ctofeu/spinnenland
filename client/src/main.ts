@@ -327,12 +327,8 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({ type: 'releaseSpider' });
       sound.playSpider();
     },
-    onToggleSfxMute() {
-      sound.setSfxMuted(!sound.sfxMuted);
-      syncHud();
-    },
-    onToggleAmbientMute() {
-      sound.setAmbientMuted(!sound.ambientMuted);
+    onToggleMute() {
+      sound.setMuted(!sound.muted);
       syncHud();
     },
     onToggleFullscreen() {
@@ -518,8 +514,7 @@ async function bootstrap(): Promise<void> {
       spiderWorkProgress: mySpider?.workProgress,
       spiderLoopWork: Boolean(mySpider?.loopWork),
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
-      sfxMuted: sound.sfxMuted,
-      ambientMuted: sound.ambientMuted,
+      muted: sound.muted,
       isFullscreen: isFullscreenActive(),
       sessionMode: session.mode,
       sessionConnected: session.connected ?? true,

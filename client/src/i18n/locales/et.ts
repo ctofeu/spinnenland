@@ -78,8 +78,6 @@ const et: TranslationDict = {
     callSpiderHave: 'Kutsu oma ämblik (klõpsa 3D-s käskudeks)',
     muteOff: 'Vaigista heli',
     muteOn: 'Lülita heli sisse',
-    musicMuteOff: 'Vaigista muusika ja vesi',
-    musicMuteOn: 'Lülita muusika ja vesi sisse',
     saveWorld: 'Salvesta maailm (.spinnenland.json)',
     loadWorld: 'Laadi maailm (.spinnenland.json)',
     inviteLocal: 'Kutsu sõpru (ava brauserituba QR-koodiga)',

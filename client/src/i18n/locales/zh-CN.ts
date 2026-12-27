@@ -78,8 +78,6 @@ const zhCN: TranslationDict = {
     callSpiderHave: '呼唤你的蜘蛛（在3D中点击下达指令）',
     muteOff: '静音',
     muteOn: '开启声音',
-    musicMuteOff: '关闭音乐和水声',
-    musicMuteOn: '开启音乐和水声',
     saveWorld: '保存世界 (.spinnenland.json)',
     loadWorld: '加载世界 (.spinnenland.json)',
     inviteLocal: '邀请朋友（创建带二维码的浏览器房间）',

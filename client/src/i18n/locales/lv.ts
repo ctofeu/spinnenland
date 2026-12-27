@@ -78,8 +78,6 @@ const lv: TranslationDict = {
     callSpiderHave: 'Piesaukt savu zirnekli (klikšķini 3D komandām)',
     muteOff: 'Izslēgt skaņu',
     muteOn: 'Ieslēgt skaņu',
-    musicMuteOff: 'Izslēgt mūziku un ūdeni',
-    musicMuteOn: 'Ieslēgt mūziku un ūdeni',
     saveWorld: 'Saglabāt pasauli (.spinnenland.json)',
     loadWorld: 'Ielādēt pasauli (.spinnenland.json)',
     inviteLocal: 'Uzaicināt draugus (pārlūka istaba ar QR kodu)',

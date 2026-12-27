@@ -78,8 +78,6 @@ const ru: TranslationDict = {
     callSpiderHave: 'Позвать паука (клик в 3D для команд)',
     muteOff: 'Выключить звук',
     muteOn: 'Включить звук',
-    musicMuteOff: 'Выключить музыку и воду',
-    musicMuteOn: 'Включить музыку и воду',
     saveWorld: 'Сохранить мир (.spinnenland.json)',
     loadWorld: 'Загрузить мир (.spinnenland.json)',
     inviteLocal: 'Пригласить друзей (комната в браузере с QR)',

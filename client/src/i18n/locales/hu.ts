@@ -78,8 +78,6 @@ const hu: TranslationDict = {
     callSpiderHave: 'Pókod hívása (kattints rá 3D-ben parancsokhoz)',
     muteOff: 'Hang kikapcsolása',
     muteOn: 'Hang bekapcsolása',
-    musicMuteOff: 'Zene és víz némítása',
-    musicMuteOn: 'Zene és víz bekapcsolása',
     saveWorld: 'Világ mentése (.spinnenland.json)',
     loadWorld: 'Világ betöltése (.spinnenland.json)',
     inviteLocal: 'Barátok meghívása (böngészős szoba QR-kóddal)',

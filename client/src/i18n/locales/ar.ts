@@ -78,8 +78,6 @@ const ar: TranslationDict = {
     callSpiderHave: 'نادِ عنكبوتك (انقر عليه في 3D للأوامر)',
     muteOff: 'كتم الصوت',
     muteOn: 'تشغيل الصوت',
-    musicMuteOff: 'كتم الموسيقى والماء',
-    musicMuteOn: 'تشغيل الموسيقى والماء',
     saveWorld: 'حفظ العالم (.spinnenland.json)',
     loadWorld: 'تحميل العالم (.spinnenland.json)',
     inviteLocal: 'دعوة أصدقاء (فتح غرفة متصفح برمز QR)',

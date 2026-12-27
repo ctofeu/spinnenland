@@ -78,8 +78,6 @@ const ja: TranslationDict = {
     callSpiderHave: 'クモをよぶ（3Dでクリックしてお願いしよう）',
     muteOff: '音を消す',
     muteOn: '音を出す',
-    musicMuteOff: '音楽と水の音をオフ',
-    musicMuteOn: '音楽と水の音をオン',
     saveWorld: 'ワールドを保存 (.spinnenland.json)',
     loadWorld: 'ワールドをよみこむ (.spinnenland.json)',
     inviteLocal: 'ともだちをさそう（QRコードのルームをひらく）',

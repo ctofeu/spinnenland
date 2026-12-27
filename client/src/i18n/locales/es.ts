@@ -78,8 +78,6 @@ const es: TranslationDict = {
     callSpiderHave: 'Llamar a tu araña (clic en 3D para darle órdenes)',
     muteOff: 'Silenciar sonido',
     muteOn: 'Activar sonido',
-    musicMuteOff: 'Silenciar música y agua',
-    musicMuteOn: 'Activar música y agua',
     saveWorld: 'Guardar mundo (.spinnenland.json)',
     loadWorld: 'Cargar mundo (.spinnenland.json)',
     inviteLocal: 'Invitar amigos (abrir sala en navegador con QR)',
