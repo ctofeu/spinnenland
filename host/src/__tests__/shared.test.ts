@@ -52,6 +52,7 @@ describe('RLE & Save Format (.spinnenland.json)', () => {
     p1.z = firstWild.z;
     const neededFlower = SPIDER_COLOR_FLOWER[firstWild.spiderColor!];
     p1.inventory[neededFlower] = 1;
+    p1.inventory.silk_balloon = 1;
     sim.enqueueCommand(p1.id, { type: 'feedSpider', spiderId: firstWild.id, flower: neededFlower });
     sim.enqueueCommand(p1.id, {
       type: 'placeBalloon',
@@ -178,6 +179,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const targetX = Math.floor(p2.x);
     const targetY = Math.floor(p2.y);
     const targetZ = Math.floor(p2.z);
+    p1.inventory.dirt = 2;
     expect(sim.getBlock(targetX, targetY, targetZ)).toBe('air');
 
     const check = sim.canPlaceBlock(p1.id, targetX, targetY, targetZ, 'dirt');
@@ -194,6 +196,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const fx = Math.floor(p.x);
     const fy = Math.floor(p.y);
     const fz = Math.floor(p.z);
+    p.inventory.dirt = 4;
 
     // 1. Free headroom -> pillar lift succeeds
     sim.setBlock(fx, fy, fz, 'air');
@@ -222,6 +225,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const fx = Math.floor(p.x);
     const fy = Math.floor(p.y);
     const fz = Math.floor(p.z);
+    p.inventory.dirt = 2;
     // Stand very close to the +X voxel boundary
     p.x = fx + 0.92;
     sim.setBlock(fx + 1, fy, fz, 'air');
@@ -244,6 +248,7 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     const sx = Math.floor(p.x);
     const sy = Math.floor(p.y) + 2;
     const sz = Math.floor(p.z);
+    p.inventory.ladder = 4;
     // Build a small platform at sy with a ladder descending downward
     sim.setBlock(sx, sy - 1, sz, 'stone');
     p.y = sy;

@@ -461,15 +461,7 @@ export const SKIN_TONES: string[] = [
 export const HAT_STYLES: HatStyle[] = ['cap', 'crown', 'beanie', 'ears', 'none'];
 export const FACE_STYLES: FaceStyle[] = ['smile', 'glasses', 'blush', 'star'];
 
-export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {
-  dirt: 12,
-  sand: 4,
-  stone: 4,
-  wood: 6,
-  ladder: 4,
-  water: 3,
-  silk_balloon: 1,
-};
+export const STARTER_INVENTORY: Partial<Record<ItemType, number>> = {};
 
 export function isWaterBlock(block: BlockType): boolean {
   return block === 'water' || block === 'water_flow';

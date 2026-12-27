@@ -117,6 +117,8 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
     // Place both close to target voxel
     const p1 = host.sim.players.get('alice')!;
     const p2 = host.sim.players.get('bob')!;
+    p1.inventory.stone = 2;
+    p2.inventory.dirt = 2;
     const tx = Math.floor(p1.x) + 1;
     const ty = Math.floor(p1.y);
     const tz = Math.floor(p1.z);

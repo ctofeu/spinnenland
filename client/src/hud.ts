@@ -332,6 +332,7 @@ export class HudUI {
   private hotbarSlots: ItemType[] = [...DEFAULT_HOTBAR_SLOTS];
   private hotbarSlotEls: { btn: HTMLButtonElement; iconWrap: HTMLSpanElement; badge: HTMLSpanElement }[] = [];
   private invItemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private invCategoryRows = new Map<'blocks' | 'woodwork' | 'toys' | 'nature', { row: HTMLDivElement; items: ItemType[] }>();
   private inventoryModal!: HTMLDivElement;
   private bagBtn!: HTMLButtonElement;
   private bagBadge!: HTMLSpanElement;
@@ -799,6 +800,7 @@ export class HudUI {
         row.appendChild(btn);
         this.invItemButtons.set(item, { btn, badge });
       }
+      this.invCategoryRows.set(cat.id, { row, items: cat.items });
       invCard.appendChild(row);
     }
 
@@ -814,12 +816,22 @@ export class HudUI {
     this.setTooltip(craftCatIcon, 'Basteln');
     craftRow.appendChild(craftCatIcon);
     for (const recipeId of RECIPE_ORDER) {
+      const def = CRAFTING_RECIPES[recipeId];
+      const inputsHtml = Object.entries(def.inputs)
+        .map(
+          ([k, n]) =>
+            `<span class="recipe-part">${itemSvg(k as ItemType)}<span class="recipe-qty">${n}</span></span>`
+        )
+        .join('<span class="recipe-op">+</span>');
+      const outQty =
+        def.output.count > 1 ? `<span class="recipe-qty">${def.output.count}</span>` : '';
+      const formulaHtml = `${inputsHtml}<span class="recipe-arrow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="recipe-part">${itemSvg(def.output.item)}${outQty}</span>`;
       const btn = this.makeBtn(
-        itemSvg(recipeId),
+        formulaHtml,
         () => {
           if (this.readyRecipes.has(recipeId)) this.cb.onCraft(recipeId);
         },
-        'craft-disabled',
+        'craft-recipe-btn craft-disabled',
         recipeTooltip(recipeId, false)
       );
       craftRow.appendChild(btn);
@@ -998,14 +1010,17 @@ export class HudUI {
     this.cloudsCheckbox = document.createElement('input');
     this.cloudsCheckbox.type = 'checkbox';
     this.cloudsCheckbox.checked = true;
+    const cloudsIcon = document.createElement('span');
+    cloudsIcon.className = 'world-inline-icon';
+    cloudsIcon.innerHTML = itemSvg('cloud');
     const cloudsTxt = document.createElement('span');
     cloudsTxt.textContent = 'Begehbare Wolken';
-    cloudsRow.append(this.cloudsCheckbox, cloudsTxt);
+    cloudsRow.append(this.cloudsCheckbox, cloudsIcon, cloudsTxt);
 
     const newWorldBtn = document.createElement('button');
     newWorldBtn.type = 'button';
     newWorldBtn.className = 'world-create-btn';
-    newWorldBtn.textContent = 'Neue Welt erstellen';
+    newWorldBtn.innerHTML = `<span class="world-inline-icon">${ICONS.camReset}</span><span>Neue Welt erstellen</span>`;
     newWorldBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const parsed = Number.parseInt(this.seedInput.value, 10);
@@ -1180,7 +1195,7 @@ export class HudUI {
   }
 
   getHotbarSlots(): ItemType[] {
-    return [...this.hotbarSlots];
+    return this.hotbarSlots.filter((item) => (this.lastInventory[item] ?? 0) > 0);
   }
 
   private promoteToHotbar(item: ItemType, inventory: Partial<Record<ItemType, number>>): void {
@@ -1469,18 +1484,16 @@ export class HudUI {
       entry.btn.classList.toggle('craft-disabled', cnt <= 0);
     }
 
-    // Auto-promote newly acquired active items (0 -> >0) into empty hotbar slots
-    if (this.hasSeenInventory) {
-      for (const cat of INVENTORY_CATEGORIES) {
-        for (const item of cat.items) {
-          if (PASSIVE_INVENTORY_ITEMS.has(item)) continue;
-          const prev = this.lastInventory[item] ?? 0;
-          const cur = state.inventory[item] ?? 0;
-          if (prev <= 0 && cur > 0 && !this.hotbarSlots.includes(item)) {
-            const emptyIdx = this.hotbarSlots.findIndex((slot) => (state.inventory[slot] ?? 0) <= 0);
-            if (emptyIdx !== -1) {
-              this.hotbarSlots[emptyIdx] = item;
-            }
+    // Auto-promote newly acquired active items (>0) into empty hotbar slots
+    for (const cat of INVENTORY_CATEGORIES) {
+      for (const item of cat.items) {
+        if (PASSIVE_INVENTORY_ITEMS.has(item)) continue;
+        const prev = this.hasSeenInventory ? (this.lastInventory[item] ?? 0) : 0;
+        const cur = state.inventory[item] ?? 0;
+        if (prev <= 0 && cur > 0 && !this.hotbarSlots.includes(item)) {
+          const emptyIdx = this.hotbarSlots.findIndex((slot) => (state.inventory[slot] ?? 0) <= 0);
+          if (emptyIdx !== -1) {
+            this.hotbarSlots[emptyIdx] = item;
           }
         }
       }
@@ -1488,35 +1501,45 @@ export class HudUI {
     this.lastInventory = { ...state.inventory };
     this.hasSeenInventory = true;
 
-    // Luanti-style dynamic 8-slot hotbar
+    // Luanti-style dynamic 8-slot hotbar (hide items with count 0!)
     this.noneBtn.classList.toggle('active', state.selectedItem === null && state.activeBrushColor === null);
+    let visibleSlotNum = 0;
     for (let i = 0; i < this.hotbarSlots.length; i++) {
       const item = this.hotbarSlots[i];
       const slotEl = this.hotbarSlotEls[i];
       const count = state.inventory[item] ?? 0;
+      slotEl.btn.classList.toggle('hidden', count <= 0);
+      if (count <= 0) continue;
+      visibleSlotNum++;
       if (slotEl.iconWrap.dataset.item !== item) {
         slotEl.iconWrap.dataset.item = item;
         slotEl.iconWrap.innerHTML = itemSvg(item);
       }
       slotEl.badge.textContent = `${count}`;
-      slotEl.badge.classList.toggle('zero', count <= 0);
+      slotEl.badge.classList.toggle('zero', false);
       slotEl.btn.classList.toggle('active', state.selectedItem === item);
-      this.setTooltip(slotEl.btn, `${ITEM_LABELS[item]} (${count}) [${i + 1}]`);
+      this.setTooltip(slotEl.btn, `${ITEM_LABELS[item]} (${count}) [${visibleSlotNum}]`);
     }
 
-    // Fullscreen inventory category items + bag badge for items not in hotbar
-    const hotbarSet = new Set<ItemType>(this.hotbarSlots);
+    // Fullscreen inventory category items (hide count 0 items & empty category rows!)
+    const hotbarSet = new Set<ItemType>(this.hotbarSlots.filter((item) => (state.inventory[item] ?? 0) > 0));
     let hiddenTotal = 0;
     for (const [item, { btn, badge }] of this.invItemButtons.entries()) {
       const count = state.inventory[item] ?? 0;
+      btn.classList.toggle('hidden', count <= 0);
+      if (count <= 0) continue;
       if (!hotbarSet.has(item)) hiddenTotal += count;
       badge.textContent = `${count}`;
-      badge.classList.toggle('zero', count <= 0);
+      badge.classList.toggle('zero', false);
       const isActiveBrush =
         state.activeBrushColor !== null && item === (`paint_${state.activeBrushColor}` as ItemType);
       btn.classList.toggle('active', state.selectedItem === item || isActiveBrush);
       btn.classList.toggle('in-hotbar', hotbarSet.has(item));
       this.setTooltip(btn, `${ITEM_LABELS[item]} (${count})`);
+    }
+    for (const { row, items } of this.invCategoryRows.values()) {
+      const hasAny = items.some((it) => (state.inventory[it] ?? 0) > 0);
+      row.classList.toggle('hidden', !hasAny);
     }
     this.bagBadge.textContent = `${hiddenTotal}`;
     this.bagBadge.classList.toggle('zero', hiddenTotal <= 0);
