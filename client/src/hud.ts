@@ -1128,7 +1128,7 @@ export class HudUI {
     nightRow.className = 'world-clouds-row';
     this.nightCheckbox = document.createElement('input');
     this.nightCheckbox.type = 'checkbox';
-    this.nightCheckbox.checked = false;
+    this.nightCheckbox.checked = true;
     const nightIcon = document.createElement('span');
     nightIcon.className = 'world-inline-icon';
     nightIcon.innerHTML = `<svg viewBox="0 0 32 32"><path d="M21 6a10 10 0 1 0 5 18 8 8 0 1 1-5-18z" fill="#5c6bc0" stroke="#3949ab" stroke-width="1.5" stroke-linejoin="round"/><circle cx="23" cy="11" r="1.5" fill="#fff59d"/><circle cx="26" cy="16" r="1" fill="#fff59d"/></svg>`;
@@ -1345,13 +1345,19 @@ export class HudUI {
     actionRow.className = 'popover-row';
     const petBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M16 26s-9-5.5-9-12a5.2 5.2 0 0 1 9-3.5A5.2 5.2 0 0 1 25 14c0 6.5-9 12-9 12z" fill="#ec407a"/></svg>`,
-      () => this.cb.onPetSpider(),
+      () => {
+        this.cb.onPetSpider();
+        this.spiderPopover.classList.add('hidden');
+      },
       ''
     );
     this.bindTooltip(petBtn, () => t('petSpider'));
     this.spiderModeToggleBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M6 16h16M16 9l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onSetSpiderMode(this.spiderModeCurrent === 'follow' ? 'stay' : 'follow'),
+      () => {
+        this.cb.onSetSpiderMode(this.spiderModeCurrent === 'follow' ? 'stay' : 'follow');
+        this.spiderPopover.classList.add('hidden');
+      },
       ''
     );
     this.bindTooltip(this.spiderModeToggleBtn, () => t('spiderFollow'));
@@ -1366,12 +1372,18 @@ export class HudUI {
     this.bindTooltip(releaseBtn, () => t('releaseSpider'));
     this.spiderWorkBtn = this.makeBtn(
       itemSvg('web_trampoline'),
-      () => this.cb.onCommandSpiderWork(),
+      () => {
+        this.cb.onCommandSpiderWork();
+        this.spiderPopover.classList.add('hidden');
+      },
       'craft-ready'
     );
     this.spiderLoopBtn = this.makeBtn(
       `<svg viewBox="0 0 32 32"><path d="M9 12a7 7 0 0 1 12-4l2 2M23 20a7 7 0 0 1-12 4l-2-2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M23 6v4h-4M9 26v-4h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onSetSpiderLoop(!this.spiderLoopCurrent),
+      () => {
+        this.cb.onSetSpiderLoop(!this.spiderLoopCurrent);
+        this.spiderPopover.classList.add('hidden');
+      },
       ''
     );
     this.bindTooltip(this.spiderLoopBtn, () => t('spiderLoopOff'));
@@ -1799,7 +1811,7 @@ export class HudUI {
       this.seedInput.value = `${state.worldSeed}`;
       this.draftSizeChunks = state.worldSizeChunks;
       this.cloudsCheckbox.checked = state.walkableClouds;
-      this.nightCheckbox.checked = Boolean(state.nightMode);
+      this.nightCheckbox.checked = state.nightMode ?? true;
       for (const [k, btn] of this.sizeBtns.entries()) {
         btn.classList.toggle('active', k === state.worldSizeChunks);
       }

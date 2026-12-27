@@ -383,7 +383,7 @@ export class WorldSimulation {
     this.worldWidthX = generated.worldChunksX * CHUNK_SIZE;
     this.worldWidthZ = generated.worldChunksZ * CHUNK_SIZE;
     this.walkableClouds = generated.walkableClouds;
-    this.nightMode = Boolean(options.nightMode);
+    this.nightMode = options.nightMode ?? true;
     this.landmarks = generated.landmarks;
     this.chunks = generated.chunks;
     this.spawnPoint = generated.spawnPoint;
@@ -4128,7 +4128,7 @@ export class WorldSimulation {
   loadSave(saveData: string | SpinnenlandSaveFile): void {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
-    this.nightMode = Boolean(loaded.nightMode);
+    this.nightMode = loaded.nightMode ?? true;
     this.dayTime = loaded.dayTime ?? 0.15;
     this.dayCount = loaded.dayCount ?? 1;
     this.nightBalloon = loaded.nightBalloon ?? null;

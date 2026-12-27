@@ -575,7 +575,7 @@ export class LocalGameAdapter implements GameAdapter {
     this.sim = new WorldSimulation(cleanSeed, {
       sizeChunks: cleanSize,
       walkableClouds: opts.walkableClouds,
-      nightMode: Boolean(opts.nightMode),
+      nightMode: opts.nightMode ?? true,
     });
     this.sim.connectPlayer(this.playerId);
     for (const remotePlayerId of this.peerToPlayer.values()) {
@@ -1018,7 +1018,8 @@ export async function createGameAdapter(): Promise<GameAdapter> {
     rawClouds !== null ? rawClouds !== '0' && rawClouds.toLowerCase() !== 'false' : true;
 
   const rawNight = params.get('night');
-  const nightMode = rawNight !== null && (rawNight === '1' || rawNight.toLowerCase() === 'true');
+  const nightMode =
+    rawNight !== null ? rawNight !== '0' && rawNight.toLowerCase() !== 'false' : true;
 
   return new LocalGameAdapter(seed, { sizeChunks, walkableClouds, nightMode });
 }

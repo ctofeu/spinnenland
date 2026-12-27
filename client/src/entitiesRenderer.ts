@@ -18,6 +18,7 @@ import type { VoxelMaterialSet } from './textures';
 
 interface PlayerRig {
   group: THREE.Group;
+  upperBody: THREE.Group;
   bodyMat: THREE.MeshLambertMaterial;
   accentMat: THREE.MeshLambertMaterial;
   skinMat: THREE.MeshLambertMaterial;
@@ -36,6 +37,7 @@ interface PlayerRig {
   hatStyle: HatStyle;
   faceStyle: FaceStyle;
   currentOpacity: number;
+  kneelBlend: number;
   waveUntilSec?: number;
   lastTrickSeq?: number;
   trickStartSec?: number;
@@ -305,16 +307,24 @@ export class EntitiesRenderer {
     const skinMat = new THREE.MeshLambertMaterial({ color: skinColor, transparent: true, opacity: 1 });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 1 });
 
+    // Upper body pivot at hip (y = 0.34) for graceful kneeling without sinking into the ground!
+    const upperBody = new THREE.Group();
+    upperBody.position.y = 0.34;
+    const upperOffset = new THREE.Group();
+    upperOffset.position.y = -0.34;
+    upperBody.add(upperOffset);
+    group.add(upperBody);
+
     // Total height = PLAYER_HEIGHT = 1.2 blocks
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.28), bodyMat);
     torso.position.y = 0.56;
     torso.castShadow = true;
-    group.add(torso);
+    upperOffset.add(torso);
 
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.4), skinMat);
     head.position.y = 0.98;
     head.castShadow = true;
-    group.add(head);
+    upperOffset.add(head);
 
     // Hat styles
     if (hatStyle === 'cap') {
@@ -322,23 +332,23 @@ export class EntitiesRenderer {
       hat.position.y = 1.16;
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.18), accentMat);
       visor.position.set(0, 1.13, 0.24);
-      group.add(hat, visor);
+      upperOffset.add(hat, visor);
     } else if (hatStyle === 'crown') {
       const goldMat = new THREE.MeshLambertMaterial({ color: 0xffd54f, emissive: 0x5c3c00, emissiveIntensity: 0.25 });
       const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), goldMat);
       band.position.y = 1.17;
-      group.add(band);
+      upperOffset.add(band);
       for (const sx of [-0.14, 0, 0.14]) {
         const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 4), goldMat);
         tip.position.set(sx, 1.27, 0.14);
-        group.add(tip);
+        upperOffset.add(tip);
       }
     } else if (hatStyle === 'beanie') {
       const dome = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.44), accentMat);
       dome.position.y = 1.2;
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), bodyMat);
       pom.position.y = 1.34;
-      group.add(dome, pom);
+      upperOffset.add(dome, pom);
     } else if (hatStyle === 'ears') {
       const hat = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.42), accentMat);
       hat.position.y = 1.16;
@@ -348,7 +358,7 @@ export class EntitiesRenderer {
       const rEar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.2, 0.09), accentMat);
       rEar.position.set(0.15, 1.28, 0);
       rEar.rotation.z = -0.18;
-      group.add(hat, lEar, rEar);
+      upperOffset.add(hat, lEar, rEar);
     }
 
     // Eyes on +Z front face
@@ -357,7 +367,7 @@ export class EntitiesRenderer {
     lEye.position.set(-0.09, 1.0, 0.2);
     const rEye = new THREE.Mesh(eyeGeo, eyeMat);
     rEye.position.set(0.09, 1.0, 0.2);
-    group.add(lEye, rEye);
+    upperOffset.add(lEye, rEye);
 
     // Face accessories / styles
     if (faceStyle === 'glasses') {
@@ -368,24 +378,24 @@ export class EntitiesRenderer {
       rFrame.position.set(0.095, 1.0, 0.215);
       const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), gMat);
       bridge.position.set(0, 1.01, 0.215);
-      group.add(lFrame, rFrame, bridge);
+      upperOffset.add(lFrame, rFrame, bridge);
     } else if (faceStyle === 'blush') {
       const blushMat = new THREE.MeshBasicMaterial({ color: 0xff8a80, transparent: true, opacity: 0.75 });
       const lb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
       lb.position.set(-0.14, 0.91, 0.2);
       const rb = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.03), blushMat);
       rb.position.set(0.14, 0.91, 0.2);
-      group.add(lb, rb);
+      upperOffset.add(lb, rb);
     } else if (faceStyle === 'star') {
       const starMat = new THREE.MeshBasicMaterial({ color: 0xffca28 });
       const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), starMat);
       st.position.set(0.13, 0.91, 0.21);
-      group.add(st);
+      upperOffset.add(st);
     }
 
     const smile = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), eyeMat);
     smile.position.set(0, 0.89, 0.2);
-    group.add(smile);
+    upperOffset.add(smile);
 
     const legGeo = new THREE.BoxGeometry(0.16, 0.34, 0.18);
     const leftLeg = new THREE.Mesh(legGeo, accentMat);
@@ -481,7 +491,7 @@ export class EntitiesRenderer {
     heldMushroom.visible = false;
     rightArm.add(heldMushroom);
 
-    group.add(leftArm, rightArm);
+    upperOffset.add(leftArm, rightArm);
 
     // Ice halo ring shown only when disconnected & frozen
     const haloGeo = new THREE.TorusGeometry(0.46, 0.04, 8, 24);
@@ -495,6 +505,7 @@ export class EntitiesRenderer {
     this.scene.add(group);
     return {
       group,
+      upperBody,
       bodyMat,
       accentMat,
       skinMat,
@@ -512,6 +523,7 @@ export class EntitiesRenderer {
       hatStyle,
       faceStyle,
       currentOpacity: 1,
+      kneelBlend: 0,
     };
   }
 
@@ -1304,6 +1316,18 @@ export class EntitiesRenderer {
       rig.skinMat.color.set(p.look.skinColor ?? '#ffdcb8');
       rig.frozenHalo.visible = p.frozen;
 
+      // Smooth articulated kneeling kinematics (feet/shin stay flush ON y=0 with zero ground sinking!)
+      const kneelTarget = p.lure && !p.sleeping && !p.ridingBalloonId ? 1 : 0;
+      rig.kneelBlend += (kneelTarget - rig.kneelBlend) * Math.min(1, dtSec * 8);
+      if (rig.kneelBlend < 0.005) rig.kneelBlend = 0;
+      const k = rig.kneelBlend;
+      rig.upperBody.position.y = 0.34 - 0.1 * k;
+      rig.upperBody.rotation.x = 0.24 * k;
+      rig.leftLeg.position.set(-0.11, 0.17 - 0.02 * k, 0.15 * k);
+      rig.leftLeg.scale.y = 1 - 0.15 * k;
+      rig.rightLeg.position.set(0.11, 0.17 - 0.08 * k, -0.14 * k);
+      rig.rightLeg.scale.y = 1;
+
       if (p.ridingBalloonId) {
         // Calm legs during balloon flight; fan air briskly with arms holding Silk Fan!
         rig.leftLeg.rotation.x = 0.14;
@@ -1335,15 +1359,14 @@ export class EntitiesRenderer {
         rig.heldLamp.visible = false;
         rig.heldMushroom.visible = false;
       } else if (p.lure) {
-        // Kneeling gently & presenting flower during spider luring animation!
-        rig.group.position.y -= 0.22;
-        rig.leftLeg.rotation.x = -0.95;
-        rig.rightLeg.rotation.x = 0.72;
+        // Kneeling gently & presenting flower above the ground (no sinking!)
+        rig.leftLeg.rotation.x = -0.35 * k;
+        rig.rightLeg.rotation.x = Math.PI * 0.48 * k;
         rig.leftLeg.rotation.z = 0;
         rig.rightLeg.rotation.z = 0;
-        rig.leftArm.rotation.x = -0.25;
-        rig.leftArm.rotation.z = 0.12;
-        rig.rightArm.rotation.x = -1.18 + Math.sin(timeSec * 4) * 0.04;
+        rig.leftArm.rotation.x = -0.55;
+        rig.leftArm.rotation.z = 0.14;
+        rig.rightArm.rotation.x = -1.15 + Math.sin(timeSec * 4) * 0.04;
         rig.rightArm.rotation.z = -0.06;
         rig.silkFan.visible = false;
         rig.heldLamp.visible = false;
@@ -1362,8 +1385,8 @@ export class EntitiesRenderer {
         rig.lastLureStage = undefined;
         rig.lureFlower.visible = false;
         const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
-        rig.leftLeg.rotation.x = swing;
-        rig.rightLeg.rotation.x = -swing;
+        rig.leftLeg.rotation.x = k > 0 ? -0.35 * k : swing;
+        rig.rightLeg.rotation.x = k > 0 ? Math.PI * 0.48 * k : -swing;
         rig.leftLeg.rotation.z = 0;
         rig.rightLeg.rotation.z = 0;
         rig.leftArm.rotation.x = -swing * 0.7;

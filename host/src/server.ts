@@ -261,7 +261,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
           const nextClouds =
             typeof parsed.walkableClouds === 'boolean' ? parsed.walkableClouds : true;
           const nextNight =
-            typeof parsed.nightMode === 'boolean' ? parsed.nightMode : false;
+            typeof parsed.nightMode === 'boolean' ? parsed.nightMode : true;
 
           sim = new WorldSimulation(nextSeed, {
             sizeChunks: nextSize,

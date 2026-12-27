@@ -1911,7 +1911,11 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(sim.getBlock(edgeX, 16, 20)).toBe('air');
   });
 
-  it('keeps daytime pets forever and omits glow content when nightMode is off', () => {
+  it('enables nightMode by default and keeps daytime pets forever when explicitly disabled', () => {
+    const defaultSim = new WorldSimulation(42, { sizeChunks: 3 });
+    expect(defaultSim.nightMode).toBe(true);
+    expect(defaultSim.glowCocoon).not.toBeNull();
+
     const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
     expect(sim.nightMode).toBe(false);
     expect(sim.glowCocoon).toBeNull();

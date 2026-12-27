@@ -561,7 +561,7 @@ async function bootstrap(): Promise<void> {
       worldSeed: latestSnapshot?.seed ?? session.seed ?? 0,
       worldSizeChunks: latestSnapshot?.worldChunksX ?? session.sizeChunks ?? WORLD_CHUNKS_X,
       walkableClouds: session.walkableClouds ?? hasWalkableClouds,
-      nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? false,
+      nightMode: latestSnapshot?.nightMode ?? session.nightMode ?? true,
       bedtime: latestSnapshot?.bedtime ?? null,
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),

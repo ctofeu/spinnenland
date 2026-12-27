@@ -199,7 +199,7 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
       seed: 777888,
       sizeChunks: 3,
       walkableClouds: false,
-      nightMode: false,
+      nightMode: true,
     });
     expect(host.sim.seed).toBe(777888);
     expect(host.sim.worldChunksX).toBe(3);
