@@ -32,7 +32,6 @@ export class GameScene {
   private decorativeClouds: THREE.Group;
   private moonMesh: THREE.Mesh;
   private starPoints: THREE.Points;
-  private fireflyPoints: THREE.Points;
   private playerLight: THREE.PointLight;
   private lampLights: THREE.PointLight[] = [];
   private tmpColorDaySky = new THREE.Color(0x9bdaf7);
@@ -117,21 +116,6 @@ export class GameScene {
     );
     this.starPoints.visible = false;
     this.scene.add(this.starPoints);
-
-    const ffPos = new Float32Array(42 * 3);
-    for (let i = 0; i < 42; i++) {
-      ffPos[i * 3] = (Math.random() - 0.5) * 44;
-      ffPos[i * 3 + 1] = 1.2 + Math.random() * 4.5;
-      ffPos[i * 3 + 2] = (Math.random() - 0.5) * 44;
-    }
-    const ffGeo = new THREE.BufferGeometry();
-    ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
-    this.fireflyPoints = new THREE.Points(
-      ffGeo,
-      new THREE.PointsMaterial({ color: 0xffee58, size: 0.42, transparent: true, opacity: 0 })
-    );
-    this.fireflyPoints.visible = false;
-    this.scene.add(this.fireflyPoints);
 
     // Dynamic warm flashlight / lantern PointLight for local player
     this.playerLight = new THREE.PointLight(0xffe082, 0, 12, 1.4);
@@ -467,18 +451,10 @@ export class GameScene {
     const showNight = nightMode && nightFactor > 0.15;
     this.moonMesh.visible = showNight;
     this.starPoints.visible = showNight;
-    this.fireflyPoints.visible = showNight;
     if (showNight && playerPos) {
       this.moonMesh.position.set(playerPos.x - 45, 58, playerPos.z - 55);
       this.starPoints.position.set(playerPos.x, 0, playerPos.z);
       (this.starPoints.material as THREE.PointsMaterial).opacity = Math.min(0.95, nightFactor);
-      this.fireflyPoints.position.set(
-        playerPos.x + Math.sin(timeSec * 0.25) * 1.2,
-        playerPos.y + Math.sin(timeSec * 0.9) * 0.4,
-        playerPos.z + Math.cos(timeSec * 0.22) * 1.2
-      );
-      (this.fireflyPoints.material as THREE.PointsMaterial).opacity =
-        nightFactor * (0.6 + Math.sin(timeSec * 4) * 0.3);
     }
 
     if (playerPos && playerHasGlowLight) {

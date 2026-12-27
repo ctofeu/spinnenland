@@ -2263,6 +2263,102 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p.onLadder).toBe(false);
   });
 
+  it('spawns real world fireflies, lets the glow spider catch one, and detaches/fuses clouds past 5-block anchor radius', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: true, walkableClouds: true });
+    const p = sim.connectPlayer('p1');
+
+    // 1. Trigger dusk -> real world fireflies spawn and do NOT move with the player!
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    expect(sim.fireflies.size).toBeGreaterThanOrEqual(12);
+    const ffSample = Array.from(sim.fireflies.values())[0];
+    const startHomeX = ffSample.homeX;
+    const startHomeZ = ffSample.homeZ;
+    p.x = 2;
+    p.z = 2;
+    sim.tick(TICK_INTERVAL_MS);
+    p.x = 40;
+    p.z = 40;
+    sim.tick(TICK_INTERVAL_MS);
+    expect(ffSample.homeX).toBe(startHomeX);
+    expect(ffSample.homeZ).toBe(startHomeZ);
+
+    // 2. Floating night-balloon spiders hang cleanly BELOW the balloon orb inside cocoons
+    const nb = sim.nightBalloon!;
+    nb.phase = 'floating';
+    nb.y = 14;
+    for (let i = 0; i < 40; i++) sim.tick(100);
+    const hangingSp = sim.worldSpiders.get(nb.spiderIds[0])!;
+    expect(hangingSp.y).toBeLessThanOrEqual(nb.y - 2.3);
+
+    // 3. Glow spider genuinely chases & catches a real firefly and consumes it into firefly_lamp!
+    const glow = Array.from(sim.worldSpiders.values()).find((s) => s.spiderColor === 'glow')!;
+    p.x = glow.x + 0.5;
+    p.y = glow.y;
+    p.z = glow.z;
+    sim.setBlock(Math.floor(p.x) + 1, Math.floor(p.y), Math.floor(p.z), 'glow_mushroom');
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: Math.floor(p.x) + 1, y: Math.floor(p.y), z: Math.floor(p.z) });
+    sim.tick(TICK_INTERVAL_MS);
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: glow.id, flower: 'glow_mushroom' });
+    tickLureComplete(sim);
+    expect(sim.personalSpiders.has(glow.id)).toBe(true);
+    const petGlow = sim.personalSpiders.get(glow.id)!;
+    const targetFf = Array.from(sim.fireflies.values())[0];
+    targetFf.homeX = petGlow.x + 2.0;
+    targetFf.homeZ = petGlow.z;
+    targetFf.x = petGlow.x + 2.0;
+    targetFf.z = petGlow.z;
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    let sawCaught = false;
+    let sawLampDone = false;
+    for (let i = 0; i < 200; i++) {
+      const evs = sim.tick(100);
+      if (petGlow.targetFireflyId) {
+        const ff = sim.fireflies.get(petGlow.targetFireflyId);
+        if (ff?.caughtBySpiderId === petGlow.id) sawCaught = true;
+      }
+      if (evs.some((e) => e.type === 'spiderWorkDone' && e.item === 'firefly_lamp')) {
+        sawLampDone = true;
+        break;
+      }
+    }
+    expect(sawCaught).toBe(true);
+    expect(sawLampDone).toBe(true);
+    expect(p.inventory.firefly_lamp).toBeGreaterThanOrEqual(1);
+
+    // 4. 5-block cloud anchor radius: cells 0..5 stay anchored while cells 6..8 detach & drift +1 X; fusion absorbs overlap!
+    for (let y = 12; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) === 'cloud') sim.setBlock(x, y, z, 'air');
+        }
+      }
+    }
+    p.x = 5.5;
+    p.y = 6;
+    p.z = 5.5;
+    // Anchor stone at (10, 16, 10) touching cloud x=11..19 (distance 0..8)
+    sim.setBlock(10, 16, 10, 'stone');
+    for (let x = 11; x <= 19; x++) sim.setBlock(x, 16, 10, 'cloud');
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    // Cells at dist 0..5 (x=11..16) remain anchored
+    for (let x = 11; x <= 16; x++) expect(sim.getBlock(x, 16, 10)).toBe('cloud');
+    // Detached tail (x=17..19) shifted +1 X -> x=17 is air, x=18..20 are cloud!
+    expect(sim.getBlock(17, 16, 10)).toBe('air');
+    expect(sim.getBlock(18, 16, 10)).toBe('cloud');
+    expect(sim.getBlock(20, 16, 10)).toBe('cloud');
+
+    // Fusion: free cloud at x=9 drifting +1 X into anchored cloud at x=10 fuses cleanly
+    sim.setBlock(10, 18, 25, 'stone');
+    sim.setBlock(11, 18, 25, 'cloud'); // anchored at x=11
+    sim.setBlock(10, 18, 25, 'air');
+    sim.setBlock(12, 18, 25, 'stone'); // anchor at x=12 keeping x=11 anchored
+    sim.setBlock(10, 18, 25, 'cloud'); // free cloud immediately left of anchored x=11
+    sim.tick(CLOUD_DRIFT_INTERVAL_MS + 50);
+    expect(sim.getBlock(11, 18, 25)).toBe('cloud');
+    expect(sim.getBlock(12, 18, 25)).toBe('stone');
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

@@ -5,6 +5,7 @@ import type {
   BlockRotation,
   BoomerangProjectile,
   FaceStyle,
+  Firefly,
   GlowCocoonState,
   HatStyle,
   NightBalloonState,
@@ -89,6 +90,9 @@ export class EntitiesRenderer {
   private grumpyTimers = new Map<string, { startSec: number; untilSec: number }>();
   private nightBalloonGroup: THREE.Group | null = null;
   private glowCocoonGroup: THREE.Group | null = null;
+  private fireflyMeshes = new Map<string, THREE.Group>();
+  private fireflyCoreGeo = new THREE.SphereGeometry(0.07, 8, 6);
+  private fireflyHaloGeo = new THREE.SphereGeometry(0.18, 8, 6);
   private glowCocoonWasOnGround = false;
   private glowCocoonLandedAtSec = -10;
   private glowCocoonInit = false;
@@ -1239,7 +1243,8 @@ export class EntitiesRenderer {
     dtSec: number,
     boomerangs: BoomerangProjectile[] = [],
     nightBalloon: NightBalloonState | null = null,
-    glowCocoon: GlowCocoonState | null = null
+    glowCocoon: GlowCocoonState | null = null,
+    fireflies: Firefly[] = []
   ): void {
     this.lastTimeSec = timeSec;
     // 1. Sync players + LOS semi-transparent fade when blocked
@@ -1984,6 +1989,54 @@ export class EntitiesRenderer {
     } else if (this.glowCocoonGroup) {
       this.glowCocoonGroup.visible = false;
       this.glowCocoonInit = false;
+    }
+
+    // 10. Real world fireflies drifting around fixed meadow spots (or caught by the glow spider!)
+    const seenFireflies = new Set<string>();
+    for (const ff of fireflies) {
+      seenFireflies.add(ff.id);
+      let grp = this.fireflyMeshes.get(ff.id);
+      if (!grp) {
+        grp = new THREE.Group();
+        const core = new THREE.Mesh(
+          this.fireflyCoreGeo,
+          new THREE.MeshBasicMaterial({ color: 0xfff59d })
+        );
+        const halo = new THREE.Mesh(
+          this.fireflyHaloGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xffee58,
+            transparent: true,
+            opacity: 0.35,
+            depthWrite: false,
+          })
+        );
+        grp.add(core, halo);
+        grp.position.set(ff.x, ff.y, ff.z);
+        this.scene.add(grp);
+        this.fireflyMeshes.set(ff.id, grp);
+      } else {
+        const alpha = Math.min(1, dtSec * 14);
+        grp.position.x += (ff.x - grp.position.x) * alpha;
+        grp.position.y += (ff.y - grp.position.y) * alpha;
+        grp.position.z += (ff.z - grp.position.z) * alpha;
+      }
+      const pulse = 0.72 + Math.sin(timeSec * 5.2 + ff.homeX) * 0.28;
+      const halo = grp.children[1] as THREE.Mesh;
+      halo.scale.setScalar(pulse * (ff.caughtBySpiderId ? 1.35 : 1.0));
+      (halo.material as THREE.MeshBasicMaterial).opacity =
+        (ff.caughtBySpiderId ? 0.55 : 0.32) * pulse;
+    }
+    for (const [id, grp] of this.fireflyMeshes.entries()) {
+      if (!seenFireflies.has(id)) {
+        this.scene.remove(grp);
+        grp.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.Material) {
+            obj.material.dispose();
+          }
+        });
+        this.fireflyMeshes.delete(id);
+      }
     }
   }
 }

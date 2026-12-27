@@ -110,6 +110,17 @@ export interface GlowCocoonState {
   active: boolean;
 }
 
+export interface Firefly {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  homeX: number;
+  homeY: number;
+  homeZ: number;
+  caughtBySpiderId?: string | null;
+}
+
 export interface PlayerLureState {
   spiderId: string;
   flower: ItemType;
@@ -230,6 +241,7 @@ export interface PersonalSpider extends SpiderBase {
   bouquetStage?: 'flower_red' | 'flower_yellow' | 'flower_blue' | 'flower_purple' | 'vase' | 'deliver' | null;
   chopBase?: { x: number; y: number; z: number; remaining: number; initialCount?: number; planted?: boolean } | null;
   plantingPhase?: 'pause' | 'plant' | null;
+  targetFireflyId?: string | null;
 }
 
 export interface WorldSpider extends SpiderBase {
@@ -454,6 +466,7 @@ export interface WorldSnapshot {
   dayCount?: number;
   nightBalloon?: NightBalloonState | null;
   glowCocoon?: GlowCocoonState | null;
+  fireflies?: Firefly[];
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   events: SimEvent[];
 }

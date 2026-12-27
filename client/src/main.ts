@@ -1515,7 +1515,8 @@ async function bootstrap(): Promise<void> {
         dtSec,
         latestSnapshot.boomerangs ?? [],
         latestSnapshot.nightBalloon ?? null,
-        latestSnapshot.glowCocoon ?? null
+        latestSnapshot.glowCocoon ?? null,
+        latestSnapshot.fireflies ?? []
       );
     }
 

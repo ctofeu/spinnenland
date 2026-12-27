@@ -63,6 +63,7 @@ import type {
   BoomerangProjectile,
   ChunkData,
   ClientCommand,
+  Firefly,
   GlowCocoonState,
   ItemType,
   NightBalloonState,
@@ -345,6 +346,7 @@ export class WorldSimulation {
   silkBalls = new Map<string, SilkBall>();
   balloons = new Map<string, Balloon>();
   boomerangs = new Map<string, BoomerangProjectile>();
+  fireflies = new Map<string, Firefly>();
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
@@ -892,8 +894,9 @@ export class WorldSimulation {
       }
     }
 
-    // 8. Optional night mode cycle, sleep fast-forward, glow mushrooms & spider night balloon ritual
+    // 8. Optional night mode cycle, sleep fast-forward, glow mushrooms, world fireflies & spider night balloon ritual
     this.updateGlowLights(dtMs);
+    this.stepFireflies(dtSec);
     if (this.nightMode) {
       this.stepDayNightCycle(dtMs);
     }
@@ -2296,7 +2299,6 @@ export class WorldSimulation {
   }
 
   private stepCloudDrift(): void {
-    const visited = new Set<string>();
     const dirs6: [number, number, number][] = [
       [1, 0, 0],
       [-1, 0, 0],
@@ -2305,95 +2307,113 @@ export class WorldSimulation {
       [0, 0, 1],
       [0, 0, -1],
     ];
-    const freeClusters: { cells: { x: number; y: number; z: number; color: string | null }[] }[] = [];
-    let totalClusters = 0;
+    const allClouds = new Map<string, { x: number; y: number; z: number; color: string | null }>();
+    const anchorSeeds: { x: number; y: number; z: number }[] = [];
 
     for (let y = 12; y < WORLD_HEIGHT; y++) {
       for (let z = 0; z < this.worldWidthZ; z++) {
         for (let x = 0; x < this.worldWidthX; x++) {
           if (this.getBlock(x, y, z) !== 'cloud') continue;
-          const startKey = `${x},${y},${z}`;
-          if (visited.has(startKey)) continue;
+          const k = `${x},${y},${z}`;
+          allClouds.set(k, { x, y, z, color: this.blockColors.get(k) ?? null });
 
-          // BFS connected cloud island
-          const queue: [number, number, number][] = [[x, y, z]];
-          visited.add(startKey);
-          const cells: { x: number; y: number; z: number; color: string | null }[] = [];
-          let frozen = false;
-
-          while (queue.length > 0) {
-            const [cx, cy, cz] = queue.pop()!;
-            cells.push({ x: cx, y: cy, z: cz, color: this.blockColors.get(`${cx},${cy},${cz}`) ?? null });
-
-            // Freeze if any non-air/non-cloud block touches this cloud cluster
-            for (const [dx, dy, dz] of dirs6) {
-              const nx = cx + dx;
-              const ny = cy + dy;
-              const nz = cz + dz;
-              if (!this.inBounds(nx, ny, nz)) continue;
-              const nb = this.getBlock(nx, ny, nz);
-              if (nb === 'cloud') {
-                const nk = `${nx},${ny},${nz}`;
-                if (!visited.has(nk)) {
-                  visited.add(nk);
-                  queue.push([nx, ny, nz]);
-                }
-              } else if (nb !== 'air') {
-                frozen = true;
-              }
+          let isAnchor = false;
+          for (const [dx, dy, dz] of dirs6) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const nz = z + dz;
+            if (!this.inBounds(nx, ny, nz)) continue;
+            const nb = this.getBlock(nx, ny, nz);
+            if (nb !== 'air' && nb !== 'cloud') {
+              isAnchor = true;
+              break;
             }
           }
-          totalClusters++;
-
-          // Freeze if any player stands on / touches this cloud island
-          if (!frozen) {
+          if (!isAnchor) {
             for (const p of this.players.values()) {
-              const px = Math.floor(p.x);
-              const pz = Math.floor(p.z);
-              for (const c of cells) {
-                if (c.x === px && c.z === pz && Math.abs(p.y - (c.y + 1)) < 1.3) {
-                  frozen = true;
-                  break;
-                }
+              if (Math.floor(p.x) === x && Math.floor(p.z) === z && Math.abs(p.y - (y + 1)) < 1.3) {
+                isAnchor = true;
+                break;
               }
-              if (frozen) break;
             }
           }
-
-          // Freeze if any balloon is anchored on this cloud island
-          if (!frozen) {
+          if (!isAnchor) {
             for (const b of this.balloons.values()) {
-              const bx = Math.floor(b.anchorX);
-              const bz = Math.floor(b.anchorZ);
-              for (const c of cells) {
-                if (c.x === bx && c.z === bz && Math.abs(b.anchorY - (c.y + 1)) < 1.6) {
-                  frozen = true;
-                  break;
-                }
+              if (Math.floor(b.anchorX) === x && Math.floor(b.anchorZ) === z && Math.abs(b.anchorY - (y + 1)) < 1.6) {
+                isAnchor = true;
+                break;
               }
-              if (frozen) break;
             }
           }
-
-          if (!frozen) {
-            freeClusters.push({ cells });
+          if (isAnchor) {
+            anchorSeeds.push({ x, y, z });
           }
         }
       }
     }
 
-    // Shift free cloud clusters +1 X without collisions; dissolve past world edge
-    for (const cluster of freeClusters) {
-      for (const c of cluster.cells) {
-        this.setBlock(c.x, c.y, c.z, 'air');
+    // Multi-source BFS: cloud voxels within <= 5 blocks of an anchor stay stuck; beyond 5 detach & drift!
+    const anchoredSet = new Set<string>();
+    const queue: { x: number; y: number; z: number; dist: number }[] = [];
+    for (const seed of anchorSeeds) {
+      const k = `${seed.x},${seed.y},${seed.z}`;
+      if (!anchoredSet.has(k)) {
+        anchoredSet.add(k);
+        queue.push({ x: seed.x, y: seed.y, z: seed.z, dist: 0 });
       }
-      for (const c of cluster.cells) {
-        const nx = c.x + 1;
-        if (nx < this.worldWidthX - 1 && this.getBlock(nx, c.y, c.z) === 'air') {
-          this.setBlock(nx, c.y, c.z, 'cloud');
-          if (c.color) {
-            this.blockColors.set(`${nx},${c.y},${c.z}`, c.color);
+    }
+    let head = 0;
+    while (head < queue.length) {
+      const cur = queue[head++];
+      if (cur.dist >= 5) continue;
+      for (const [dx, dy, dz] of dirs6) {
+        const nx = cur.x + dx;
+        const ny = cur.y + dy;
+        const nz = cur.z + dz;
+        const nk = `${nx},${ny},${nz}`;
+        if (allClouds.has(nk) && !anchoredSet.has(nk)) {
+          anchoredSet.add(nk);
+          queue.push({ x: nx, y: ny, z: nz, dist: cur.dist + 1 });
+        }
+      }
+    }
+
+    const movingCells: { x: number; y: number; z: number; color: string | null }[] = [];
+    for (const [k, cell] of allClouds.entries()) {
+      if (!anchoredSet.has(k)) movingCells.push(cell);
+    }
+
+    // Count connected cloud islands for respawning
+    const seen = new Set<string>();
+    let totalClusters = 0;
+    for (const cell of allClouds.values()) {
+      const sk = `${cell.x},${cell.y},${cell.z}`;
+      if (seen.has(sk)) continue;
+      totalClusters++;
+      const cq: [number, number, number][] = [[cell.x, cell.y, cell.z]];
+      seen.add(sk);
+      while (cq.length > 0) {
+        const [cx, cy, cz] = cq.pop()!;
+        for (const [dx, dy, dz] of dirs6) {
+          const nk = `${cx + dx},${cy + dy},${cz + dz}`;
+          if (allClouds.has(nk) && !seen.has(nk)) {
+            seen.add(nk);
+            cq.push([cx + dx, cy + dy, cz + dz]);
           }
+        }
+      }
+    }
+
+    // Atomically shift detached cells +1 X; colliding with an existing cloud cleanly fuses (absorbs one part)!
+    for (const c of movingCells) {
+      this.setBlock(c.x, c.y, c.z, 'air');
+    }
+    for (const c of movingCells) {
+      const nx = c.x + 1;
+      if (nx < this.worldWidthX - 1 && this.getBlock(nx, c.y, c.z) === 'air') {
+        this.setBlock(nx, c.y, c.z, 'cloud');
+        if (c.color) {
+          this.blockColors.set(`${nx},${c.y},${c.z}`, c.color);
         }
       }
     }
@@ -3139,8 +3159,31 @@ export class WorldSimulation {
       });
       return false;
     }
-    const spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
+    let spot = this.findNearbyMaterialSpot(sp.x, sp.z, spec.preferredBlocks);
     sp.chopBase = null;
+    sp.targetFireflyId = null;
+    if (role === 'firefly_lamp') {
+      let bestFf: Firefly | null = null;
+      let bestDist = Infinity;
+      for (const ff of this.fireflies.values()) {
+        if (ff.caughtBySpiderId) continue;
+        const d = Math.hypot(ff.x - sp.x, ff.z - sp.z);
+        if (d < bestDist) {
+          bestDist = d;
+          bestFf = ff;
+        }
+      }
+      if (!bestFf) {
+        const fx = Math.max(3, Math.min(this.worldWidthX - 3, sp.x + 3.5));
+        const fz = Math.max(3, Math.min(this.worldWidthZ - 3, sp.z + 2.5));
+        const fy = this.findSurfaceY(fx, fz) + 1.4;
+        const id = this.nextId('firefly');
+        bestFf = { id, x: fx, y: fy, z: fz, homeX: fx, homeY: fy, homeZ: fz, caughtBySpiderId: null };
+        this.fireflies.set(id, bestFf);
+      }
+      sp.targetFireflyId = bestFf.id;
+      spot = { x: bestFf.x, y: bestFf.y, z: bestFf.z };
+    }
     if (role === 'woodcutter') {
       const ix = Math.floor(spot.x);
       const iz = Math.floor(spot.z);
@@ -3346,6 +3389,46 @@ export class WorldSimulation {
     this.pendingEvents.push({ type: 'spiderReleased', playerId: player.id, spiderId: ws.id });
   }
 
+  private spawnNightFireflies(): void {
+    this.fireflies.clear();
+    let s = (this.seed ^ Math.imul(this.dayCount + 17, 2246822519)) >>> 0;
+    const rand = () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    for (let i = 0; i < 24; i++) {
+      const fx = 5 + rand() * Math.max(4, this.worldWidthX - 10);
+      const fz = 5 + rand() * Math.max(4, this.worldWidthZ - 10);
+      const fy = this.findSurfaceY(fx, fz) + 1.0 + rand() * 1.6;
+      const id = `firefly-${this.dayCount}-${i}`;
+      this.fireflies.set(id, { id, x: fx, y: fy, z: fz, homeX: fx, homeY: fy, homeZ: fz, caughtBySpiderId: null });
+    }
+  }
+
+  private stepFireflies(_dtSec: number): void {
+    if (this.fireflies.size === 0) return;
+    const t = this.simTimeMs * 0.001;
+    for (const ff of this.fireflies.values()) {
+      if (ff.caughtBySpiderId) {
+        const sp = this.personalSpiders.get(ff.caughtBySpiderId);
+        if (!sp) {
+          ff.caughtBySpiderId = null;
+          continue;
+        }
+        const phase = ff.homeX * 1.3;
+        ff.x = sp.x + Math.cos(t * 7 + phase) * 0.36;
+        ff.y = sp.y + 0.65 + Math.sin(t * 9 + phase) * 0.1;
+        ff.z = sp.z + Math.sin(t * 7 + phase) * 0.36;
+        continue;
+      }
+      // Drift freely in a gentle figure-8 around a FIXED world home spot (never follows players!)
+      const phase = ff.homeX * 0.71 + ff.homeZ * 0.43;
+      ff.x = ff.homeX + Math.sin(t * 0.85 + phase) * 2.1;
+      ff.z = ff.homeZ + Math.sin(t * 1.7 + phase) * 1.2;
+      ff.y = ff.homeY + Math.sin(t * 2.1 + phase * 1.3) * 0.38;
+    }
+  }
+
   private spawnWildGlowMushroom(): void {
     let count = 0;
     for (let y = 1; y < WORLD_HEIGHT; y++) {
@@ -3460,6 +3543,7 @@ export class WorldSimulation {
       color: '#9b8cff',
     };
     this.spawnWildGlowMushroom();
+    this.spawnNightFireflies();
   }
 
   private onDawnEntered(): void {
@@ -3489,8 +3573,9 @@ export class WorldSimulation {
       onGround: this.getBlock(Math.floor(spot.x), Math.floor(spot.y + 0.25), Math.floor(spot.z)) !== 'leaves',
       active: true,
     };
-    // Wild glow mushrooms fade softly at dawn
+    // Wild glow mushrooms & fireflies fade softly at dawn
     this.clearWildGlowMushrooms();
+    this.fireflies.clear();
     // Wake sleeping players gently at dawn
     for (const p of this.players.values()) {
       if (p.sleeping) p.sleeping = false;
@@ -3895,11 +3980,22 @@ export class WorldSimulation {
       return;
     }
 
-    // Visible crafting state machine: walk/climb/rappel to material -> work -> deliver happily!
+    // Visible crafting state machine: walk/climb/rappel to material (or chase live firefly!) -> work -> deliver happily!
     if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
       spider.tethered = false;
+      if (role === 'firefly_lamp' && spider.targetFireflyId) {
+        const ff = this.fireflies.get(spider.targetFireflyId);
+        if (ff) {
+          spider.workTarget = { x: ff.x, y: ff.y, z: ff.z };
+        }
+      }
       const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-      if (dist <= 0.65 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+      const catchRadius = role === 'firefly_lamp' ? 0.9 : 0.65;
+      if (dist <= catchRadius && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+        if (role === 'firefly_lamp' && spider.targetFireflyId) {
+          const ff = this.fireflies.get(spider.targetFireflyId);
+          if (ff) ff.caughtBySpiderId = spider.id;
+        }
         spider.workState = 'working';
         spider.workProgress = 0;
         spider.happyTimerMs = 400;
@@ -3975,6 +4071,10 @@ export class WorldSimulation {
       }
 
       if (nextProgress >= 1) {
+        if (role === 'firefly_lamp' && spider.targetFireflyId) {
+          this.fireflies.delete(spider.targetFireflyId);
+          spider.targetFireflyId = null;
+        }
         spider.plantingPhase = null;
         spider.workState = 'delivering';
         spider.carryingItem = spec.outputItem;
@@ -4332,6 +4432,7 @@ export class WorldSimulation {
       dayCount: this.dayCount,
       nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
       glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
+      fireflies: Array.from(this.fireflies.values()).map((f) => ({ ...f })),
       bedtime: this.bedtime ? { ...this.bedtime } : null,
       events,
     };
