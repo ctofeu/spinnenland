@@ -41,6 +41,7 @@ const ITEM_LABELS: Record<ItemType, string> = {
   wood_door: 'Holz-Tür (Klick = Auf/Zu)',
   wood_stairs: 'Holz-Treppe',
   boomerang: 'Boomerang (werfen — lässt Ballons zerplatzen!)',
+  sapling: 'Baum-Setzling (auf Gras/Erde pflanzen — wächst zum Baum!)',
 };
 
 const TOOL_LABELS: Record<ToolType, string> = {
@@ -193,6 +194,8 @@ function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><path d="M4 27V18h10v-9h14v18z" fill="#ba8550" stroke="#7c512d" stroke-width="2" stroke-linejoin="round"/></svg>`;
     case 'boomerang':
       return `<svg viewBox="0 0 32 32"><path d="M7 22q2-14 18-16l1 5q-11 2-13 12z" fill="#c68e53" stroke="#7c512d" stroke-width="1.8" stroke-linejoin="round"/><path d="M22 6.4l3-.4 1 5-3 .5z" fill="#ff7043"/><path d="M7 22l6 1-.5 2.4-6-1z" fill="#ff7043"/></svg>`;
+    case 'sapling':
+      return `<svg viewBox="0 0 32 32"><rect x="14" y="16" width="4" height="12" rx="1" fill="#8d5b32"/><path d="M16 18q-9-2-9-9 7-1 9 5 2-6 9-5 0 7-9 9z" fill="#66bb6a" stroke="#2e7d32" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
   }
 }
 

@@ -24,6 +24,7 @@ import {
   PLAYER_TURN_SPEED,
   PLACE_RADIUS,
   RECIPE_ORDER,
+  SAPLING_GROW_DELAY_MS,
   SPIDER_BRIEF_DURATION_MS,
   SPIDER_CLIMB_SPEED,
   SPIDER_COLOR_FLOWER,
@@ -145,6 +146,14 @@ export function evaluatePlacement(
     return { ok: false, reason: 'occupied' };
   }
 
+  // Saplings can only be planted on top of grass or dirt
+  if (incoming === 'sapling') {
+    const below = iy > 0 ? getBlock(ix, iy - 1, iz) : 'air';
+    if (below !== 'grass' && below !== 'dirt') {
+      return { ok: false, reason: 'occupied' };
+    }
+  }
+
   // Enforce hard limit on placed water sources (flowing water does not count)
   if (incoming === 'water' && current !== 'water' && waterSourceCount >= MAX_WATER_SOURCES) {
     return { ok: false, reason: 'water_source_limit' };
@@ -191,6 +200,8 @@ export class WorldSimulation {
   blockColors = new Map<string, string>();
   openDoors = new Set<string>();
   private exposedDirt = new Map<string, number>();
+  private decayingLeaves = new Map<string, number>();
+  private plantedSaplings = new Map<string, number>();
   private activeFlowCells = new Set<number>();
   spawnPoint: { x: number; y: number; z: number };
 
@@ -359,6 +370,14 @@ export class WorldSimulation {
     }
     if (block !== 'wood_door') {
       this.openDoors.delete(`${ix},${iy},${iz}`);
+    }
+    if (block !== 'leaves') {
+      this.decayingLeaves.delete(`${ix},${iy},${iz}`);
+    }
+    if (block === 'sapling') {
+      this.plantedSaplings.set(`${ix},${iy},${iz}`, this.simTimeMs);
+    } else {
+      this.plantedSaplings.delete(`${ix},${iy},${iz}`);
     }
     if (prevId === nextId) return false;
     chunk.blocks[idx] = nextId;
@@ -599,9 +618,15 @@ export class WorldSimulation {
       this.stepWaterPhysics();
     }
 
-    // 7. Auto-grow grass on exposed dirt blocks over time
+    // 6b. Step unsupported leaf decay after tree trunks are removed
+    if (this.tickCount % 3 === 0) {
+      this.stepLeafDecay();
+    }
+
+    // 7. Auto-grow grass on exposed dirt & grow planted saplings into slim trees
     if (this.tickCount % 15 === 0) {
       this.stepGrassGrowth();
+      this.stepSaplingGrowth();
     }
 
     const events = this.pendingEvents;
@@ -949,8 +974,29 @@ export class WorldSimulation {
         if (isFlowerBlock(block)) {
           this.regrowFlowerElsewhere(block, ix, iz);
         }
+        if (block === 'wood') {
+          const newlyDecaying = this.scheduleUnsupportedLeaves(ix, iy, iz);
+          if (newlyDecaying > 0) {
+            this.addInventory(player, 'sapling', 1);
+            this.pendingEvents.push({ type: 'saplingDropped', playerId, x: ix, y: iy, z: iz });
+          }
+        }
         if (block === 'leaves') {
-          this.pendingEvents.push({ type: 'mined', playerId, x: ix, y: iy, z: iz, block });
+          this.scheduleUnsupportedLeaves(ix, iy, iz);
+          if (((ix + iy + iz) & 3) === 0) {
+            this.addInventory(player, 'sapling', 1);
+            this.pendingEvents.push({
+              type: 'mined',
+              playerId,
+              x: ix,
+              y: iy,
+              z: iz,
+              block,
+              dropped: 'sapling',
+            });
+          } else {
+            this.pendingEvents.push({ type: 'mined', playerId, x: ix, y: iy, z: iz, block });
+          }
           return;
         }
         // Mining grass drops dirt (exposed dirt regrows grass automatically!)
@@ -1664,6 +1710,171 @@ export class WorldSimulation {
         this.setBlock(x, y, z, 'grass');
       }
       this.exposedDirt.delete(key);
+    }
+  }
+
+  private hasWoodSupport(sx: number, sy: number, sz: number): boolean {
+    const queue: [number, number, number][] = [[sx, sy, sz]];
+    const visited = new Set<string>([`${sx},${sy},${sz}`]);
+    const dirs: [number, number, number][] = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+    ];
+    while (queue.length > 0 && visited.size <= 64) {
+      const [x, y, z] = queue.shift()!;
+      for (const [dx, dy, dz] of dirs) {
+        const nx = x + dx;
+        const ny = y + dy;
+        const nz = z + dz;
+        if (!this.inBounds(nx, ny, nz)) continue;
+        const nb = this.getBlock(nx, ny, nz);
+        if (nb === 'wood') return true;
+        if (nb !== 'leaves') continue;
+        if (Math.abs(nx - sx) > 3 || Math.abs(nz - sz) > 3 || ny - sy < -4 || ny - sy > 2) continue;
+        const key = `${nx},${ny},${nz}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          queue.push([nx, ny, nz]);
+        }
+      }
+    }
+    return false;
+  }
+
+  private scheduleUnsupportedLeaves(cx: number, cy: number, cz: number): number {
+    let added = 0;
+    for (let dy = -2; dy <= 6; dy++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const x = cx + dx;
+          const y = cy + dy;
+          const z = cz + dz;
+          if (!this.inBounds(x, y, z)) continue;
+          if (this.getBlock(x, y, z) !== 'leaves') continue;
+          const key = `${x},${y},${z}`;
+          if (this.decayingLeaves.has(key)) continue;
+          if (!this.hasWoodSupport(x, y, z)) {
+            const dist = Math.hypot(dx, dy, dz);
+            this.decayingLeaves.set(key, this.simTimeMs + 350 + Math.round(dist * 180));
+            added++;
+          }
+        }
+      }
+    }
+    return added;
+  }
+
+  private stepLeafDecay(): void {
+    if (this.decayingLeaves.size === 0) return;
+    for (const [key, decayAt] of Array.from(this.decayingLeaves.entries())) {
+      if (this.simTimeMs < decayAt) continue;
+      this.decayingLeaves.delete(key);
+      const [xs, ys, zs] = key.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      const z = Number(zs);
+      if (this.getBlock(x, y, z) === 'leaves') {
+        this.setBlock(x, y, z, 'air');
+      }
+    }
+  }
+
+  private stepSaplingGrowth(): void {
+    if (this.plantedSaplings.size === 0) return;
+    for (const [key, plantedAt] of Array.from(this.plantedSaplings.entries())) {
+      if (this.simTimeMs - plantedAt < SAPLING_GROW_DELAY_MS) continue;
+      const [xs, ys, zs] = key.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      const z = Number(zs);
+      if (this.getBlock(x, y, z) !== 'sapling') {
+        this.plantedSaplings.delete(key);
+        continue;
+      }
+      const below = y > 0 ? this.getBlock(x, y - 1, z) : 'air';
+      if (below !== 'grass' && below !== 'dirt') {
+        this.plantedSaplings.delete(key);
+        continue;
+      }
+      // Wait if headroom is blocked or a player stands right on the sapling
+      let clear = true;
+      for (let dy = 1; dy <= 4; dy++) {
+        if (y + dy >= WORLD_HEIGHT) {
+          clear = false;
+          break;
+        }
+        const b = this.getBlock(x, y + dy, z);
+        if (b !== 'air' && b !== 'leaves') {
+          clear = false;
+          break;
+        }
+      }
+      if (clear) {
+        for (const p of this.players.values()) {
+          if (Math.hypot(p.x - (x + 0.5), p.z - (z + 0.5)) < 0.75 && Math.abs(p.y - y) < 2) {
+            clear = false;
+            break;
+          }
+        }
+      }
+      if (!clear) continue;
+
+      this.plantedSaplings.delete(key);
+      const trunkHeight = 3 + ((x + z) & 1);
+      for (let i = 0; i < trunkHeight; i++) {
+        this.setBlock(x, y + i, z, 'wood');
+      }
+      const top = y + trunkHeight - 1;
+      const sideOffsets: [number, number][] = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      for (const [dx, dz] of sideOffsets) {
+        if (this.inBounds(x + dx, top, z + dz) && this.getBlock(x + dx, top, z + dz) === 'air') {
+          this.setBlock(x + dx, top, z + dz, 'leaves');
+        }
+      }
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (Math.abs(dx) === 1 && Math.abs(dz) === 1) continue;
+          if (
+            this.inBounds(x + dx, top + 1, z + dz) &&
+            this.getBlock(x + dx, top + 1, z + dz) === 'air'
+          ) {
+            this.setBlock(x + dx, top + 1, z + dz, 'leaves');
+          }
+        }
+      }
+      if (this.inBounds(x, top + 2, z) && this.getBlock(x, top + 2, z) === 'air') {
+        this.setBlock(x, top + 2, z, 'leaves');
+      }
+    }
+  }
+
+  private scanSaplingsAndDirt(): void {
+    this.plantedSaplings.clear();
+    this.decayingLeaves.clear();
+    this.exposedDirt.clear();
+    for (let y = 0; y < WORLD_HEIGHT; y++) {
+      for (let z = 0; z < WORLD_WIDTH_Z; z++) {
+        for (let x = 0; x < WORLD_WIDTH_X; x++) {
+          const b = this.getBlock(x, y, z);
+          if (b === 'sapling') {
+            this.plantedSaplings.set(`${x},${y},${z}`, this.simTimeMs);
+          } else if (b === 'dirt') {
+            const above = this.getBlock(x, y + 1, z);
+            if (!isSolidBlock(above) && !isWaterBlock(above)) {
+              this.exposedDirt.set(`${x},${y},${z}`, this.simTimeMs);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -2652,6 +2863,7 @@ export class WorldSimulation {
     this.commandQueue = [];
     this.pendingEvents = [];
     this.pendingChunkUpdates = [];
+    this.scanSaplingsAndDirt();
     for (const key of this.chunks.keys()) {
       this.dirtyChunks.add(key);
     }

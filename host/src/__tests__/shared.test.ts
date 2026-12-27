@@ -9,6 +9,7 @@ import {
   GRASS_GROW_DELAY_MS,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
+  SAPLING_GROW_DELAY_MS,
   SAVE_FORMAT_ID,
   SAVE_VERSION,
   SPIDER_COLOR_FLOWER,
@@ -1236,6 +1237,63 @@ describe('WorldSimulation Gameplay Rules (SPECS.md)', () => {
     expect(p2.ridingBalloonId).toBeNull();
     expect(sim.boomerangs.size).toBe(0);
     expect(p.inventory.boomerang).toBe(1);
+  });
+
+  it('decays unsupported leaves when tree trunk is mined, drops saplings, and regrows trees from planted saplings', () => {
+    const sim = new WorldSimulation(42);
+    const p = sim.connectPlayer('p1');
+    const tx = Math.floor(p.x) + 1;
+    const gy = Math.floor(p.y) - 1;
+    const tz = Math.floor(p.z);
+
+    // Build a small isolated slim tree right next to player
+    sim.setBlock(tx, gy, tz, 'grass');
+    sim.setBlock(tx, gy + 1, tz, 'wood');
+    sim.setBlock(tx, gy + 2, tz, 'wood');
+    sim.setBlock(tx, gy + 3, tz, 'wood');
+    sim.setBlock(tx + 1, gy + 3, tz, 'leaves');
+    sim.setBlock(tx - 1, gy + 3, tz, 'leaves');
+    sim.setBlock(tx, gy + 4, tz, 'leaves');
+
+    // Mine all trunk wood blocks -> unsupported canopy decays & sapling drops!
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 1, z: tz });
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 2, z: tz });
+    sim.enqueueCommand(p.id, { type: 'mineBlock', x: tx, y: gy + 3, z: tz });
+    let droppedSapling = false;
+    for (let i = 0; i < 40; i++) {
+      const evs = sim.tick(100);
+      if (evs.some((e) => e.type === 'saplingDropped')) droppedSapling = true;
+    }
+    expect(droppedSapling).toBe(true);
+    expect(p.inventory.sapling).toBeGreaterThanOrEqual(1);
+    expect(sim.getBlock(tx + 1, gy + 3, tz)).toBe('air');
+    expect(sim.getBlock(tx - 1, gy + 3, tz)).toBe('air');
+    expect(sim.getBlock(tx, gy + 4, tz)).toBe('air');
+
+    // Planting a sapling on stone is rejected; planting on grass succeeds and grows a slim tree!
+    const sx = tx + 2;
+    sim.setBlock(sx, gy, tz, 'stone');
+    sim.setBlock(sx, gy + 1, tz, 'air');
+    p.x = sx + 0.5;
+    p.z = tz + 1.5;
+    p.inventory.sapling = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: gy + 1, z: tz, item: 'sapling' });
+    const badPlant = sim.tick(TICK_INTERVAL_MS);
+    expect(badPlant.some((e) => e.type === 'rejected' && e.action === 'placeBlock')).toBe(true);
+    expect(sim.getBlock(sx, gy + 1, tz)).toBe('air');
+
+    sim.setBlock(sx, gy, tz, 'grass');
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: gy + 1, z: tz, item: 'sapling' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx, gy + 1, tz)).toBe('sapling');
+
+    for (let i = 0; i < Math.ceil(SAPLING_GROW_DELAY_MS / 100) + 20; i++) {
+      sim.tick(100);
+    }
+    const expectedTrunk = 3 + ((sx + tz) & 1);
+    expect(sim.getBlock(sx, gy + 1, tz)).toBe('wood');
+    expect(sim.getBlock(sx, gy + expectedTrunk, tz)).toBe('wood');
+    expect(sim.getBlock(sx, gy + expectedTrunk + 1, tz)).toBe('leaves');
   });
 
   it('deserializeSave handles JSON string cleanly', () => {

@@ -49,6 +49,7 @@ export interface VoxelMaterialSet {
   woodDoor: THREE.MeshLambertMaterial;
   woodStairs: THREE.MeshLambertMaterial;
   leaves: THREE.MeshLambertMaterial;
+  sapling: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
   flowerRed: THREE.MeshLambertMaterial;
   flowerYellow: THREE.MeshLambertMaterial;
@@ -220,6 +221,18 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }
   }
 
+  // Cute mini-tree sapling sprout
+  const [spc, spctx] = makeCanvas(32);
+  spctx.clearRect(0, 0, 32, 32);
+  spctx.fillStyle = '#8d5b32';
+  spctx.fillRect(14, 15, 4, 17);
+  spctx.fillStyle = '#4caf50';
+  spctx.fillRect(8, 8, 16, 9);
+  spctx.fillRect(11, 4, 10, 6);
+  spctx.fillStyle = '#81c784';
+  spctx.fillRect(10, 10, 6, 4);
+  spctx.fillRect(16, 6, 4, 4);
+
   // Ladder (transparent background with crisp wooden rungs)
   const [lc, lctx] = makeCanvas();
   lctx.clearRect(0, 0, 32, 32);
@@ -351,6 +364,12 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       alphaTest: 0.4,
       side: THREE.DoubleSide,
       vertexColors: true,
+    }),
+    sapling: new THREE.MeshLambertMaterial({
+      map: toTexture(spc),
+      transparent: false,
+      alphaTest: 0.3,
+      side: THREE.DoubleSide,
     }),
     ladder: new THREE.MeshLambertMaterial({
       map: toTexture(lc),

@@ -513,6 +513,9 @@ async function bootstrap(): Promise<void> {
           entities.triggerBalloonPop(ev.x, ev.y, ev.z, ev.color);
           fallback.recordSuccess();
           break;
+        case 'saplingDropped':
+          sound.playPickup();
+          break;
         case 'rejected':
           sound.playReject();
           if (ev.reason === 'no_fan') {

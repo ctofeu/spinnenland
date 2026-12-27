@@ -36,6 +36,7 @@ export const GRAVITY = 18.0;
 export const MAX_WATER_SOURCES = 8;
 export const WATER_TICK_INTERVAL = 3;
 export const GRASS_GROW_DELAY_MS = 8000;
+export const SAPLING_GROW_DELAY_MS = 10000;
 
 export type FountainStrength = 1 | 2 | 3;
 export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
@@ -205,6 +206,7 @@ export const BLOCK_PALETTE: BlockType[] = [
   'wood_window',
   'wood_door',
   'wood_stairs',
+  'sapling',
 ];
 
 export const BLOCK_TO_ID: Record<BlockType, number> = {
@@ -229,6 +231,7 @@ export const BLOCK_TO_ID: Record<BlockType, number> = {
   wood_window: 18,
   wood_door: 19,
   wood_stairs: 20,
+  sapling: 21,
 };
 
 export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
@@ -249,6 +252,7 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
   'wood_window',
   'wood_door',
   'wood_stairs',
+  'sapling',
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
@@ -353,6 +357,7 @@ export const INVENTORY_CATEGORIES: {
   {
     id: 'nature',
     items: [
+      'sapling',
       'flower_red',
       'flower_yellow',
       'flower_blue',
@@ -371,6 +376,7 @@ export const HOTBAR_BUILD_ITEMS: ItemType[] = [
   'sand',
   'stone',
   'wood',
+  'sapling',
   'wood_wall',
   'wood_window',
   'wood_door',
@@ -470,6 +476,7 @@ export function isSolidBlock(block: BlockType): boolean {
     block !== 'web_trampoline' &&
     block !== 'sleeping_bag' &&
     block !== 'leaves' &&
+    block !== 'sapling' &&
     !isFlowerBlock(block)
   );
 }

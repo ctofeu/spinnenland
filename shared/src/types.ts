@@ -19,7 +19,8 @@ export type BlockType =
   | 'wood_wall'
   | 'wood_window'
   | 'wood_door'
-  | 'wood_stairs';
+  | 'wood_stairs'
+  | 'sapling';
 
 export type ItemType =
   | 'dirt'
@@ -46,7 +47,8 @@ export type ItemType =
   | 'wood_window'
   | 'wood_door'
   | 'wood_stairs'
-  | 'boomerang';
+  | 'boomerang'
+  | 'sapling';
 
 export type SpiderColor = 'red' | 'yellow' | 'blue' | 'purple';
 export type SpiderLocomotion = 'walk' | 'climb_up' | 'rappel_down' | 'tethered';
@@ -334,6 +336,7 @@ export type SimEvent =
   | { type: 'balloonToggled'; playerId: string; balloonId: string; riding: boolean }
   | { type: 'boomerangThrown'; playerId: string }
   | { type: 'balloonPopped'; playerId: string; balloonId: string; x: number; y: number; z: number; color: string }
+  | { type: 'saplingDropped'; playerId: string; x: number; y: number; z: number }
   | { type: 'playerFrozen'; playerId: string }
   | { type: 'playerReconnected'; playerId: string };
 

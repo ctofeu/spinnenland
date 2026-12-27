@@ -113,6 +113,8 @@ function materialKeyForFace(block: BlockType, face: 'px' | 'nx' | 'py' | 'ny' | 
       return 'woodStairs';
     case 'leaves':
       return 'leaves';
+    case 'sapling':
+      return 'sapling';
     case 'ladder':
       return 'ladder';
     case 'flower_red':
@@ -325,6 +327,37 @@ export class ChunkMesher {
                 [0.84, 0, 0.16],
                 [0.84, 0.86, 0.16],
                 [0.16, 0.86, 0.84],
+              ],
+              [0, 1, 0]
+            );
+            continue;
+          }
+
+          if (block === 'sapling') {
+            const bucket = getBucket('sapling');
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.14, 0, 0.14],
+                [0.86, 0, 0.86],
+                [0.86, 0.92, 0.86],
+                [0.14, 0.92, 0.14],
+              ],
+              [0, 1, 0]
+            );
+            pushQuad(
+              bucket,
+              x,
+              y,
+              z,
+              [
+                [0.14, 0, 0.86],
+                [0.86, 0, 0.14],
+                [0.86, 0.92, 0.14],
+                [0.14, 0.92, 0.86],
               ],
               [0, 1, 0]
             );
@@ -597,6 +630,7 @@ export class ChunkMesher {
               neighbor !== 'web_trampoline' &&
               neighbor !== 'sleeping_bag' &&
               neighbor !== 'leaves' &&
+              neighbor !== 'sapling' &&
               neighbor !== 'wood_wall' &&
               neighbor !== 'wood_window' &&
               neighbor !== 'wood_door' &&
@@ -634,6 +668,7 @@ export class ChunkMesher {
         !isTransparentPass &&
         mk !== 'ladder' &&
         mk !== 'rope' &&
+        mk !== 'sapling' &&
         !isFlower &&
         mk !== 'fountainTop' &&
         mk !== 'fountainSide';
