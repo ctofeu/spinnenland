@@ -837,6 +837,7 @@ export class HudUI {
       onImportSaveClick: () => this.fileInput.click(),
       getVolumes: () => this.cb.getVolumes(),
       onSetVolume: (channel, value) => this.cb.onSetVolume(channel, value),
+      onPlaySolo: () => this.cb.onPlaySolo?.(),
     });
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
@@ -1448,6 +1449,7 @@ export class HudUI {
     this.qrModal.setDemoAllowed(canGenerateWorld);
     this.infoModal.update({
       canGenerateWorld,
+      canLeaveP2p: state.sessionMode === 'p2p-client',
       worldSeed: state.worldSeed,
       worldSizeChunks: state.worldSizeChunks,
       walkableClouds: state.walkableClouds,

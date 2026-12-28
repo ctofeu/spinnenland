@@ -11,6 +11,7 @@ import type {
   BlockRotation,
   BlockType,
   ClientCommand,
+  PlayerLook,
   ServerMessage,
   SpinnenlandSaveFile,
   WorldGenOptions,
@@ -269,6 +270,29 @@ export class LocalGameAdapter implements GameAdapter {
     });
   }
 
+  private sendFullSnapshotToPeers(fullSnap: WorldSnapshot): void {
+    if (!this.p2pSrvAction || this.peerToPlayer.size === 0) return;
+    const payload = JSON.stringify({ type: 'snapshot', snapshot: fullSnap } satisfies ServerMessage);
+    for (const peerId of Array.from(this.peerToPlayer.keys())) {
+      this.readyPeers.delete(peerId);
+      this.welcomingPeers.add(peerId);
+      void this.p2pSrvAction
+        .send(payload, { target: peerId })
+        .then(() => {
+          this.welcomingPeers.delete(peerId);
+          if (this.peerToPlayer.has(peerId)) {
+            this.readyPeers.add(peerId);
+          }
+        })
+        .catch(() => {
+          this.welcomingPeers.delete(peerId);
+          if (this.peerToPlayer.has(peerId)) {
+            this.readyPeers.add(peerId);
+          }
+        });
+    }
+  }
+
   getBlock(x: number, y: number, z: number): BlockType {
     return this.sim.getBlock(x, y, z);
   }
@@ -312,7 +336,7 @@ export class LocalGameAdapter implements GameAdapter {
     const fullSnap = this.sim.getSnapshot(true, []);
     this.listener?.(fullSnap, 'all');
     if (this.peerToPlayer.size > 0) {
-      this.broadcastToPeers({ type: 'snapshot', snapshot: fullSnap });
+      this.sendFullSnapshotToPeers(fullSnap);
     }
   }
 
@@ -336,20 +360,28 @@ export class LocalGameAdapter implements GameAdapter {
   }): Promise<void> {
     const cleanSeed = Number.isFinite(opts.seed) ? Math.floor(opts.seed) : randomWorldSeed();
     const cleanSize = clampWorldChunks(opts.sizeChunks);
+    const savedLooks = new Map<string, PlayerLook>();
+    for (const [id, p] of this.sim.players.entries()) {
+      savedLooks.set(id, { ...p.look });
+    }
     this.sim = new WorldSimulation(cleanSeed, {
       sizeChunks: cleanSize,
       walkableClouds: opts.walkableClouds,
       nightMode: opts.nightMode ?? true,
     });
-    this.sim.connectPlayer(this.playerId);
+    const hostPlayer = this.sim.connectPlayer(this.playerId);
+    const hostLook = savedLooks.get(this.playerId);
+    if (hostLook) hostPlayer.look = { ...hostLook };
     for (const remotePlayerId of this.peerToPlayer.values()) {
-      this.sim.connectPlayer(remotePlayerId);
+      const rp = this.sim.connectPlayer(remotePlayerId);
+      const rLook = savedLooks.get(remotePlayerId);
+      if (rLook) rp.look = { ...rLook };
     }
     const fullSnap = this.sim.getSnapshot(true, []);
     this.persistAutosave();
     this.listener?.(fullSnap, 'all');
     if (this.peerToPlayer.size > 0) {
-      this.broadcastToPeers({ type: 'snapshot', snapshot: fullSnap });
+      this.sendFullSnapshotToPeers(fullSnap);
     }
     this.statusListener?.();
   }

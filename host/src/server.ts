@@ -8,7 +8,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { AUTOSAVE_INTERVAL_MS, TICK_INTERVAL_MS, clampWorldChunks, randomWorldSeed } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
 import { isValidClientCommand } from '@shared/validation';
-import type { ServerMessage } from '@shared/types';
+import type { PlayerLook, ServerMessage } from '@shared/types';
 import { SaveManager, type RecoveryStatus } from './saveManager';
 
 export interface HostOptions {
@@ -286,6 +286,11 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
           const nextNight =
             typeof parsed.nightMode === 'boolean' ? parsed.nightMode : true;
 
+          const savedLooks = new Map<string, PlayerLook>();
+          for (const [id, p] of sim.players.entries()) {
+            savedLooks.set(id, { ...p.look });
+          }
+
           sim = new WorldSimulation(nextSeed, {
             sizeChunks: nextSize,
             walkableClouds: nextClouds,
@@ -295,7 +300,9 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
           recovery = { ...recovery, available: false };
 
           for (const [playerId, ws] of socketsByPlayer.entries()) {
-            sim.connectPlayer(playerId);
+            const np = sim.connectPlayer(playerId);
+            const saved = savedLooks.get(playerId);
+            if (saved) np.look = { ...saved };
             if (ws.readyState === WebSocket.OPEN) {
               const welcome: ServerMessage = {
                 type: 'welcome',

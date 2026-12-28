@@ -77,6 +77,8 @@ async function bootstrap(): Promise<void> {
   });
 
   let latestSnapshot: WorldSnapshot | null = null;
+  let lastWorldSeed: number | null = null;
+  let lastSnapshotTick = -1;
   let demoStartedAtMs = 0;
   const demo = new DemoController({
     sendCommand: (cmd) => adapter.sendCommand(cmd),
@@ -424,6 +426,7 @@ async function bootstrap(): Promise<void> {
       void adapter.reconnect?.();
     },
     onPlaySolo() {
+      adapter.dispose();
       const u = new URL(window.location.href);
       u.searchParams.delete('p2p');
       window.location.href = u.toString();
@@ -709,6 +712,11 @@ async function bootstrap(): Promise<void> {
   };
 
   adapter.onSnapshot((snapshot, dirtyChunks) => {
+    const isWorldReset =
+      lastWorldSeed !== null &&
+      (snapshot.seed !== lastWorldSeed || snapshot.tick < lastSnapshotTick);
+    lastWorldSeed = snapshot.seed;
+    lastSnapshotTick = snapshot.tick;
     latestSnapshot = snapshot;
     if (dirtyChunks === 'all') {
       mesher.rebuildAll(snapshot.worldChunksX, snapshot.worldChunksZ);
@@ -717,6 +725,10 @@ async function bootstrap(): Promise<void> {
     } else if (dirtyChunks && dirtyChunks.length > 0) {
       mesher.rebuildChunks(dirtyChunks);
       refreshFountains();
+    }
+    if (isWorldReset) {
+      const meNow = snapshot.players.find((pl) => pl.id === adapter.playerId);
+      gameScene.resetCamera(meNow?.yaw);
     }
     if (snapshot.events.length > 0) {
       handleEvents(snapshot.events);
@@ -1604,10 +1616,12 @@ async function bootstrap(): Promise<void> {
           entities.setGhost(null, true, timeSec);
         }
       }
+      const isOnline = adapter.getSession().connected !== false;
       sound.updateAmbientFountains(
         me ? { x: me.x, y: me.y, z: me.z } : null,
         fountainPositions,
-        dtSec
+        dtSec,
+        isOnline
       );
       const nbFloating = latestSnapshot.nightBalloon?.phase === 'floating' ? latestSnapshot.nightBalloon : null;
       const nbSerenade = latestSnapshot.nightBalloon?.phase === 'serenade' ? latestSnapshot.nightBalloon : null;
@@ -1637,7 +1651,9 @@ async function bootstrap(): Promise<void> {
       sound.updateAmbientSpiders(
         me ? { x: me.x, y: me.y, z: me.z } : null,
         ambientSpiders,
-        dtSec
+        latestSnapshot.seed,
+        latestSnapshot.tick,
+        isOnline
       );
       gameScene.updateAtmosphere(
         Boolean(latestSnapshot.nightMode),

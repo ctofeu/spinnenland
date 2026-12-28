@@ -3,6 +3,7 @@ import { DEFAULT_HOTBAR_SLOTS, INVENTORY_CATEGORIES } from '@shared/constants';
 import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import { DemoController } from '../../../client/src/demoController';
+import { SPIDER_SCALES_MINOR, computeSpiderMusicalStep } from '../../../client/src/audio';
 import { ICONS, itemSvg } from '../../../client/src/hudIcons';
 import {
   clearLocalWorldSave,
@@ -183,5 +184,85 @@ describe('Client resilience & HUD asset guards', () => {
     expect(d.story).not.toBe('gaze_sky');
     expect(d.phase).toBe('ponder');
     expect(d.savedActivity).toBeNull();
+  });
+
+  it('computes identical deterministic spider songs across clients and uses minor key when grumpy', () => {
+    const cases = [
+      { spiderId: 'sp-y', color: 'yellow' as const, role: 'fountain' as const },
+      { spiderId: 'sp-r', color: 'red' as const, role: 'balloon' as const },
+      { spiderId: 'sp-b', color: 'blue' as const, role: 'trampoline' as const },
+      { spiderId: 'sp-p', color: 'purple' as const, role: 'woodcutter' as const },
+      { spiderId: 'sp-g', color: 'glow' as const, role: 'firefly_lamp' as const },
+    ];
+    for (const c of cases) {
+      for (let stepIdx = 0; stepIdx < 48; stepIdx++) {
+        const a = computeSpiderMusicalStep({
+          worldSeed: 1234,
+          spiderId: c.spiderId,
+          stepIdx,
+          color: c.color,
+          role: c.role,
+          ensemble: true,
+          grumpy: false,
+        });
+        const b = computeSpiderMusicalStep({
+          worldSeed: 1234,
+          spiderId: c.spiderId,
+          stepIdx,
+          color: c.color,
+          role: c.role,
+          ensemble: true,
+          grumpy: false,
+        });
+        expect(a).toEqual(b);
+      }
+    }
+
+    // Grumpy yellow/red/blue spiders strictly stay inside SPIDER_SCALES_MINOR
+    for (const color of ['yellow', 'red', 'blue'] as const) {
+      const minor = new Set(SPIDER_SCALES_MINOR[color]);
+      let sawNote = false;
+      for (let stepIdx = 0; stepIdx < 64; stepIdx++) {
+        const step = computeSpiderMusicalStep({
+          worldSeed: 42,
+          spiderId: `grumpy-${color}`,
+          stepIdx,
+          color,
+          role: 'fountain',
+          ensemble: true,
+          grumpy: true,
+        });
+        if (step?.kind === 'hum') {
+          sawNote = true;
+          expect(minor.has(step.freq)).toBe(true);
+        }
+      }
+      expect(sawNote).toBe(true);
+    }
+
+    // Different seeds produce different songs
+    const seq1 = Array.from({ length: 32 }, (_, stepIdx) =>
+      computeSpiderMusicalStep({
+        worldSeed: 1,
+        spiderId: 'sp-1',
+        stepIdx,
+        color: 'yellow',
+        role: 'fountain',
+        ensemble: true,
+        grumpy: false,
+      })
+    );
+    const seq2 = Array.from({ length: 32 }, (_, stepIdx) =>
+      computeSpiderMusicalStep({
+        worldSeed: 99999,
+        spiderId: 'sp-1',
+        stepIdx,
+        color: 'yellow',
+        role: 'fountain',
+        ensemble: true,
+        grumpy: false,
+      })
+    );
+    expect(seq1).not.toEqual(seq2);
   });
 });

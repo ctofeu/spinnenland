@@ -59,13 +59,6 @@ function roleStyleFor(role?: SpiderRole): MusicalStyle {
   }
 }
 
-interface SpiderVoiceState {
-  noteIdx: number;
-  phraseLeft: number;
-  restSteps: number;
-  lastFreq?: number;
-}
-
 // Shared F-major pentatonic registers so happy nearby spiders always harmonize gently
 export const SPIDER_SCALES: Record<'yellow' | 'red' | 'blue', readonly number[]> = {
   yellow: [523.25, 587.33, 698.46, 783.99, 880.0], // C5–A5 delicate kalimba/glockenspiel soprano
@@ -89,15 +82,150 @@ export function getSpiderScale(
 
 const GROOVE_STEP_SEC = 0.357; // ~84 BPM shared 8th-note grid
 
+export type SpiderMusicalStep =
+  | { kind: 'glow' }
+  | { kind: 'beatbox'; hit: 'kick' | 'hat' | 'pop' | 'bup' }
+  | { kind: 'hum'; freq: number; prevFreq: number; durSteps: number };
+
+function fnv1a32(str: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function hashUnit(seed: number, idHash: number, a: number, b: number): number {
+  let h = (Math.floor(seed) ^ idHash ^ Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca77)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h / 4294967296;
+}
+
+/**
+ * Pure deterministic musical step generator keyed on (worldSeed, spiderId, stepIdx)
+ * so every connected client hears the exact same synchronized spider melody & groove.
+ */
+export function computeSpiderMusicalStep(opts: {
+  worldSeed: number;
+  spiderId: string;
+  stepIdx: number;
+  color: SpiderColor;
+  role?: SpiderRole;
+  ensemble: boolean;
+  grumpy: boolean;
+}): SpiderMusicalStep | null {
+  const { worldSeed, spiderId, stepIdx, color, role, ensemble, grumpy } = opts;
+  const barIdx = Math.floor(stepIdx / 8);
+  const barStep = ((stepIdx % 8) + 8) % 8;
+  const isDownbeat = barStep === 0 || barStep === 4;
+  const idHash = fnv1a32(spiderId);
+
+  if (color === 'glow') {
+    if (hashUnit(worldSeed, idHash, barIdx, 2) >= 0.42) return null;
+    const targetStep = Math.floor(hashUnit(worldSeed, idHash, barIdx, 3) * 8);
+    return barStep === targetStep ? { kind: 'glow' } : null;
+  }
+
+  // Bar-level participation shared identically across all clients
+  if (hashUnit(worldSeed, idHash, barIdx, 1) >= (ensemble ? 0.85 : 0.48)) {
+    return null;
+  }
+
+  const style = roleStyleFor(role);
+
+  if (color === 'purple') {
+    const patterns: Record<MusicalStyle, ('kick' | 'hat' | 'pop' | 'bup' | null)[]> = {
+      drone: ['kick', null, null, null, 'bup', null, null, null],
+      rhythmic: ['kick', null, 'hat', 'pop', 'kick', 'hat', null, 'pop'],
+      melodic: ['kick', 'hat', null, 'bup', null, 'hat', 'pop', null],
+    };
+    let hit = patterns[style][barStep];
+    const v = hashUnit(worldSeed, idHash, stepIdx, 10);
+    if (hit && !isDownbeat && v < (ensemble ? 0.12 : 0.22)) hit = null;
+    else if (!hit && v < (ensemble ? 0.18 : 0.1)) hit = 'hat';
+    return hit ? { kind: 'beatbox', hit } : null;
+  }
+
+  const scale = getSpiderScale(color, grumpy);
+
+  if (style === 'drone') {
+    const trigger = barStep === 0 || (barStep === 4 && hashUnit(worldSeed, idHash, barIdx, 11) < 0.35);
+    if (!trigger) return null;
+    const dronePool = grumpy ? [0, 1, 0, 2, 1, 0] : [0, 2, 0, 3, 2, 1];
+    const noteIdx =
+      barStep === 0
+        ? hashUnit(worldSeed, idHash, barIdx, 13) < 0.65
+          ? 0
+          : grumpy
+          ? 1
+          : 2
+        : dronePool[Math.floor(hashUnit(worldSeed, idHash, stepIdx, 14) * dronePool.length)];
+    const durSteps = 4 + Math.floor(hashUnit(worldSeed, idHash, stepIdx, 12) * 4);
+    const freq = scale[noteIdx];
+    return { kind: 'hum', freq, prevFreq: freq, durSteps };
+  }
+
+  if (style === 'rhythmic') {
+    const hitMask = [true, false, true, true, true, false, true, false];
+    if (!hitMask[barStep]) return null;
+    let noteIdx = color === 'blue' ? 0 : hashUnit(worldSeed, idHash, barIdx, 15) < 0.6 ? 0 : grumpy ? 1 : 2;
+    let prevIdx = noteIdx;
+    for (let k = 1; k <= barStep; k++) {
+      if (!hitMask[k]) continue;
+      prevIdx = noteIdx;
+      noteIdx = Math.max(0, Math.min(scale.length - 1, noteIdx + (k % 2 === 0 ? 1 : -1)));
+    }
+    return {
+      kind: 'hum',
+      freq: scale[noteIdx],
+      prevFreq: scale[prevIdx],
+      durSteps: 0.62,
+    };
+  }
+
+  // Melodic style: deterministic 8-step lyrical phrase resolving cleanly to tonic/fifth/minor-third
+  const isBass = color === 'blue';
+  if (isBass && barStep % 2 !== 0) return null;
+  if (!isBass && barStep === 7) return null;
+
+  let noteIdx = Math.floor(hashUnit(worldSeed, idHash, barIdx, 19) * scale.length);
+  let prevIdx = noteIdx;
+  const endStep = isBass ? 6 : 6;
+  for (let k = 1; k <= barStep; k++) {
+    prevIdx = noteIdx;
+    if (k === endStep) {
+      noteIdx = hashUnit(worldSeed, idHash, barIdx, 20 + k * 2) < 0.65 ? 0 : grumpy ? 1 : 2;
+    } else {
+      const r = hashUnit(worldSeed, idHash, barIdx, 20 + k * 2);
+      const dirPick = hashUnit(worldSeed, idHash, barIdx, 21 + k * 2);
+      if (r < 0.65) {
+        const pull = noteIdx > 2 ? -1 : noteIdx < 2 ? 1 : dirPick < 0.5 ? 1 : -1;
+        noteIdx = Math.max(0, Math.min(scale.length - 1, noteIdx + (dirPick < 0.62 ? pull : -pull)));
+      } else if (r >= 0.85) {
+        noteIdx = Math.max(0, Math.min(scale.length - 1, noteIdx + (dirPick < 0.5 ? 2 : -2)));
+      }
+    }
+  }
+  const durSteps = isBass ? 2 : barStep === 6 ? 2 : 1;
+  return {
+    kind: 'hum',
+    freq: scale[noteIdx],
+    prevFreq: scale[prevIdx],
+    durSteps,
+  };
+}
+
 export class SoundFX {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private fountainGain: GainNode | null = null;
   private fountainFilter: BiquadFilterNode | null = null;
   private nextDropCooldownSec = 0.35;
-  private spiderGridAccumSec = 0;
-  private globalBeatStep = 0;
-  private spiderVoices = new Map<string, SpiderVoiceState>();
+  private lastMusicStepIdx = -1;
+  private lastMusicSeed = -1;
   private volumes: VolumeSettings = loadStoredVolumes();
   muted = false;
 
@@ -280,14 +408,15 @@ export class SoundFX {
   updateAmbientFountains(
     listenerPos: { x: number; y: number; z: number } | null,
     fountains: { x: number; y: number; z: number; strength: 1 | 2 | 3 }[],
-    dtSec: number
+    dtSec: number,
+    online = true
   ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
     this.ensureAmbientNodes();
     if (!this.fountainGain || !this.fountainFilter) return;
 
     const ambVol = this.volumes.ambience;
-    if (this.muted || ambVol <= 0.001 || !listenerPos || fountains.length === 0) {
+    if (!online || this.muted || ambVol <= 0.001 || !listenerPos || fountains.length === 0) {
       this.fountainGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.16);
       return;
     }
@@ -595,21 +724,6 @@ export class SoundFX {
     }
   }
 
-  private getSpiderVoice(id: string, color: SpiderColor): SpiderVoiceState {
-    let st = this.spiderVoices.get(id);
-    if (!st) {
-      let h = 0;
-      for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
-      st = {
-        noteIdx: color === 'blue' ? 0 : 2,
-        phraseLeft: 0,
-        restSteps: 2 + (h % 6),
-      };
-      this.spiderVoices.set(id, st);
-    }
-    return st;
-  }
-
   /**
    * Gentle, spatialized musical improvisation locked to one shared 84 BPM 8th-note beat:
    * - Color sets timbre & register (yellow=flute soprano, red=woody alto, blue=velvet bass, purple=beatbox).
@@ -621,19 +735,24 @@ export class SoundFX {
   updateAmbientSpiders(
     listenerPos: { x: number; y: number; z: number } | null,
     spiders: AmbientSpiderInfo[],
-    dtSec: number
+    worldSeed: number,
+    simTick: number,
+    online = true
   ): void {
     const musicVol = this.volumes.music;
-    if (!this.ctx || this.ctx.state !== 'running' || this.muted || musicVol <= 0.001 || !listenerPos) return;
+    if (!online || !this.ctx || this.ctx.state !== 'running' || this.muted || musicVol <= 0.001 || !listenerPos) {
+      return;
+    }
     if (spiders.length === 0) return;
 
-    this.spiderGridAccumSec += Math.min(0.25, dtSec);
-    if (this.spiderGridAccumSec < GROOVE_STEP_SEC) return;
-    this.spiderGridAccumSec -= GROOVE_STEP_SEC;
-    const beat = this.globalBeatStep % 16;
-    const barStep = beat % 8;
-    const isDownbeat = barStep === 0 || barStep === 4;
-    this.globalBeatStep++;
+    const stepIdx = Math.floor((simTick * 100) / 357); // ~84 BPM driven by authoritative simTick
+    if (worldSeed !== this.lastMusicSeed) {
+      this.lastMusicSeed = worldSeed;
+      this.lastMusicStepIdx = stepIdx;
+      return;
+    }
+    if (stepIdx === this.lastMusicStepIdx) return;
+    this.lastMusicStepIdx = stepIdx;
 
     const anySerenading = spiders.some((s) => s.serenading);
     const maxDist = anySerenading ? 16 : 11;
@@ -664,12 +783,17 @@ export class SoundFX {
     }
 
     if (glowBest) {
-      const gState = this.getSpiderVoice(glowBest.sp.id, 'glow');
-      if (gState.restSteps > 0) {
-        gState.restSteps--;
-      } else {
+      const gNote = computeSpiderMusicalStep({
+        worldSeed,
+        spiderId: glowBest.sp.id,
+        stepIdx,
+        color: 'glow',
+        role: glowBest.sp.role,
+        ensemble: false,
+        grumpy: false,
+      });
+      if (gNote?.kind === 'glow') {
         this.glowCooChirp(Math.min(0.014, 0.014 * glowBest.vol) * musicVol);
-        gState.restSteps = 9 + Math.floor(Math.random() * 11);
       }
     }
 
@@ -681,110 +805,32 @@ export class SoundFX {
       .slice(0, maxVoices);
 
     for (const [color, { sp, vol }] of active) {
-      const st = this.getSpiderVoice(sp.id, color);
-      const style = roleStyleFor(sp.role);
-      const ensemble = Boolean(sp.serenading);
-
-      if (st.restSteps > 0) {
-        st.restSteps--;
-        continue;
-      }
-      // Gently align fresh phrases with the shared bar pulse!
-      if (st.phraseLeft <= 0 && ensemble && !isDownbeat) {
-        continue;
-      }
-
-      if (color === 'purple') {
-        const patterns: Record<MusicalStyle, ('kick' | 'hat' | 'pop' | 'bup' | null)[]> = {
-          drone: ['kick', null, null, null, 'bup', null, null, null],
-          rhythmic: ['kick', null, 'hat', 'pop', 'kick', 'hat', null, 'pop'],
-          melodic: ['kick', 'hat', null, 'bup', null, 'hat', 'pop', null],
-        };
-        const pat = patterns[style];
-        if (st.phraseLeft <= 0) {
-          st.phraseLeft = ensemble ? 8 : style === 'drone' ? 4 : 6 + Math.floor(Math.random() * 3);
-        }
-        let hit = pat[barStep];
-        if (hit && !isDownbeat && Math.random() < (ensemble ? 0.12 : 0.22)) hit = null;
-        else if (!hit && Math.random() < (ensemble ? 0.18 : 0.1)) hit = 'hat';
-        if (hit) {
-          this.beatboxHit(hit, Math.min(0.036, 0.036 * vol) * musicVol, Boolean(sp.grumpy));
-        }
-        st.phraseLeft--;
-        if (st.phraseLeft <= 0) {
-          st.restSteps = ensemble ? 1 + Math.floor(Math.random() * 2) : 6 + Math.floor(Math.random() * 8);
-        }
-        continue;
-      }
-
       const isGrumpy = Boolean(sp.grumpy);
-      const scale = getSpiderScale(color, isGrumpy);
-      const baseGain = (color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032) * musicVol;
-      const durMult = isGrumpy ? 1.15 : 1.0;
+      const step = computeSpiderMusicalStep({
+        worldSeed,
+        spiderId: sp.id,
+        stepIdx,
+        color,
+        role: sp.role,
+        ensemble: Boolean(sp.serenading),
+        grumpy: isGrumpy,
+      });
+      if (!step) continue;
 
-      if (style === 'drone') {
-        // Single calm sustained tone (4–7 steps) anchored on tonic/fifth/third
-        const dronePool = isGrumpy ? [0, 1, 0, 2, 1, 0] : [0, 2, 0, 3, 2, 1];
-        st.noteIdx = isDownbeat
-          ? Math.random() < 0.65
-            ? 0
-            : isGrumpy
-            ? 1
-            : 2
-          : dronePool[Math.floor(Math.random() * dronePool.length)];
-        const durSteps = 4 + Math.floor(Math.random() * 4);
-        const f = scale[st.noteIdx];
-        this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.96 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
-        st.lastFreq = f;
-        st.phraseLeft = 0;
-        st.restSteps = durSteps - 1 + (ensemble ? 2 : 5 + Math.floor(Math.random() * 6));
+      if (step.kind === 'beatbox') {
+        this.beatboxHit(step.hit, Math.min(0.036, 0.036 * vol) * musicVol, isGrumpy);
         continue;
       }
-
-      if (style === 'rhythmic') {
-        // Crisp beat-locked figures alternating across 2–3 neighboring pentatonic pitches
-        if (st.phraseLeft <= 0) {
-          st.phraseLeft = ensemble ? 8 : 4 + Math.floor(Math.random() * 4);
-        }
-        const hitMask = [true, false, true, true, true, false, true, false];
-        if (hitMask[barStep]) {
-          if (barStep === 0) st.noteIdx = color === 'blue' ? 0 : Math.random() < 0.6 ? 0 : isGrumpy ? 1 : 2;
-          else st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (barStep % 2 === 0 ? 1 : -1)));
-          const f = scale[st.noteIdx];
-          this.humNote(f, GROOVE_STEP_SEC * 0.62 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
-          st.lastFreq = f;
-        }
-        st.phraseLeft--;
-        if (st.phraseLeft <= 0) {
-          st.restSteps = ensemble ? 2 : 6 + Math.floor(Math.random() * 7);
-        }
-        continue;
-      }
-
-      // Melodic style: lyrical flowing stepwise phrases resolving to tonic or fifth (minor third if grumpy)
-      if (st.phraseLeft <= 0) {
-        st.phraseLeft = ensemble ? 5 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 4);
-      }
-      const r = Math.random();
-      if (st.phraseLeft === 1) {
-        st.noteIdx = Math.random() < 0.65 ? 0 : isGrumpy ? 1 : 2;
-      } else if (r < 0.65) {
-        const pull = st.noteIdx > 2 ? -1 : st.noteIdx < 2 ? 1 : Math.random() < 0.5 ? 1 : -1;
-        st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + (Math.random() < 0.62 ? pull : -pull)));
-      } else if (r >= 0.85) {
-        const leap = Math.random() < 0.5 ? 2 : -2;
-        st.noteIdx = Math.max(0, Math.min(scale.length - 1, st.noteIdx + leap));
-      }
-      const isBass = color === 'blue';
-      const durSteps = isBass ? 2 + Math.floor(Math.random() * 2) : st.phraseLeft === 1 ? 2 : 1;
-      const f = scale[st.noteIdx];
-      this.humNote(f, durSteps * GROOVE_STEP_SEC * 0.94 * durMult, color, Math.min(baseGain, baseGain * vol), st.lastFreq);
-      st.lastFreq = f;
-      st.phraseLeft--;
-      if (st.phraseLeft <= 0) {
-        st.restSteps = ensemble ? 2 + Math.floor(Math.random() * 2) : (isBass ? 7 : 5) + Math.floor(Math.random() * 9);
-      } else if (durSteps > 1) {
-        st.restSteps = durSteps - 1;
+      if (step.kind === 'hum' && color !== 'purple') {
+        const baseGain = (color === 'yellow' ? 0.022 : color === 'red' ? 0.026 : 0.032) * musicVol;
+        const durMult = isGrumpy ? 1.15 : 1.0;
+        this.humNote(
+          step.freq,
+          step.durSteps * GROOVE_STEP_SEC * 0.94 * durMult,
+          color,
+          Math.min(baseGain, baseGain * vol),
+          step.prevFreq
+        );
       }
     }
   }

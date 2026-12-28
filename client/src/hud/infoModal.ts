@@ -23,10 +23,12 @@ export interface InfoModalCallbacks {
   onImportSaveClick(): void;
   getVolumes(): VolumeSettings;
   onSetVolume(channel: AudioChannel, value: number): void;
+  onPlaySolo?(): void;
 }
 
 export interface InfoModalState {
   canGenerateWorld: boolean;
+  canLeaveP2p?: boolean;
   worldSeed: number;
   worldSizeChunks: number;
   walkableClouds: boolean;
@@ -41,6 +43,7 @@ export class InfoModalController {
   readonly goodnightOverlay: HTMLDivElement;
 
   private worldMetaEl: HTMLDivElement;
+  private leaveP2pBtn: HTMLButtonElement;
   private worldGenSection: HTMLDivElement;
   private bedtimeSection: HTMLDivElement;
   private bedtimeBtns = new Map<0 | 1 | 2, HTMLButtonElement>();
@@ -106,6 +109,22 @@ export class InfoModalController {
     // World generator / parameters
     this.worldMetaEl = document.createElement('div');
     this.worldMetaEl.className = 'world-meta-pill';
+
+    this.leaveP2pBtn = document.createElement('button');
+    this.leaveP2pBtn.type = 'button';
+    this.leaveP2pBtn.className = 'world-create-btn p2p-solo-btn hidden';
+    const leaveP2pIcon = document.createElement('span');
+    leaveP2pIcon.className = 'world-inline-icon';
+    leaveP2pIcon.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4M16 17l5-5-5-5M21 12H9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const leaveP2pLabel = document.createElement('span');
+    h.bindText(leaveP2pLabel, () => t('p2pPlaySoloBtn'));
+    this.leaveP2pBtn.append(leaveP2pIcon, leaveP2pLabel);
+    h.bindTooltip(this.leaveP2pBtn, () => t('p2pPlaySoloBtn'));
+    this.leaveP2pBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.close();
+      cb.onPlaySolo?.();
+    });
 
     this.worldGenSection = document.createElement('div');
     this.worldGenSection.className = 'world-gen-section';
@@ -340,6 +359,7 @@ export class InfoModalController {
       saveRow,
       mixerSection,
       this.worldMetaEl,
+      this.leaveP2pBtn,
       this.worldGenSection,
       this.bedtimeSection,
       infoLinks,
@@ -388,6 +408,7 @@ export class InfoModalController {
   }
 
   update(state: InfoModalState): void {
+    this.leaveP2pBtn.classList.toggle('hidden', !state.canLeaveP2p);
     this.worldGenSection.classList.toggle('hidden', !state.canGenerateWorld);
     this.bedtimeSection.classList.toggle('hidden', !state.canGenerateWorld);
 
