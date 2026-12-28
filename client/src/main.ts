@@ -405,11 +405,6 @@ async function bootstrap(): Promise<void> {
       syncHud();
     },
     onStartDemo() {
-      const session = adapter.getSession();
-      const canRunDemo =
-        session.isHostAdmin !== false &&
-        (session.mode === 'local' || session.mode === 'p2p-host' || session.mode === 'lan');
-      if (!canRunDemo) return;
       sound.unlock();
       selectedItem = null;
       exitPaintMode();
@@ -1536,8 +1531,12 @@ async function bootstrap(): Promise<void> {
           trampolineAnchorY = null;
         }
         const inDemo = demo.isActive();
+        let camFocus = { x: smoothed.x, y: smoothed.y, z: smoothed.z };
         if (inDemo) {
           const demoCam = demo.update(dtSec, timeSec);
+          if (demoCam.focusPos) {
+            camFocus = demoCam.focusPos;
+          }
           if (demoCam.demoCameraActive && !me.onTrampolineJump) {
             gameScene.setDemoCamera({
               pitch: demoCam.desiredPitch,
@@ -1550,7 +1549,7 @@ async function bootstrap(): Promise<void> {
           }
         }
         gameScene.updateCamera(
-          { x: smoothed.x, y: smoothed.y, z: smoothed.z, yaw: me.yaw, moving: me.moving },
+          { x: camFocus.x, y: camFocus.y, z: camFocus.z, yaw: me.yaw, moving: me.moving },
           dtSec,
           !backOrStrafe && !inDemo,
           { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y },

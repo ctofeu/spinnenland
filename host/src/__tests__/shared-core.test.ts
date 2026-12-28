@@ -696,6 +696,49 @@ describe('WorldSimulation Core & Movement', () => {
     expect(p.x).toBeGreaterThan(sx + 1.5);
   });
 
+  it('routes A* through closed doors, auto-opens on approach, auto-closes behind player, and stops walking in place when only turning', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Build a flat sealed stone wall with a single CLOSED 2-block wood_door
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 3; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    for (let dz = -2; dz <= 2; dz++) {
+      sim.setBlock(sx + 2, sy, sz + dz, 'stone');
+      sim.setBlock(sx + 2, sy + 1, sz + dz, 'stone');
+    }
+    sim.setBlock(sx + 2, sy, sz, 'wood_door');
+    sim.setBlock(sx + 2, sy + 1, sz, 'wood_door');
+    expect(sim.openDoors.has(`${sx + 2},${sy},${sz}`)).toBe(false);
+
+    // 1. Pure rotation sets moving = false (no walking in place!)
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 1 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.moving).toBe(false);
+
+    // 2. moveTo beyond the closed door routes right through it, opens it, and closes it after clearing!
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 5.5, y: sy, z: sz + 0.5 });
+    let sawDoorOpened = false;
+    for (let i = 0; i < 60; i++) {
+      sim.tick(100);
+      if (sim.openDoors.has(`${sx + 2},${sy},${sz}`)) sawDoorOpened = true;
+    }
+    expect(sawDoorOpened).toBe(true);
+    expect(p.x).toBeGreaterThan(sx + 4.5);
+    expect(sim.openDoors.has(`${sx + 2},${sy},${sz}`)).toBe(false);
+  });
+
   it('handles smellFlower emote lifecycle and rejects missing or non-flower items', () => {
     const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
     const p = sim.connectPlayer('p1');

@@ -568,7 +568,7 @@ describe('Client resilience & HUD asset guards', () => {
     }
     expect(p.inventory.web_trampoline).toBe(1);
 
-    // 2. FountainStory reclaims water source back into inventory
+    // 2. FountainStory places source INSIDE basin (sy - 1), leaves it flowing, and replaces it on next run
     p.inventory.water = 1;
     p.inventory.dirt = 30;
     demo.startStory(new FountainStory());
@@ -578,7 +578,18 @@ describe('Client resilience & HUD asset guards', () => {
       sim.tick(100);
       if (demo.getActiveStoryId() !== 'fountain') break;
     }
-    expect(p.inventory.water).toBe(1);
+    const fRec = demo.getMemory().currentFountain;
+    expect(fRec).not.toBeNull();
+    expect(sim.getBlock(fRec!.center.x, fRec!.center.y - 1, fRec!.center.z)).toBe('water');
+    // Running a second FountainStory dismantles the first fountain first & refills its basin
+    demo.startStory(new FountainStory());
+    for (let i = 0; i < 500; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (sim.getBlock(fRec!.center.x, fRec!.center.y - 1, fRec!.center.z) !== 'water') break;
+    }
+    expect(sim.getBlock(fRec!.center.x, fRec!.center.y - 1, fRec!.center.z)).not.toBe('water');
 
     // 3. NightSleepStory sleeps indoors in currentHouse bed and wakes at dawn
     sim.nightMode = true;
@@ -729,5 +740,76 @@ describe('Client resilience & HUD asset guards', () => {
     );
     expect(clear.cleared).toBe(false);
     expect(Math.abs(clear.yaw)).toBeGreaterThan(0.2);
+  });
+
+  it('waits 30s grumpy when trapped without a door, digs out, exits, and restores wall blocks', () => {
+    const sim = new WorldSimulation(818, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Clear area & seal player in a 1x1 doorless stone box
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 3; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    const walls: [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dz] of walls) {
+      sim.setBlock(sx + dx, sy, sz + dz, 'stone');
+      sim.setBlock(sx + dx, sy + 1, sz + dz, 'stone');
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    let lastIdea: string | null = null;
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: (_pid, idea) => {
+        lastIdea = idea;
+      },
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+    expect(ctx.isEnclosedWithoutDoor(p)).toBe(true);
+    ctx.triggerTrappedEscape(p);
+    expect(ctx.trappedState).toBe('grumpy');
+    expect(lastIdea).toBe('grumpy');
+
+    // Still grumpy at 15s (wall untouched!)
+    for (let i = 0; i < 150; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+    }
+    expect(ctx.trappedState).toBe('grumpy');
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('stone');
+
+    // After 30s -> digs out, steps outside, and restores the exact wall blocks!
+    for (let i = 0; i < 240; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, 15 + i * 0.1);
+      sim.tick(100);
+      if (ctx.trappedState === 'none') break;
+    }
+    expect(ctx.trappedState).toBe('none');
+    expect(Math.hypot(p.x - (sx + 0.5), p.z - (sz + 0.5))).toBeGreaterThan(1.5);
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('stone');
+    expect(sim.getBlock(sx + 1, sy + 1, sz)).toBe('stone');
   });
 });

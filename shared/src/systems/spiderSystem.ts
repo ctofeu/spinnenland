@@ -730,6 +730,42 @@ export function stepSpiderTowards(
   return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
 }
 
+const COCOON_DROPS = [3.2, 5.6, 4.3, 7.1, 6.0, 7.8, 4.9, 6.5];
+
+/**
+ * Shoots a silk thread to the owner and smoothly zips the spider over water or distance.
+ * Returns true once the spider lands gently beside the owner.
+ */
+function stepSpiderZipPullToOwner(
+  ctx: SpiderSystemContext,
+  spider: PersonalSpider,
+  owner: PlayerState,
+  dtSec: number
+): boolean {
+  spider.tethered = true;
+  spider.locomotion = 'tethered';
+  spider.rappelAnchor = null;
+  const dx = owner.x - spider.x;
+  const dz = owner.z - spider.z;
+  const distXZ = Math.hypot(dx, dz);
+  if (distXZ <= 1.45) {
+    spider.tethered = false;
+    spider.locomotion = 'walk';
+    spider.y = ctx.getSpiderSupportY(spider.x, owner.y + 0.5, spider.z);
+    spider.yaw = Math.atan2(dx, dz);
+    ctx.navStates.delete(spider.id);
+    return true;
+  }
+  const speed = 6.8;
+  const step = Math.min(distXZ, speed * dtSec);
+  spider.x += (dx / distXZ) * step;
+  spider.z += (dz / distXZ) * step;
+  const targetY = owner.y + (distXZ > 2.4 ? 0.85 : 0.25);
+  spider.y += (targetY - spider.y) * Math.min(1, dtSec * 5.2);
+  spider.yaw = Math.atan2(dx, dz);
+  return false;
+}
+
 export function updatePersonalSpider(
   ctx: SpiderSystemContext,
   spider: PersonalSpider,
@@ -989,20 +1025,19 @@ export function updatePersonalSpider(
         owner.ridingBalloonId
       ) {
         completeBouquetDelivery();
+      } else if (spider.locomotion === 'tethered') {
+        if (stepSpiderZipPullToOwner(ctx, spider, owner, dtSec)) {
+          completeBouquetDelivery();
+        }
       } else {
         const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.2, dtMs, dtSec);
-        if (
+        if (dist > 8.5 || ((navRes.blocked || navRes.stuck) && dist > 2.2)) {
+          stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
+        } else if (
           (navRes.stuck && dist <= 6.0) ||
           (owner.inWater && (navRes.blocked || navRes.stuck) && dist <= 6.0)
         ) {
           completeBouquetDelivery();
-        } else if (navRes.stuck && getNavState(ctx, spider.id).blockedCount >= 28) {
-          spider.workState = 'idle';
-          spider.bouquetStage = null;
-          spider.workTarget = null;
-          spider.carryingItem = null;
-          spider.idleSinceMs = ctx.simTimeMs;
-          ctx.navStates.delete(spider.id);
         }
       }
       return;
@@ -1122,9 +1157,13 @@ export function updatePersonalSpider(
         item: spec.outputItem,
         count: spec.outputCount,
       });
+    } else if (spider.locomotion === 'tethered') {
+      stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
     } else {
       const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.6, dtMs, dtSec);
-      if (
+      if (dist > 8.5 || ((navRes.blocked || navRes.stuck) && dist > 2.2)) {
+        stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
+      } else if (
         (navRes.stuck && dist <= 6.0) ||
         (owner.inWater && (navRes.blocked || navRes.stuck) && dist <= 6.0)
       ) {
@@ -1206,12 +1245,31 @@ export function updatePersonalSpider(
     return;
   }
 
+  if (spider.locomotion === 'tethered') {
+    stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
+    return;
+  }
   spider.tethered = false;
   const targetX = owner.x - Math.sin(owner.yaw) * 1.1 + 0.5;
   const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
   const dist = Math.hypot(targetX - spider.x, targetZ - spider.z);
   if (dist > 0.6 || spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
-    stepSpiderSmart(ctx, spider, targetX, targetZ, Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)), dtMs, dtSec);
+    if (dist > 8.5) {
+      stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
+      return;
+    }
+    const navRes = stepSpiderSmart(
+      ctx,
+      spider,
+      targetX,
+      targetZ,
+      Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)),
+      dtMs,
+      dtSec
+    );
+    if ((navRes.blocked || navRes.stuck) && dist > 2.2) {
+      stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
+    }
   }
 }
 
@@ -1259,10 +1317,12 @@ export function updateWorldSpider(
         spider.locomotion = 'walk';
         spider.rappelAnchor = null;
       } else {
-        // Floating in cozy real silk cocoons suspended cleanly BELOW the big knitted balloon!
-        const cx = nb.x + Math.cos(angle) * 1.1;
-        const cz = nb.z + Math.sin(angle) * 1.1;
-        const cy = nb.y - 2.65;
+        // Floating in cozy real silk cocoons hanging at varied, mostly longer heights BELOW the big night balloon!
+        const cx = nb.x + Math.cos(angle) * 1.15;
+        const cz = nb.z + Math.sin(angle) * 1.15;
+        const drop = COCOON_DROPS[idx % COCOON_DROPS.length];
+        const groundY = ctx.findSurfaceY(nb.x, nb.z);
+        const cy = Math.max(groundY + 1.15, nb.y - drop);
         spider.x += (cx - spider.x) * Math.min(1, dtSec * 6);
         spider.y += (cy - spider.y) * Math.min(1, dtSec * 6);
         spider.z += (cz - spider.z) * Math.min(1, dtSec * 6);

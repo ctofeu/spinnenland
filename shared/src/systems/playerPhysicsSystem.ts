@@ -45,6 +45,10 @@ export interface PlayerPhysicsContext {
   findFloorBelow: (x: number, z: number, maxBlockY: number, includeLeaves?: boolean) => number;
   findSurfaceY: (x: number, z: number) => number;
   isColumnBlocked: (x: number, feetY: number, z: number) => boolean;
+  isColumnBlockedIgnoringDoors: (x: number, feetY: number, z: number) => boolean;
+  isDoorOpenAt: (ix: number, iy: number, iz: number) => boolean;
+  setDoorOpen: (playerId: string, ix: number, iy: number, iz: number, open: boolean) => void;
+  autoOpenedDoorsByPlayer: Map<string, { x: number; y: number; z: number }[]>;
   hasSolidFloorAt: (x: number, feetY: number, z: number) => boolean;
   hasFloorAt: (x: number, feetY: number, z: number) => boolean;
   isLadderAt: (x: number, y: number, z: number) => boolean;
@@ -99,14 +103,17 @@ function findLocalPlayerPath(
     if (nx < 0 || nx >= ctx.worldWidthX || nz < 0 || nz >= ctx.worldWidthZ) return null;
     const cx = nx + 0.5;
     const cz = nz + 0.5;
-    // Try same level, then step up (+1), then step down (-1)
-    if (!ctx.isColumnBlocked(cx, fromY, cz) && (ctx.hasFloorAt(cx, fromY, cz) || ctx.isWaterAt(cx, fromY, cz))) {
+    // Try same level, then step up (+1), then step down (-1) — closed doors are passable for A*!
+    if (
+      !ctx.isColumnBlockedIgnoringDoors(cx, fromY, cz) &&
+      (ctx.hasFloorAt(cx, fromY, cz) || ctx.isWaterAt(cx, fromY, cz))
+    ) {
       return fromY;
     }
     const upY = fromY + 1;
     if (
       upY < WORLD_HEIGHT - 1 &&
-      !ctx.isColumnBlocked(cx, upY, cz) &&
+      !ctx.isColumnBlockedIgnoringDoors(cx, upY, cz) &&
       (ctx.hasFloorAt(cx, upY, cz) || ctx.isWaterAt(cx, upY, cz)) &&
       !isSolidBlock(ctx.getBlock(nx, fromY + 2, nz))
     ) {
@@ -115,7 +122,7 @@ function findLocalPlayerPath(
     const downY = fromY - 1;
     if (
       downY >= 1 &&
-      !ctx.isColumnBlocked(cx, downY, cz) &&
+      !ctx.isColumnBlockedIgnoringDoors(cx, downY, cz) &&
       (ctx.hasFloorAt(cx, downY, cz) || ctx.isWaterAt(cx, downY, cz))
     ) {
       return downY;
@@ -716,7 +723,7 @@ export function updatePlayerPhysics(
       }
       const fwd = heldDir.forward ?? 0;
       if (Math.abs(fwd) < 0.01) {
-        player.moving = true;
+        player.moving = false;
         return;
       }
       const fx = Math.sin(player.yaw);
@@ -787,6 +794,53 @@ export function updatePlayerPhysics(
     return;
   }
 
+  // Auto-close any door this player opened automatically once everyone has cleared the doorway
+  const autoDoors = ctx.autoOpenedDoorsByPlayer.get(player.id);
+  if (autoDoors && autoDoors.length > 0) {
+    for (let i = autoDoors.length - 1; i >= 0; i--) {
+      const d = autoDoors[i];
+      const selfDist = Math.hypot(player.x - (d.x + 0.5), player.z - (d.z + 0.5));
+      if (selfDist <= 1.45) continue;
+      let someoneNear = false;
+      for (const other of ctx.players.values()) {
+        if (other.id === player.id) continue;
+        if (Math.hypot(other.x - (d.x + 0.5), other.z - (d.z + 0.5)) <= 1.15) {
+          someoneNear = true;
+          break;
+        }
+      }
+      if (!someoneNear) {
+        if (ctx.getBlock(d.x, d.y, d.z) === 'wood_door') {
+          ctx.setDoorOpen(player.id, d.x, d.y, d.z, false);
+        }
+        autoDoors.splice(i, 1);
+      }
+    }
+    if (autoDoors.length === 0) {
+      ctx.autoOpenedDoorsByPlayer.delete(player.id);
+    }
+  }
+
+  // Automatically open closed doors along our step so doors never trap players or demo figures
+  const doorCheckCoords: [number, number][] = [
+    [Math.floor(nx), Math.floor(nz)],
+    [Math.floor(player.x + dirX * 0.72), Math.floor(player.z + dirZ * 0.72)],
+  ];
+  const doorFootY = Math.floor(player.y + 0.1);
+  for (const [dix, diz] of doorCheckCoords) {
+    if (ctx.getBlock(dix, doorFootY, diz) === 'wood_door' && !ctx.isDoorOpenAt(dix, doorFootY, diz)) {
+      ctx.setDoorOpen(player.id, dix, doorFootY, diz, true);
+      let list = ctx.autoOpenedDoorsByPlayer.get(player.id);
+      if (!list) {
+        list = [];
+        ctx.autoOpenedDoorsByPlayer.set(player.id, list);
+      }
+      if (!list.some((item) => item.x === dix && item.y === doorFootY && item.z === diz)) {
+        list.push({ x: dix, y: doorFootY, z: diz });
+      }
+    }
+  }
+
   if (ctx.isColumnBlocked(nx, player.y, nz)) {
     const canStepUp =
       !ctx.isColumnBlocked(nx, player.y + 1, nz) &&
@@ -821,9 +875,8 @@ export function updatePlayerPhysics(
       player.moving = true;
       return;
     }
-    // Bounded A* detour ONLY for click-to-move hitting a solid obstacle (never on held WASD or closed doors)
-    const blockedBlock = ctx.getBlock(Math.floor(nx), Math.floor(player.y + 0.1), Math.floor(nz));
-    if (!heldDir && player.moveTarget && blockedBlock !== 'wood_door') {
+    // Bounded A* detour for click-to-move hitting a solid obstacle (closed doors are already passable!)
+    if (!heldDir && player.moveTarget) {
       const existingPath = ctx.movePathByPlayer.get(player.id);
       if (!existingPath || existingPath.length === 0) {
         const detour = findLocalPlayerPath(

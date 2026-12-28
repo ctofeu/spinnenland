@@ -53,23 +53,23 @@ export class SkyInterludeStory implements DemoStory {
       if (me.sleeping) {
         ctx.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
       }
+      const nbNow = snap.nightBalloon;
       if (this.phase === 'prep_exit') {
-        if (ctx.isIndoorCeiling(me)) {
-          const house = ctx.memory.currentHouse;
-          if (house) {
-            const door = house.placedBlocks.find((b) => b.item === 'wood_door');
-            if (door) {
-              ctx.deps.sendCommand({
-                type: 'interact',
-                x: door.x,
-                y: door.y,
-                z: door.z,
-                targetType: 'block',
-              });
-            }
+        if (ctx.isIndoorCeiling(me) || nbNow || me.inWater) {
+          if (nbNow) {
+            const horizLen = Math.max(0.01, Math.hypot(sunDir.x, sunDir.z));
+            const vx = nbNow.x - (sunDir.x / horizLen) * 8.0;
+            const vz = nbNow.z - (sunDir.z / horizLen) * 8.0;
+            const { w, d } = ctx.worldBounds(snap);
+            const cx = Math.max(4, Math.min(w - 4, Math.round(vx)));
+            const cz = Math.max(4, Math.min(d - 4, Math.round(vz)));
+            ctx.startWalk({ x: cx + 0.5, y: ctx.findSurfaceY(cx, cz), z: cz + 0.5 });
+          } else if (ctx.isIndoorCeiling(me)) {
+            ctx.startWalk(ctx.findScenicWaypoint(snap, me, 4.5, 7.5));
+          } else {
+            const land = ctx.findNearestDryLand(me, 12);
+            if (land) ctx.startWalk(land);
           }
-          const exitSpot = ctx.findScenicWaypoint(snap, me, 4.5, 7.5);
-          ctx.startWalk(exitSpot);
           this.phase = 'vantage_walk';
           this.phaseTime = 0;
           return ctx.calmCam(0, 0.28, 6.8);
@@ -80,7 +80,7 @@ export class SkyInterludeStory implements DemoStory {
       }
 
       if (this.phase === 'vantage_walk') {
-        const w = ctx.tickWalk(snap, me, dtSec, 1.4);
+        const w = ctx.tickWalk(snap, me, dtSec, 1.5);
         if (w !== 'walking' || this.phaseTime > 5.0) {
           ctx.sendStop(me);
           this.phase = 'watch_sunrise';
@@ -89,8 +89,19 @@ export class SkyInterludeStory implements DemoStory {
         return ctx.calmCam(0, 0.2, 6.6);
       }
 
-      // Watch full sunrise until morning (0.025..0.5)
-      if (dayTime >= 0.025 && dayTime < 0.5 && this.phaseTime >= 1.5) {
+      if (ctx.ensureDryLand(snap, me, dtSec)) {
+        return ctx.calmCam(0, 0.22, 6.8);
+      }
+
+      // Watch BOTH departing night balloon AND full sunrise until morning (0.025..0.5)
+      if (nbNow) {
+        this.wrapTimer = 0;
+        const yawToBalloon = Math.atan2(nbNow.x - me.x, nbNow.z - me.z);
+        const pitch = nbNow.phase === 'departing' ? -0.38 : -0.26;
+        return ctx.gazeCamera(me, yawToBalloon, pitch, 8.6, dtSec);
+      }
+      this.wrapTimer += dtSec;
+      if (dayTime >= 0.025 && dayTime < 0.5 && this.phaseTime >= 1.5 && this.wrapTimer >= 2.0) {
         if (this.sunriseTag) ctx.memory.seenSunriseTag = this.sunriseTag;
         return 'done';
       }
@@ -137,6 +148,9 @@ export class SkyInterludeStory implements DemoStory {
     }
 
     if (this.phase === 'watch_sunset') {
+      if (ctx.ensureDryLand(snap, me, dtSec)) {
+        return ctx.calmCam(0, 0.24, 7.0);
+      }
       if (isDancePhase) {
         this.phase = 'watch_dance';
         this.phaseTime = 0;
@@ -222,6 +236,9 @@ export class NightStrollStory implements DemoStory {
     }
 
     if (this.phase === 'watch_moon') {
+      if (ctx.ensureDryLand(snap, me, dtSec)) {
+        return ctx.calmCam(0, 0.26, 7.0);
+      }
       const m = ctx.deps.getMoonDirection();
       const moonYaw = Math.atan2(m.x, m.z);
       if (this.phaseTime >= 7.5) {

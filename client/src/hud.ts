@@ -1446,7 +1446,7 @@ export class HudUI {
       (state.sessionMode === 'local' ||
         state.sessionMode === 'p2p-host' ||
         state.sessionMode === 'lan');
-    this.qrModal.setDemoAllowed(canGenerateWorld);
+    this.qrModal.setDemoAllowed(true);
     this.infoModal.update({
       canGenerateWorld,
       canLeaveP2p: state.sessionMode === 'p2p-client',

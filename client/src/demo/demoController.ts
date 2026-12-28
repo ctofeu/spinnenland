@@ -126,6 +126,12 @@ export class DemoController {
 
     this.ctx.tickCooldown(dtSec);
 
+    // 0. If trapped inside a doorless enclosure by someone else: 30s grumpy -> dig out -> restore!
+    const trappedCam = this.ctx.stepTrappedEscape(snap, me, dtSec);
+    if (trappedCam) {
+      return trappedCam;
+    }
+
     // 1. Always check celestial interrupts (Sunset + Dance, Sunrise)
     const interrupt = this.checkSkyInterrupt(snap, me);
     if (interrupt) {
@@ -173,7 +179,10 @@ export class DemoController {
       return this.ctx.calmCam(0.05, 0.34, 7.4);
     }
 
-    // 3. Calm ponder & idea thought-bubble beats between stories
+    // 3. Calm ponder & idea thought-bubble beats between stories (always step onto dry land first!)
+    if (this.ctx.ensureDryLand(snap, me, dtSec)) {
+      return this.ctx.calmCam(0.03, 0.34, 7.4);
+    }
     this.phaseTimer += dtSec;
     if (this.phase === 'ponder') {
       this.ctx.setIdea('thinking');

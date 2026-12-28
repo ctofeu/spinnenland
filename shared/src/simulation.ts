@@ -369,6 +369,7 @@ export class WorldSimulation {
     { dx: number; dz: number; preserveYaw: boolean; forward?: number; turn?: number }
   >();
   private movePathByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
+  private autoOpenedDoorsByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
   private moveOptsByPlayer = new Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>();
   private chasmConfirmByPlayer = new Map<string, { x: number; y: number; z: number; atMs: number; count: number }>();
   private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
@@ -753,6 +754,7 @@ export class WorldSimulation {
     player.vy = 0;
     this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
     this.moveOptsByPlayer.delete(playerId);
     this.chasmConfirmByPlayer.delete(playerId);
     this.jumpDirByPlayer.delete(playerId);
@@ -778,6 +780,7 @@ export class WorldSimulation {
         this.players.delete(id);
         this.moveDirByPlayer.delete(id);
         this.movePathByPlayer.delete(id);
+        this.autoOpenedDoorsByPlayer.delete(id);
         this.moveOptsByPlayer.delete(id);
         this.chasmConfirmByPlayer.delete(id);
         this.jumpDirByPlayer.delete(id);
@@ -965,6 +968,7 @@ export class WorldSimulation {
         player.moving = false;
         this.moveDirByPlayer.delete(playerId);
         this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
         this.moveOptsByPlayer.delete(playerId);
         this.move3dByPlayer.delete(playerId);
         return;
@@ -977,6 +981,7 @@ export class WorldSimulation {
         }
         player.moveTarget = null;
         this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
         this.move3dByPlayer.set(playerId, {
           dx: command.dx,
           dy: command.dy,
@@ -999,6 +1004,7 @@ export class WorldSimulation {
           if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01 && Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
             this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
             return;
           }
           if (command.forward !== undefined || command.turn !== undefined) {
@@ -1024,6 +1030,7 @@ export class WorldSimulation {
           if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01) {
             this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
             player.moving = false;
             return;
           }
@@ -1043,6 +1050,7 @@ export class WorldSimulation {
         if (Math.abs(command.dx) < 0.01 && Math.abs(command.dz) < 0.01) {
           this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
+    this.autoOpenedDoorsByPlayer.delete(playerId);
           player.moving = false;
           return;
         }
@@ -1531,11 +1539,10 @@ export class WorldSimulation {
               this.spiderNavStates.delete(sp.id);
             }
             const dist = Math.hypot(sp.x - player.x, sp.z - player.z);
-            if (dist > 16) {
-              sp.x = player.x + 1.4;
-              sp.z = player.z + 0.6;
-              sp.y = this.findFloorBelow(sp.x, sp.z, player.y + 0.5, true);
-              sp.locomotion = 'walk';
+            if (dist > 6.5) {
+              // Shoot silk thread and zip smoothly to owner!
+              sp.tethered = true;
+              sp.locomotion = 'tethered';
               sp.rappelAnchor = null;
             }
             this.pendingEvents.push({ type: 'spiderPetted', playerId, spiderId: sp.id });
@@ -2084,24 +2091,8 @@ export class WorldSimulation {
       const ix = Math.floor(command.x);
       const iy = Math.floor(command.y);
       const iz = Math.floor(command.z);
-      const dKey = `${ix},${iy},${iz}`;
-      const pairY = this.getDoorPairY(ix, iy, iz);
-      const partner = this.getDoubleDoorPartner(ix, iy, iz);
-      const partnerPairY = partner ? this.getDoorPairY(partner.x, iy, partner.z) : null;
-      const nowOpen = !this.openDoors.has(dKey);
-      const applyDoorOpen = (tx: number, ty: number, tz: number) => {
-        const k = `${tx},${ty},${tz}`;
-        if (nowOpen) this.openDoors.add(k);
-        else this.openDoors.delete(k);
-        this.dirtyChunks.add(chunkIndex(Math.floor(tx / CHUNK_SIZE), Math.floor(tz / CHUNK_SIZE)));
-      };
-      applyDoorOpen(ix, iy, iz);
-      if (pairY !== null) applyDoorOpen(ix, pairY, iz);
-      if (partner) {
-        applyDoorOpen(partner.x, iy, partner.z);
-        if (partnerPairY !== null) applyDoorOpen(partner.x, partnerPairY, partner.z);
-      }
-      this.pendingEvents.push({ type: 'doorToggled', playerId: player.id, x: ix, y: iy, z: iz, open: nowOpen });
+      const nowOpen = !this.openDoors.has(`${ix},${iy},${iz}`);
+      this.setDoorOpenState(player.id, ix, iy, iz, nowOpen);
       return;
     }
     if (block === 'sleeping_bag') {
@@ -2167,6 +2158,27 @@ export class WorldSimulation {
     player.inventory[item] = next;
   }
 
+  private setDoorOpenState(playerId: string, ix: number, iy: number, iz: number, open: boolean): void {
+    const dKey = `${ix},${iy},${iz}`;
+    if (this.openDoors.has(dKey) === open) return;
+    const pairY = this.getDoorPairY(ix, iy, iz);
+    const partner = this.getDoubleDoorPartner(ix, iy, iz);
+    const partnerPairY = partner ? this.getDoorPairY(partner.x, iy, partner.z) : null;
+    const applyDoorOpen = (tx: number, ty: number, tz: number) => {
+      const k = `${tx},${ty},${tz}`;
+      if (open) this.openDoors.add(k);
+      else this.openDoors.delete(k);
+      this.dirtyChunks.add(chunkIndex(Math.floor(tx / CHUNK_SIZE), Math.floor(tz / CHUNK_SIZE)));
+    };
+    applyDoorOpen(ix, iy, iz);
+    if (pairY !== null) applyDoorOpen(ix, pairY, iz);
+    if (partner) {
+      applyDoorOpen(partner.x, iy, partner.z);
+      if (partnerPairY !== null) applyDoorOpen(partner.x, partnerPairY, partner.z);
+    }
+    this.pendingEvents.push({ type: 'doorToggled', playerId, x: ix, y: iy, z: iz, open });
+  }
+
   private isColumnBlocked(x: number, feetY: number, z: number): boolean {
     const ix = Math.floor(x);
     const iz = Math.floor(z);
@@ -2178,6 +2190,17 @@ export class WorldSimulation {
     const solid1 = isSolidBlock(b1) && !(b1 === 'wood_door' && this.openDoors.has(`${ix},${y1},${iz}`));
     const solid2 = isSolidBlock(b2) && !(b2 === 'wood_door' && this.openDoors.has(`${ix},${y2},${iz}`));
     return solid1 || solid2;
+  }
+
+  private isColumnBlockedIgnoringDoors(x: number, feetY: number, z: number): boolean {
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    if (ix < 0 || ix >= this.worldWidthX || iz < 0 || iz >= this.worldWidthZ) return true;
+    const y1 = Math.floor(feetY + 0.1);
+    const y2 = Math.floor(feetY + PLAYER_HEIGHT - 0.05);
+    const b1 = this.getBlock(ix, y1, iz);
+    const b2 = this.getBlock(ix, y2, iz);
+    return (isSolidBlock(b1) && b1 !== 'wood_door') || (isSolidBlock(b2) && b2 !== 'wood_door');
   }
 
   private hasSolidFloorAt(x: number, feetY: number, z: number): boolean {
@@ -2371,6 +2394,10 @@ export class WorldSimulation {
       findFloorBelow: (x, z, maxY, incLeaves) => this.findFloorBelow(x, z, maxY, incLeaves),
       findSurfaceY: (x, z) => this.findSurfaceY(x, z),
       isColumnBlocked: (x, feetY, z) => this.isColumnBlocked(x, feetY, z),
+      isColumnBlockedIgnoringDoors: (x, feetY, z) => this.isColumnBlockedIgnoringDoors(x, feetY, z),
+      isDoorOpenAt: (ix, iy, iz) => this.openDoors.has(`${ix},${iy},${iz}`),
+      setDoorOpen: (pid, ix, iy, iz, open) => this.setDoorOpenState(pid, ix, iy, iz, open),
+      autoOpenedDoorsByPlayer: this.autoOpenedDoorsByPlayer,
       hasSolidFloorAt: (x, feetY, z) => this.hasSolidFloorAt(x, feetY, z),
       hasFloorAt: (x, feetY, z) => this.hasFloorAt(x, feetY, z),
       isLadderAt: (x, y, z) => this.isLadderAt(x, y, z),
@@ -2572,6 +2599,7 @@ export class WorldSimulation {
         this.bedtime.triggered = true;
         this.moveDirByPlayer.clear();
         this.movePathByPlayer.clear();
+        this.autoOpenedDoorsByPlayer.clear();
         this.moveOptsByPlayer.clear();
         this.chasmConfirmByPlayer.clear();
         this.move3dByPlayer.clear();

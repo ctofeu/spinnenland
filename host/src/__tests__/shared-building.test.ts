@@ -311,11 +311,20 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(sim.getBlock(dx, dy, dz)).toBe('wood_door');
     expect(sim.getBlock(dx, dy + 1, dz)).toBe('wood_door');
 
+    // moveTo across a closed door auto-opens BOTH halves and walks cleanly through!
     sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
     for (let i = 0; i < 12; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.x).toBeLessThan(dx);
+    expect(sim.openDoors.has(`${dx},${dy},${dz}`)).toBe(true);
+    expect(sim.openDoors.has(`${dx},${dy + 1},${dz}`)).toBe(true);
+    expect(p.x).toBeGreaterThan(dx + 0.5);
 
-    // One click on either half opens BOTH halves together!
+    // Manual interact closes BOTH halves together; clicking again re-opens BOTH halves together!
+    sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy, z: dz + 0.5, targetType: 'block' });
+    const closeEv = sim.tick(TICK_INTERVAL_MS);
+    expect(closeEv.some((e) => e.type === 'doorToggled' && !e.open)).toBe(true);
+    expect(sim.openDoors.has(`${dx},${dy},${dz}`)).toBe(false);
+    expect(sim.openDoors.has(`${dx},${dy + 1},${dz}`)).toBe(false);
+
     sim.enqueueCommand(p.id, { type: 'interact', x: dx + 0.5, y: dy, z: dz + 0.5, targetType: 'block' });
     const openEv = sim.tick(TICK_INTERVAL_MS);
     expect(openEv.some((e) => e.type === 'doorToggled' && e.open)).toBe(true);
@@ -327,11 +336,6 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     sim2.loadSave(sim.exportSave());
     expect(sim2.openDoors.has(`${dx},${dy},${dz}`)).toBe(true);
     expect(sim2.openDoors.has(`${dx},${dy + 1},${dz}`)).toBe(true);
-
-    // Player walks freely through the open door
-    sim.enqueueCommand(p.id, { type: 'moveTo', x: dx + 1.5, y: dy, z: dz + 0.5 });
-    for (let i = 0; i < 20; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.x).toBeGreaterThan(dx + 0.5);
 
     // Mining one half removes BOTH halves and drops 1x wood_door
     sim.enqueueCommand(p.id, { type: 'mineBlock', x: dx, y: dy + 1, z: dz });

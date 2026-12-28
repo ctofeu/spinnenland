@@ -18,6 +18,7 @@ export interface DemoFrameResult {
   targetYaw?: number;
   desiredPitch: number;
   desiredDist: number;
+  focusPos?: { x: number; y: number; z: number };
 }
 
 export type DemoStoryId =
@@ -46,8 +47,14 @@ export interface TunnelBranch {
   lampSpot: IntVec3 | null;
 }
 
+export interface FountainRecord {
+  center: IntVec3;
+  dugBlocks: IntVec3[];
+}
+
 export interface DemoWorldMemory {
   currentHouse: HouseRecord | null;
+  currentFountain: FountainRecord | null;
   houseCatalogIdx: number;
   tunnelShaft: { x: number; z: number; surfaceY: number } | null;
   tunnelBranches: TunnelBranch[];
@@ -65,6 +72,7 @@ export interface DemoWorldMemory {
 export function createInitialMemory(): DemoWorldMemory {
   return {
     currentHouse: null,
+    currentFountain: null,
     houseCatalogIdx: 0,
     tunnelShaft: null,
     tunnelBranches: [],
@@ -132,6 +140,11 @@ export interface DemoContextLike {
   findScenicWaypoint(snap: WorldSnapshot, me: PlayerState, minDist: number, maxDist: number): { x: number; y: number; z: number };
   findTreeTrunk(me: PlayerState, maxR: number): IntVec3 | null;
   isIndoorCeiling(me: PlayerState): boolean;
+  isEnclosedWithoutDoor(me: PlayerState): boolean;
+  findNearestDryLand(me: PlayerState, maxR?: number): { x: number; y: number; z: number } | null;
+  ensureDryLand(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean;
+  triggerTrappedEscape(me: PlayerState): void;
+  stepTrappedEscape(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult | null;
   tickCooldown(dtSec: number): void;
   readonly cooldown: number;
   setCooldown(sec: number): void;

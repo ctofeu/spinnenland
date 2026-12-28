@@ -1007,4 +1007,49 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(pet.bouquetStage).toBeNull();
     expect(pet.carryingItem).toBeNull();
   });
+
+  it('pulls personal spiders over water or distance to owner on a silk thread', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    const petId = 'zip-pet';
+    sim.personalSpiders.set(petId, {
+      id: petId,
+      ownerId: p.id,
+      x: sx + 0.5,
+      y: sy,
+      z: sz + 0.5,
+      yaw: 0,
+      color: '#ef5350',
+      spiderColor: 'red',
+      role: 'trampoline',
+      hat: 'none',
+      locomotion: 'walk',
+      rappelAnchor: null,
+      happyTimerMs: 0,
+      mode: 'follow',
+      workState: 'idle',
+    });
+    p.personalSpiderId = petId;
+    p.x = sx + 12.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let sawTethered = false;
+    for (let i = 0; i < 60; i++) {
+      sim.tick(100);
+      const sp = sim.personalSpiders.get(petId)!;
+      if (sp.tethered && sp.locomotion === 'tethered') sawTethered = true;
+      if (Math.hypot(sp.x - p.x, sp.z - p.z) < 2.2 && !sp.tethered) break;
+    }
+    const finalSp = sim.personalSpiders.get(petId)!;
+    expect(sawTethered).toBe(true);
+    expect(Math.hypot(finalSp.x - p.x, finalSp.z - p.z)).toBeLessThan(2.5);
+    expect(finalSp.tethered).toBe(false);
+    expect(finalSp.locomotion).toBe('walk');
+  });
 });

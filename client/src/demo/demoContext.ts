@@ -50,6 +50,13 @@ export class DemoContext implements DemoContextLike {
   readonly pillarUndoStack: IntVec3[] = [];
   readonly digUndoQueue: DigUndoEntry[] = [];
 
+  // Trapped-by-others escape state (30s grumpy bubble -> constructive dig-out -> restore!)
+  trappedState: 'none' | 'grumpy' | 'dig_out' | 'step_out' | 'restore' = 'none';
+  trappedTimerSec = 0;
+  private trappedExitDir: [number, number] = [1, 0];
+  private trappedOrigin: IntVec3 | null = null;
+  readonly trappedDugBlocks: DigUndoEntry[] = [];
+
   constructor(deps: DemoControllerDeps, memory: DemoWorldMemory) {
     this.deps = deps;
     this.memory = memory;
@@ -170,6 +177,10 @@ export class DemoContext implements DemoContextLike {
     this.lockedGazeYaw = null;
     this.pillarUndoStack.length = 0;
     this.digUndoQueue.length = 0;
+    this.trappedState = 'none';
+    this.trappedTimerSec = 0;
+    this.trappedOrigin = null;
+    this.trappedDugBlocks.length = 0;
   }
 
   getPendingRestoreCount(): number {
@@ -215,6 +226,215 @@ export class DemoContext implements DemoContextLike {
       }
     }
     return false;
+  }
+
+  /** True if enclosed on all 4 cardinal sides (solid non-door) with no wood_door nearby. */
+  isEnclosedWithoutDoor(me: PlayerState): boolean {
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+    const dirs: [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    let blockedSides = 0;
+    for (const [dx, dz] of dirs) {
+      let sideBlocked = false;
+      for (let dist = 1; dist <= 2; dist++) {
+        const b0 = this.deps.getBlock(px + dx * dist, py, pz + dz * dist);
+        const b1 = this.deps.getBlock(px + dx * dist, py + 1, pz + dz * dist);
+        if (b0 === 'wood_door' || b1 === 'wood_door') return false;
+        if (isSolidBlock(b0) || isSolidBlock(b1)) {
+          sideBlocked = true;
+          break;
+        }
+      }
+      if (sideBlocked) blockedSides++;
+    }
+    if (blockedSides < 4) return false;
+    // Check slightly wider area for any door inside the same room
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        if (this.deps.getBlock(px + dx, py, pz + dz) === 'wood_door') {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  findNearestDryLand(me: PlayerState, maxR = 12): { x: number; y: number; z: number } | null {
+    const px = Math.floor(me.x);
+    const pz = Math.floor(me.z);
+    for (let r = 1; r <= maxR; r++) {
+      let best: { x: number; y: number; z: number } | null = null;
+      let bestD = Infinity;
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const tx = px + dx;
+          const tz = pz + dz;
+          const sy = this.findSurfaceY(tx, tz);
+          const below = this.deps.getBlock(tx, sy - 1, tz);
+          const at = this.deps.getBlock(tx, sy, tz);
+          if (isWaterBlock(below) || isWaterBlock(at) || isSolidBlock(at)) continue;
+          const head = this.deps.getBlock(tx, sy + 1, tz);
+          if (isSolidBlock(head)) continue;
+          const d = Math.hypot(dx, dz);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: tx + 0.5, y: sy, z: tz + 0.5 };
+          }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  /** If currently standing in water and dry land is nearby, gently walks onto land. Returns true while moving out. */
+  ensureDryLand(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean {
+    if (!me.inWater) return false;
+    const land = this.findNearestDryLand(me, 12);
+    if (!land) return false;
+    if (
+      !this.walkTarget ||
+      Math.hypot(this.walkTarget.x - land.x, this.walkTarget.z - land.z) > 1.5
+    ) {
+      this.startWalk(land);
+    }
+    const res = this.tickWalk(snap, me, dtSec, 0.85, { allowTerrainSkills: false });
+    return res === 'walking';
+  }
+
+  triggerTrappedEscape(me: PlayerState): void {
+    if (this.trappedState !== 'none') return;
+    if (!this.isEnclosedWithoutDoor(me)) return;
+    this.trappedState = 'grumpy';
+    this.trappedTimerSec = 0;
+    this.trappedOrigin = { x: Math.floor(me.x), y: Math.floor(me.y), z: Math.floor(me.z) };
+    this.trappedDugBlocks.length = 0;
+    this.sendStop(me);
+    this.setIdea('grumpy');
+  }
+
+  stepTrappedEscape(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult | null {
+    if (this.trappedState === 'none') return null;
+
+    if (this.trappedState === 'grumpy') {
+      // If someone freed us (removed a wall or added a door), immediately resume normal play!
+      if (!this.isEnclosedWithoutDoor(me)) {
+        this.trappedState = 'none';
+        this.trappedTimerSec = 0;
+        this.setIdea('thinking');
+        return null;
+      }
+      this.setIdea('grumpy');
+      this.trappedTimerSec += dtSec;
+      if (this.trappedTimerSec >= 30.0) {
+        // Pick cardinal exit direction with clearest wall (prefer thin 1-block wall opening to air)
+        const px = Math.floor(me.x);
+        const py = Math.floor(me.y);
+        const pz = Math.floor(me.z);
+        const dirs: [number, number][] = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        let bestDir: [number, number] = [1, 0];
+        let bestScore = Infinity;
+        for (const [dx, dz] of dirs) {
+          const b2 = this.deps.getBlock(px + dx * 2, py, pz + dz * 2);
+          const b2h = this.deps.getBlock(px + dx * 2, py + 1, pz + dz * 2);
+          const score = (isSolidBlock(b2) ? 2 : 0) + (isSolidBlock(b2h) ? 2 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestDir = [dx, dz];
+          }
+        }
+        this.trappedExitDir = bestDir;
+        this.trappedOrigin = { x: px, y: py, z: pz };
+        this.trappedDugBlocks.length = 0;
+        this.trappedState = 'dig_out';
+        this.trappedTimerSec = 0;
+      }
+      return this.calmCam(Math.sin(this.trappedTimerSec * 2.2) * 0.08, 0.28, 6.0);
+    }
+
+    if (this.trappedState === 'dig_out' && this.trappedOrigin) {
+      const [dx, dz] = this.trappedExitDir;
+      const wx = this.trappedOrigin.x + dx;
+      const wy = this.trappedOrigin.y;
+      const wz = this.trappedOrigin.z + dz;
+      for (const cy of [wy + 1, wy]) {
+        const b = this.deps.getBlock(wx, cy, wz);
+        if (isSolidBlock(b) && b !== 'wood_door') {
+          if (this.cooldown <= 0) {
+            const restoreItem: ItemType = b === 'grass' ? 'dirt' : (b as ItemType);
+            this.trappedDugBlocks.push({ pos: { x: wx, y: cy, z: wz }, item: restoreItem });
+            this.deps.sendCommand({ type: 'mineBlock', x: wx, y: cy, z: wz });
+            this.setCooldown(0.32);
+          }
+          return this.calmCam(0, 0.3, 6.2);
+        }
+      }
+      const outsideTarget = {
+        x: this.trappedOrigin.x + dx * 2.5 + 0.5,
+        y: wy,
+        z: this.trappedOrigin.z + dz * 2.5 + 0.5,
+      };
+      this.startWalk(outsideTarget);
+      this.trappedState = 'step_out';
+      this.trappedTimerSec = 0;
+      return this.calmCam(0, 0.32, 6.8);
+    }
+
+    if (this.trappedState === 'step_out') {
+      this.trappedTimerSec += dtSec;
+      const wres = this.tickWalk(snap, me, dtSec, 0.75, { allowTerrainSkills: false });
+      if (wres !== 'walking' || this.trappedTimerSec > 6.0) {
+        this.sendStop(me);
+        this.trappedState = 'restore';
+        this.trappedTimerSec = 0;
+      }
+      return this.calmCam(0, 0.32, 7.0);
+    }
+
+    // restore exact blocks back into the wall from outside!
+    while (this.trappedDugBlocks.length > 0) {
+      const entry = this.trappedDugBlocks[0];
+      const cur = this.deps.getBlock(entry.pos.x, entry.pos.y, entry.pos.z);
+      if (cur !== 'air') {
+        this.trappedDugBlocks.shift();
+        continue;
+      }
+      const item = (me.inventory[entry.item] ?? 0) >= 1 ? entry.item : this.pickTempBuildItem(me);
+      if (!item) {
+        this.trappedDugBlocks.shift();
+        continue;
+      }
+      if (this.cooldown <= 0) {
+        this.trappedDugBlocks.shift();
+        this.deps.sendCommand({
+          type: 'placeBlock',
+          x: entry.pos.x,
+          y: entry.pos.y,
+          z: entry.pos.z,
+          item,
+        });
+        this.setCooldown(0.32);
+      }
+      return this.calmCam(0, 0.3, 6.8);
+    }
+
+    this.trappedState = 'none';
+    this.trappedTimerSec = 0;
+    this.trappedOrigin = null;
+    this.setIdea('thinking');
+    return null;
   }
 
   findNearestBlock(
@@ -617,6 +837,9 @@ export class DemoContext implements DemoContextLike {
     if (this.walkStuckSec > 3.8) {
       this.walkTarget = null;
       this.walkStuckSec = 0;
+      if (allowSkills && this.isEnclosedWithoutDoor(me)) {
+        this.triggerTrappedEscape(me);
+      }
       return 'stuck';
     }
 

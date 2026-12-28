@@ -76,7 +76,8 @@ export type DemoIdeaKind =
   | 'moon'
   | 'fireflies'
   | 'lamp'
-  | 'tunnel';
+  | 'tunnel'
+  | 'grumpy';
 
 export class ThoughtBubbleFactory {
   private wantedTextures = new Map<SpiderColor, THREE.CanvasTexture>();
@@ -260,6 +261,7 @@ export class ThoughtBubbleFactory {
   }
 
   getIdeaBubbleTexture(idea: DemoIdeaKind): THREE.CanvasTexture {
+    if (idea === 'grumpy') return this.getGrumpyBubbleTexture();
     const cached = this.ideaTextures.get(idea);
     if (cached) return cached;
 

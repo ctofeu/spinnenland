@@ -278,11 +278,11 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
       }
     } else if (nb.phase === 'floating') {
       const groundY = ctx.findSurfaceY(nb.x, nb.z);
-      const targetY = Math.min(WORLD_HEIGHT - 2.2, groundY + 5.6);
-      nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2500);
+      const targetY = Math.min(WORLD_HEIGHT - 1.4, groundY + 11.2);
+      nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2800);
     } else if (nb.phase === 'departing') {
-      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 10000);
-      nb.y += dtMs * speedMult * 0.0012;
+      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 15000);
+      nb.y += dtMs * speedMult * 0.00085;
       if (nb.progress >= 1 || nb.y > WORLD_HEIGHT + 6) {
         ctx.nightBalloon = null;
       }

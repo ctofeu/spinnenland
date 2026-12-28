@@ -48,10 +48,13 @@ export class HouseStory implements DemoStory {
     | 'build'
     | 'mid_admire'
     | 'paint_accents'
+    | 'tour_inside'
+    | 'tour_around'
     | 'admire' = 'dismantle_init';
   private phaseTime = 0;
 
   private dismantleQueue: { x: number; y: number; z: number }[] = [];
+  private tourWaypoints: { x: number; y: number; z: number }[] = [];
   private blueprint: HouseBlueprint | null = null;
   private site: IntVec3 | null = null;
   private targetWood = 0;
@@ -309,11 +312,11 @@ export class HouseStory implements DemoStory {
       }
 
       ctx.startWalk({
-        x: this.site.x + this.blueprint.admireOffset.dx,
+        x: this.site.x + 0.5,
         y: this.site.y,
-        z: this.site.z + this.blueprint.admireOffset.dz,
+        z: this.site.z + 0.5,
       });
-      this.phase = 'admire';
+      this.phase = 'tour_inside';
       this.phaseTime = 0;
       return ctx.calmCam();
     }
@@ -341,11 +344,11 @@ export class HouseStory implements DemoStory {
     if (this.phase === 'paint_accents') {
       if (!this.paintColor || this.paintTargets.length === 0) {
         ctx.startWalk({
-          x: this.site.x + this.blueprint.admireOffset.dx,
+          x: this.site.x + 0.5,
           y: this.site.y,
-          z: this.site.z + this.blueprint.admireOffset.dz,
+          z: this.site.z + 0.5,
         });
-        this.phase = 'admire';
+        this.phase = 'tour_inside';
         this.phaseTime = 0;
         return ctx.calmCam();
       }
@@ -374,6 +377,53 @@ export class HouseStory implements DemoStory {
         ctx.setCooldown(0.65);
       }
       return ctx.calmCam(0.05, 0.28, 7.6);
+    }
+
+    if (this.phase === 'tour_inside') {
+      const w = ctx.tickWalk(snap, me, dtSec, 0.9);
+      if (w === 'walking' && this.phaseTime < 10) {
+        return ctx.calmCam(0, 0.28, 7.6);
+      }
+      ctx.sendStop(me);
+      if (this.phaseTime >= 3.2 || w === 'stuck') {
+        const r = this.blueprint.radius + 2.2;
+        this.tourWaypoints = [
+          { x: this.site.x + r, y: this.site.y, z: this.site.z + r },
+          { x: this.site.x + r, y: this.site.y, z: this.site.z - r },
+          { x: this.site.x - r, y: this.site.y, z: this.site.z - r },
+          { x: this.site.x - r, y: this.site.y, z: this.site.z + r },
+        ];
+        ctx.startWalk(this.tourWaypoints.shift()!);
+        this.phase = 'tour_around';
+        this.phaseTime = 0;
+      }
+      return ctx.calmCam(0.08, 0.26, 6.2);
+    }
+
+    if (this.phase === 'tour_around') {
+      const w = ctx.tickWalk(snap, me, dtSec, 1.5);
+      if (w !== 'walking' || this.phaseTime > 12) {
+        const next = this.tourWaypoints.shift();
+        if (next) {
+          ctx.startWalk(next);
+          this.phaseTime = 0;
+        } else {
+          ctx.startWalk({
+            x: this.site.x + this.blueprint.admireOffset.dx,
+            y: this.site.y,
+            z: this.site.z + this.blueprint.admireOffset.dz,
+          });
+          this.phase = 'admire';
+          this.phaseTime = 0;
+        }
+      }
+      return ctx.gazeCamera(
+        me,
+        Math.atan2(this.site.x + 0.5 - me.x, this.site.z + 0.5 - me.z),
+        0.22,
+        9.4,
+        dtSec
+      );
     }
 
     // admire finished house

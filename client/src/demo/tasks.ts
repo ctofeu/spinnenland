@@ -315,12 +315,39 @@ export class SpiderBefriendTask {
         return 'done';
       }
       this.workElapsed += dtSec;
-      ctx.faceToward(me, myPet.x, myPet.z, dtSec);
+      const distSp = Math.hypot(myPet.x - me.x, myPet.z - me.z);
+      if (distSp > 8.5) {
+        // Walk gently closer so we watch the spider working from a sensible distance
+        const ux = (me.x - myPet.x) / distSp;
+        const uz = (me.z - myPet.z) / distSp;
+        ctx.startWalk({
+          x: myPet.x + ux * 5.2,
+          y: ctx.findSurfaceY(Math.floor(myPet.x + ux * 5.2), Math.floor(myPet.z + uz * 5.2)),
+          z: myPet.z + uz * 5.2,
+        });
+        ctx.tickWalk(snap, me, dtSec, 1.8);
+      } else if (ctx.ensureDryLand(snap, me, dtSec)) {
+        // Step onto dry land instead of standing in water while watching
+      } else {
+        ctx.faceToward(me, myPet.x, myPet.z, dtSec);
+      }
       if (this.workElapsed > 12 || this.phaseTime > 75) {
         this.phase = 'done';
         return 'done';
       }
-      return ctx.calmCam(0.06, 0.28, 7.2);
+      // Frame BOTH the watching player AND the working spider cleanly side-by-side!
+      const midX = (me.x + myPet.x) * 0.5;
+      const midY = Math.max(me.y, myPet.y) + 0.6;
+      const midZ = (me.z + myPet.z) * 0.5;
+      const angleToSpider = Math.atan2(myPet.x - me.x, myPet.z - me.z);
+      const sideCamYaw = angleToSpider + Math.PI * 0.42;
+      return {
+        demoCameraActive: true,
+        targetYaw: sideCamYaw,
+        desiredPitch: 0.28,
+        desiredDist: Math.max(8.5, Math.min(16, distSp + 5.5)),
+        focusPos: { x: midX, y: midY, z: midZ },
+      };
     }
 
     return 'done';
