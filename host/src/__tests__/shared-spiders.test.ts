@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BOUQUET_IDLE_DELAY_MS,
   BALLOON_SPECS,
+  DAY_NIGHT_CYCLE_MS,
+  DAY_PHASE_DUSK_START,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   SPIDER_COLOR_FLOWER,
   SPIDER_LOOP_COOLDOWN_MS,
@@ -896,5 +898,113 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(sim.getBlock(sx + 3, sy, sz)).toBe('air');
     expect(sim.getBlock(sx + 2, sy - 1, sz)).toBe(origGround);
     expect((p.inventory.wood_wall ?? 0)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('cancels daytime lures at dusk, refunds flowers, and blocks daytime adoption during night', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    const daySp = Array.from(sim.worldSpiders.values()).find((s) => !s.nocturnal)!;
+    const flower = SPIDER_COLOR_FLOWER[daySp.spiderColor ?? 'purple'];
+    p.inventory[flower] = 1;
+    p.x = daySp.x + 1.0;
+    p.y = daySp.y;
+    p.z = daySp.z;
+
+    // Start lure just before dusk
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.0005;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: daySp.id, flower });
+    sim.tick(100);
+    expect(p.lure?.spiderId).toBe(daySp.id);
+    expect(p.inventory[flower]).toBe(0);
+
+    // Cross into dusk naturally so onDuskEntered() fires -> lure cancelled, flower refunded, spider joins night balloon
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.002));
+    expect(p.lure).toBeNull();
+    expect(p.inventory[flower]).toBe(1);
+    expect(p.personalSpiderId).toBeNull();
+    expect(sim.worldSpiders.has(daySp.id)).toBe(true);
+    expect(sim.nightBalloon?.spiderIds.includes(daySp.id)).toBe(true);
+
+    // Trying to feed a daytime spider during dusk/night must be rejected silently (no adoption)
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: daySp.id, flower });
+    tickLureComplete(sim);
+    expect(p.personalSpiderId).toBeNull();
+    expect(sim.personalSpiders.size).toBe(0);
+  });
+
+  it('picks real flower voxels during bouquet gathering and delivers cleanly to owner in shallow water', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Build a clean flat meadow with a contained shallow water basin where the owner waits
+    for (let dx = -4; dx <= 5; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let dy = 0; dy <= 3; dy++) sim.setBlock(sx + dx, sy + dy, sz + dz, 'air');
+      }
+    }
+    for (let dz = -1; dz <= 1; dz++) {
+      sim.setBlock(sx - 2, sy - 2, sz + dz, 'sand');
+      sim.setBlock(sx - 2, sy - 1, sz + dz, 'water');
+      sim.setBlock(sx - 3, sy - 2, sz + dz, 'sand');
+      sim.setBlock(sx - 3, sy - 1, sz + dz, 'water');
+    }
+
+    // Place exact 4 bouquet flowers close by
+    const flowerSpots: { x: number; y: number; z: number; block: 'flower_red' | 'flower_yellow' | 'flower_blue' | 'flower_purple' }[] = [
+      { x: sx + 1, y: sy, z: sz, block: 'flower_red' },
+      { x: sx + 2, y: sy, z: sz, block: 'flower_yellow' },
+      { x: sx + 2, y: sy, z: sz + 1, block: 'flower_blue' },
+      { x: sx + 1, y: sy, z: sz + 1, block: 'flower_purple' },
+    ];
+    for (const fs of flowerSpots) {
+      sim.setBlock(fs.x, fs.y, fs.z, fs.block);
+    }
+
+    const ws = Array.from(sim.worldSpiders.values())[0];
+    const needed = SPIDER_COLOR_FLOWER[ws.spiderColor ?? 'purple'];
+    ws.x = sx + 0.5;
+    ws.y = sy;
+    ws.z = sz + 0.5;
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.inventory[needed] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: ws.id, flower: needed });
+    tickLureComplete(sim);
+    const pet = sim.personalSpiders.get(ws.id)!;
+    expect(pet).toBeDefined();
+
+    // Put owner waiting in shallow water basin beside the bank and start bouquet gathering
+    p.x = sx - 2.5;
+    p.y = sy - 1;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    p.inWater = true;
+    pet.x = sx + 0.5;
+    pet.y = sy;
+    pet.z = sz + 0.5;
+    pet.workState = 'bouquet_gathering';
+    pet.bouquetStage = 'flower_red';
+    pet.workTarget = null;
+    pet.petCount = 3;
+
+    for (let i = 0; i < 160; i++) {
+      sim.tick(100);
+      if ((p.inventory.flower_vase ?? 0) >= 1) break;
+    }
+
+    // All 4 real flower voxels were actually picked (removed from their original spot)!
+    for (const fs of flowerSpots) {
+      expect(sim.getBlock(fs.x, fs.y, fs.z)).toBe('air');
+    }
+    expect(p.inWater).toBe(true);
+    expect(p.inventory.flower_vase).toBe(1);
+    expect(pet.workState).toBe('idle');
+    expect(pet.bouquetStage).toBeNull();
+    expect(pet.carryingItem).toBeNull();
   });
 });

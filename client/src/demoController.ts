@@ -1,5 +1,7 @@
 import {
   CHUNK_SIZE,
+  DAY_PHASE_DAWN_START,
+  DAY_PHASE_DUSK_START,
   MINE_RADIUS,
   PLACE_RADIUS,
   SPIDER_COLOR_FLOWER,
@@ -559,11 +561,18 @@ export class DemoController {
     return { x: cx + 0.5, y: findSurfaceY(this.deps.getBlock, cx, cz), z: cz + 0.5 };
   }
 
+  private isDaytimeSleepTime(snap: WorldSnapshot): boolean {
+    if (!snap.nightMode) return false;
+    const t = snap.dayTime ?? 0.15;
+    return t >= DAY_PHASE_DUSK_START && t < DAY_PHASE_DAWN_START;
+  }
+
   private pickWildSpiderFor(
     snap: WorldSnapshot,
     me: PlayerState,
     role?: SpiderRole
   ): { id: string; x: number; y: number; z: number; spiderColor: SpiderColor } | null {
+    if (this.isDaytimeSleepTime(snap)) return null;
     const sleepingIds =
       snap.nightBalloon?.phase === 'floating' ? new Set(snap.nightBalloon.spiderIds) : null;
     let best: { id: string; x: number; y: number; z: number; spiderColor: SpiderColor } | null = null;
@@ -1061,7 +1070,8 @@ export class DemoController {
         this.startWalk(wild.x, wild.y, wild.z);
         return this.calmCam(0.26, 11.5, dtSec);
       }
-      const flPos = this.findNearestBlock(me.x, me.z, (b) => b === needed, 30);
+      const { widthX, widthZ } = this.getDims();
+      const flPos = this.findNearestBlock(me.x, me.z, (b) => b === needed, Math.max(widthX, widthZ));
       if (!flPos) {
         this.beginNextStory();
         return this.calmCam(0.28, 12.2, dtSec);
@@ -1093,12 +1103,16 @@ export class DemoController {
 
     if (this.phase === 'walk_to_spider') {
       const ws = snap.worldSpiders.find((s) => s.id === this.targetSpiderId);
-      if (!ws) {
-        this.phase = 'stroll_setup';
-        return this.calmCam(0.26, 11.5, dtSec);
+      if (!ws || this.isDaytimeSleepTime(snap)) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
       }
-      if (!this.walkTarget && this.phaseTime < 0.2) {
+      if (
+        !this.walkTarget ||
+        (this.subCooldown <= 0 && Math.hypot(ws.x - this.walkTarget.x, ws.z - this.walkTarget.z) > 2.0)
+      ) {
         this.startWalk(ws.x, ws.y, ws.z);
+        this.subCooldown = 2.2;
       }
       const d = Math.hypot(ws.x - me.x, ws.z - me.z);
       if (d <= 2.6 && this.targetFlower && (me.inventory[this.targetFlower] ?? 0) >= 1) {
@@ -1107,18 +1121,33 @@ export class DemoController {
         this.phase = 'watch_lure';
         this.phaseTime = 0;
         this.setIdea(null);
-      } else if (this.tickWalk(dtSec, 2.4) === 'stuck' || this.phaseTime > 14) {
+      } else if (this.tickWalk(dtSec, 2.4) === 'stuck' || this.phaseTime > 28) {
         this.beginNextStory();
       }
       return this.calmCam(0.26, 11.0, dtSec);
     }
 
     if (this.phase === 'watch_lure') {
-      if (myPet || this.phaseTime > 4.2) {
+      if (myPet || this.phaseTime > 6.0) {
         this.phase = myPet ? 'stroll_setup' : 'done';
         this.phaseTime = 0;
       }
       return this.gazeCamera(me.yaw, 0.22, 8.8);
+    }
+
+    // All post-adoption friendship phases require an active pet spider
+    if (
+      !myPet &&
+      (this.phase === 'stroll_setup' ||
+        this.phase === 'stroll' ||
+        this.phase === 'stroll_pause' ||
+        this.phase === 'walk_away' ||
+        this.phase === 'call_spider' ||
+        this.phase === 'pet_spider' ||
+        this.phase === 'wait_bouquet')
+    ) {
+      this.beginNextStory();
+      return this.calmCam(0.28, 12.2, dtSec);
     }
 
     if (this.phase === 'stroll_setup') {
@@ -1211,6 +1240,16 @@ export class DemoController {
     }
 
     if (this.phase === 'wait_bouquet') {
+      if (me.inWater) {
+        if (!this.walkTarget) {
+          const drySpot = this.findFlatMeadow(me.x, me.z, 1, 1);
+          if (drySpot) {
+            this.startWalk(drySpot.x + 0.5, drySpot.y, drySpot.z + 0.5);
+          }
+        } else {
+          this.tickWalk(dtSec, 1.4);
+        }
+      }
       if ((me.inventory.flower_vase ?? 0) >= 1) {
         const spot = this.findFlatMeadow(me.x, me.z, 1, 2) ?? {
           x: Math.floor(me.x) + 1,

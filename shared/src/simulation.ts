@@ -1511,7 +1511,13 @@ export class WorldSimulation {
           if (sp) {
             sp.happyTimerMs = 1800;
             sp.mode = 'follow';
-            sp.workState = sp.workState === 'working' ? 'working' : 'idle';
+            if (sp.workState !== 'working') {
+              sp.workState = 'idle';
+              sp.bouquetStage = null;
+              sp.carryingItem = null;
+              sp.workTarget = null;
+              this.spiderNavStates.delete(sp.id);
+            }
             const dist = Math.hypot(sp.x - player.x, sp.z - player.z);
             if (dist > 16) {
               sp.x = player.x + 1.4;
@@ -2240,6 +2246,8 @@ export class WorldSimulation {
       simTimeMs: this.simTimeMs,
       tickCount: this.tickCount,
       dayCount: this.dayCount,
+      nightMode: this.nightMode,
+      dayTime: this.dayTime,
       get nightBalloon() {
         return sim.nightBalloon;
       },
@@ -2260,6 +2268,7 @@ export class WorldSimulation {
       showWorldSpiderWantedFlower: (p, ws) => this.showWorldSpiderWantedFlower(p, ws),
       scheduleUnsupportedLeaves: (cx, cy, cz) => this.scheduleUnsupportedLeaves(cx, cy, cz),
       clearCleanupBlock: (owner, x, y, z) => this.clearCleanupBlock(owner, x, y, z),
+      regrowFlowerElsewhere: (flowerBlock, ax, az) => this.regrowFlowerElsewhere(flowerBlock, ax, az),
     };
   }
 
@@ -2548,8 +2557,12 @@ export class WorldSimulation {
       }
     }
 
-    // 1-day pet rule in night mode: daytime pet spiders say goodbye at dusk!
+    // 1-day pet rule in night mode: cancel daytime lures & say goodbye to daytime pets at dusk!
     for (const p of this.players.values()) {
+      if (p.lure && p.lure.flowerColor !== 'glow') {
+        this.addInventory(p, p.lure.flower, 1);
+        p.lure = null;
+      }
       if (p.personalSpiderId) {
         const sp = this.personalSpiders.get(p.personalSpiderId);
         if (sp && sp.spiderColor !== 'glow') {

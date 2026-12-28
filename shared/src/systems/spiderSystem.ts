@@ -1,5 +1,7 @@
 import {
   BOUQUET_IDLE_DELAY_MS,
+  DAY_PHASE_DAWN_START,
+  DAY_PHASE_DUSK_START,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   SPIDER_BRIEF_DURATION_MS,
   SPIDER_CLIMB_SPEED,
@@ -41,6 +43,8 @@ export interface SpiderSystemContext {
   simTimeMs: number;
   tickCount: number;
   dayCount: number;
+  nightMode: boolean;
+  dayTime: number;
   nightBalloon: NightBalloonState | null;
   players: Map<string, PlayerState>;
   personalSpiders: Map<string, PersonalSpider>;
@@ -59,6 +63,11 @@ export interface SpiderSystemContext {
   showWorldSpiderWantedFlower: (player: PlayerState, ws: WorldSpider) => void;
   scheduleUnsupportedLeaves: (cx: number, cy: number, cz: number) => number;
   clearCleanupBlock: (owner: PlayerState | null, x: number, y: number, z: number) => void;
+  regrowFlowerElsewhere: (flowerBlock: BlockType, avoidX: number, avoidZ: number) => void;
+}
+
+export function isDaytimeSpiderSleepTime(ctx: SpiderSystemContext): boolean {
+  return ctx.nightMode && ctx.dayTime >= DAY_PHASE_DUSK_START && ctx.dayTime < DAY_PHASE_DAWN_START;
 }
 
 export const CLEANUP_ALLOWED_BLOCKS: ReadonlySet<BlockType> = new Set([
@@ -249,6 +258,77 @@ export function findNearbyMaterialSpot(
   return { x: fx, y: ctx.findSurfaceY(fx, fz), z: fz };
 }
 
+export function findNearbyFlowerSpot(
+  ctx: SpiderSystemContext,
+  originX: number,
+  originZ: number,
+  flowerBlock: BlockType,
+  avoidSpots: { x: number; z: number }[] = []
+): { x: number; y: number; z: number } | null {
+  const ox = Math.floor(originX);
+  const oz = Math.floor(originZ);
+  const maxR = Math.max(ctx.worldWidthX, ctx.worldWidthZ);
+  let bestX = -1;
+  let bestY = 0;
+  let bestZ = -1;
+  let bestDist = Infinity;
+  for (let r = 0; r <= maxR; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const x = ox + dx;
+        const z = oz + dz;
+        if (x < 2 || x >= ctx.worldWidthX - 2 || z < 2 || z >= ctx.worldWidthZ - 2) continue;
+        if (avoidSpots.some((a) => Math.hypot(x + 0.5 - a.x, z + 0.5 - a.z) < 2.0)) continue;
+        const surfY = ctx.findSurfaceY(x, z);
+        if (
+          ctx.getBlock(x, surfY, z) === flowerBlock &&
+          !isWaterBlock(ctx.getBlock(x, surfY - 1, z))
+        ) {
+          const dist = Math.hypot(dx, dz);
+          if (dist < bestDist) {
+            bestX = x + 0.5;
+            bestY = surfY;
+            bestZ = z + 0.5;
+            bestDist = dist;
+          }
+        }
+      }
+    }
+    if (bestX >= 0) return { x: bestX, y: bestY, z: bestZ };
+  }
+  return null;
+}
+
+function findFlowerVoxelNear(
+  ctx: SpiderSystemContext,
+  wx: number,
+  wy: number,
+  wz: number,
+  flowerBlock: BlockType
+): { x: number; y: number; z: number } | null {
+  const fx = Math.floor(wx);
+  const fy = Math.floor(wy);
+  const fz = Math.floor(wz);
+  const offsets: [number, number][] = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  for (const [dx, dz] of offsets) {
+    for (const dy of [0, -1, 1]) {
+      const y = fy + dy;
+      if (y < 1 || y >= WORLD_HEIGHT - 1) continue;
+      if (ctx.getBlock(fx + dx, y, fz + dz) === flowerBlock) {
+        return { x: fx + dx, y, z: fz + dz };
+      }
+    }
+  }
+  return null;
+}
+
 function assignWoodcutterChopBase(ctx: SpiderSystemContext, sp: PersonalSpider, spot: { x: number; y: number; z: number }): void {
   sp.chopBase = null;
   const ix = Math.floor(spot.x);
@@ -386,6 +466,7 @@ export function adoptWorldSpider(
     return;
   }
   if (player.lure) return;
+  if (!ws.nocturnal && isDaytimeSpiderSleepTime(ctx)) return;
   if ((ws.grumpyUntilDay ?? 0) > ctx.dayCount) {
     ctx.showWorldSpiderWantedFlower(player, ws);
     return;
@@ -422,6 +503,11 @@ export function updatePlayerLure(
 ): void {
   const lure = player.lure;
   if (!lure) return;
+  if (lure.flowerColor !== 'glow' && isDaytimeSpiderSleepTime(ctx)) {
+    ctx.addInventory(player, lure.flower, 1);
+    player.lure = null;
+    return;
+  }
   const ws = ctx.worldSpiders.get(lure.spiderId);
   if (!ws || ctx.getPersonalSpiderCount(player.id) >= MAX_PERSONAL_SPIDERS_PER_PLAYER) {
     player.lure = null;
@@ -656,6 +742,20 @@ export function updatePersonalSpider(
   const owner = ctx.players.get(spider.ownerId);
   if (!owner) return;
 
+  // Safety net: daytime pet spiders must return to the night balloon during dusk/night
+  if (spider.spiderColor !== 'glow' && isDaytimeSpiderSleepTime(ctx)) {
+    releasePersonalSpiderToWild(ctx, owner);
+    if (
+      ctx.nightBalloon &&
+      ctx.nightBalloon.phase !== 'departing' &&
+      ctx.nightBalloon.phase !== 'popped' &&
+      !ctx.nightBalloon.spiderIds.includes(spider.id)
+    ) {
+      ctx.nightBalloon.spiderIds.push(spider.id);
+    }
+    return;
+  }
+
   const workState = spider.workState ?? 'idle';
   const role = spider.role ?? 'trampoline';
   const spec = SPIDER_WORK_SPECS[role];
@@ -851,75 +951,145 @@ export function updatePersonalSpider(
   if (workState === 'bouquet_gathering') {
     spider.tethered = false;
     const stage = spider.bouquetStage ?? 'flower_red';
+    const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
+      'flower_red',
+      'flower_yellow',
+      'flower_blue',
+      'flower_purple',
+      'vase',
+      'deliver',
+    ];
+    const advanceBouquetStage = (): NonNullable<PersonalSpider['bouquetStage']> =>
+      order[order.indexOf(stage) + 1] ?? 'deliver';
+
+    const completeBouquetDelivery = (): void => {
+      ctx.addInventory(owner, 'flower_vase', 1);
+      owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
+      spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
+      spider.workState = 'idle';
+      spider.bouquetStage = null;
+      spider.workTarget = null;
+      spider.carryingItem = null;
+      spider.idleSinceMs = ctx.simTimeMs;
+      spider.happyTimerMs = 2400;
+      ctx.navStates.delete(spider.id);
+      ctx.pendingEvents.push({
+        type: 'spiderWorkDone',
+        playerId: owner.id,
+        spiderId: spider.id,
+        item: 'flower_vase',
+        count: 1,
+      });
+    };
+
     if (stage === 'deliver') {
       const dist = Math.hypot(owner.x - spider.x, owner.z - spider.z);
       if (
         (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
         owner.ridingBalloonId
       ) {
-        ctx.addInventory(owner, 'flower_vase', 1);
-        spider.workState = 'idle';
-        spider.bouquetStage = null;
-        spider.workTarget = null;
-        spider.carryingItem = null;
-        spider.idleSinceMs = ctx.simTimeMs;
-        spider.happyTimerMs = 2400;
-        ctx.pendingEvents.push({
-          type: 'spiderWorkDone',
-          playerId: owner.id,
-          spiderId: spider.id,
-          item: 'flower_vase',
-          count: 1,
-        });
+        completeBouquetDelivery();
       } else {
-        stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.2, dtMs, dtSec);
+        const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.2, dtMs, dtSec);
+        if (
+          (navRes.stuck && dist <= 6.0) ||
+          (owner.inWater && (navRes.blocked || navRes.stuck) && dist <= 6.0)
+        ) {
+          completeBouquetDelivery();
+        } else if (navRes.stuck && getNavState(ctx, spider.id).blockedCount >= 28) {
+          spider.workState = 'idle';
+          spider.bouquetStage = null;
+          spider.workTarget = null;
+          spider.carryingItem = null;
+          spider.idleSinceMs = ctx.simTimeMs;
+          ctx.navStates.delete(spider.id);
+        }
       }
       return;
     }
+
+    const isFlowerStage = stage !== 'vase';
+    const nav = getNavState(ctx, spider.id);
     if (!spider.workTarget) {
-      const blocks: BlockType[] = stage === 'vase' ? ['water', 'stone'] : [stage];
-      const nav = getNavState(ctx, spider.id);
-      spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, blocks, nav.failedTargets);
+      if (isFlowerStage) {
+        const found = findNearbyFlowerSpot(ctx, spider.x, spider.z, stage, nav.failedTargets);
+        if (!found) {
+          nav.failedTargets = [];
+          spider.bouquetStage = advanceBouquetStage();
+          return;
+        }
+        spider.workTarget = found;
+      } else {
+        spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, ['water', 'stone'], nav.failedTargets);
+      }
     }
+
+    if (isFlowerStage) {
+      const stillThere = findFlowerVoxelNear(
+        ctx,
+        spider.workTarget.x,
+        spider.workTarget.y,
+        spider.workTarget.z,
+        stage
+      );
+      if (!stillThere) {
+        spider.workTarget = null;
+        return;
+      }
+    }
+
     const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-    if (dist <= 0.75 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+    const arriveRadius = isFlowerStage ? 0.85 : 1.35;
+    if (dist <= arriveRadius && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
+      if (isFlowerStage) {
+        const fv = findFlowerVoxelNear(
+          ctx,
+          spider.workTarget.x,
+          spider.workTarget.y,
+          spider.workTarget.z,
+          stage
+        );
+        if (fv) {
+          ctx.setBlock(fv.x, fv.y, fv.z, 'air');
+          ctx.regrowFlowerElsewhere(stage, fv.x, fv.z);
+          ctx.pendingEvents.push({
+            type: 'mined',
+            playerId: spider.id,
+            x: fv.x,
+            y: fv.y,
+            z: fv.z,
+            block: stage,
+            dropped: stage as ItemType,
+          });
+        }
+      }
       spider.workTarget = null;
-      spider.happyTimerMs = 500;
-      getNavState(ctx, spider.id).failedTargets = [];
-      const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
-        'flower_red',
-        'flower_yellow',
-        'flower_blue',
-        'flower_purple',
-        'vase',
-        'deliver',
-      ];
-      const nextStage = order[order.indexOf(stage) + 1] ?? 'deliver';
+      spider.happyTimerMs = 600;
+      nav.failedTargets = [];
+      const nextStage = advanceBouquetStage();
       spider.bouquetStage = nextStage;
       spider.carryingItem = nextStage === 'deliver' ? 'flower_vase' : stage === 'vase' ? 'flower_vase' : stage;
     } else {
       const navRes = stepSpiderSmart(ctx, spider, spider.workTarget.x, spider.workTarget.z, 2.9, dtMs, dtSec);
       if (navRes.stuck) {
-        const nav = getNavState(ctx, spider.id);
         nav.failedTargets.push({ x: spider.workTarget.x, z: spider.workTarget.z });
         nav.blockedCount = 0;
         nav.detourTarget = null;
         if (nav.failedTargets.length >= 3) {
           spider.workTarget = null;
           nav.failedTargets = [];
-          const order: NonNullable<PersonalSpider['bouquetStage']>[] = [
-            'flower_red',
-            'flower_yellow',
-            'flower_blue',
-            'flower_purple',
-            'vase',
-            'deliver',
-          ];
-          const nextStage = order[order.indexOf(stage) + 1] ?? 'deliver';
-          spider.bouquetStage = nextStage;
+          spider.bouquetStage = advanceBouquetStage();
+        } else if (isFlowerStage) {
+          const alt = findNearbyFlowerSpot(ctx, spider.x, spider.z, stage, nav.failedTargets);
+          if (!alt) {
+            spider.workTarget = null;
+            nav.failedTargets = [];
+            spider.bouquetStage = advanceBouquetStage();
+          } else {
+            spider.workTarget = alt;
+          }
         } else {
-          const blocks: BlockType[] = stage === 'vase' ? ['water', 'stone'] : [stage];
-          spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, blocks, nav.failedTargets);
+          spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, ['water', 'stone'], nav.failedTargets);
         }
       }
     }
@@ -954,7 +1124,10 @@ export function updatePersonalSpider(
       });
     } else {
       const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.6, dtMs, dtSec);
-      if (navRes.stuck && dist <= 4.5) {
+      if (
+        (navRes.stuck && dist <= 6.0) ||
+        (owner.inWater && (navRes.blocked || navRes.stuck) && dist <= 6.0)
+      ) {
         ctx.addInventory(owner, spec.outputItem, spec.outputCount);
         owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
         spider.yaw = Math.atan2(owner.x - spider.x, spider.z - spider.z);
@@ -1012,7 +1185,7 @@ export function updatePersonalSpider(
   ) {
     spider.workState = 'bouquet_gathering';
     spider.bouquetStage = 'flower_red';
-    spider.workTarget = findNearbyMaterialSpot(ctx, spider.x, spider.z, ['flower_red']);
+    spider.workTarget = findNearbyFlowerSpot(ctx, spider.x, spider.z, 'flower_red');
     spider.happyTimerMs = 800;
     return;
   }
