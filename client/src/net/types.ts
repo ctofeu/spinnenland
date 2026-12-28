@@ -18,6 +18,9 @@ export interface SessionInfo {
   connected?: boolean;
   peerCount?: number;
   isHostAdmin?: boolean;
+  p2pPhase?: 'idle' | 'relays' | 'waiting_host' | 'loading_world' | 'connected' | 'error';
+  relayCount?: number;
+  p2pError?: string;
   seed?: number;
   sizeChunks?: number;
   walkableClouds?: boolean;
@@ -81,6 +84,7 @@ export interface GameAdapter {
   exportSave(): Promise<SpinnenlandSaveFile>;
   importSave(save: SpinnenlandSaveFile): Promise<void>;
   refreshSession(): Promise<SessionInfo>;
+  reconnect?(): Promise<void>;
   cleanupDisconnected(): Promise<void>;
   createNewWorld?(opts: {
     seed: number;

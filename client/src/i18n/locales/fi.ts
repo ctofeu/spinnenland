@@ -154,6 +154,10 @@ const fi: TranslationDict = {
     volumeAmbience: "Vesi ja tunnelma",
     demoModeStart: "Demotila",
     demoModeExit: "Poistu demosta napsauttamalla",
+    p2pConnectHint: "Pidä isäntälaite auki ja hereillä. Sama Wi-Fi toimii parhaiten.",
+    p2pRetryBtn: "Yritä uudelleen",
+    p2pPlaySoloBtn: "Pelaa yksin",
+    p2pHostReady: "Isäntä valmis · {relays} välityspalvelinta · {count} pelaajaa",
   },
 };
 

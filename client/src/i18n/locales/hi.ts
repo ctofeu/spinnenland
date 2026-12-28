@@ -154,6 +154,10 @@ const hi: TranslationDict = {
     volumeAmbience: "पानी और वातावरण",
     demoModeStart: "डेमो मोड",
     demoModeExit: "डेमो बंद करने के लिए क्लिक करें",
+    p2pConnectHint: "होस्ट डिवाइस को खुला और चालू रखें। वही Wi-Fi सबसे अच्छा काम करता है।",
+    p2pRetryBtn: "फिर से कोशिश करें",
+    p2pPlaySoloBtn: "अकेले खेलें",
+    p2pHostReady: "होस्ट तैयार · {relays} रिले · {count} खिलाड़ी",
   },
 };
 

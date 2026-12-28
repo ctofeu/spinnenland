@@ -154,6 +154,10 @@ const pl: TranslationDict = {
     volumeAmbience: "Woda i atmosfera",
     demoModeStart: "Tryb demo",
     demoModeExit: "Kliknij, aby wyjść z dema",
+    p2pConnectHint: "Urządzenie hosta musi być otwarte i wybudzone. Najlepiej w tej samej sieci Wi-Fi.",
+    p2pRetryBtn: "Spróbuj ponownie",
+    p2pPlaySoloBtn: "Graj solo",
+    p2pHostReady: "Host gotowy · {relays} przekaźników · {count} graczy",
   },
 };
 

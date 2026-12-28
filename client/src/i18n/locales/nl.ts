@@ -154,6 +154,10 @@ const nl: TranslationDict = {
     volumeAmbience: "Water & sfeer",
     demoModeStart: "Demomodus",
     demoModeExit: "Klik om de demo te sluiten",
+    p2pConnectHint: "Houd het host-apparaat open en wakker. Dezelfde Wi-Fi werkt het best.",
+    p2pRetryBtn: "Opnieuw proberen",
+    p2pPlaySoloBtn: "Alleen spelen",
+    p2pHostReady: "Host klaar · {relays} relays · {count} spelers",
   },
 };
 

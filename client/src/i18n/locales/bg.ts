@@ -154,6 +154,10 @@ const bg: TranslationDict = {
     volumeAmbience: "Вода и атмосфера",
     demoModeStart: "Демо режим",
     demoModeExit: "Кликни за изход от демото",
+    p2pConnectHint: "Устройството домакин трябва да остане отворено и будно. Най-добре в същата Wi-Fi мрежа.",
+    p2pRetryBtn: "Опитай отново",
+    p2pPlaySoloBtn: "Играй сам",
+    p2pHostReady: "Домакинът е готов · {relays} релета · {count} играчи",
   },
 };
 

@@ -154,6 +154,10 @@ const hu: TranslationDict = {
     volumeAmbience: "Víz és hangulat",
     demoModeStart: "Demó mód",
     demoModeExit: "Kattints a demóból kilépéshez",
+    p2pConnectHint: "A gazdagép legyen nyitva és ébren. Ugyanazon a Wi-Fi-n működik a legjobban.",
+    p2pRetryBtn: "Újra",
+    p2pPlaySoloBtn: "Egyedül játszom",
+    p2pHostReady: "Gazdagép kész · {relays} relé · {count} játékos",
   },
 };
 

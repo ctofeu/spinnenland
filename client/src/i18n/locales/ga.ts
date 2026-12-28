@@ -154,6 +154,10 @@ const ga: TranslationDict = {
     volumeAmbience: "Uisce agus atmaisféar",
     demoModeStart: "Mód taispeána",
     demoModeExit: "Cliceáil chun éirí as an taispeántas",
+    p2pConnectHint: "Coinnigh an gléas óstach oscailte agus dúisithe. Oibríonn an Wi-Fi céanna is fearr.",
+    p2pRetryBtn: "Bain triail eile as",
+    p2pPlaySoloBtn: "Seinn leat féin",
+    p2pHostReady: "Óstach réidh · {relays} sealaí · {count} imreoir",
   },
 };
 

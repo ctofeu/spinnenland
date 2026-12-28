@@ -154,6 +154,10 @@ const tr: TranslationDict = {
     volumeAmbience: "Su ve ortam",
     demoModeStart: "Demo modu",
     demoModeExit: "Demodan çıkmak için tıkla",
+    p2pConnectHint: "Ana cihazı açık ve uyanık tutun. Aynı Wi-Fi en iyi sonucu verir.",
+    p2pRetryBtn: "Tekrar dene",
+    p2pPlaySoloBtn: "Tek başına oyna",
+    p2pHostReady: "Ana cihaz hazır · {relays} aktarıcı · {count} oyuncu",
   },
 };
 

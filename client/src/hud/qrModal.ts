@@ -18,6 +18,7 @@ export class QrModalController {
   readonly cornerBadge: HTMLDivElement;
   private qrFrame: HTMLDivElement;
   private roomCodePill: HTMLDivElement;
+  private hostStatusPill: HTMLDivElement;
   private qrLink: HTMLAnchorElement;
   private demoBtn: HTMLButtonElement;
   private cornerQrFrame: HTMLDivElement;
@@ -37,6 +38,9 @@ export class QrModalController {
 
     this.roomCodePill = document.createElement('div');
     this.roomCodePill.className = 'room-code-pill';
+
+    this.hostStatusPill = document.createElement('div');
+    this.hostStatusPill.className = 'qr-host-status hidden';
 
     this.qrLink = document.createElement('a');
     this.qrLink.target = '_blank';
@@ -72,7 +76,15 @@ export class QrModalController {
     const closeBtn = h.makeBtn(ICONS.close, () => this.close(), '');
     h.bindTooltip(closeBtn, () => t('close'));
 
-    card.append(this.qrFrame, this.roomCodePill, this.qrLink, demoBtn, qrPrivacyLink, closeBtn);
+    card.append(
+      this.qrFrame,
+      this.roomCodePill,
+      this.hostStatusPill,
+      this.qrLink,
+      demoBtn,
+      qrPrivacyLink,
+      closeBtn
+    );
     this.element.appendChild(card);
     root.appendChild(this.element);
 
@@ -109,9 +121,16 @@ export class QrModalController {
     this.demoBtn.classList.toggle('hidden', !allowed);
   }
 
-  update(qrSvg: string, roomCode: string, joinUrl: string): void {
+  update(qrSvg: string, roomCode: string, joinUrl: string, hostStatus?: string): void {
     this.qrFrame.innerHTML = qrSvg;
     this.roomCodePill.textContent = roomCode;
+    if (hostStatus) {
+      this.hostStatusPill.textContent = hostStatus;
+      this.hostStatusPill.classList.remove('hidden');
+    } else {
+      this.hostStatusPill.textContent = '';
+      this.hostStatusPill.classList.add('hidden');
+    }
     this.qrLink.textContent = joinUrl;
     this.qrLink.href = joinUrl;
     this.cornerQrFrame.innerHTML = qrSvg;

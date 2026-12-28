@@ -154,6 +154,10 @@ const id: TranslationDict = {
     volumeAmbience: "Air & suasana",
     demoModeStart: "Mode demo",
     demoModeExit: "Klik untuk keluar dari demo",
+    p2pConnectHint: "Biarkan perangkat host tetap terbuka & menyala. Wi-Fi yang sama bekerja paling baik.",
+    p2pRetryBtn: "Coba lagi",
+    p2pPlaySoloBtn: "Main sendiri",
+    p2pHostReady: "Host siap · {relays} relai · {count} pemain",
   },
 };
 

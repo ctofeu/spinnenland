@@ -59,6 +59,27 @@ type StoryId =
   | 'gaze_sky'
   | 'cleanup';
 
+interface SavedDemoActivity {
+  story: StoryId;
+  phase: string;
+  phaseTime: number;
+  pendingWaypoints: { x: number; y: number; z: number }[];
+  targetVoxel: IntVec3 | null;
+  subCounter: number;
+  activeBlueprint: HouseBlueprint | null;
+  activeSite: IntVec3 | null;
+  pendingBuildSpecs: HouseBlockSpec[];
+  craftQueue: RecipeId[];
+  midAdmireDone: boolean;
+  pendingMined: IntVec3[];
+  neededWoodTotal: number;
+  treesChoppedThisStory: number;
+  fountainCenter: IntVec3 | null;
+  digQueue: IntVec3[];
+  canalTargets: IntVec3[];
+  activeBalloonId: string | null;
+}
+
 const STORY_CYCLE: StoryId[] = [
   'explore_walk',
   'friendship',
@@ -93,9 +114,14 @@ export class DemoController {
   private houseCatalogIdx = 0;
   private buildStoriesCompleted = 0;
 
-  // Track sky interludes so each sunrise/sunset/night gets admired once calmly
+  // Track sky interludes & interrupts so every sunset, spider dance, and sunrise is watched in full
   private lastSkyTag: string | null = null;
-  private skySubMode: 'sunrise' | 'sunset' | 'night' = 'sunrise';
+  private skySubMode: 'sunrise' | 'sunset' | 'dance' | 'night' = 'sunrise';
+  private savedActivity: SavedDemoActivity | null = null;
+  private seenSunsetTag: string | null = null;
+  private seenSunriseTag: string | null = null;
+  private seenDanceBalloonId: string | null = null;
+  private danceWrapTimer = 0;
 
   // Sub-step state
   private currentIdea: DemoIdeaKind | null = null;
@@ -157,6 +183,11 @@ export class DemoController {
     this.storyIndex = 0;
     this.buildStoriesCompleted = 0;
     this.lastSkyTag = null;
+    this.savedActivity = null;
+    this.seenSunsetTag = null;
+    this.seenSunriseTag = null;
+    this.seenDanceBalloonId = null;
+    this.danceWrapTimer = 0;
     this.beginNextStory();
   }
 
@@ -171,6 +202,11 @@ export class DemoController {
     this.ledgeEdgeSec = 0;
     this.ledgeJumpCooldown = 0;
     this.resumeWalkAfterJump = false;
+    this.savedActivity = null;
+    this.seenSunsetTag = null;
+    this.seenSunriseTag = null;
+    this.seenDanceBalloonId = null;
+    this.danceWrapTimer = 0;
     this.pendingWaypoints = [];
     this.pendingBuildSpecs = [];
     this.pendingMined = [];
@@ -250,16 +286,141 @@ export class DemoController {
     return yaw;
   }
 
+  private isCurrentActivitySpiderInvolved(): boolean {
+    return (
+      this.story === 'friendship' ||
+      this.story === 'cleanup' ||
+      this.story === 'gaze_sky' ||
+      this.phase.startsWith('ensure_')
+    );
+  }
+
+  private captureCurrentActivity(): SavedDemoActivity {
+    const resumePhase =
+      this.phase === 'ponder' || this.phase === 'inspire' ? 'start' : this.phase;
+    const resumeTime = resumePhase === 'start' ? 0 : this.phaseTime;
+    return {
+      story: this.story,
+      phase: resumePhase,
+      phaseTime: resumeTime,
+      pendingWaypoints: [...this.pendingWaypoints],
+      targetVoxel: this.targetVoxel ? { ...this.targetVoxel } : null,
+      subCounter: this.subCounter,
+      activeBlueprint: this.activeBlueprint,
+      activeSite: this.activeSite ? { ...this.activeSite } : null,
+      pendingBuildSpecs: [...this.pendingBuildSpecs],
+      craftQueue: [...this.craftQueue],
+      midAdmireDone: this.midAdmireDone,
+      pendingMined: [...this.pendingMined],
+      neededWoodTotal: this.neededWoodTotal,
+      treesChoppedThisStory: this.treesChoppedThisStory,
+      fountainCenter: this.fountainCenter ? { ...this.fountainCenter } : null,
+      digQueue: [...this.digQueue],
+      canalTargets: [...this.canalTargets],
+      activeBalloonId: this.activeBalloonId,
+    };
+  }
+
+  private finishGazeSky(): void {
+    this.setIdea(null);
+    this.lockedGazeYaw = null;
+    this.walkTarget = null;
+    this.danceWrapTimer = 0;
+    if (this.savedActivity) {
+      const saved = this.savedActivity;
+      this.savedActivity = null;
+      this.story = saved.story;
+      this.phase = saved.phase;
+      this.phaseTime = saved.phaseTime;
+      this.pendingWaypoints = saved.pendingWaypoints;
+      this.targetVoxel = saved.targetVoxel;
+      this.subCounter = saved.subCounter;
+      this.activeBlueprint = saved.activeBlueprint;
+      this.activeSite = saved.activeSite;
+      this.pendingBuildSpecs = saved.pendingBuildSpecs;
+      this.craftQueue = saved.craftQueue;
+      this.midAdmireDone = saved.midAdmireDone;
+      this.pendingMined = saved.pendingMined;
+      this.neededWoodTotal = saved.neededWoodTotal;
+      this.treesChoppedThisStory = saved.treesChoppedThisStory;
+      this.fountainCenter = saved.fountainCenter;
+      this.digQueue = saved.digQueue;
+      this.canalTargets = saved.canalTargets;
+      this.activeBalloonId = saved.activeBalloonId;
+      this.subCooldown = 0.6;
+      this.walkStuckSec = 0;
+      this.ledgeEdgeSec = 0;
+      this.setIdea(this.storyIdea(this.story));
+      return;
+    }
+    this.beginNextStory();
+  }
+
+  private interruptForSkyEvent(mode: 'sunrise' | 'sunset' | 'dance', me: PlayerState): void {
+    // Only capture when interrupting a non-sky activity; keep savedActivity intact across sunset -> dance!
+    if (this.story !== 'gaze_sky') {
+      if (!this.isCurrentActivitySpiderInvolved() && this.phase !== 'idle') {
+        this.savedActivity = this.captureCurrentActivity();
+      } else {
+        this.savedActivity = null;
+      }
+    }
+    if (me.ridingBalloonId) {
+      this.deps.sendCommand({ type: 'dismountBalloon' });
+    }
+    this.deps.sendCommand({ type: 'stopMove' });
+    this.walkTarget = null;
+    this.lockedGazeYaw = null;
+    this.danceWrapTimer = 0;
+    this.story = 'gaze_sky';
+    this.skySubMode = mode;
+    this.phase = 'start';
+    this.phaseTime = 0;
+  }
+
+  private maybeInterruptForCelestialEvent(snap: WorldSnapshot, me: PlayerState): void {
+    if (!snap.nightMode) return;
+    if (me.onTrampolineJump && !me.onGround) return;
+    const t = snap.dayTime ?? 0.15;
+    const day = snap.dayCount ?? 1;
+
+    // 1. Spider Dance (serenade) takes top priority so we never miss a single beat!
+    if (
+      snap.nightBalloon?.phase === 'serenade' &&
+      this.seenDanceBalloonId !== snap.nightBalloon.id
+    ) {
+      this.seenDanceBalloonId = snap.nightBalloon.id;
+      this.interruptForSkyEvent('dance', me);
+      return;
+    }
+
+    // 2. Full Sunrise watching
+    if (t >= 0.935 || t < 0.02) {
+      const tag = `sunrise-${t >= 0.935 ? day + 1 : day}`;
+      if (this.seenSunriseTag !== tag) {
+        this.seenSunriseTag = tag;
+        this.interruptForSkyEvent('sunrise', me);
+        return;
+      }
+    }
+
+    // 3. Full Sunset watching (do not override an active spider dance)
+    if (t >= 0.608 && t < 0.684) {
+      const tag = `sunset-${day}`;
+      if (
+        this.seenSunsetTag !== tag &&
+        !(this.story === 'gaze_sky' && this.skySubMode === 'dance')
+      ) {
+        this.seenSunsetTag = tag;
+        this.interruptForSkyEvent('sunset', me);
+      }
+    }
+  }
+
   private detectSkyTag(snap: WorldSnapshot): { tag: string; mode: 'sunrise' | 'sunset' | 'night' } | null {
     if (!snap.nightMode) return null;
     const t = snap.dayTime ?? 0.15;
     const day = snap.dayCount ?? 1;
-    if (t >= 0.938 || t <= 0.04) {
-      return { tag: `sunrise-${t >= 0.938 ? day + 1 : day}`, mode: 'sunrise' };
-    }
-    if (t >= 0.615 && t <= 0.682) {
-      return { tag: `sunset-${day}`, mode: 'sunset' };
-    }
     if (t >= 0.70 && t < 0.925) {
       return { tag: `night-${day}`, mode: 'night' };
     }
@@ -328,7 +489,11 @@ export class DemoController {
       case 'balloon_clouds':
         return 'balloon';
       case 'gaze_sky':
-        return this.skySubMode === 'night' ? 'moon' : 'sunrise';
+        return this.skySubMode === 'night'
+          ? 'moon'
+          : this.skySubMode === 'dance'
+          ? 'night'
+          : 'sunrise';
       case 'cleanup':
         return 'cleanup';
     }
@@ -788,6 +953,9 @@ export class DemoController {
       return fallbackCam;
     }
 
+    // Always interrupt to watch full sunset, spider dance, and sunrise!
+    this.maybeInterruptForCelestialEvent(snap, me);
+
     this.phaseTime += dtSec;
     if (this.subCooldown > 0) this.subCooldown = Math.max(0, this.subCooldown - dtSec);
     if (this.turnSendCooldown > 0) this.turnSendCooldown = Math.max(0, this.turnSendCooldown - dtSec);
@@ -932,7 +1100,7 @@ export class DemoController {
         }
       }
       const sway = Math.sin(this.phaseTime * 0.42) * 0.16;
-      return this.gazeCamera(this.lockedGazeYaw, 0.14, 10.6, sway);
+      return this.gazeCamera(this.lockedGazeYaw ?? this.currentGazeYaw, 0.14, 10.6, sway);
     }
 
     this.beginNextStory();
@@ -940,32 +1108,129 @@ export class DemoController {
   }
 
   private stepGazeSky(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult {
+    const t = snap.dayTime ?? 0.15;
+
     if (this.phase === 'start') {
       this.deps.sendCommand({ type: 'stopMove' });
-      if (this.skySubMode === 'night') {
-        this.setIdea('moon');
-        this.phase = 'watch_moon';
-      } else {
-        this.setIdea('sunrise');
-        this.phase = 'watch_sun';
-      }
       this.lockedGazeYaw = null;
       this.phaseTime = 0;
+      this.danceWrapTimer = 0;
+      if (this.skySubMode === 'dance') {
+        this.setIdea('night');
+        const nb = snap.nightBalloon;
+        if (nb) {
+          this.phase = 'watch_dance';
+          if (Math.hypot(nb.x - me.x, nb.z - me.z) > 9.5) {
+            const ang = Math.atan2(me.z - nb.z, me.x - nb.x);
+            const tx = nb.x + Math.cos(ang) * 6.5;
+            const tz = nb.z + Math.sin(ang) * 6.5;
+            this.walkTarget = { x: tx, y: nb.anchorY ?? me.y, z: tz };
+            this.walkStuckSec = 0;
+            this.walkLastX = me.x;
+            this.walkLastZ = me.z;
+            this.deps.sendCommand({
+              type: 'moveTo',
+              x: tx,
+              y: nb.anchorY ?? me.y,
+              z: tz,
+              speedScale: 0.85,
+              avoidChasms: true,
+            });
+          }
+          return this.calmCam(0.22, 11.4, dtSec);
+        }
+        this.finishGazeSky();
+        return this.calmCam(0.24, 11.8, dtSec);
+      }
+      if (this.skySubMode === 'sunset') {
+        this.setIdea('sunrise');
+        this.phase = 'watch_sunset';
+      } else if (this.skySubMode === 'sunrise') {
+        this.setIdea('sunrise');
+        this.phase = 'watch_sunrise';
+      } else {
+        this.setIdea('moon');
+        this.phase = 'watch_moon';
+      }
       return this.calmCam(0.12, 10.0, dtSec);
     }
 
-    if (this.phase === 'watch_sun') {
+    if (this.phase === 'watch_sunset') {
       const sunDir = this.deps.getSunDirection();
       const targetYaw = Math.atan2(sunDir.x, sunDir.z);
       const sunElev = Math.asin(Math.max(-1, Math.min(1, sunDir.y)));
       this.faceToward(me, me.x + sunDir.x * 12, me.z + sunDir.z * 12);
-      if (this.phaseTime >= 20.0) {
-        this.setIdea(null);
-        this.beginNextStory();
+      if (t >= 0.688 || t < 0.5 || this.phaseTime >= 45.0) {
+        this.finishGazeSky();
+        return this.calmCam(0.24, 11.8, dtSec);
       }
       const sway = Math.sin(this.phaseTime * 0.25) * 0.12;
       const desiredPitch = -Math.max(0.06, Math.min(0.42, sunElev * 0.72 + 0.04));
       return this.gazeCamera(targetYaw, desiredPitch, 9.8, sway);
+    }
+
+    if (this.phase === 'watch_sunrise') {
+      const sunDir = this.deps.getSunDirection();
+      const targetYaw = Math.atan2(sunDir.x, sunDir.z);
+      const sunElev = Math.asin(Math.max(-1, Math.min(1, sunDir.y)));
+      this.faceToward(me, me.x + sunDir.x * 12, me.z + sunDir.z * 12);
+      if ((t >= 0.025 && t < 0.5) || this.phaseTime >= 50.0) {
+        this.finishGazeSky();
+        return this.calmCam(0.24, 11.8, dtSec);
+      }
+      const sway = Math.sin(this.phaseTime * 0.25) * 0.12;
+      const desiredPitch = -Math.max(0.06, Math.min(0.42, sunElev * 0.72 + 0.04));
+      return this.gazeCamera(targetYaw, desiredPitch, 9.8, sway);
+    }
+
+    if (this.phase === 'watch_dance') {
+      const nb = snap.nightBalloon;
+      if (!nb) {
+        this.finishGazeSky();
+        return this.calmCam(0.24, 11.8, dtSec);
+      }
+      const dist = Math.hypot(nb.x - me.x, nb.z - me.z);
+      if (dist > 8.5 && nb.phase === 'serenade') {
+        if (!this.walkTarget) {
+          const ang = Math.atan2(me.z - nb.z, me.x - nb.x);
+          const tx = nb.x + Math.cos(ang) * 6.5;
+          const tz = nb.z + Math.sin(ang) * 6.5;
+          this.walkTarget = { x: tx, y: nb.anchorY ?? me.y, z: tz };
+          this.walkStuckSec = 0;
+          this.walkLastX = me.x;
+          this.walkLastZ = me.z;
+          this.deps.sendCommand({
+            type: 'moveTo',
+            x: tx,
+            y: nb.anchorY ?? me.y,
+            z: tz,
+            speedScale: 0.85,
+            avoidChasms: true,
+          });
+        }
+        const st = this.tickWalk(dtSec, 2.0);
+        if (st === 'arrived' || st === 'stuck') {
+          this.deps.sendCommand({ type: 'stopMove' });
+          this.walkTarget = null;
+        }
+        return this.calmCam(0.22, 11.4, dtSec);
+      }
+      if (this.walkTarget) {
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.walkTarget = null;
+      }
+      const yaw = this.faceToward(me, nb.x, nb.z);
+      if (nb.phase !== 'serenade') {
+        this.danceWrapTimer += dtSec;
+        if (this.danceWrapTimer >= 3.5) {
+          this.finishGazeSky();
+          return this.calmCam(0.24, 11.8, dtSec);
+        }
+      } else {
+        this.danceWrapTimer = 0;
+      }
+      const sway = Math.sin(this.phaseTime * 0.24) * 0.18;
+      return this.gazeCamera(yaw, 0.14, 10.8, sway);
     }
 
     if (this.phase === 'watch_moon') {
@@ -992,7 +1257,7 @@ export class DemoController {
           this.phase = 'watch_fireflies';
           this.phaseTime = 0;
         } else {
-          this.beginNextStory();
+          this.finishGazeSky();
         }
       }
       const sway = Math.sin(this.phaseTime * 0.28) * 0.12;
@@ -1015,7 +1280,7 @@ export class DemoController {
       const yaw = this.faceToward(me, snap.nightBalloon.x, snap.nightBalloon.z);
       if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
       if (this.phaseTime >= 16.0) {
-        this.beginNextStory();
+        this.finishGazeSky();
       }
       const sway = Math.sin(this.phaseTime * 0.24) * 0.18;
       return this.gazeCamera(this.lockedGazeYaw, 0.14, 11.0, sway);
@@ -1026,13 +1291,13 @@ export class DemoController {
       const yaw = this.faceToward(me, this.targetVoxel.x + 0.5, this.targetVoxel.z + 0.5);
       if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
       if (this.phaseTime >= 16.0) {
-        this.beginNextStory();
+        this.finishGazeSky();
       }
       const sway = Math.sin(this.phaseTime * 0.24) * 0.16;
       return this.gazeCamera(this.lockedGazeYaw, 0.08, 9.8, sway);
     }
 
-    this.beginNextStory();
+    this.finishGazeSky();
     return this.calmCam(0.28, 12.2, dtSec);
   }
 
@@ -1530,7 +1795,7 @@ export class DemoController {
         this.phaseTime = 0;
       }
       const sway = Math.sin(this.phaseTime * 0.35) * 0.2;
-      return this.gazeCamera(this.lockedGazeYaw, 0.16, 12.8, sway);
+      return this.gazeCamera(this.lockedGazeYaw ?? yaw, 0.16, 12.8, sway);
     }
 
     if (this.phase === 'admire_house' && this.activeSite) {

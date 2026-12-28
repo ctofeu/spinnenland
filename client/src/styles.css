@@ -1224,3 +1224,64 @@ body {
     height: 104px;
   }
 }
+
+.qr-host-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #455a64;
+  background: #eceff1;
+  border-radius: 10px;
+  padding: 4px 10px;
+  text-align: center;
+}
+
+.p2p-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.p2p-pulse-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffca28;
+  box-shadow: 0 0 0 0 rgba(255, 202, 40, 0.7);
+  animation: p2p-pulse 1.5s infinite;
+  flex-shrink: 0;
+}
+
+@keyframes p2p-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 202, 40, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(255, 202, 40, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 202, 40, 0);
+  }
+}
+
+.p2p-status-text {
+  font-size: 15px;
+  font-weight: 800;
+  color: #2c3e50;
+}
+
+.p2p-btn-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.p2p-solo-btn {
+  background: #607d8b;
+}
+
+.p2p-solo-btn:hover {
+  background: #546e7a;
+}

@@ -154,6 +154,10 @@ const cs: TranslationDict = {
     volumeAmbience: "Voda a atmosféra",
     demoModeStart: "Demo režim",
     demoModeExit: "Klikni pro ukončení dema",
+    p2pConnectHint: "Hostitelské zařízení musí zůstat otevřené a probuzené. Nejlépe na stejné Wi-Fi.",
+    p2pRetryBtn: "Zkusit znovu",
+    p2pPlaySoloBtn: "Hrát sólo",
+    p2pHostReady: "Hostitel připraven · {relays} relé · {count} hráčů",
   },
 };
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_HOTBAR_SLOTS, INVENTORY_CATEGORIES } from '@shared/constants';
 import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
+import { DemoController } from '../../../client/src/demoController';
 import { ICONS, itemSvg } from '../../../client/src/hudIcons';
 import {
   clearLocalWorldSave,
@@ -83,5 +84,104 @@ describe('Client resilience & HUD asset guards', () => {
     expect(restored.dayCount).toBe(4);
     expect(restored.glowCocoon?.spiderId).toBe('glow-spider');
     expect(restored.nightBalloon?.phase).toBe('floating');
+  });
+
+  it('interrupts demo mode for full sunset, spider dance, and sunrise, resuming only non-spider work', () => {
+    const sim = new WorldSimulation(707, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    let snap = sim.getSnapshot(false, []);
+
+    const demo = new DemoController({
+      sendCommand: () => {},
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.15, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+
+    // 1. Force a non-spider build activity in progress
+    const d = demo as unknown as {
+      story: string;
+      phase: string;
+      skySubMode: string;
+      pendingBuildSpecs: { dx: number; dy: number; dz: number; item: string }[];
+      savedActivity: { story: string; phase: string } | null;
+    };
+    d.story = 'build_cabin';
+    d.phase = 'build_walls';
+    d.pendingBuildSpecs = [
+      { dx: 0, dy: 0, dz: 0, item: 'wood_wall' },
+      { dx: 1, dy: 0, dz: 0, item: 'wood_wall' },
+    ];
+
+    // Sunset arrives -> interrupts & captures build_cabin
+    snap = { ...sim.getSnapshot(false, []), dayTime: 0.615, dayCount: 1, nightBalloon: null };
+    demo.update(0.1, 1);
+    expect(d.story).toBe('gaze_sky');
+    expect(d.skySubMode).toBe('sunset');
+    expect(d.savedActivity?.story).toBe('build_cabin');
+
+    // Spider dance (serenade) starts mid-sunset -> transitions to dance and KEEPS savedActivity!
+    snap = {
+      ...snap,
+      dayTime: 0.655,
+      nightBalloon: {
+        id: 'nb-day1',
+        x: p.x + 2,
+        y: p.y + 2,
+        z: p.z,
+        anchorY: p.y,
+        phase: 'serenade',
+        progress: 0.2,
+        spiderIds: [],
+        color: '#9b8cff',
+      },
+    };
+    demo.update(0.1, 2);
+    expect(d.skySubMode).toBe('dance');
+    expect(d.savedActivity?.story).toBe('build_cabin');
+
+    // Still dancing -> stays watching!
+    demo.update(2.0, 4);
+    expect(d.story).toBe('gaze_sky');
+    expect(d.phase).toBe('watch_dance');
+
+    // Dance finishes -> watches 3.5s wrap-up, then resumes build_cabin with specs intact!
+    snap = {
+      ...snap,
+      dayTime: 0.695,
+      nightBalloon: { ...snap.nightBalloon!, phase: 'floating' },
+    };
+    demo.update(2.0, 6);
+    expect(d.story).toBe('gaze_sky');
+    demo.update(2.0, 8);
+    expect(d.story).toBe('build_cabin');
+    expect(d.phase).toBe('build_walls');
+    expect(d.pendingBuildSpecs.length).toBe(2);
+
+    // 2. Interrupt a spider-involved activity (friendship) for sunrise -> does NOT resume friendship!
+    d.story = 'friendship';
+    d.phase = 'pet_spider';
+    snap = { ...snap, dayTime: 0.94, dayCount: 1, nightBalloon: null };
+    demo.update(0.1, 10);
+    expect(d.story).toBe('gaze_sky');
+    expect(d.skySubMode).toBe('sunrise');
+    expect(d.savedActivity).toBeNull();
+
+    // Still sunrise -> stays watching!
+    snap = { ...snap, dayTime: 0.97, dayCount: 1 };
+    demo.update(1.0, 11);
+    expect(d.story).toBe('gaze_sky');
+    expect(d.phase).toBe('watch_sunrise');
+
+    // Sunrise ends -> starts a fresh story ('ponder'), does NOT resume 'pet_spider'!
+    snap = { ...snap, dayTime: 0.03, dayCount: 2 };
+    demo.update(0.1, 12);
+    expect(d.story).not.toBe('gaze_sky');
+    expect(d.phase).toBe('ponder');
+    expect(d.savedActivity).toBeNull();
   });
 });

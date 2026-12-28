@@ -154,6 +154,10 @@ const vi: TranslationDict = {
     volumeAmbience: "Nước & môi trường",
     demoModeStart: "Chế độ demo",
     demoModeExit: "Nhấn để thoát demo",
+    p2pConnectHint: "Giữ thiết bị chủ luôn mở và sáng màn hình. Cùng mạng Wi-Fi hoạt động tốt nhất.",
+    p2pRetryBtn: "Thử lại",
+    p2pPlaySoloBtn: "Chơi một mình",
+    p2pHostReady: "Chủ phòng sẵn sàng · {relays} relay · {count} người chơi",
   },
 };
 

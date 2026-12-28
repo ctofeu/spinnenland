@@ -48,6 +48,7 @@ import {
 } from './placementHelper';
 import { GameScene, type RayHitResult } from './scene';
 import { createVoxelMaterials } from './textures';
+import { ScreenWakeLockManager } from './wakeLock';
 
 async function bootstrap(): Promise<void> {
   await initI18n();
@@ -58,6 +59,7 @@ async function bootstrap(): Promise<void> {
   const materials = createVoxelMaterials();
   const entities = new EntitiesRenderer(gameScene.scene, materials);
   const sound = new SoundFX();
+  const wakeLock = new ScreenWakeLockManager();
   const adapter: GameAdapter = await createGameAdapter();
 
   const mesher = new ChunkMesher(
@@ -85,10 +87,14 @@ async function bootstrap(): Promise<void> {
     getSunDirection: () => gameScene.getSunDirection(),
     getMoonDirection: () => gameScene.getMoonDirection(),
   });
+  const syncWakeLock = (): void => {
+    wakeLock.setDesired(demo.isActive() || adapter.mode === 'p2p-host');
+  };
   const stopDemoIfActive = (): boolean => {
     if (!demo.isActive()) return false;
     if (performance.now() - demoStartedAtMs < 250) return false;
     demo.stop();
+    syncWakeLock();
     syncHud();
     return true;
   };
@@ -389,6 +395,7 @@ async function bootstrap(): Promise<void> {
     },
     async onOpenQr() {
       await adapter.refreshSession();
+      syncWakeLock();
       syncHud();
     },
     onStartDemo() {
@@ -403,13 +410,23 @@ async function bootstrap(): Promise<void> {
       hud.closeModals();
       demoStartedAtMs = performance.now();
       demo.start();
+      syncWakeLock();
       syncHud();
     },
     onExitDemo() {
       if (demo.isActive()) {
         demo.stop();
+        syncWakeLock();
         syncHud();
       }
+    },
+    onRetryP2p() {
+      void adapter.reconnect?.();
+    },
+    onPlaySolo() {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('p2p');
+      window.location.href = u.toString();
     },
     async onCleanupDisconnected() {
       await adapter.cleanupDisconnected();
@@ -507,7 +524,7 @@ async function bootstrap(): Promise<void> {
     if (paintModeActive && !hasAnyPaint(inv)) {
       exitPaintMode();
     }
-
+    syncWakeLock();
     hud.update({
       selectedItem,
       activeBrushColor,
@@ -535,6 +552,9 @@ async function bootstrap(): Promise<void> {
       sessionConnected: session.connected ?? true,
       peerCount: session.peerCount ?? 0,
       isHostAdmin: session.isHostAdmin,
+      p2pPhase: session.p2pPhase,
+      relayCount: session.relayCount,
+      p2pError: session.p2pError,
       roomCode: session.roomCode,
       joinUrl: session.joinUrl,
       qrSvg: session.qrSvg,
@@ -725,6 +745,7 @@ async function bootstrap(): Promise<void> {
 
   adapter.onSessionChange?.(() => syncHud());
   await adapter.start();
+  syncHud();
 
   // Register offline PWA service worker for static/GitHub-Pages deployments (not LAN host)
   if (import.meta.env.PROD && 'serviceWorker' in navigator && adapter.mode !== 'lan') {

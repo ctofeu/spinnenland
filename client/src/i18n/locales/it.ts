@@ -154,6 +154,10 @@ const it: TranslationDict = {
     volumeAmbience: "Acqua e atmosfera",
     demoModeStart: "Modalità demo",
     demoModeExit: "Clicca per uscire dalla demo",
+    p2pConnectHint: "Tieni il dispositivo host aperto e attivo. La stessa rete Wi-Fi funziona meglio.",
+    p2pRetryBtn: "Riprova",
+    p2pPlaySoloBtn: "Gioca da solo",
+    p2pHostReady: "Host pronto · {relays} relay · {count} giocatori",
   },
 };
 

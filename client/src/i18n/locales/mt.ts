@@ -154,6 +154,10 @@ const mt: TranslationDict = {
     volumeAmbience: "Ilma u atmosfera",
     demoModeStart: "Modalità demo",
     demoModeExit: "Ikklikkja biex toħroġ mid-demo",
+    p2pConnectHint: "Żomm l-apparat host miftuħ u mqajjem. L-istess Wi-Fi jaħdem l-aħjar.",
+    p2pRetryBtn: "Erġa’ pprova",
+    p2pPlaySoloBtn: "Ilgħab waħdek",
+    p2pHostReady: "Host lest · {relays} relays · {count} plejers",
   },
 };
 

@@ -154,6 +154,10 @@ const et: TranslationDict = {
     volumeAmbience: "Vesi ja meeleolu",
     demoModeStart: "Demorežiim",
     demoModeExit: "Klõpsa demo lõpetamiseks",
+    p2pConnectHint: "Host-seade peab jääma avatuks ja ärkvele. Sama Wi-Fi töötab kõige paremini.",
+    p2pRetryBtn: "Proovi uuesti",
+    p2pPlaySoloBtn: "Mängi üksi",
+    p2pHostReady: "Host valmis · {relays} releed · {count} mängijat",
   },
 };
 

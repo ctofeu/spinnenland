@@ -77,6 +77,8 @@ export interface HudCallbacks {
   onOpenQr(): void;
   onStartDemo(): void;
   onExitDemo(): void;
+  onRetryP2p?(): void;
+  onPlaySolo?(): void;
   onCleanupDisconnected(): void;
   onNewWorld(opts: {
     seed: number;
@@ -117,6 +119,9 @@ export interface HudRenderState {
   sessionConnected: boolean;
   peerCount: number;
   isHostAdmin?: boolean;
+  p2pPhase?: 'idle' | 'relays' | 'waiting_host' | 'loading_world' | 'connected' | 'error';
+  relayCount?: number;
+  p2pError?: string;
   roomCode: string;
   joinUrl: string;
   qrSvg: string;
@@ -188,6 +193,11 @@ export class HudUI {
   private mineCircle!: SVGCircleElement;
 
   private tooltipEl!: HTMLDivElement;
+  private p2pOverlay!: HTMLDivElement;
+  private p2pOverlayCode!: HTMLDivElement;
+  private p2pOverlayStatus!: HTMLDivElement;
+  private p2pOverlayMeta!: HTMLDivElement;
+  private p2pOverlayHint!: HTMLParagraphElement;
   private activeTooltipTarget: HTMLElement | null = null;
   private readyRecipes = new Set<RecipeId>();
   private localizedRefreshers: (() => void)[] = [];
@@ -984,6 +994,52 @@ export class HudUI {
     this.tooltipEl.className = 'hud-tooltip hidden';
     this.root.appendChild(this.tooltipEl);
     this.initTooltipListeners();
+
+    // Clear full-screen P2P connecting overlay for guest clients until welcome snapshot arrives
+    this.p2pOverlay = document.createElement('div');
+    this.p2pOverlay.className = 'goodnight-overlay p2p-connect-overlay hidden';
+    const p2pCard = document.createElement('div');
+    p2pCard.className = 'goodnight-card';
+    const p2pTitle = document.createElement('h2');
+    p2pTitle.className = 'goodnight-title';
+    p2pTitle.textContent = 'Spinnenland';
+    this.p2pOverlayCode = document.createElement('div');
+    this.p2pOverlayCode.className = 'room-code-pill';
+    const p2pStatusRow = document.createElement('div');
+    p2pStatusRow.className = 'p2p-status-row';
+    const p2pDot = document.createElement('span');
+    p2pDot.className = 'p2p-pulse-dot';
+    this.p2pOverlayStatus = document.createElement('div');
+    this.p2pOverlayStatus.className = 'p2p-status-text';
+    p2pStatusRow.append(p2pDot, this.p2pOverlayStatus);
+    this.p2pOverlayMeta = document.createElement('div');
+    this.p2pOverlayMeta.className = 'qr-host-status';
+    this.p2pOverlayHint = document.createElement('p');
+    this.p2pOverlayHint.className = 'goodnight-subtitle';
+    this.bindText(this.p2pOverlayHint, () => t('p2pConnectHint'));
+    const p2pBtnRow = document.createElement('div');
+    p2pBtnRow.className = 'p2p-btn-row';
+    const p2pRetryBtn = document.createElement('button');
+    p2pRetryBtn.type = 'button';
+    p2pRetryBtn.className = 'world-create-btn';
+    this.bindText(p2pRetryBtn, () => t('p2pRetryBtn'));
+    p2pRetryBtn.addEventListener('click', () => this.cb.onRetryP2p?.());
+    const p2pSoloBtn = document.createElement('button');
+    p2pSoloBtn.type = 'button';
+    p2pSoloBtn.className = 'world-create-btn p2p-solo-btn';
+    this.bindText(p2pSoloBtn, () => t('p2pPlaySoloBtn'));
+    p2pSoloBtn.addEventListener('click', () => this.cb.onPlaySolo?.());
+    p2pBtnRow.append(p2pRetryBtn, p2pSoloBtn);
+    p2pCard.append(
+      p2pTitle,
+      this.p2pOverlayCode,
+      p2pStatusRow,
+      this.p2pOverlayMeta,
+      this.p2pOverlayHint,
+      p2pBtnRow
+    );
+    this.p2pOverlay.appendChild(p2pCard);
+    this.root.appendChild(this.p2pOverlay);
   }
 
   getHotbarSlots(): ItemType[] {
@@ -1228,8 +1284,32 @@ export class HudUI {
       this.netDot.className = 'status-dot local';
       this.setTooltip(this.qrBtn, t('inviteLocal'));
     }
+    let hostStatus: string | undefined;
+    if (state.sessionMode === 'p2p-host') {
+      const base = t('p2pHostReady', {
+        relays: state.relayCount ?? 0,
+        count: state.peerCount,
+      });
+      hostStatus = state.p2pError ? `${base} · ${state.p2pError}` : base;
+    }
     if (state.roomCode) {
-      this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl);
+      this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl, hostStatus);
+    }
+
+    // Clear P2P guest connecting overlay (shown until welcome snapshot arrives)
+    const showP2pOverlay = state.sessionMode === 'p2p-client' && !state.sessionConnected;
+    this.p2pOverlay.classList.toggle('hidden', !showP2pOverlay);
+    if (showP2pOverlay) {
+      this.p2pOverlayCode.textContent = state.roomCode;
+      this.p2pOverlayStatus.textContent = t('inviteP2pClientConnecting', { room: state.roomCode });
+      const metaParts = [`Relays: ${state.relayCount ?? 0}`];
+      if (state.p2pPhase && state.p2pPhase !== 'connected') {
+        metaParts.push(state.p2pPhase);
+      }
+      if (state.p2pError) {
+        metaParts.push(state.p2pError);
+      }
+      this.p2pOverlayMeta.textContent = metaParts.join(' · ');
     }
 
     // Host cleanup button (shown when frozen players exist and viewer is the host admin)
@@ -1395,7 +1475,7 @@ export class HudUI {
       this.figureArrows.classList.add('hidden');
       this.crosshairEl.classList.add('hidden');
       if (state.roomCode) {
-        this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl);
+        this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl, hostStatus);
       }
       return;
     }

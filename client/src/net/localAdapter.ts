@@ -53,6 +53,12 @@ export class LocalGameAdapter implements GameAdapter {
   private p2pSrvAction: MessageAction<string> | null = null;
   private peerToPlayer = new Map<string, string>();
   private playerToPeer = new Map<string, string>();
+  private welcomingPeers = new Set<string>();
+  private readyPeers = new Set<string>();
+  private p2pRelayCount = 0;
+  private p2pError = '';
+  private relayPollTimer: number | null = null;
+  private getRelaySocketsFn: (() => Record<string, WebSocket>) | null = null;
   private p2pCode = '';
   private p2pJoinUrl = '';
   private p2pQrSvg = '';
@@ -105,6 +111,13 @@ export class LocalGameAdapter implements GameAdapter {
         connected: true,
         peerCount: this.peerToPlayer.size,
         isHostAdmin: true,
+        relayCount: this.p2pRelayCount,
+        p2pPhase: this.p2pError
+          ? 'error'
+          : this.p2pRelayCount > 0
+          ? 'connected'
+          : 'relays',
+        p2pError: this.p2pError || undefined,
         seed: this.sim.seed,
         sizeChunks: this.sim.worldChunksX,
         walkableClouds: this.sim.walkableClouds,
@@ -136,8 +149,11 @@ export class LocalGameAdapter implements GameAdapter {
       const joinUrl = buildP2pJoinUrl(code);
       const qrSvg = await makeQrSvg(joinUrl);
 
-      const { joinRoom } = await import('trystero');
-      const room = joinRoom({ appId: P2P_APP_ID }, code);
+      const { joinRoom, getRelaySockets } = await import('trystero');
+      this.getRelaySocketsFn = getRelaySockets;
+      this.p2pError = '';
+      this.p2pRelayCount = 0;
+      const room = joinRoom({ appId: P2P_APP_ID, relayConfig: { redundancy: 10 } }, code);
       const helloAction = room.makeAction<string>('hello');
       const cmdAction = room.makeAction<string>('cmd');
       const srvAction = room.makeAction<string>('srv');
@@ -149,7 +165,28 @@ export class LocalGameAdapter implements GameAdapter {
       this.p2pQrSvg = qrSvg;
       this._mode = 'p2p-host';
 
+      room.onError((err) => {
+        this.p2pError = err.code;
+        this.statusListener?.();
+      });
+
+      if (this.relayPollTimer !== null) clearInterval(this.relayPollTimer);
+      const updateRelayCount = () => {
+        const fn = this.getRelaySocketsFn;
+        if (!fn) return;
+        const openCount = Object.values(fn()).filter(
+          (ws) => ws && ws.readyState === WebSocket.OPEN
+        ).length;
+        if (openCount !== this.p2pRelayCount) {
+          this.p2pRelayCount = openCount;
+          this.statusListener?.();
+        }
+      };
+      updateRelayCount();
+      this.relayPollTimer = window.setInterval(updateRelayCount, 1000);
+
       helloAction.onMessage((clientPlayerId, { peerId }) => {
+        if (this.welcomingPeers.has(peerId)) return;
         const cleanId =
           typeof clientPlayerId === 'string' && clientPlayerId.trim().length > 0
             ? clientPlayerId.trim().slice(0, 64)
@@ -157,7 +194,11 @@ export class LocalGameAdapter implements GameAdapter {
         const prevPeer = this.playerToPeer.get(cleanId);
         if (prevPeer && prevPeer !== peerId) {
           this.peerToPlayer.delete(prevPeer);
+          this.welcomingPeers.delete(prevPeer);
+          this.readyPeers.delete(prevPeer);
         }
+        this.welcomingPeers.add(peerId);
+        this.readyPeers.delete(peerId);
         this.peerToPlayer.set(peerId, cleanId);
         this.playerToPeer.set(cleanId, peerId);
         this.sim.connectPlayer(cleanId);
@@ -168,9 +209,18 @@ export class LocalGameAdapter implements GameAdapter {
           roomCode: this.p2pCode,
           snapshot: this.sim.getSnapshot(true, []),
         };
-        void srvAction.send(JSON.stringify(welcomeMsg), { target: peerId }).catch(() => {
-          // Ignore transient send error if peer already left
-        });
+        void srvAction
+          .send(JSON.stringify(welcomeMsg), { target: peerId })
+          .then(() => {
+            this.welcomingPeers.delete(peerId);
+            if (this.peerToPlayer.has(peerId)) {
+              this.readyPeers.add(peerId);
+            }
+            this.statusListener?.();
+          })
+          .catch(() => {
+            this.welcomingPeers.delete(peerId);
+          });
         this.statusListener?.();
       });
 
@@ -191,6 +241,8 @@ export class LocalGameAdapter implements GameAdapter {
       room.onPeerLeave(({ peerId }) => {
         const clientPlayerId = this.peerToPlayer.get(peerId);
         this.peerToPlayer.delete(peerId);
+        this.welcomingPeers.delete(peerId);
+        this.readyPeers.delete(peerId);
         if (clientPlayerId && this.playerToPeer.get(clientPlayerId) === peerId) {
           this.playerToPeer.delete(clientPlayerId);
           this.sim.disconnectPlayer(clientPlayerId);
@@ -210,8 +262,8 @@ export class LocalGameAdapter implements GameAdapter {
   }
 
   private broadcastToPeers(msg: ServerMessage): void {
-    if (!this.p2pSrvAction || this.peerToPlayer.size === 0) return;
-    const targets = Array.from(this.peerToPlayer.keys());
+    if (!this.p2pSrvAction || this.readyPeers.size === 0) return;
+    const targets = Array.from(this.readyPeers);
     void this.p2pSrvAction.send(JSON.stringify(msg), { target: targets }).catch(() => {
       // Ignore transient broadcast errors
     });
@@ -352,6 +404,13 @@ export class LocalGameAdapter implements GameAdapter {
     }
     window.removeEventListener('pagehide', this.handlePageHide);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    if (this.relayPollTimer !== null) {
+      clearInterval(this.relayPollTimer);
+      this.relayPollTimer = null;
+    }
+    this.getRelaySocketsFn = null;
+    this.welcomingPeers.clear();
+    this.readyPeers.clear();
     if (this.p2pRoom) {
       const r = this.p2pRoom;
       this.p2pRoom = null;

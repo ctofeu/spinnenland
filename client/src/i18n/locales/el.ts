@@ -154,6 +154,10 @@ const el: TranslationDict = {
     volumeAmbience: "Νερό & ατμόσφαιρα",
     demoModeStart: "Λειτουργία επίδειξης",
     demoModeExit: "Κλικ για έξοδο από την επίδειξη",
+    p2pConnectHint: "Η συσκευή υποδοχής πρέπει να μένει ανοιχτή και ενεργή. Το ίδιο Wi-Fi λειτουργεί καλύτερα.",
+    p2pRetryBtn: "Δοκίμασε ξανά",
+    p2pPlaySoloBtn: "Παίξε μόνος",
+    p2pHostReady: "Υποδοχέας έτοιμος · {relays} αναμεταδότες · {count} παίκτες",
   },
 };
 

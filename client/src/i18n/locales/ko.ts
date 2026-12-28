@@ -154,6 +154,10 @@ const ko: TranslationDict = {
     volumeAmbience: "물 및 환경음",
     demoModeStart: "데모 모드",
     demoModeExit: "클릭하여 데모 종료",
+    p2pConnectHint: "호스트 기기를 열어두고 화면이 꺼지지 않게 해주세요. 같은 Wi-Fi가 가장 잘 작동합니다.",
+    p2pRetryBtn: "다시 시도",
+    p2pPlaySoloBtn: "혼자 플레이",
+    p2pHostReady: "호스트 준비됨 · 릴레이 {relays} · 플레이어 {count}",
   },
 };
 

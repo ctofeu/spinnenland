@@ -154,6 +154,10 @@ const hr: TranslationDict = {
     volumeAmbience: "Voda i ambijent",
     demoModeStart: "Demo način",
     demoModeExit: "Klikni za izlaz iz demoa",
+    p2pConnectHint: "Uređaj domaćin mora ostati otvoren i budan. Najbolje na istoj Wi-Fi mreži.",
+    p2pRetryBtn: "Pokušaj ponovo",
+    p2pPlaySoloBtn: "Igraj sam",
+    p2pHostReady: "Domaćin spreman · {relays} releja · {count} igrača",
   },
 };
 

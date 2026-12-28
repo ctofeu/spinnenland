@@ -154,6 +154,10 @@ const ru: TranslationDict = {
     volumeAmbience: "Вода и атмосфера",
     demoModeStart: "Демо-режим",
     demoModeExit: "Нажмите, чтобы выйти из демо",
+    p2pConnectHint: "Держите устройство хоста открытым и не дайте экрану погаснуть. Лучше в одной Wi-Fi сети.",
+    p2pRetryBtn: "Повторить",
+    p2pPlaySoloBtn: "Играть одному",
+    p2pHostReady: "Хост готов · {relays} ретрансляторов · {count} игроков",
   },
 };
 

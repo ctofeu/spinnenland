@@ -154,6 +154,10 @@ const nb: TranslationDict = {
     volumeAmbience: "Vann og atmosfære",
     demoModeStart: "Demomodus",
     demoModeExit: "Klikk for å avslutte demo",
+    p2pConnectHint: "Hold vertsenheten åpen og våken. Samme Wi-Fi fungerer best.",
+    p2pRetryBtn: "Prøv igjen",
+    p2pPlaySoloBtn: "Spill alene",
+    p2pHostReady: "Vert klar · {relays} releer · {count} spillere",
   },
 };
 

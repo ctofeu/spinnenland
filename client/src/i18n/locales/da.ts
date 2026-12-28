@@ -154,6 +154,10 @@ const da: TranslationDict = {
     volumeAmbience: "Vand og stemning",
     demoModeStart: "Demotilstand",
     demoModeExit: "Klik for at afslutte demo",
+    p2pConnectHint: "Værtsenheden skal være åben og vågen. Samme Wi-Fi virker bedst.",
+    p2pRetryBtn: "Prøv igen",
+    p2pPlaySoloBtn: "Spil alene",
+    p2pHostReady: "Vært klar · {relays} relæer · {count} spillere",
   },
 };
 

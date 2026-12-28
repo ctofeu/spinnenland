@@ -154,6 +154,10 @@ const lt: TranslationDict = {
     volumeAmbience: "Vanduo ir atmosfera",
     demoModeStart: "Demo režimas",
     demoModeExit: "Spustelėkite demo išėjimui",
+    p2pConnectHint: "Laikykite šeimininko įrenginį atvirą ir aktyvų. Geriausiai veikia tame pačiame Wi-Fi.",
+    p2pRetryBtn: "Bandyti dar kartą",
+    p2pPlaySoloBtn: "Žaisti vienam",
+    p2pHostReady: "Šeimininkas paruoštas · {relays} relių · {count} žaidėjų",
   },
 };
 

@@ -154,6 +154,10 @@ const sv: TranslationDict = {
     volumeAmbience: "Vatten och stämning",
     demoModeStart: "Demoläge",
     demoModeExit: "Klicka för att avsluta demo",
+    p2pConnectHint: "Håll värdenheten öppen och vaken. Samma Wi-Fi fungerar bäst.",
+    p2pRetryBtn: "Försök igen",
+    p2pPlaySoloBtn: "Spela själv",
+    p2pHostReady: "Värd redo · {relays} reläer · {count} spelare",
   },
 };
 

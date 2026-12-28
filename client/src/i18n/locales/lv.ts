@@ -154,6 +154,10 @@ const lv: TranslationDict = {
     volumeAmbience: "Ūdens un atmosfēra",
     demoModeStart: "Demo režīms",
     demoModeExit: "Noklikšķini, lai izietu no demo",
+    p2pConnectHint: "Turiet resursdatora ierīci atvērtu un nomodā. Vislabāk darbojas tajā pašā Wi-Fi.",
+    p2pRetryBtn: "Mēģināt vēlreiz",
+    p2pPlaySoloBtn: "Spēlēt vienam",
+    p2pHostReady: "Resursdators gatavs · {relays} releji · {count} spēlētāji",
   },
 };
 

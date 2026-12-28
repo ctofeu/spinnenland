@@ -179,6 +179,10 @@ export interface TranslationUi {
   volumeAmbience: string;
   demoModeStart: string;
   demoModeExit: string;
+  p2pConnectHint: string;
+  p2pRetryBtn: string;
+  p2pPlaySoloBtn: string;
+  p2pHostReady: string;
 }
 
 export interface TranslationDict {

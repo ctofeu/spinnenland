@@ -154,6 +154,10 @@ const zhTW: TranslationDict = {
     volumeAmbience: "水流與環境音",
     demoModeStart: "展示模式",
     demoModeExit: "點擊退出展示",
+    p2pConnectHint: "請保持主機裝置開啟並維持亮屏。同一 Wi-Fi 效果最佳。",
+    p2pRetryBtn: "重試",
+    p2pPlaySoloBtn: "單人遊玩",
+    p2pHostReady: "主機就緒 · {relays} 個中繼 · {count} 位玩家",
   },
 };
 

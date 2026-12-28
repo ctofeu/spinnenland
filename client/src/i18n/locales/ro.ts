@@ -154,6 +154,10 @@ const ro: TranslationDict = {
     volumeAmbience: "Apă și ambianță",
     demoModeStart: "Mod demo",
     demoModeExit: "Apasă pentru a ieși din demo",
+    p2pConnectHint: "Păstrează dispozitivul gazdă deschis și treaz. Același Wi-Fi funcționează cel mai bine.",
+    p2pRetryBtn: "Încearcă din nou",
+    p2pPlaySoloBtn: "Joacă singur",
+    p2pHostReady: "Gazdă pregătită · {relays} relee · {count} jucători",
   },
 };
 

@@ -154,6 +154,10 @@ const zhCN: TranslationDict = {
     volumeAmbience: "水流与环境音",
     demoModeStart: "演示模式",
     demoModeExit: "点击退出演示",
+    p2pConnectHint: "请保持主机设备打开并常亮。同一 Wi-Fi 效果最佳。",
+    p2pRetryBtn: "重试",
+    p2pPlaySoloBtn: "单人游玩",
+    p2pHostReady: "主机就绪 · {relays} 个中继 · {count} 位玩家",
   },
 };
 

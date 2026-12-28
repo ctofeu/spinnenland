@@ -154,6 +154,10 @@ const ja: TranslationDict = {
     volumeAmbience: "水・環境音",
     demoModeStart: "デモモード",
     demoModeExit: "クリックしてデモを終了",
+    p2pConnectHint: "ホスト端末は開いたままスリープにしないでください。同じWi-Fiが最適です。",
+    p2pRetryBtn: "再試行",
+    p2pPlaySoloBtn: "ひとりで遊ぶ",
+    p2pHostReady: "ホスト準備完了 · {relays} リレー · {count} 人",
   },
 };
 

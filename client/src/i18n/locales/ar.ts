@@ -154,6 +154,10 @@ const ar: TranslationDict = {
     volumeAmbience: "الماء والأجواء",
     demoModeStart: "وضع العرض",
     demoModeExit: "انقر لإنهاء العرض",
+    p2pConnectHint: "يجب أن يبقى جهاز المضيف مفتوحًا ومستيقظًا. الأفضل نفس شبكة Wi-Fi.",
+    p2pRetryBtn: "إعادة المحاولة",
+    p2pPlaySoloBtn: "اللعب بمفردك",
+    p2pHostReady: "المضيف جاهز · {relays} مرحلات · {count} لاعبين",
   },
 };
 
