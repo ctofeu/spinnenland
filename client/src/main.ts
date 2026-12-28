@@ -225,6 +225,9 @@ async function bootstrap(): Promise<void> {
       exitPaintMode();
       selectedItem = selectedItem === item ? null : item;
       ghostRotationOffset = 0;
+      if (selectedItem !== null && isFlowerBlock(selectedItem as BlockType)) {
+        adapter.sendCommand({ type: 'smellFlower', flower: selectedItem });
+      }
       syncHud();
     },
     onSelectBrush(color) {

@@ -1,0 +1,326 @@
+import {
+  DAY_PHASE_DAWN_START,
+  DAY_PHASE_DUSK_START,
+} from '@shared/constants';
+import type { PlayerState, WorldSnapshot } from '@shared/types';
+import { DemoContext } from './demoContext';
+import { DaySpiderStory, VaseCallStory } from './stories/daySpiderStory';
+import { HouseStory } from './stories/houseStory';
+import {
+  BalloonCloudStory,
+  FountainStory,
+  TrampolineStory,
+} from './stories/leisureStories';
+import { NightGlowSpiderStory, NightSleepStory } from './stories/nightStories';
+import { NightStrollStory, SkyInterludeStory } from './stories/skyStory';
+import { TunnelStory } from './stories/tunnelStory';
+import {
+  createInitialMemory,
+  type DemoControllerDeps,
+  type DemoFrameResult,
+  type DemoStory,
+  type DemoWorldMemory,
+} from './types';
+
+export type { DemoControllerDeps, DemoFrameResult } from './types';
+
+/**
+ * Slim, calm, modular Demo Mode orchestrator:
+ * - Always watches Sunrise (0.935..0.025) & Sunset + Spider Dance in full,
+ *   parking & resuming non-spider stories cleanly.
+ * - Picks strictly ONE structured Night option per night.
+ * - Runs curated, inventory-aware Daytime stories with self-cleanup (no global cleanup!).
+ */
+export class DemoController {
+  private readonly deps: DemoControllerDeps;
+  private readonly memory: DemoWorldMemory;
+  private readonly ctx: DemoContext;
+
+  private active = false;
+  private activeStory: DemoStory | null = null;
+  private pausedStory: DemoStory | null = null;
+  private pendingStory: DemoStory | null = null;
+
+  private phase: 'ponder' | 'idea' | 'run' = 'ponder';
+  private phaseTimer = 0;
+
+  constructor(deps: DemoControllerDeps) {
+    this.deps = deps;
+    this.memory = createInitialMemory();
+    this.ctx = new DemoContext(deps, this.memory);
+  }
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  getActiveStoryId(): string | null {
+    return this.activeStory?.id ?? null;
+  }
+
+  getPhase(): 'ponder' | 'idea' | 'run' {
+    return this.phase;
+  }
+
+  getPausedStoryId(): string | null {
+    return this.pausedStory?.id ?? null;
+  }
+
+  getMemory(): DemoWorldMemory {
+    return this.memory;
+  }
+
+  getContext(): DemoContext {
+    return this.ctx;
+  }
+
+  /** Clean entry point for tests and controlled transitions. */
+  startStory(story: DemoStory): void {
+    this.activeStory = story;
+    this.pendingStory = null;
+    this.phase = 'run';
+    this.phaseTimer = 0;
+    this.ctx.setIdea(story.idea);
+    this.ctx.clearGaze();
+  }
+
+  start(): void {
+    if (this.active) return;
+    this.active = true;
+    this.activeStory = null;
+    this.pausedStory = null;
+    this.pendingStory = null;
+    this.phase = 'ponder';
+    this.phaseTimer = 0;
+    this.ctx.resetNavigation();
+    this.ctx.setIdea('thinking');
+  }
+
+  stop(): void {
+    if (!this.active) return;
+    this.active = false;
+    this.activeStory = null;
+    this.pausedStory = null;
+    this.pendingStory = null;
+    this.ctx.resetNavigation();
+    this.ctx.setIdea(null);
+    const snap = this.deps.getSnapshot();
+    const me = snap?.players.find((p) => p.id === this.deps.getPlayerId());
+    if (me) {
+      this.ctx.sendStop(me);
+      if (me.ridingBalloonId) {
+        this.deps.sendCommand({ type: 'dismountBalloon' });
+      }
+    }
+  }
+
+  update(dtSec: number, _timeSec: number): DemoFrameResult {
+    if (!this.active) {
+      return { demoCameraActive: false, desiredPitch: 0.34, desiredDist: 7.4 };
+    }
+    const snap = this.deps.getSnapshot();
+    const me = snap?.players.find((p) => p.id === this.deps.getPlayerId());
+    if (!snap || !me) {
+      return this.ctx.calmCam();
+    }
+
+    this.ctx.tickCooldown(dtSec);
+
+    // 1. Always check celestial interrupts (Sunset + Dance, Sunrise)
+    const interrupt = this.checkSkyInterrupt(snap, me);
+    if (interrupt) {
+      if (this.activeStory && this.activeStory.id !== 'sky_interlude') {
+        if (!this.activeStory.isSpiderInvolved() && this.activeStory.id !== 'night_sleep') {
+          this.pausedStory = this.activeStory;
+        } else {
+          this.pausedStory = null;
+        }
+      }
+      this.activeStory = interrupt;
+      this.pendingStory = null;
+      this.phase = 'run';
+      this.phaseTimer = 0;
+      this.ctx.clearWalk();
+      this.ctx.clearGaze();
+    }
+
+    // 2. Active story step
+    if (this.phase === 'run' && this.activeStory) {
+      const res = this.activeStory.step(this.ctx, snap, me, dtSec);
+      if (res !== 'done') {
+        return res;
+      }
+
+      const finishedId = this.activeStory.id;
+      this.activeStory = null;
+      this.ctx.clearWalk();
+      this.ctx.clearGaze();
+
+      // Resume parked non-spider story right after sky interlude finishes!
+      if (finishedId === 'sky_interlude' && this.pausedStory) {
+        const resume = this.pausedStory;
+        this.pausedStory = null;
+        this.activeStory = resume;
+        this.phase = 'run';
+        this.phaseTimer = 0;
+        resume.onResume?.(this.ctx);
+        return this.ctx.calmCam();
+      }
+
+      this.phase = 'ponder';
+      this.phaseTimer = 0;
+      this.ctx.setIdea('thinking');
+      return this.ctx.calmCam(0.05, 0.34, 7.4);
+    }
+
+    // 3. Calm ponder & idea thought-bubble beats between stories
+    this.phaseTimer += dtSec;
+    if (this.phase === 'ponder') {
+      this.ctx.setIdea('thinking');
+      // Always finish any pending self-restoring pillar/dig blocks while pondering!
+      this.ctx.flushObstacleRestores(me);
+      if (this.phaseTimer >= 2.2) {
+        const next = this.pickNextStory(snap, me);
+        if (!next) {
+          // Quiet night after already completing this night's single option -> rest & gaze gently
+          this.phaseTimer = 0;
+          return this.ctx.calmCam(0.08, 0.24, 7.0);
+        }
+        this.pendingStory = next;
+        this.phase = 'idea';
+        this.phaseTimer = 0;
+        this.ctx.setIdea(next.idea);
+      }
+      return this.ctx.calmCam(0.08, 0.34, 7.4);
+    }
+
+    // 'idea' pause
+    if (this.phaseTimer >= 1.6) {
+      if (this.pendingStory) {
+        this.activeStory = this.pendingStory;
+        this.pendingStory = null;
+        this.phase = 'run';
+        this.phaseTimer = 0;
+        return this.ctx.calmCam();
+      }
+      this.phase = 'ponder';
+      this.phaseTimer = 0;
+    }
+    return this.ctx.calmCam(0.04, 0.28, 6.8);
+  }
+
+  private checkSkyInterrupt(snap: WorldSnapshot, me: PlayerState): SkyInterludeStory | null {
+    if (!snap.nightMode) return null;
+    if (this.activeStory && !this.activeStory.allowsSkyInterrupt(me)) return null;
+    if (this.activeStory?.id === 'sky_interlude') return null;
+
+    const dayTime = snap.dayTime ?? 0.25;
+    const dayCount = snap.dayCount ?? 1;
+
+    // Sunrise (0.935..0.015) — wakes player from bed automatically!
+    if (dayTime >= 0.935 || dayTime < 0.015) {
+      const tag = `sunrise:${dayCount}:${dayTime >= 0.935 ? 'pre' : 'post'}`;
+      const baseTag = `sunrise:${dayTime >= 0.935 ? dayCount : dayCount - 1}`;
+      if (this.memory.seenSunriseTag !== baseTag) {
+        void tag;
+        this.memory.seenSunriseTag = baseTag;
+        return new SkyInterludeStory('sunrise', baseTag);
+      }
+    }
+
+    // Sunset (0.608..0.72) or active Spider Dance (knitting / serenade)
+    const nb = snap.nightBalloon;
+    const isDance = Boolean(nb && (nb.phase === 'knitting' || nb.phase === 'serenade'));
+    if (isDance && nb && this.memory.seenDanceBalloonId !== nb.id) {
+      this.memory.seenDanceBalloonId = nb.id;
+      this.memory.seenSunsetTag = `sunset:${dayCount}`;
+      return new SkyInterludeStory('sunset_dance');
+    }
+    if (dayTime >= 0.608 && dayTime < DAY_PHASE_DUSK_START + 0.04) {
+      const tag = `sunset:${dayCount}`;
+      if (this.memory.seenSunsetTag !== tag) {
+        this.memory.seenSunsetTag = tag;
+        return new SkyInterludeStory('sunset_dance');
+      }
+    }
+
+    return null;
+  }
+
+  private isNight(snap: WorldSnapshot): boolean {
+    if (!snap.nightMode) return false;
+    const t = snap.dayTime ?? 0.25;
+    return t >= DAY_PHASE_DUSK_START + 0.02 && t < DAY_PHASE_DAWN_START;
+  }
+
+  private pickNextStory(snap: WorldSnapshot, me: PlayerState): DemoStory | null {
+    if (this.isNight(snap)) {
+      return this.pickNightStory(snap, me);
+    }
+    return this.pickDayStory(snap, me);
+  }
+
+  /** Strictly ONE chosen option per night. Returns null once tonight's option has already run. */
+  private pickNightStory(snap: WorldSnapshot, me: PlayerState): DemoStory | null {
+    const dayCount = snap.dayCount ?? 1;
+    if (this.memory.nightDecisionDay === dayCount) {
+      return null;
+    }
+    this.memory.nightDecisionDay = dayCount;
+
+    const options: DemoStory[] = [];
+    const hasHouseBed = Boolean(this.memory.currentHouse?.bedSpot);
+    if ((me.inventory.sleeping_bag ?? 0) >= 1 || hasHouseBed) {
+      options.push(new NightSleepStory());
+    }
+
+    const glowAvailable = snap.worldSpiders.some((ws) => ws.nocturnal);
+    if (glowAvailable || me.personalSpiderId) {
+      const hasLamp = (me.inventory.firefly_lamp ?? 0) >= 1;
+      if (!hasLamp && glowAvailable) {
+        // Prioritize Glow Spider lamp acquisition early!
+        return new NightGlowSpiderStory();
+      }
+      if (glowAvailable) {
+        options.push(new NightGlowSpiderStory());
+      }
+    }
+
+    if ((me.inventory.firefly_lamp ?? 0) >= 1) {
+      options.push(new TunnelStory());
+    }
+
+    options.push(new NightStrollStory());
+
+    const chosen = options[this.memory.nightOptionCursor % options.length];
+    this.memory.nightOptionCursor++;
+    return chosen;
+  }
+
+  /** Curated, calm, inventory-aware Daytime schedule (no global cleanup story!). */
+  private pickDayStory(snap: WorldSnapshot, me: PlayerState): DemoStory {
+    const dayCount = snap.dayCount ?? 1;
+
+    // If player carries a flower_vase gift, place it & call spiders around it!
+    if ((me.inventory.flower_vase ?? 0) >= 1) {
+      return new VaseCallStory();
+    }
+
+    // Ensure every daytime includes a calm spider friendship
+    if (this.memory.lastDaySpiderDay !== dayCount) {
+      return new DaySpiderStory();
+    }
+
+    const cycle: (() => DemoStory)[] = [
+      () => new HouseStory(),
+      () => new DaySpiderStory(),
+      () => new FountainStory(),
+      () => new TrampolineStory(),
+      () => new BalloonCloudStory(),
+    ];
+
+    const idx = this.memory.dayActivityCursor % cycle.length;
+    this.memory.dayActivityCursor++;
+    return cycle[idx]();
+  }
+}

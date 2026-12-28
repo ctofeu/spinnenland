@@ -123,6 +123,8 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
       return typeof o.loop === 'boolean';
     case 'feedSpider':
       return isNonEmptyStr(o.spiderId) && isNonEmptyStr(o.flower, 40);
+    case 'smellFlower':
+      return isNonEmptyStr(o.flower, 40);
     case 'paint':
       return (
         (o.targetType === 'block' || o.targetType === 'balloon') &&

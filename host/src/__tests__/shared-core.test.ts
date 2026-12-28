@@ -696,6 +696,31 @@ describe('WorldSimulation Core & Movement', () => {
     expect(p.x).toBeGreaterThan(sx + 1.5);
   });
 
+  it('handles smellFlower emote lifecycle and rejects missing or non-flower items', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    p.inventory.flower_red = 0;
+    p.inventory.dirt = 2;
+
+    // Rejected when player lacks the flower or picks a non-flower item
+    sim.enqueueCommand(p.id, { type: 'smellFlower', flower: 'flower_red' });
+    sim.enqueueCommand(p.id, { type: 'smellFlower', flower: 'dirt' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.flowerEmote).toBeUndefined();
+
+    // Valid flower triggers emote and advances elapsedMs until 1800ms auto-clear
+    p.inventory.flower_red = 1;
+    sim.enqueueCommand(p.id, { type: 'smellFlower', flower: 'flower_red' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.flowerEmote?.flower).toBe('flower_red');
+    expect(p.flowerEmote?.flowerColor).toBe('red');
+    expect(p.flowerEmote?.elapsedMs).toBeGreaterThan(0);
+
+    // Advance past 1800ms -> clears automatically
+    for (let i = 0; i < 40; i++) sim.tick(50);
+    expect(p.flowerEmote).toBeNull();
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

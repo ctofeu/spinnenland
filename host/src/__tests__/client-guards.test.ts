@@ -3,6 +3,11 @@ import { DEFAULT_HOTBAR_SLOTS, INVENTORY_CATEGORIES } from '@shared/constants';
 import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import { DemoController } from '../../../client/src/demoController';
+import { DaySpiderStory } from '../../../client/src/demo/stories/daySpiderStory';
+import { HouseStory } from '../../../client/src/demo/stories/houseStory';
+import { FountainStory, TrampolineStory } from '../../../client/src/demo/stories/leisureStories';
+import { NightGlowSpiderStory, NightSleepStory } from '../../../client/src/demo/stories/nightStories';
+import { TunnelStory } from '../../../client/src/demo/stories/tunnelStory';
 import { SPIDER_SCALES_MINOR, computeSpiderMusicalStep } from '../../../client/src/audio';
 import { ICONS, itemSvg } from '../../../client/src/hudIcons';
 import {
@@ -98,34 +103,22 @@ describe('Client resilience & HUD asset guards', () => {
       getSnapshot: () => snap,
       getPlayerId: () => p.id,
       setPlayerIdea: () => {},
-      getSunDirection: () => ({ x: 1, y: 0.15, z: 0 }),
-      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+      getSunDirection: () => ({ x: -1, y: 0.15, z: 0 }),
+      getMoonDirection: () => ({ x: 1, y: 0.35, z: 0 }),
     });
     demo.start();
 
-    // 1. Force a non-spider build activity in progress
-    const d = demo as unknown as {
-      story: string;
-      phase: string;
-      skySubMode: string;
-      pendingBuildSpecs: { dx: number; dy: number; dz: number; item: string }[];
-      savedActivity: { story: string; phase: string } | null;
-    };
-    d.story = 'build_cabin';
-    d.phase = 'build_walls';
-    d.pendingBuildSpecs = [
-      { dx: 0, dy: 0, dz: 0, item: 'wood_wall' },
-      { dx: 1, dy: 0, dz: 0, item: 'wood_wall' },
-    ];
+    // 1. Force a non-spider house story in progress
+    demo.startStory(new HouseStory());
+    expect(demo.getActiveStoryId()).toBe('house');
 
-    // Sunset arrives -> interrupts & captures build_cabin
+    // Sunset arrives -> interrupts & parks house
     snap = { ...sim.getSnapshot(false, []), dayTime: 0.615, dayCount: 1, nightBalloon: null };
     demo.update(0.1, 1);
-    expect(d.story).toBe('gaze_sky');
-    expect(d.skySubMode).toBe('sunset');
-    expect(d.savedActivity?.story).toBe('build_cabin');
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
+    expect(demo.getPausedStoryId()).toBe('house');
 
-    // Spider dance (serenade) starts mid-sunset -> transitions to dance and KEEPS savedActivity!
+    // Spider dance (serenade) starts mid-sunset -> watches full dance & KEEPS pausedStory!
     snap = {
       ...snap,
       dayTime: 0.655,
@@ -142,48 +135,40 @@ describe('Client resilience & HUD asset guards', () => {
       },
     };
     demo.update(0.1, 2);
-    expect(d.skySubMode).toBe('dance');
-    expect(d.savedActivity?.story).toBe('build_cabin');
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
+    expect(demo.getPausedStoryId()).toBe('house');
 
     // Still dancing -> stays watching!
     demo.update(2.0, 4);
-    expect(d.story).toBe('gaze_sky');
-    expect(d.phase).toBe('watch_dance');
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
 
-    // Dance finishes -> watches 3.5s wrap-up, then resumes build_cabin with specs intact!
+    // Dance finishes -> watches 3.5s wrap-up, then resumes house story!
     snap = {
       ...snap,
       dayTime: 0.695,
       nightBalloon: { ...snap.nightBalloon!, phase: 'floating' },
     };
-    demo.update(2.0, 6);
-    expect(d.story).toBe('gaze_sky');
-    demo.update(2.0, 8);
-    expect(d.story).toBe('build_cabin');
-    expect(d.phase).toBe('build_walls');
-    expect(d.pendingBuildSpecs.length).toBe(2);
+    for (let i = 0; i < 6; i++) demo.update(1.0, 6 + i);
+    expect(demo.getActiveStoryId()).toBe('house');
+    expect(demo.getPausedStoryId()).toBeNull();
 
-    // 2. Interrupt a spider-involved activity (friendship) for sunrise -> does NOT resume friendship!
-    d.story = 'friendship';
-    d.phase = 'pet_spider';
+    // 2. Interrupt a spider-involved story (day_spider) for sunrise -> does NOT resume!
+    demo.startStory(new DaySpiderStory());
     snap = { ...snap, dayTime: 0.94, dayCount: 1, nightBalloon: null };
-    demo.update(0.1, 10);
-    expect(d.story).toBe('gaze_sky');
-    expect(d.skySubMode).toBe('sunrise');
-    expect(d.savedActivity).toBeNull();
+    demo.update(0.1, 20);
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
+    expect(demo.getPausedStoryId()).toBeNull();
 
     // Still sunrise -> stays watching!
     snap = { ...snap, dayTime: 0.97, dayCount: 1 };
-    demo.update(1.0, 11);
-    expect(d.story).toBe('gaze_sky');
-    expect(d.phase).toBe('watch_sunrise');
+    demo.update(1.0, 21);
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
 
-    // Sunrise ends -> starts a fresh story ('ponder'), does NOT resume 'pet_spider'!
+    // Sunrise ends -> enters ponder, does NOT resume day_spider!
     snap = { ...snap, dayTime: 0.03, dayCount: 2 };
-    demo.update(0.1, 12);
-    expect(d.story).not.toBe('gaze_sky');
-    expect(d.phase).toBe('ponder');
-    expect(d.savedActivity).toBeNull();
+    demo.update(1.0, 22);
+    expect(demo.getActiveStoryId()).toBeNull();
+    expect(demo.getPhase()).toBe('ponder');
   });
 
   it('computes identical deterministic spider songs across clients and uses minor key when grumpy', () => {
@@ -266,7 +251,7 @@ describe('Client resilience & HUD asset guards', () => {
     expect(seq1).not.toEqual(seq2);
   });
 
-  it('gates dig_tunnel on owning a firefly_lamp and digs a branched lit tunnel returning to surface', () => {
+  it('gates tunnel story on firefly_lamp, digs branched lit tunnel, and refills when dense with perimeter ring', () => {
     const sim = new WorldSimulation(808, { sizeChunks: 3, nightMode: false });
     const p = sim.connectPlayer('p1');
     const sx = Math.floor(sim.spawnPoint.x);
@@ -298,27 +283,20 @@ describe('Client resilience & HUD asset guards', () => {
       getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
     });
     demo.start();
-    const d = demo as unknown as {
-      story: string;
-      phase: string;
-      tunnelShaft: { x: number; z: number; surfaceY: number } | null;
-      tunnelBranches: { x: number; z: number; dx: number; dz: number; length: number }[];
-    };
+    const mem = demo.getMemory();
 
-    // 1. Without a firefly_lamp, dig_tunnel immediately exits!
+    // 1. Without a firefly_lamp, tunnel story immediately exits!
     p.inventory.firefly_lamp = 0;
-    d.story = 'dig_tunnel';
-    d.phase = 'start';
+    demo.startStory(new TunnelStory());
     demo.update(0.1, 0);
-    expect(d.story).not.toBe('dig_tunnel');
+    expect(demo.getActiveStoryId()).not.toBe('night_tunnel');
 
-    // 2. With firefly_lamp + ladders, dig_tunnel digs to y=1, builds branches, places lamp & climbs out!
+    // 2. With firefly_lamp + ladders, digs to y=1, builds branches, places lamp & climbs out!
     p.inventory.firefly_lamp = 1;
     p.inventory.ladder = 8;
-    d.story = 'dig_tunnel';
-    d.phase = 'start';
-    d.tunnelShaft = null;
-    d.tunnelBranches = [];
+    mem.tunnelShaft = null;
+    mem.tunnelBranches = [];
+    demo.startStory(new TunnelStory());
 
     let completed = false;
     let sawLampPlaced = false;
@@ -328,21 +306,21 @@ describe('Client resilience & HUD asset guards', () => {
       demo.update(0.1, i * 0.1);
       sim.tick(100);
       if (p.y < minY) minY = p.y;
-      if (d.tunnelShaft && d.story !== 'dig_tunnel') {
+      if (mem.tunnelShaft && demo.getActiveStoryId() !== 'night_tunnel') {
         completed = true;
         break;
       }
     }
 
-    expect(d.tunnelShaft).not.toBeNull();
+    expect(mem.tunnelShaft).not.toBeNull();
     expect(minY).toBeLessThanOrEqual(1.5);
-    expect(d.tunnelBranches.length).toBeGreaterThanOrEqual(2);
+    expect(mem.tunnelBranches.length).toBeGreaterThanOrEqual(2);
     expect(completed).toBe(true);
     expect(p.y).toBeGreaterThanOrEqual(sy - 0.3);
 
     let carvedCells = 0;
     let ladderCells = 0;
-    const sh = d.tunnelShaft!;
+    const sh = mem.tunnelShaft!;
     for (let y = 1; y < sy; y++) {
       if (sim.getBlock(sh.x, y, sh.z) === 'ladder') ladderCells++;
     }
@@ -357,16 +335,47 @@ describe('Client resilience & HUD asset guards', () => {
     expect(ladderCells).toBeGreaterThanOrEqual(2);
     expect(carvedCells).toBeGreaterThanOrEqual(6);
     expect(sawLampPlaced).toBe(true);
+
+    // 3. When dense (>= 3 branches, >= 32 cells) + perimeter ring exists -> refills a whole branch with stone!
+    const w = sim.worldChunksX * 16;
+    const d = sim.worldChunksZ * 16;
+    sim.setBlock(8, 1, 6, 'air');
+    sim.setBlock(8, 1, d - 7, 'air');
+    sim.setBlock(6, 1, 8, 'air');
+    sim.setBlock(w - 7, 1, 8, 'air');
+    const branchCells = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => ({ x: sh.x + i, z: sh.z }));
+    for (const c of branchCells) {
+      sim.setBlock(c.x, 1, c.z, 'air');
+      sim.setBlock(c.x, 2, c.z, 'air');
+    }
+    mem.tunnelBranches = [
+      { cells: branchCells, lampSpot: null },
+      { cells: branchCells.map((c) => ({ x: c.x, z: c.z + 1 })), lampSpot: null },
+      { cells: branchCells.map((c) => ({ x: c.x, z: c.z - 1 })), lampSpot: null },
+    ];
+    p.inventory.stone = 40;
+    demo.startStory(new TunnelStory());
+    for (let i = 0; i < 600; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (demo.getActiveStoryId() !== 'night_tunnel') break;
+    }
+    expect(mem.tunnelBranches.length).toBe(2);
+    const refilledCount = branchCells.filter(
+      (c) => sim.getBlock(c.x, 1, c.z) === 'stone' && sim.getBlock(c.x, 2, c.z) === 'stone'
+    ).length;
+    expect(refilledCount).toBeGreaterThanOrEqual(8);
   });
 
-  it('uses pillar-up and dig-down obstacle skills in demo mode', () => {
+  it('uses self-restoring pillar-up and dig-down obstacle skills in demo mode', () => {
     const sim = new WorldSimulation(809, { sizeChunks: 3, nightMode: false });
     const p = sim.connectPlayer('p1');
     const sx = Math.floor(sim.spawnPoint.x);
     const sz = Math.floor(sim.spawnPoint.z);
     const sy = sim.findSurfaceY(sx, sz);
 
-    // 1. Pillar-up out of a 2-block-deep 1x1 stone pit
+    // 1. Pillar-up out of a 2-block-deep 1x1 stone pit (should clean up pillar after stepping off!)
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
         sim.setBlock(sx + dx, sy - 1, sz + dz, 'stone');
@@ -397,29 +406,23 @@ describe('Client resilience & HUD asset guards', () => {
       getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
     });
     demo.start();
-    const d = demo as unknown as {
-      story: string;
-      phase: string;
-      walkTarget: { x: number; y: number; z: number } | null;
-      tickWalk: (dt: number, arrive: number) => string;
-      terrainActionCooldown: number;
-      walkStuckSec: number;
-    };
-    d.story = 'explore_walk';
-    d.phase = 'walk_leg';
-    d.walkTarget = { x: sx + 2.5, y: sy + 1, z: sz + 0.5 };
-    d.terrainActionCooldown = 0;
+    const ctx = demo.getContext();
+    ctx.startWalk({ x: sx + 2.5, y: sy + 1, z: sz + 0.5 });
 
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 120; i++) {
       snap = sim.getSnapshot(false, []);
-      d.terrainActionCooldown = Math.max(0, d.terrainActionCooldown - 0.1);
-      d.tickWalk(0.1, 0.8);
+      ctx.tickCooldown(0.1);
+      ctx.tickWalk(snap, p, 0.1, 0.8);
       sim.tick(100);
-      if (p.y >= sy + 1) break;
+      if (p.y >= sy + 1 && ctx.getPendingRestoreCount() === 0) break;
     }
     expect(p.y).toBeGreaterThanOrEqual(sy + 1);
+    expect(ctx.getPendingRestoreCount()).toBe(0);
+    // Both temporary pillar blocks in pit were cleanly removed after stepping off!
+    expect(sim.getBlock(sx, sy - 1, sz)).toBe('air');
+    expect(sim.getBlock(sx, sy, sz)).toBe('air');
 
-    // 2. Dig-down from a narrow 2-block-tall stone pillar when walled off on the sides
+    // 2. Dig-down from a narrow 2-block-tall stone pillar and immediately restore blocks overhead!
     for (let dx = -2; dx <= 2; dx++) {
       for (let dz = -2; dz <= 2; dz++) {
         sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
@@ -432,28 +435,28 @@ describe('Client resilience & HUD asset guards', () => {
     p.y = sy + 2;
     p.z = sz + 0.5;
     p.onGround = true;
-    d.walkTarget = { x: sx + 2.5, y: sy, z: sz + 0.5 };
-    d.walkStuckSec = 0;
-    d.terrainActionCooldown = 0;
+    p.inventory.stone = 4;
+    ctx.resetNavigation();
+    ctx.startWalk({ x: sx + 2.5, y: sy, z: sz + 0.5 });
 
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 120; i++) {
       snap = sim.getSnapshot(false, []);
-      d.terrainActionCooldown = Math.max(0, d.terrainActionCooldown - 0.1);
-      d.tickWalk(0.1, 0.8);
+      ctx.tickCooldown(0.1);
+      ctx.tickWalk(snap, p, 0.1, 0.8);
       sim.tick(100);
-      if (p.y <= sy) break;
+      if (p.y <= sy && ctx.getPendingRestoreCount() === 0) break;
     }
     expect(p.y).toBeLessThanOrEqual(sy);
+    expect(ctx.getPendingRestoreCount()).toBe(0);
   });
 
-  it('commissions a firefly_lamp from the nocturnal Glow Spider in demo get_lamp story', () => {
+  it('commissions a firefly_lamp from the nocturnal Glow Spider in demo night story', () => {
     const sim = new WorldSimulation(810, { sizeChunks: 3, nightMode: true });
     const p = sim.connectPlayer('p1');
     const sx = Math.floor(sim.spawnPoint.x);
     const sz = Math.floor(sim.spawnPoint.z);
     const sy = sim.findSurfaceY(sx, sz);
 
-    // Make a flat night clearing with glow mushroom, firefly, and awake Glow Spider
     for (let dx = -5; dx <= 5; dx++) {
       for (let dz = -5; dz <= 5; dz++) {
         sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
@@ -506,9 +509,7 @@ describe('Client resilience & HUD asset guards', () => {
       getMoonDirection: () => ({ x: -1, y: 0.4, z: 0 }),
     });
     demo.start();
-    const d = demo as unknown as { story: string; phase: string };
-    d.story = 'get_lamp';
-    d.phase = 'start';
+    demo.startStory(new NightGlowSpiderStory());
 
     for (let i = 0; i < 350; i++) {
       snap = sim.getSnapshot(false, []);
@@ -518,5 +519,148 @@ describe('Client resilience & HUD asset guards', () => {
     }
 
     expect(p.inventory.firefly_lamp).toBeGreaterThanOrEqual(1);
+  });
+
+  it('self-cleans trampoline & fountain stories and dismantles previous house before rebuilding', () => {
+    const sim = new WorldSimulation(812, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    for (let dx = -10; dx <= 10; dx++) {
+      for (let dz = -10; dz <= 10; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 4; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+
+    // 1. TrampolineStory collects trampoline back into inventory
+    p.inventory.web_trampoline = 1;
+    demo.startStory(new TrampolineStory());
+    for (let i = 0; i < 400; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (demo.getActiveStoryId() !== 'trampoline') break;
+    }
+    expect(p.inventory.web_trampoline).toBe(1);
+
+    // 2. FountainStory reclaims water source back into inventory
+    p.inventory.water = 1;
+    p.inventory.dirt = 30;
+    demo.startStory(new FountainStory());
+    for (let i = 0; i < 650; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (demo.getActiveStoryId() !== 'fountain') break;
+    }
+    expect(p.inventory.water).toBe(1);
+
+    // 3. NightSleepStory sleeps indoors in currentHouse bed and wakes at dawn
+    sim.nightMode = true;
+    sim.dayTime = 0.78;
+    sim.dayCount = 1;
+    p.inventory.sleeping_bag = 1;
+    demo.getMemory().currentHouse = {
+      blueprint: { id: 'test', radius: 2, blocks: [], admireOffset: { dx: 0, dz: 4 } },
+      site: { x: sx + 1, y: sy, z: sz + 1 },
+      placedBlocks: [],
+      bedSpot: null,
+      interiorSpot: { x: sx + 1, y: sy, z: sz + 1 },
+    };
+    demo.startStory(new NightSleepStory());
+    for (let i = 0; i < 120; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (p.sleeping) break;
+    }
+    expect(p.sleeping).toBe(true);
+    expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('sleeping_bag');
+    sim.dayTime = 0.94;
+    snap = sim.getSnapshot(false, []);
+    demo.update(0.1, 20);
+    sim.tick(100);
+    expect(demo.getActiveStoryId()).toBe('sky_interlude');
+    expect(p.sleeping).toBe(false);
+
+    // 4. HouseStory dismantles old house blocks before starting next build
+    sim.nightMode = false;
+    sim.setBlock(sx + 3, sy, sz + 1, 'wood_wall');
+    sim.setBlock(sx + 3, sy + 1, sz + 1, 'wood_wall');
+    demo.getMemory().currentHouse = {
+      blueprint: { id: 'old', radius: 2, blocks: [], admireOffset: { dx: 0, dz: 4 } },
+      site: { x: sx + 3, y: sy, z: sz + 1 },
+      placedBlocks: [
+        { x: sx + 3, y: sy, z: sz + 1, item: 'wood_wall' },
+        { x: sx + 3, y: sy + 1, z: sz + 1, item: 'wood_wall' },
+      ],
+      bedSpot: null,
+      interiorSpot: { x: sx + 3, y: sy, z: sz + 1 },
+    };
+    demo.startStory(new HouseStory());
+    for (let i = 0; i < 60; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (sim.getBlock(sx + 3, sy, sz + 1) === 'air' && sim.getBlock(sx + 3, sy + 1, sz + 1) === 'air') break;
+    }
+    expect(sim.getBlock(sx + 3, sy, sz + 1)).toBe('air');
+    expect(sim.getBlock(sx + 3, sy + 1, sz + 1)).toBe('air');
+  });
+
+  it('picks strictly one night option per night in demo scheduler', () => {
+    const sim = new WorldSimulation(815, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    sim.dayTime = 0.78;
+    sim.dayCount = 3;
+    let snap = sim.getSnapshot(false, []);
+
+    const demo = new DemoController({
+      sendCommand: () => {},
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: -0.3, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.4, z: 0 }),
+    });
+    demo.start();
+    demo.getMemory().seenSunsetTag = 'sunset:3';
+    for (const nb of snap.nightBalloon ? [snap.nightBalloon] : []) {
+      demo.getMemory().seenDanceBalloonId = nb.id;
+    }
+
+    // First ponder chooses tonight's single story
+    demo.update(2.5, 1);
+    expect(demo.getPhase()).toBe('idea');
+    expect(demo.getMemory().nightDecisionDay).toBe(3);
+
+    // Finish it and ponder again during the SAME night -> stays null (rest quietly until dawn!)
+    demo.startStory(new HouseStory());
+    demo.getMemory().seenSunsetTag = 'sunset:3';
+    const pickedAgain = (demo as unknown as { pickNightStory: (s: typeof snap, m: typeof p) => unknown }).pickNightStory(
+      snap,
+      p
+    );
+    expect(pickedAgain).toBeNull();
   });
 });

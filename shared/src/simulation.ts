@@ -92,6 +92,7 @@ import type {
   PlayerState,
   RecipeId,
   SimEvent,
+  SpiderColor,
   SpinnenlandSaveFile,
   WorldGenOptions,
   WorldSnapshot,
@@ -748,6 +749,7 @@ export class WorldSimulation {
     player.moveTarget = null;
     player.moving = false;
     player.lure = null;
+    player.flowerEmote = null;
     player.vy = 0;
     this.moveDirByPlayer.delete(playerId);
     this.movePathByPlayer.delete(playerId);
@@ -848,6 +850,16 @@ export class WorldSimulation {
     for (const player of this.players.values()) {
       if (player.frozen) continue;
       this.updatePlayerLure(player, dtMs, dtSec);
+      if (player.flowerEmote) {
+        if (player.sleeping || player.ridingBalloonId || player.lure) {
+          player.flowerEmote = null;
+        } else {
+          player.flowerEmote.elapsedMs += dtMs;
+          if (player.flowerEmote.elapsedMs >= 1800) {
+            player.flowerEmote = null;
+          }
+        }
+      }
       const wasAtEdge = Boolean(player.atChasmEdge);
       this.updatePlayerPhysics(player, dtSec);
       if (!wasAtEdge && player.atChasmEdge) {
@@ -1533,6 +1545,7 @@ export class WorldSimulation {
       }
 
       case 'feedSpider': {
+        player.flowerEmote = null;
         const ws = this.worldSpiders.get(command.spiderId);
         if (!ws) return;
         const dist = Math.hypot(ws.x - player.x, ws.z - player.z);
@@ -1750,6 +1763,23 @@ export class WorldSimulation {
           spin: 0,
         });
         this.pendingEvents.push({ type: 'boomerangThrown', playerId });
+        return;
+      }
+
+      case 'smellFlower': {
+        const block = command.flower as BlockType;
+        if (!isFlowerBlock(block)) return;
+        if ((player.inventory[command.flower] ?? 0) <= 0) return;
+        if (player.sleeping || player.ridingBalloonId || player.lure) return;
+        const flowerColor: SpiderColor =
+          block === 'flower_red'
+            ? 'red'
+            : block === 'flower_yellow'
+              ? 'yellow'
+              : block === 'flower_blue'
+                ? 'blue'
+                : 'purple';
+        player.flowerEmote = { flower: command.flower, flowerColor, elapsedMs: 0 };
         return;
       }
 
@@ -2659,6 +2689,7 @@ export class WorldSimulation {
   }
 
   private adoptWorldSpider(player: PlayerState, ws: WorldSpider, flower: ItemType): void {
+    player.flowerEmote = null;
     startAdoptWorldSpider(this.createSpiderContext(), player, ws, flower);
   }
 

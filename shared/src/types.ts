@@ -132,6 +132,12 @@ export interface PlayerLureState {
   totalMs: number;
 }
 
+export interface PlayerFlowerEmote {
+  flower: ItemType;
+  flowerColor: SpiderColor;
+  elapsedMs: number;
+}
+
 export type ControlMode = 'one-button' | 'multi-button';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'silk';
@@ -192,6 +198,7 @@ export interface PlayerState {
   pendingAirTrick2?: AirTrick | null;
   airTrickSeq?: number;
   lure?: PlayerLureState | null;
+  flowerEmote?: PlayerFlowerEmote | null;
   glowMushroomExpiresAt?: number[];
   hasGlowLight?: boolean;
   connected: boolean;
@@ -398,6 +405,7 @@ export type ClientCommand =
   | { type: 'commandSpiderWork'; loop?: boolean }
   | { type: 'setSpiderLoop'; loop: boolean }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
+  | { type: 'smellFlower'; flower: ItemType }
   | { type: 'releaseSpider' }
   | { type: 'paint'; targetType: 'block' | 'balloon'; x: number; y: number; z: number; targetId?: string; color: SpiderColor }
   | { type: 'throwBoomerang'; dirX: number; dirY: number; dirZ: number }

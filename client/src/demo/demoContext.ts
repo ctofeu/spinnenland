@@ -1,0 +1,637 @@
+import {
+  CHUNK_SIZE,
+  MINE_RADIUS,
+  PLACE_RADIUS,
+  WORLD_HEIGHT,
+  isSolidBlock,
+  isWaterBlock,
+} from '@shared/constants';
+import type { BlockType, IntVec3, ItemType, PlayerState, WorldSnapshot } from '@shared/types';
+import type { DemoIdeaKind } from '../thoughtBubbles';
+import type {
+  DemoContextLike,
+  DemoControllerDeps,
+  DemoFrameResult,
+  DemoWorldMemory,
+} from './types';
+
+interface DigUndoEntry {
+  pos: IntVec3;
+  item: ItemType;
+}
+
+const RESTORABLE_TERRAIN_BLOCKS = new Set<BlockType>([
+  'dirt',
+  'grass',
+  'sand',
+  'stone',
+  'wood',
+  'cloud',
+]);
+
+export class DemoContext implements DemoContextLike {
+  readonly deps: DemoControllerDeps;
+  readonly memory: DemoWorldMemory;
+
+  private currentIdea: DemoIdeaKind | null = null;
+  private walkTarget: { x: number; y: number; z: number } | null = null;
+  private walkStuckSec = 0;
+  private walkLastX = 0;
+  private walkLastZ = 0;
+  private walkSendCooldown = 0;
+  private turnSendCooldown = 0;
+  private terrainActionCooldown = 0;
+  private ledgeEdgeSec = 0;
+  private ledgeJumpCooldown = 0;
+  private lockedGazeYaw: number | null = null;
+  cooldown = 0;
+
+  // Self-restoring obstacle queues (immediate undo so terrain stays pristine!)
+  readonly pillarUndoStack: IntVec3[] = [];
+  readonly digUndoQueue: DigUndoEntry[] = [];
+
+  constructor(deps: DemoControllerDeps, memory: DemoWorldMemory) {
+    this.deps = deps;
+    this.memory = memory;
+  }
+
+  setIdea(idea: DemoIdeaKind | null): void {
+    if (this.currentIdea === idea) return;
+    this.currentIdea = idea;
+    this.deps.setPlayerIdea(this.deps.getPlayerId(), idea);
+  }
+
+  setCooldown(sec: number): void {
+    this.cooldown = Math.max(0, sec);
+  }
+
+  tickCooldown(dtSec: number): void {
+    this.cooldown = Math.max(0, this.cooldown - dtSec);
+    this.turnSendCooldown = Math.max(0, this.turnSendCooldown - dtSec);
+    this.walkSendCooldown = Math.max(0, this.walkSendCooldown - dtSec);
+    this.terrainActionCooldown = Math.max(0, this.terrainActionCooldown - dtSec);
+    this.ledgeJumpCooldown = Math.max(0, this.ledgeJumpCooldown - dtSec);
+  }
+
+  calmCam(yawDelta = 0, desiredPitch = 0.34, desiredDist = 7.4): DemoFrameResult {
+    return {
+      demoCameraActive: true,
+      yawDelta,
+      desiredPitch,
+      desiredDist,
+    };
+  }
+
+  lockGaze(yaw: number): void {
+    this.lockedGazeYaw = yaw;
+  }
+
+  clearGaze(): void {
+    this.lockedGazeYaw = null;
+  }
+
+  gazeCamera(
+    me: PlayerState,
+    targetYaw: number,
+    desiredPitch: number,
+    desiredDist: number,
+    dtSec: number
+  ): DemoFrameResult {
+    // Gently turn character toward what they're admiring (throttled)
+    let diff = targetYaw - me.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 0.14 && this.turnSendCooldown <= 0 && !me.sleeping && !me.ridingBalloonId && !me.lure) {
+      this.deps.sendCommand({
+        type: 'moveDir',
+        dx: 0,
+        dz: 0,
+        forward: 0,
+        turn: diff > 0 ? 1 : -1,
+      });
+      this.turnSendCooldown = 0.18;
+    }
+    const camYaw = this.lockedGazeYaw ?? targetYaw;
+    void dtSec;
+    return {
+      demoCameraActive: true,
+      targetYaw: camYaw + Math.PI,
+      desiredPitch,
+      desiredDist,
+    };
+  }
+
+  faceToward(me: PlayerState, tx: number, tz: number, _dtSec: number): void {
+    if (me.sleeping || me.ridingBalloonId || me.lure || this.turnSendCooldown > 0) return;
+    const dx = tx - me.x;
+    const dz = tz - me.z;
+    if (Math.hypot(dx, dz) < 0.25) return;
+    const want = Math.atan2(dx, dz);
+    let diff = want - me.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 0.14) {
+      this.deps.sendCommand({
+        type: 'moveDir',
+        dx: 0,
+        dz: 0,
+        forward: 0,
+        turn: diff > 0 ? 1 : -1,
+      });
+      this.turnSendCooldown = 0.18;
+    }
+  }
+
+  sendStop(me: PlayerState): void {
+    this.walkTarget = null;
+    this.walkStuckSec = 0;
+    if (me.moving || me.moveTarget) {
+      this.deps.sendCommand({ type: 'stopMove' });
+    }
+  }
+
+  startWalk(target: { x: number; y: number; z: number }): void {
+    this.walkTarget = { x: target.x, y: target.y, z: target.z };
+    this.walkStuckSec = 0;
+    this.walkLastX = -999;
+    this.walkLastZ = -999;
+    this.walkSendCooldown = 0;
+  }
+
+  clearWalk(): void {
+    this.walkTarget = null;
+    this.walkStuckSec = 0;
+  }
+
+  resetNavigation(): void {
+    this.walkTarget = null;
+    this.walkStuckSec = 0;
+    this.ledgeEdgeSec = 0;
+    this.lockedGazeYaw = null;
+    this.pillarUndoStack.length = 0;
+    this.digUndoQueue.length = 0;
+  }
+
+  getPendingRestoreCount(): number {
+    return this.pillarUndoStack.length + this.digUndoQueue.length;
+  }
+
+  worldBounds(snap: WorldSnapshot): { w: number; d: number } {
+    return {
+      w: snap.worldChunksX * CHUNK_SIZE,
+      d: snap.worldChunksZ * CHUNK_SIZE,
+    };
+  }
+
+  findSurfaceY(ix: number, iz: number): number {
+    for (let y = WORLD_HEIGHT - 2; y >= 1; y--) {
+      const b = this.deps.getBlock(ix, y, iz);
+      if (b === 'grass' || b === 'dirt' || b === 'sand' || b === 'stone') {
+        return y + 1;
+      }
+    }
+    return 6;
+  }
+
+  isWalkable(ix: number, iz: number, refY: number): boolean {
+    const sy = this.findSurfaceY(ix, iz);
+    if (Math.abs(sy - refY) > 1) return false;
+    const below = this.deps.getBlock(ix, sy - 1, iz);
+    if (isWaterBlock(below)) return false;
+    const at = this.deps.getBlock(ix, sy, iz);
+    if (isWaterBlock(at) || isSolidBlock(at)) return false;
+    const head = this.deps.getBlock(ix, sy + 1, iz);
+    return !isSolidBlock(head);
+  }
+
+  isIndoorCeiling(me: PlayerState): boolean {
+    const ix = Math.floor(me.x);
+    const iz = Math.floor(me.z);
+    const iy = Math.floor(me.y);
+    for (let y = iy + 2; y <= Math.min(WORLD_HEIGHT - 1, iy + 6); y++) {
+      const b = this.deps.getBlock(ix, y, iz);
+      if (isSolidBlock(b) && b !== 'leaves' && b !== 'cloud') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  findNearestBlock(
+    me: PlayerState,
+    pred: (b: BlockType, x: number, y: number, z: number) => boolean,
+    maxR: number,
+    minDist = 0
+  ): IntVec3 | null {
+    const cx = Math.floor(me.x);
+    const cz = Math.floor(me.z);
+    let best: IntVec3 | null = null;
+    let bestD2 = maxR * maxR + 1;
+    const minD2 = minDist * minDist;
+    for (let dx = -maxR; dx <= maxR; dx++) {
+      for (let dz = -maxR; dz <= maxR; dz++) {
+        const d2xz = dx * dx + dz * dz;
+        if (d2xz > bestD2 || d2xz < minD2) continue;
+        const ix = cx + dx;
+        const iz = cz + dz;
+        const sy = this.findSurfaceY(ix, iz);
+        for (let y = Math.max(1, sy - 2); y <= Math.min(WORLD_HEIGHT - 1, sy + 4); y++) {
+          const b = this.deps.getBlock(ix, y, iz);
+          if (pred(b, ix, y, iz)) {
+            if (d2xz < bestD2) {
+              bestD2 = d2xz;
+              best = { x: ix, y, z: iz };
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  findTreeTrunk(me: PlayerState, maxR: number): IntVec3 | null {
+    const cx = Math.floor(me.x);
+    const cz = Math.floor(me.z);
+    let best: IntVec3 | null = null;
+    let bestD = Infinity;
+    for (let dx = -maxR; dx <= maxR; dx++) {
+      for (let dz = -maxR; dz <= maxR; dz++) {
+        const ix = cx + dx;
+        const iz = cz + dz;
+        const sy = this.findSurfaceY(ix, iz);
+        const b = this.deps.getBlock(ix, sy, iz);
+        if (b === 'tree_trunk' || b === 'wood') {
+          const hasLeavesAbove =
+            this.deps.getBlock(ix, sy + 2, iz) === 'leaves' ||
+            this.deps.getBlock(ix, sy + 3, iz) === 'leaves' ||
+            this.deps.getBlock(ix, sy + 4, iz) === 'leaves';
+          if (!hasLeavesAbove) continue;
+          const d = Math.hypot(dx, dz);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: ix, y: sy, z: iz };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  findFlatMeadow(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    radius: number,
+    excludePos?: { x: number; z: number; dist: number } | null
+  ): IntVec3 | null {
+    const { w, d } = this.worldBounds(snap);
+    const margin = Math.max(4, radius + 3);
+    const cx = Math.floor(me.x);
+    const cz = Math.floor(me.z);
+
+    let best: IntVec3 | null = null;
+    let bestScore = Infinity;
+
+    for (let r = 3; r <= 24; r += 2) {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const tx = Math.round(cx + Math.cos(a) * r);
+        const tz = Math.round(cz + Math.sin(a) * r);
+        if (tx < margin || tz < margin || tx > w - margin || tz > d - margin) continue;
+        if (excludePos && Math.hypot(tx - excludePos.x, tz - excludePos.z) < excludePos.dist) {
+          continue;
+        }
+        const sy = this.findSurfaceY(tx, tz);
+        if (sy < 3 || sy > WORLD_HEIGHT - 6) continue;
+        let flat = true;
+        for (let dx = -radius; dx <= radius && flat; dx++) {
+          for (let dz = -radius; dz <= radius && flat; dz++) {
+            const gx = tx + dx;
+            const gz = tz + dz;
+            if (this.findSurfaceY(gx, gz) !== sy) {
+              flat = false;
+              break;
+            }
+            const gBlock = this.deps.getBlock(gx, sy - 1, gz);
+            if (gBlock !== 'grass' && gBlock !== 'dirt' && gBlock !== 'sand') {
+              flat = false;
+              break;
+            }
+            const ab = this.deps.getBlock(gx, sy, gz);
+            if (
+              isWaterBlock(ab) ||
+              (isSolidBlock(ab) && ab !== 'flower_red' && ab !== 'flower_yellow' && ab !== 'flower_blue' && ab !== 'flower_purple')
+            ) {
+              flat = false;
+              break;
+            }
+          }
+        }
+        if (!flat) continue;
+        const score = Math.hypot(tx - me.x, tz - me.z);
+        if (score < bestScore) {
+          bestScore = score;
+          best = { x: tx, y: sy, z: tz };
+        }
+      }
+      if (best) return best;
+    }
+    return best;
+  }
+
+  findScenicWaypoint(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    minDist: number,
+    maxDist: number
+  ): { x: number; y: number; z: number } {
+    const { w, d } = this.worldBounds(snap);
+    const margin = 4;
+    for (let attempt = 0; attempt < 18; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = minDist + Math.random() * Math.max(1, maxDist - minDist);
+      const tx = Math.max(margin, Math.min(w - margin, Math.round(me.x + Math.cos(a) * dist)));
+      const tz = Math.max(margin, Math.min(d - margin, Math.round(me.z + Math.sin(a) * dist)));
+      const sy = this.findSurfaceY(tx, tz);
+      const below = this.deps.getBlock(tx, sy - 1, tz);
+      if (isWaterBlock(below)) continue;
+      if (isSolidBlock(this.deps.getBlock(tx, sy, tz))) continue;
+      return { x: tx + 0.5, y: sy, z: tz + 0.5 };
+    }
+    return {
+      x: Math.max(margin, Math.min(w - margin, me.x + 2)),
+      y: this.findSurfaceY(Math.floor(me.x + 2), Math.floor(me.z)),
+      z: Math.max(margin, Math.min(d - margin, me.z)),
+    };
+  }
+
+  pickTempBuildItem(me: PlayerState): ItemType | null {
+    const order: ItemType[] = ['dirt', 'stone', 'wood', 'sand'];
+    for (const item of order) {
+      if ((me.inventory[item] ?? 0) >= 1) return item;
+    }
+    return null;
+  }
+
+  /**
+   * Immediately restores temporary pillar-up and dig-down blocks once safe:
+   * - Pillar-up: removes any block beneath current standing block (length >= 2) or once player steps sideways off the column.
+   * - Dig-down: refills overhead blocks that are >= 2 blocks above feet, or all remaining blocks once player steps sideways off the column.
+   */
+  flushObstacleRestores(me: PlayerState): boolean {
+    if (this.terrainActionCooldown > 0) return false;
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+
+    // 1. Self-restoring pillar-up cleanup
+    if (this.pillarUndoStack.length >= 2) {
+      const oldest = this.pillarUndoStack[0];
+      const dist = Math.hypot(oldest.x + 0.5 - me.x, oldest.y + 0.5 - (me.y + 0.6), oldest.z + 0.5 - me.z);
+      if (dist <= MINE_RADIUS && !(oldest.x === px && oldest.y === py - 1 && oldest.z === pz)) {
+        this.pillarUndoStack.shift();
+        const cur = this.deps.getBlock(oldest.x, oldest.y, oldest.z);
+        if (cur !== 'air') {
+          this.deps.sendCommand({ type: 'mineBlock', x: oldest.x, y: oldest.y, z: oldest.z });
+          this.terrainActionCooldown = 0.28;
+          return true;
+        }
+      }
+    } else if (this.pillarUndoStack.length === 1) {
+      const top = this.pillarUndoStack[0];
+      // Once player has stepped 1 block sideways off the pillar column, remove the final top block!
+      if (top.x !== px || top.z !== pz) {
+        const dist = Math.hypot(top.x + 0.5 - me.x, top.y + 0.5 - (me.y + 0.6), top.z + 0.5 - me.z);
+        if (dist <= MINE_RADIUS) {
+          this.pillarUndoStack.shift();
+          const cur = this.deps.getBlock(top.x, top.y, top.z);
+          if (cur !== 'air') {
+            this.deps.sendCommand({ type: 'mineBlock', x: top.x, y: top.y, z: top.z });
+            this.terrainActionCooldown = 0.28;
+            return true;
+          }
+        }
+      }
+    }
+
+    // 2. Self-restoring dig-down overhead refill
+    for (let i = 0; i < this.digUndoQueue.length; i++) {
+      const entry = this.digUndoQueue[i];
+      const steppedSideways = entry.pos.x !== px || entry.pos.z !== pz;
+      const safelyOverhead = entry.pos.y >= py + 2;
+      if (!steppedSideways && !safelyOverhead) continue;
+      const dist = Math.hypot(
+        entry.pos.x + 0.5 - me.x,
+        entry.pos.y + 0.5 - (me.y + 0.6),
+        entry.pos.z + 0.5 - me.z
+      );
+      if (dist > PLACE_RADIUS) continue;
+      const cur = this.deps.getBlock(entry.pos.x, entry.pos.y, entry.pos.z);
+      if (cur !== 'air') {
+        this.digUndoQueue.splice(i, 1);
+        i--;
+        continue;
+      }
+      const itemToPlace = (me.inventory[entry.item] ?? 0) >= 1 ? entry.item : this.pickTempBuildItem(me);
+      if (!itemToPlace) continue;
+      this.digUndoQueue.splice(i, 1);
+      this.deps.sendCommand({
+        type: 'placeBlock',
+        x: entry.pos.x,
+        y: entry.pos.y,
+        z: entry.pos.z,
+        item: itemToPlace,
+      });
+      this.terrainActionCooldown = 0.28;
+      return true;
+    }
+
+    return false;
+  }
+
+  private tryObstaclePillarUp(me: PlayerState): boolean {
+    if (!this.walkTarget || this.terrainActionCooldown > 0) return false;
+    if (this.walkTarget.y <= me.y + 0.8) return false;
+    const item = this.pickTempBuildItem(me);
+    if (!item) return false;
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+    if (py + 2 >= WORLD_HEIGHT) return false;
+    if (isSolidBlock(this.deps.getBlock(px, py + 2, pz))) return false;
+
+    this.deps.sendCommand({
+      type: 'placeBlock',
+      x: px,
+      y: py,
+      z: pz,
+      item,
+    });
+    this.pillarUndoStack.push({ x: px, y: py, z: pz });
+    this.terrainActionCooldown = 0.34;
+    this.walkStuckSec = 0;
+    return true;
+  }
+
+  private hasBottomSideExit(px: number, pz: number, targetY: number): boolean {
+    const destY = Math.max(1, targetY);
+    const dirs: [number, number][] = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ];
+    for (const [dx, dz] of dirs) {
+      const nx = px + dx;
+      const nz = pz + dz;
+      if (
+        !isSolidBlock(this.deps.getBlock(nx, destY, nz)) &&
+        !isSolidBlock(this.deps.getBlock(nx, destY + 1, nz))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private tryObstacleDigDown(me: PlayerState): boolean {
+    if (!this.walkTarget || this.terrainActionCooldown > 0) return false;
+    if (this.walkTarget.y >= me.y - 0.8) return false;
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+    if (py <= 1) return false;
+
+    const below = this.deps.getBlock(px, py - 1, pz);
+    if (!RESTORABLE_TERRAIN_BLOCKS.has(below)) return false;
+
+    // Only begin digging down if there is a clear side exit at the bottom
+    if (this.digUndoQueue.length === 0) {
+      const targetFloor = Math.max(1, Math.floor(this.walkTarget.y));
+      if (!this.hasBottomSideExit(px, pz, targetFloor)) {
+        return false;
+      }
+    }
+
+    const restoreItem: ItemType = below === 'grass' ? 'dirt' : (below as ItemType);
+    this.digUndoQueue.push({ pos: { x: px, y: py - 1, z: pz }, item: restoreItem });
+    this.deps.sendCommand({ type: 'mineBlock', x: px, y: py - 1, z: pz });
+    this.terrainActionCooldown = 0.34;
+    this.walkStuckSec = 0;
+    return true;
+  }
+
+  private tryObstacleMineAhead(me: PlayerState): boolean {
+    if (!this.walkTarget || this.terrainActionCooldown > 0) return false;
+    const dx = this.walkTarget.x - me.x;
+    const dz = this.walkTarget.z - me.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.6) return false;
+    const stepX = Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) : 0;
+    const stepZ = Math.abs(dx) < Math.abs(dz) ? Math.sign(dz) : 0;
+    const tx = Math.floor(me.x) + stepX;
+    const ty = Math.floor(me.y);
+    const tz = Math.floor(me.z) + stepZ;
+
+    for (const checkY of [ty + 1, ty]) {
+      if (checkY <= 0) continue;
+      const b = this.deps.getBlock(tx, checkY, tz);
+      if (isSolidBlock(b) && b !== 'leaves' && b !== 'wood_door' && b !== 'wood_wall' && b !== 'wood_window') {
+        this.deps.sendCommand({ type: 'mineBlock', x: tx, y: checkY, z: tz });
+        this.terrainActionCooldown = 0.36;
+        this.walkStuckSec = 0;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  tickWalk(
+    _snap: WorldSnapshot,
+    me: PlayerState,
+    dtSec: number,
+    arriveRadius = 1.0,
+    opts?: { allowTerrainSkills?: boolean }
+  ): 'walking' | 'arrived' | 'stuck' {
+    // Always flush safe pillar-up/dig-down restores promptly as we move!
+    this.flushObstacleRestores(me);
+
+    if (!this.walkTarget) return 'arrived';
+
+    const dist = Math.hypot(this.walkTarget.x - me.x, this.walkTarget.z - me.z);
+    if (dist <= arriveRadius && Math.abs(this.walkTarget.y - me.y) <= 1.8) {
+      this.walkTarget = null;
+      this.walkStuckSec = 0;
+      this.ledgeEdgeSec = 0;
+      return 'arrived';
+    }
+
+    // Track progress to detect walls/chasm ledges
+    const moved = Math.hypot(me.x - this.walkLastX, me.z - this.walkLastZ);
+    if (moved < 0.08) {
+      this.walkStuckSec += dtSec;
+    } else {
+      this.walkStuckSec = 0;
+      this.walkLastX = me.x;
+      this.walkLastZ = me.z;
+    }
+
+    // Ledge escape jump / confirmed drop when stuck at chasm edge
+    if (me.atChasmEdge && me.onGround && this.ledgeJumpCooldown <= 0) {
+      this.ledgeEdgeSec += dtSec;
+      if (this.ledgeEdgeSec >= 0.6) {
+        if (this.walkTarget.y < me.y - 1.2) {
+          // Send second moveTo to confirm intentional 2-click chasm drop
+          this.deps.sendCommand({
+            type: 'moveTo',
+            x: this.walkTarget.x,
+            y: this.walkTarget.y,
+            z: this.walkTarget.z,
+          });
+          this.ledgeEdgeSec = 0;
+          this.ledgeJumpCooldown = 1.0;
+          return 'walking';
+        }
+        const len = Math.max(0.01, dist);
+        this.deps.sendCommand({
+          type: 'doubleClickJump',
+          dirX: (this.walkTarget.x - me.x) / len,
+          dirZ: (this.walkTarget.z - me.z) / len,
+        });
+        this.ledgeEdgeSec = 0;
+        this.ledgeJumpCooldown = 1.4;
+        return 'walking';
+      }
+    } else {
+      this.ledgeEdgeSec = 0;
+    }
+
+    const allowSkills = opts?.allowTerrainSkills ?? true;
+    if (allowSkills && this.walkStuckSec > 0.75) {
+      if (this.tryObstaclePillarUp(me)) return 'walking';
+      if (this.tryObstacleDigDown(me)) return 'walking';
+    }
+    if (allowSkills && this.walkStuckSec > 1.35) {
+      if (this.tryObstacleMineAhead(me)) return 'walking';
+    }
+
+    if (this.walkStuckSec > 3.8) {
+      this.walkTarget = null;
+      this.walkStuckSec = 0;
+      return 'stuck';
+    }
+
+    // Issue calm moveTo commands periodically (avoid spamming 60 Hz)
+    if (this.walkSendCooldown <= 0 && (!me.moveTarget || moved < 0.04)) {
+      this.deps.sendCommand({
+        type: 'moveTo',
+        x: this.walkTarget.x,
+        y: this.walkTarget.y,
+        z: this.walkTarget.z,
+        speedScale: 0.72,
+      });
+      this.walkSendCooldown = 0.65;
+    }
+
+    return 'walking';
+  }
+}

@@ -778,6 +778,34 @@ export class EntitiesRenderer {
             this.triggerSpiderInteraction('joy', p.id, p.lure.spiderId, '#ff4081');
           }
         }
+      } else if (p.flowerEmote) {
+        // Gentle flower-smell (0..900ms) followed by proud hold-up (900..1800ms)
+        rig.lastLureStage = undefined;
+        const swing = p.moving && !p.frozen ? Math.sin(timeSec * 12) * 0.5 : 0;
+        rig.leftLeg.rotation.x = k > 0 ? -0.35 * k : swing;
+        rig.rightLeg.rotation.x = k > 0 ? Math.PI * 0.48 * k : -swing;
+        rig.leftLeg.rotation.z = 0;
+        rig.rightLeg.rotation.z = 0;
+        rig.leftArm.rotation.x = -swing * 0.7;
+        rig.leftArm.rotation.z = 0;
+        rig.silkFan.visible = false;
+        rig.heldLamp.visible = false;
+        rig.heldMushroom.visible = false;
+        rig.lureFlowerPetalMat.color.set(SPIDER_COLOR_HEX[p.flowerEmote.flowerColor]);
+        rig.lureFlowerCenterMat.color.set(p.flowerEmote.flowerColor === 'yellow' ? 0xff8f00 : 0xffeb3b);
+        rig.lureFlower.visible = true;
+        const em = p.flowerEmote.elapsedMs;
+        if (em < 900) {
+          const s = Math.sin(Math.min(1, em / 900) * Math.PI);
+          rig.rightArm.rotation.x = -1.68 - s * 0.24;
+          rig.rightArm.rotation.z = 0.36 * s + 0.14;
+          rig.upperBody.rotation.x = 0.16 * s;
+        } else {
+          const s = Math.sin(Math.min(1, (em - 900) / 900) * Math.PI);
+          rig.rightArm.rotation.x = -2.85 + (1 - s) * 0.35;
+          rig.rightArm.rotation.z = -0.18 * s;
+          rig.upperBody.rotation.x = -0.07 * s;
+        }
       } else {
         rig.lastLureStage = undefined;
         rig.lureFlower.visible = false;
