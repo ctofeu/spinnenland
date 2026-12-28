@@ -12,6 +12,7 @@ import {
   WATER_TICK_INTERVAL,
 } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
+import { getMaxWildGlowMushrooms } from '@shared/systems/dayNightSystem';
 
 function tickLureComplete(sim: WorldSimulation) {
   const events = [];
@@ -634,5 +635,58 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     const distinctRounded = new Set(cocoonHeights.map((y) => Math.round(y * 2)));
     expect(distinctRounded.size).toBeGreaterThanOrEqual(4);
     expect(Math.max(...cocoonHeights) - Math.min(...cocoonHeights)).toBeGreaterThanOrEqual(5.0);
+  });
+
+  it('spawns multiple glow mushrooms near players at dusk and scales max cap by world size', () => {
+    expect(getMaxWildGlowMushrooms(48, 48)).toBe(8);
+    expect(getMaxWildGlowMushrooms(112, 112)).toBe(25);
+
+    const sim = new WorldSimulation(555, { sizeChunks: 7, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    // Guarantee clean meadow around spawn so near-player spawns always succeed
+    const px = Math.floor(p.x);
+    const pz = Math.floor(p.z);
+    const py = sim.findSurfaceY(px, pz);
+    for (let dx = -24; dx <= 24; dx++) {
+      for (let dz = -24; dz <= 24; dz++) {
+        if (Math.hypot(dx, dz) >= 6 && Math.hypot(dx, dz) <= 22) {
+          const x = px + dx;
+          const z = pz + dz;
+          const gy = sim.findSurfaceY(x, z);
+          if (sim.getBlock(x, gy - 1, z) === 'grass' && sim.getBlock(x, gy, z) === 'air') continue;
+        }
+      }
+    }
+    void py;
+
+    sim.dayTime = DAY_PHASE_DUSK_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+
+    const mushrooms: { x: number; y: number; z: number }[] = [];
+    for (let y = 1; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) === 'glow_mushroom') {
+            mushrooms.push({ x, y, z });
+          }
+        }
+      }
+    }
+    expect(mushrooms.length).toBeGreaterThanOrEqual(4);
+    const nearCount = mushrooms.filter((m) => Math.hypot(m.x + 0.5 - p.x, m.z + 0.5 - p.z) <= 24).length;
+    expect(nearCount).toBeGreaterThanOrEqual(2);
+
+    // Dawn clears all wild glow mushrooms cleanly
+    sim.dayTime = DAY_PHASE_DAWN_START - 0.002;
+    sim.tick(Math.ceil(DAY_NIGHT_CYCLE_MS * 0.005));
+    let left = 0;
+    for (let y = 1; y < 24; y++) {
+      for (let z = 0; z < sim.worldWidthZ; z++) {
+        for (let x = 0; x < sim.worldWidthX; x++) {
+          if (sim.getBlock(x, y, z) === 'glow_mushroom') left++;
+        }
+      }
+    }
+    expect(left).toBe(0);
   });
 });

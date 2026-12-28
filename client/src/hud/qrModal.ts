@@ -18,6 +18,8 @@ export class QrModalController {
   readonly cornerBadge: HTMLDivElement;
   private qrFrame: HTMLDivElement;
   private roomCodePill: HTMLDivElement;
+  private clientCounterPill: HTMLDivElement;
+  private clientCountSpan: HTMLSpanElement;
   private hostStatusPill: HTMLDivElement;
   private qrLink: HTMLAnchorElement;
   private demoBtn: HTMLButtonElement;
@@ -36,8 +38,25 @@ export class QrModalController {
     this.qrFrame = document.createElement('div');
     this.qrFrame.className = 'qr-frame';
 
+    const roomMetaRow = document.createElement('div');
+    roomMetaRow.className = 'qr-meta-row';
+
     this.roomCodePill = document.createElement('div');
     this.roomCodePill.className = 'room-code-pill';
+
+    this.clientCounterPill = document.createElement('div');
+    this.clientCounterPill.className = 'qr-client-pill';
+    const clientDot = document.createElement('span');
+    clientDot.className = 'qr-client-dot';
+    const clientIcon = document.createElement('span');
+    clientIcon.className = 'qr-client-icon';
+    clientIcon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="currentColor"/><path d="M3.5 18.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.6" fill="currentColor" opacity="0.8"/><path d="M14.5 18.5c.3-2.2 1.8-3.8 4-3.8 1.5 0 2.6.7 3 2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity="0.8"/></svg>`;
+    this.clientCountSpan = document.createElement('span');
+    this.clientCountSpan.className = 'qr-client-count';
+    this.clientCountSpan.textContent = '0';
+    this.clientCounterPill.append(clientDot, clientIcon, this.clientCountSpan);
+
+    roomMetaRow.append(this.roomCodePill, this.clientCounterPill);
 
     this.hostStatusPill = document.createElement('div');
     this.hostStatusPill.className = 'qr-host-status hidden';
@@ -78,7 +97,7 @@ export class QrModalController {
 
     card.append(
       this.qrFrame,
-      this.roomCodePill,
+      roomMetaRow,
       this.hostStatusPill,
       this.qrLink,
       demoBtn,
@@ -121,9 +140,17 @@ export class QrModalController {
     this.demoBtn.classList.toggle('hidden', !allowed);
   }
 
-  update(qrSvg: string, roomCode: string, joinUrl: string, hostStatus?: string): void {
+  update(
+    qrSvg: string,
+    roomCode: string,
+    joinUrl: string,
+    hostStatus?: string,
+    connectedClients = 0
+  ): void {
     this.qrFrame.innerHTML = qrSvg;
     this.roomCodePill.textContent = roomCode;
+    this.clientCountSpan.textContent = `${Math.max(0, connectedClients)}`;
+    this.clientCounterPill.classList.toggle('has-clients', connectedClients > 0);
     if (hostStatus) {
       this.hostStatusPill.textContent = hostStatus;
       this.hostStatusPill.classList.remove('hidden');

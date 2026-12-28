@@ -1,4 +1,5 @@
 import {
+  CHUNK_SIZE,
   DAY_NIGHT_CYCLE_MS,
   DAY_PHASE_DAWN_START,
   DAY_PHASE_DUSK_START,
@@ -153,7 +154,16 @@ export function stepFireflies(ctx: DayNightContext): void {
   }
 }
 
-export function spawnWildGlowMushroom(ctx: DayNightContext): void {
+export function getMaxWildGlowMushrooms(worldWidthX: number, worldWidthZ: number): number {
+  const chunksX = Math.max(3, Math.round(worldWidthX / CHUNK_SIZE));
+  const chunksZ = Math.max(3, Math.round(worldWidthZ / CHUNK_SIZE));
+  return Math.max(MAX_WILD_GLOW_MUSHROOMS, Math.round((chunksX * chunksZ * 8) / 16));
+}
+
+export function spawnWildGlowMushroom(
+  ctx: DayNightContext,
+  opts?: { nearPlayer?: boolean; seedOffset?: number }
+): boolean {
   let count = 0;
   for (let y = 1; y < WORLD_HEIGHT; y++) {
     for (let z = 0; z < ctx.worldWidthZ; z++) {
@@ -162,12 +172,41 @@ export function spawnWildGlowMushroom(ctx: DayNightContext): void {
       }
     }
   }
-  if (count >= MAX_WILD_GLOW_MUSHROOMS) return;
-  let s = (ctx.seed ^ Math.imul(ctx.tickCount + 1, 2654435761)) >>> 0;
+  if (count >= getMaxWildGlowMushrooms(ctx.worldWidthX, ctx.worldWidthZ)) return false;
+  const seedOffset = opts?.seedOffset ?? 0;
+  let s = (ctx.seed ^ Math.imul(ctx.tickCount + 1 + seedOffset * 31, 2654435761)) >>> 0;
   const rand = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 4294967296;
   };
+
+  if (opts?.nearPlayer) {
+    const activePlayers = Array.from(ctx.players.values()).filter(
+      (p) => p.connected && !p.frozen
+    );
+    if (activePlayers.length > 0) {
+      const target = activePlayers[(opts.seedOffset ?? ctx.tickCount) % activePlayers.length];
+      for (let attempt = 0; attempt < 36; attempt++) {
+        const angle = rand() * Math.PI * 2;
+        const radius = 6 + rand() * 16;
+        const mx = Math.max(
+          4,
+          Math.min(ctx.worldWidthX - 5, Math.round(target.x + Math.cos(angle) * radius))
+        );
+        const mz = Math.max(
+          4,
+          Math.min(ctx.worldWidthZ - 5, Math.round(target.z + Math.sin(angle) * radius))
+        );
+        const gy = ctx.findSurfaceY(mx, mz);
+        if (gy < 2 || gy >= WORLD_HEIGHT - 1) continue;
+        if (ctx.getBlock(mx, gy - 1, mz) === 'grass' && ctx.getBlock(mx, gy, mz) === 'air') {
+          ctx.setBlock(mx, gy, mz, 'glow_mushroom');
+          return true;
+        }
+      }
+    }
+  }
+
   for (let attempt = 0; attempt < 36; attempt++) {
     const mx = 4 + Math.floor(rand() * (ctx.worldWidthX - 8));
     const mz = 4 + Math.floor(rand() * (ctx.worldWidthZ - 8));
@@ -175,9 +214,10 @@ export function spawnWildGlowMushroom(ctx: DayNightContext): void {
     if (gy < 2 || gy >= WORLD_HEIGHT - 1) continue;
     if (ctx.getBlock(mx, gy - 1, mz) === 'grass' && ctx.getBlock(mx, gy, mz) === 'air') {
       ctx.setBlock(mx, gy, mz, 'glow_mushroom');
-      return;
+      return true;
     }
   }
+  return false;
 }
 
 export function clearWildGlowMushrooms(ctx: DayNightContext): void {
@@ -247,9 +287,9 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
   }
   if (next >= DAY_PHASE_NIGHT_START && next < DAY_PHASE_DAWN_START) {
     ctx.glowMushroomSpawnTimerMs += dtMs * speedMult;
-    if (ctx.glowMushroomSpawnTimerMs >= 15000) {
+    if (ctx.glowMushroomSpawnTimerMs >= 8000) {
       ctx.glowMushroomSpawnTimerMs = 0;
-      spawnWildGlowMushroom(ctx);
+      spawnWildGlowMushroom(ctx, { nearPlayer: (ctx.tickCount + ctx.dayCount) % 2 === 0 });
     }
   }
   if (crossedDawn) {

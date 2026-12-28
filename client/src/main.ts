@@ -515,6 +515,13 @@ async function bootstrap(): Promise<void> {
     const frozenCount = latestSnapshot
       ? latestSnapshot.players.filter((pl) => !pl.connected && pl.frozen).length
       : session.frozenCount;
+    const connectedPlayers = latestSnapshot
+      ? latestSnapshot.players.filter((pl) => pl.connected && !pl.frozen).length
+      : 1;
+    const connectedClients =
+      session.mode === 'p2p-host'
+        ? Math.max(session.peerCount ?? 0, Math.max(0, connectedPlayers - 1))
+        : Math.max(0, connectedPlayers - 1);
 
     const mySpider = latestSnapshot && p?.personalSpiderId
       ? latestSnapshot.personalSpiders.find((s) => s.id === p.personalSpiderId) ?? null
@@ -553,6 +560,7 @@ async function bootstrap(): Promise<void> {
       sessionMode: session.mode,
       sessionConnected: session.connected ?? true,
       peerCount: session.peerCount ?? 0,
+      connectedClients,
       isHostAdmin: session.isHostAdmin,
       p2pPhase: session.p2pPhase,
       relayCount: session.relayCount,

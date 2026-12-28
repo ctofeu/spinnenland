@@ -118,6 +118,7 @@ export interface HudRenderState {
   sessionMode: 'local' | 'lan' | 'p2p-host' | 'p2p-client';
   sessionConnected: boolean;
   peerCount: number;
+  connectedClients: number;
   isHostAdmin?: boolean;
   p2pPhase?: 'idle' | 'relays' | 'waiting_host' | 'loading_world' | 'connected' | 'error';
   relayCount?: number;
@@ -1294,7 +1295,13 @@ export class HudUI {
       hostStatus = state.p2pError ? `${base} · ${state.p2pError}` : base;
     }
     if (state.roomCode) {
-      this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl, hostStatus);
+      this.qrModal.update(
+        state.qrSvg,
+        state.roomCode,
+        state.joinUrl,
+        hostStatus,
+        state.connectedClients
+      );
     }
 
     // Clear P2P guest connecting overlay (shown until welcome snapshot arrives)
@@ -1477,7 +1484,13 @@ export class HudUI {
       this.figureArrows.classList.add('hidden');
       this.crosshairEl.classList.add('hidden');
       if (state.roomCode) {
-        this.qrModal.update(state.qrSvg, state.roomCode, state.joinUrl, hostStatus);
+        this.qrModal.update(
+          state.qrSvg,
+          state.roomCode,
+          state.joinUrl,
+          hostStatus,
+          state.connectedClients
+        );
       }
       return;
     }

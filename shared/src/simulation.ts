@@ -2582,8 +2582,8 @@ export class WorldSimulation {
     updateWorldFireflies(this.createDayNightContext());
   }
 
-  private spawnWildGlowMushroom(): void {
-    spawnGlowMushroomBlock(this.createDayNightContext());
+  private spawnWildGlowMushroom(opts?: { nearPlayer?: boolean; seedOffset?: number }): boolean {
+    return spawnGlowMushroomBlock(this.createDayNightContext(), opts);
   }
 
   private clearWildGlowMushrooms(): void {
@@ -2672,7 +2672,13 @@ export class WorldSimulation {
       spiderIds: dayIds,
       color: '#9b8cff',
     };
-    this.spawnWildGlowMushroom();
+    for (let i = 0; i < 3; i++) {
+      this.spawnWildGlowMushroom({ nearPlayer: true, seedOffset: i });
+    }
+    const globalCount = Math.max(1, Math.floor(this.worldChunksX / 2));
+    for (let i = 0; i < globalCount; i++) {
+      this.spawnWildGlowMushroom({ nearPlayer: false, seedOffset: 10 + i });
+    }
     this.spawnNightFireflies();
   }
 
