@@ -68,6 +68,8 @@ export class HouseStory implements DemoStory {
   private paintTargets: IntVec3[] = [];
   private paintColor: SpiderColor | null = null;
   private smelledSiteFlower = false;
+  private blockWalkSec = 0;
+  private buildWalkKey = '';
 
   isSpiderInvolved(): boolean {
     return false;
@@ -253,40 +255,62 @@ export class HouseStory implements DemoStory {
         if (cur === spec.item) {
           this.placedBlocks.push({ x: tx, y: ty, z: tz, item: spec.item });
           this.buildQueue.shift();
+          this.blockWalkSec = 0;
+          this.buildWalkKey = '';
           continue;
         }
         if ((me.inventory[spec.item] ?? 0) < 1) {
           // Skip piece if missing rather than stalling forever
           this.buildQueue.shift();
+          this.blockWalkSec = 0;
+          this.buildWalkKey = '';
           continue;
         }
-        const d = Math.hypot(tx + 0.5 - me.x, tz + 0.5 - me.z);
-        if (d > PLACE_RADIUS - 0.5) {
-          // Walk cleanly outside perimeter
-          const dirLen = Math.max(0.1, Math.hypot(spec.dx, spec.dz));
-          const standR = this.blueprint.radius + 1.8;
-          ctx.startWalk({
-            x: this.site.x + (spec.dx / dirLen) * standR,
-            y: this.site.y,
-            z: this.site.z + (spec.dz / dirLen) * standR,
-          });
-          ctx.tickWalk(snap, me, dtSec, 1.5);
+        const check = ctx.canPlaceAt(snap, me, tx, ty, tz, spec.item);
+        if (!check.ok && check.reason === 'out_of_range') {
+          const walkKey = `${tx},${ty},${tz}`;
+          if (this.buildWalkKey !== walkKey) {
+            this.buildWalkKey = walkKey;
+            this.blockWalkSec = 0;
+            const dirLen = Math.max(0.1, Math.hypot(spec.dx, spec.dz));
+            const standR = Math.max(1.2, Math.min(this.blueprint.radius + 1.4, dirLen + 1.5));
+            ctx.startWalk({
+              x: this.site.x + (spec.dx / dirLen) * standR,
+              y: this.site.y,
+              z: this.site.z + (spec.dz / dirLen) * standR,
+            });
+          }
+          this.blockWalkSec += dtSec;
+          if (this.blockWalkSec > 6) {
+            this.buildQueue.shift();
+            this.blockWalkSec = 0;
+            this.buildWalkKey = '';
+            continue;
+          }
+          ctx.tickWalk(snap, me, dtSec, 1.4);
           return ctx.calmCam(0, 0.34, 8.6);
         }
         ctx.sendStop(me);
-        ctx.faceToward(me, tx + 0.5, tz + 0.5, dtSec);
         if (ctx.cooldown <= 0) {
-          ctx.deps.sendCommand({
-            type: 'placeBlock',
-            x: tx,
-            y: ty,
-            z: tz,
-            item: spec.item,
+          const res = ctx.tryPlaceBlock(snap, me, tx, ty, tz, spec.item, {
             rotation: spec.rotation,
           });
-          this.placedBlocks.push({ x: tx, y: ty, z: tz, item: spec.item });
+          if (res === 'cleared') {
+            return ctx.calmCam(0.03, 0.3, 8.4);
+          }
+          if (res === 'sent' || res === 'placed') {
+            this.placedBlocks.push({ x: tx, y: ty, z: tz, item: spec.item });
+            this.buildQueue.shift();
+            this.blockWalkSec = 0;
+            this.buildWalkKey = '';
+            ctx.setCooldown(0.65);
+            return ctx.calmCam(0.03, 0.3, 8.4);
+          }
+          // Skip unplaceable block cleanly instead of stalling forever
           this.buildQueue.shift();
-          ctx.setCooldown(0.65);
+          this.blockWalkSec = 0;
+          this.buildWalkKey = '';
+          continue;
         }
         return ctx.calmCam(0.03, 0.3, 8.4);
       }
@@ -388,13 +412,29 @@ export class HouseStory implements DemoStory {
       }
       ctx.sendStop(me);
       if (this.phaseTime >= 3.2 || w === 'stuck') {
-        const r = this.blueprint.radius + 2.2;
-        this.tourWaypoints = [
-          { x: this.site.x + r, y: this.site.y, z: this.site.z + r },
-          { x: this.site.x + r, y: this.site.y, z: this.site.z - r },
-          { x: this.site.x - r, y: this.site.y, z: this.site.z - r },
-          { x: this.site.x - r, y: this.site.y, z: this.site.z + r },
-        ];
+        const { w: worldW, d: worldD } = ctx.worldBounds(snap);
+        const baseR = this.blueprint.radius + 5.0;
+        const radii = [baseR, Math.max(this.blueprint.radius + 2.5, baseR - 1.5), baseR + 1.5];
+        this.tourWaypoints = [];
+        for (let i = 0; i < 8; i++) {
+          const angle = (i * Math.PI) / 4;
+          let picked: { x: number; y: number; z: number } | null = null;
+          for (const r of radii) {
+            const tx = Math.max(3, Math.min(worldW - 4, Math.round(this.site.x + Math.cos(angle) * r)));
+            const tz = Math.max(3, Math.min(worldD - 4, Math.round(this.site.z + Math.sin(angle) * r)));
+            const sy = ctx.findSurfaceY(tx, tz);
+            if (ctx.isWalkable(tx, tz, sy)) {
+              picked = { x: tx + 0.5, y: sy, z: tz + 0.5 };
+              break;
+            }
+          }
+          if (!picked) {
+            const tx = Math.max(3, Math.min(worldW - 4, Math.round(this.site.x + Math.cos(angle) * baseR)));
+            const tz = Math.max(3, Math.min(worldD - 4, Math.round(this.site.z + Math.sin(angle) * baseR)));
+            picked = { x: tx + 0.5, y: ctx.findSurfaceY(tx, tz), z: tz + 0.5 };
+          }
+          this.tourWaypoints.push(picked);
+        }
         ctx.startWalk(this.tourWaypoints.shift()!);
         this.phase = 'tour_around';
         this.phaseTime = 0;
@@ -403,8 +443,8 @@ export class HouseStory implements DemoStory {
     }
 
     if (this.phase === 'tour_around') {
-      const w = ctx.tickWalk(snap, me, dtSec, 1.5);
-      if (w !== 'walking' || this.phaseTime > 12) {
+      const w = ctx.tickWalk(snap, me, dtSec, 1.8, { speedScale: 1.0 });
+      if (w !== 'walking' || this.phaseTime > 5.5) {
         const next = this.tourWaypoints.shift();
         if (next) {
           ctx.startWalk(next);
@@ -419,13 +459,14 @@ export class HouseStory implements DemoStory {
           this.phaseTime = 0;
         }
       }
-      return ctx.gazeCamera(
-        me,
-        Math.atan2(this.site.x + 0.5 - me.x, this.site.z + 0.5 - me.z),
-        0.22,
-        9.4,
-        dtSec
-      );
+      const yawToHouse = Math.atan2(this.site.x + 0.5 - me.x, this.site.z + 0.5 - me.z);
+      return {
+        demoCameraActive: true,
+        targetYaw: yawToHouse + Math.PI,
+        desiredPitch: 0.22,
+        desiredDist: 10.8,
+        focusPos: { x: this.site.x + 0.5, y: this.site.y + 1.5, z: this.site.z + 0.5 },
+      };
     }
 
     // admire finished house from elevated vantage (or temporary 2-block perch)

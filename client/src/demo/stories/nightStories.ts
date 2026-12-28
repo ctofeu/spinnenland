@@ -1,4 +1,4 @@
-import { DAY_PHASE_DAWN_START, MINE_RADIUS, PLACE_RADIUS } from '@shared/constants';
+import { DAY_PHASE_DAWN_START, MINE_RADIUS } from '@shared/constants';
 import type { IntVec3, PlayerState, WorldSnapshot } from '@shared/types';
 import type { DemoIdeaKind } from '../../thoughtBubbles';
 import { SpiderBefriendTask } from '../tasks';
@@ -18,6 +18,7 @@ export class NightSleepStory implements DemoStory {
   private phaseTime = 0;
   private bedSpot: IntVec3 | null = null;
   private isHouseBed = false;
+  private walkRetries = 0;
 
   isSpiderInvolved(): boolean {
     return false;
@@ -108,22 +109,29 @@ export class NightSleepStory implements DemoStory {
     }
 
     if (this.phase === 'place_bed') {
+      if (this.phaseTime > 9) return 'done';
       if (ctx.deps.getBlock(this.bedSpot.x, this.bedSpot.y, this.bedSpot.z) !== 'sleeping_bag') {
         if ((me.inventory.sleeping_bag ?? 0) < 1) return 'done';
-        const d = Math.hypot(this.bedSpot.x + 0.5 - me.x, this.bedSpot.z + 0.5 - me.z);
-        if (d > PLACE_RADIUS) {
-          ctx.startWalk({ x: this.bedSpot.x + 0.5, y: this.bedSpot.y, z: this.bedSpot.z + 0.5 });
-          this.phase = 'walk_spot';
-          return ctx.calmCam();
+        if (ctx.cooldown > 0) return ctx.calmCam(0, 0.28, 5.6);
+        const res = ctx.tryPlaceBlock(snap, me, this.bedSpot.x, this.bedSpot.y, this.bedSpot.z, 'sleeping_bag');
+        if (res === 'out_of_range') {
+          if (this.walkRetries < 2) {
+            this.walkRetries++;
+            ctx.startWalk({ x: this.bedSpot.x + 1.2, y: this.bedSpot.y, z: this.bedSpot.z + 0.5 });
+            this.phase = 'walk_spot';
+            this.phaseTime = 0;
+            return ctx.calmCam();
+          }
+          return 'done';
         }
-        ctx.deps.sendCommand({
-          type: 'placeBlock',
-          x: this.bedSpot.x,
-          y: this.bedSpot.y,
-          z: this.bedSpot.z,
-          item: 'sleeping_bag',
-        });
-        return ctx.calmCam(0, 0.28, 5.6);
+        if (res === 'failed') return 'done';
+        if (res === 'sent') {
+          ctx.setCooldown(0.4);
+          return ctx.calmCam(0, 0.28, 5.6);
+        }
+        if (res === 'cleared') {
+          return ctx.calmCam(0, 0.28, 5.6);
+        }
       }
       if (this.isHouseBed && ctx.memory.currentHouse) {
         ctx.memory.currentHouse.bedSpot = { ...this.bedSpot };

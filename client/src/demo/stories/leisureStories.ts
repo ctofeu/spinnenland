@@ -26,6 +26,7 @@ export class FountainStory implements DemoStory {
     | 'place'
     | 'enjoy' = 'dismantle_old';
   private phaseTime = 0;
+  private placeWalkStarted = false;
   private befriend: SpiderBefriendTask | null = null;
   private center: IntVec3 | null = null;
   private digQueue: IntVec3[] = [];
@@ -197,23 +198,39 @@ export class FountainStory implements DemoStory {
     }
 
     if (this.phase === 'place') {
-      const d = Math.hypot(c.x + 0.5 - me.x, c.z + 0.5 - me.z);
-      if (d > PLACE_RADIUS - 0.5) {
-        ctx.startWalk({ x: c.x + 0.5, y: c.y, z: c.z + 2.8 });
-        ctx.tickWalk(snap, me, dtSec, 1.6);
-        return ctx.calmCam();
-      }
+      if (this.phaseTime > 9) return 'done';
       // Place water source directly INSIDE the excavated basin (c.y - 1), NOT floating above it!
       const basinY = c.y - 1;
       if (ctx.deps.getBlock(c.x, basinY, c.z) !== 'water') {
         if ((me.inventory.water ?? 0) < 1) return 'done';
-        ctx.deps.sendCommand({ type: 'placeBlock', x: c.x, y: basinY, z: c.z, item: 'water' });
-        ctx.setCooldown(0.5);
-        return ctx.calmCam(0, 0.3, 7.6);
+        if (ctx.cooldown > 0) return ctx.calmCam(0, 0.3, 7.6);
+        const res = ctx.tryPlaceBlock(snap, me, c.x, basinY, c.z, 'water');
+        if (res === 'out_of_range') {
+          if (this.phaseTime > 8) return 'done';
+          if (!this.placeWalkStarted) {
+            ctx.startWalk({ x: c.x + 0.5, y: c.y, z: c.z + 2.0 });
+            this.placeWalkStarted = true;
+          }
+          const w = ctx.tickWalk(snap, me, dtSec, 1.4);
+          if (w !== 'walking') {
+            this.placeWalkStarted = false;
+          }
+          return ctx.calmCam();
+        }
+        this.placeWalkStarted = false;
+        if (res === 'failed') return 'done';
+        if (res === 'sent') {
+          ctx.setCooldown(0.45);
+          return ctx.calmCam(0, 0.3, 7.6);
+        }
+        if (res === 'cleared') {
+          return ctx.calmCam(0, 0.3, 7.6);
+        }
       }
       // Bump fountain strength to enjoy flowing stream & persist in memory until next fountain!
       ctx.deps.sendCommand({ type: 'interact', x: c.x, y: basinY, z: c.z, targetType: 'block' });
       ctx.memory.currentFountain = { center: { ...c }, dugBlocks: [...this.dugBlocks] };
+      this.placeWalkStarted = false;
       this.phase = 'enjoy';
       this.phaseTime = 0;
       return ctx.calmCam(0.06, 0.28, 7.8);
@@ -247,6 +264,7 @@ export class TrampolineStory implements DemoStory {
   private befriend: SpiderBefriendTask | null = null;
   private site: IntVec3 | null = null;
   private tricksDone = 0;
+  private walkRetries = 0;
 
   isSpiderInvolved(): boolean {
     return this.phase === 'ensure';
@@ -307,16 +325,29 @@ export class TrampolineStory implements DemoStory {
     }
 
     if (this.phase === 'place') {
+      if (this.phaseTime > 9) return 'done';
       if (ctx.deps.getBlock(s.x, s.y, s.z) !== 'web_trampoline') {
         if ((me.inventory.web_trampoline ?? 0) < 1) return 'done';
-        ctx.deps.sendCommand({
-          type: 'placeBlock',
-          x: s.x,
-          y: s.y,
-          z: s.z,
-          item: 'web_trampoline',
-        });
-        return ctx.calmCam(0, 0.3, 8.0);
+        if (ctx.cooldown > 0) return ctx.calmCam(0, 0.3, 8.0);
+        const res = ctx.tryPlaceBlock(snap, me, s.x, s.y, s.z, 'web_trampoline');
+        if (res === 'out_of_range') {
+          if (this.walkRetries < 2) {
+            this.walkRetries++;
+            ctx.startWalk({ x: s.x - 1.0, y: s.y, z: s.z + 0.5 });
+            this.phase = 'walk_site';
+            this.phaseTime = 0;
+            return ctx.calmCam();
+          }
+          return 'done';
+        }
+        if (res === 'failed') return 'done';
+        if (res === 'sent') {
+          ctx.setCooldown(0.4);
+          return ctx.calmCam(0, 0.3, 8.0);
+        }
+        if (res === 'cleared') {
+          return ctx.calmCam(0, 0.3, 8.0);
+        }
       }
       ctx.startWalk({ x: s.x + 1.0, y: s.y, z: s.z + 1.0 });
       this.phase = 'hop_on';

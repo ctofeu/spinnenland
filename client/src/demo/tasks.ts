@@ -46,6 +46,7 @@ export class SpiderBefriendTask {
   private success = false;
   private pickedFlowerSmelled = false;
   private watchingPositioned = false;
+  private lastWatchGoal: { x: number; z: number } | null = null;
 
   constructor(opts: SpiderBefriendOptions) {
     this.opts = opts;
@@ -321,16 +322,25 @@ export class SpiderBefriendTask {
         this.watchingPositioned = false;
       }
       if (!this.watchingPositioned && distSp > 6.5) {
-        const ux = (me.x - myPet.x) / distSp;
-        const uz = (me.z - myPet.z) / distSp;
-        ctx.startWalk({
-          x: myPet.x + ux * 5.2,
-          y: ctx.findSurfaceY(Math.floor(myPet.x + ux * 5.2), Math.floor(myPet.z + uz * 5.2)),
-          z: myPet.z + uz * 5.2,
-        });
+        if (
+          !this.lastWatchGoal ||
+          Math.hypot(myPet.x - this.lastWatchGoal.x, myPet.z - this.lastWatchGoal.z) > 2.5
+        ) {
+          const ux = (me.x - myPet.x) / distSp;
+          const uz = (me.z - myPet.z) / distSp;
+          const gx = myPet.x + ux * 5.2;
+          const gz = myPet.z + uz * 5.2;
+          this.lastWatchGoal = { x: myPet.x, z: myPet.z };
+          ctx.startWalk({
+            x: gx,
+            y: ctx.findSurfaceY(Math.floor(gx), Math.floor(gz)),
+            z: gz,
+          });
+        }
         const w = ctx.tickWalk(snap, me, dtSec, 1.5);
         if (w !== 'walking') {
           this.watchingPositioned = true;
+          this.lastWatchGoal = null;
           ctx.sendStop(me);
         }
       } else if (ctx.ensureDryLand(snap, me, dtSec)) {
@@ -338,6 +348,7 @@ export class SpiderBefriendTask {
       } else {
         if (!this.watchingPositioned) {
           this.watchingPositioned = true;
+          this.lastWatchGoal = null;
           ctx.sendStop(me);
         }
         ctx.faceToward(me, myPet.x, myPet.z, dtSec);

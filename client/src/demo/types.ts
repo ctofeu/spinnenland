@@ -1,4 +1,13 @@
-import type { BlockType, ClientCommand, IntVec3, ItemType, PlayerState, WorldSnapshot } from '@shared/types';
+import type {
+  BlockRotation,
+  BlockType,
+  ClientCommand,
+  IntVec3,
+  ItemType,
+  PlacementCheckResult,
+  PlayerState,
+  WorldSnapshot,
+} from '@shared/types';
 import type { HouseBlueprint } from '../demoHouseCatalog';
 import type { DemoIdeaKind } from '../thoughtBubbles';
 
@@ -118,8 +127,25 @@ export interface DemoContextLike {
     me: PlayerState,
     dtSec: number,
     arriveRadius?: number,
-    opts?: { allowTerrainSkills?: boolean }
+    opts?: { allowTerrainSkills?: boolean; speedScale?: number }
   ): 'walking' | 'arrived' | 'stuck';
+  canPlaceAt(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    x: number,
+    y: number,
+    z: number,
+    item: ItemType
+  ): PlacementCheckResult;
+  tryPlaceBlock(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    x: number,
+    y: number,
+    z: number,
+    item: ItemType,
+    opts?: { rotation?: BlockRotation; clearSoft?: boolean; maxAttempts?: number }
+  ): 'placed' | 'sent' | 'cleared' | 'out_of_range' | 'failed';
   flushObstacleRestores(me: PlayerState): boolean;
   getPendingRestoreCount(): number;
   findSurfaceY(ix: number, iz: number): number;

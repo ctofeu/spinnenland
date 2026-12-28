@@ -1,6 +1,5 @@
 import {
   MINE_RADIUS,
-  PLACE_RADIUS,
   SPIDER_WORK_SPECS,
   isFlowerBlock,
 } from '@shared/constants';
@@ -261,6 +260,7 @@ export class VaseCallStory implements DemoStory {
   private phase: 'find_spot' | 'walk_spot' | 'place' | 'admire' | 'mine_vase' = 'find_spot';
   private phaseTime = 0;
   private spot: IntVec3 | null = null;
+  private walkRetries = 0;
 
   isSpiderInvolved(): boolean {
     return true;
@@ -298,22 +298,29 @@ export class VaseCallStory implements DemoStory {
     }
 
     if (this.phase === 'place') {
+      if (this.phaseTime > 9) return 'done';
       if (ctx.deps.getBlock(this.spot.x, this.spot.y, this.spot.z) !== 'flower_vase') {
         if ((me.inventory.flower_vase ?? 0) < 1) return 'done';
-        const d = Math.hypot(this.spot.x + 0.5 - me.x, this.spot.z + 0.5 - me.z);
-        if (d > PLACE_RADIUS - 0.5) {
-          ctx.startWalk({ x: this.spot.x + 1.5, y: this.spot.y, z: this.spot.z + 0.5 });
-          this.phase = 'walk_spot';
-          return ctx.calmCam();
+        if (ctx.cooldown > 0) return ctx.calmCam(0, 0.28, 6.2);
+        const res = ctx.tryPlaceBlock(snap, me, this.spot.x, this.spot.y, this.spot.z, 'flower_vase');
+        if (res === 'out_of_range') {
+          if (this.walkRetries < 2) {
+            this.walkRetries++;
+            ctx.startWalk({ x: this.spot.x + 1.5, y: this.spot.y, z: this.spot.z + 0.5 });
+            this.phase = 'walk_spot';
+            this.phaseTime = 0;
+            return ctx.calmCam();
+          }
+          return 'done';
         }
-        ctx.deps.sendCommand({
-          type: 'placeBlock',
-          x: this.spot.x,
-          y: this.spot.y,
-          z: this.spot.z,
-          item: 'flower_vase',
-        });
-        return ctx.calmCam(0, 0.28, 6.2);
+        if (res === 'failed') return 'done';
+        if (res === 'sent') {
+          ctx.setCooldown(0.4);
+          return ctx.calmCam(0, 0.28, 6.2);
+        }
+        if (res === 'cleared') {
+          return ctx.calmCam(0, 0.28, 6.2);
+        }
       }
       // Call spiders around the flower vase!
       ctx.deps.sendCommand({

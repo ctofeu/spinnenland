@@ -2,11 +2,22 @@ import {
   CHUNK_SIZE,
   MINE_RADIUS,
   PLACE_RADIUS,
+  PLAYER_HEIGHT,
   WORLD_HEIGHT,
+  isFlowerBlock,
   isSolidBlock,
   isWaterBlock,
 } from '@shared/constants';
-import type { BlockType, IntVec3, ItemType, PlayerState, WorldSnapshot } from '@shared/types';
+import { evaluatePlacement } from '@shared/simulation';
+import type {
+  BlockRotation,
+  BlockType,
+  IntVec3,
+  ItemType,
+  PlacementCheckResult,
+  PlayerState,
+  WorldSnapshot,
+} from '@shared/types';
 import type { DemoIdeaKind } from '../thoughtBubbles';
 import type {
   DemoContextLike,
@@ -43,10 +54,13 @@ export class DemoContext implements DemoContextLike {
   private walkLastZ = 0;
   private walkSendCooldown = 0;
   private turnSendCooldown = 0;
+  private isTurning = false;
+  private activeTurnSign = 0;
   private terrainActionCooldown = 0;
   private ledgeEdgeSec = 0;
   private ledgeJumpCooldown = 0;
   private lockedGazeYaw: number | null = null;
+  private placeAttempts = new Map<string, number>();
   cooldown = 0;
 
   // Self-restoring obstacle queues (immediate undo so terrain stays pristine!)
@@ -114,6 +128,54 @@ export class DemoContext implements DemoContextLike {
     this.lockedGazeYaw = null;
   }
 
+  private stepSmoothTurn(me: PlayerState, wantYaw: number): void {
+    if (me.sleeping || me.ridingBalloonId || me.lure) {
+      // Never emit moveDir while sleeping/luring/riding: simulation treats any moveDir as canceling lure/sleep!
+      this.isTurning = false;
+      this.activeTurnSign = 0;
+      return;
+    }
+    if (this.walkTarget !== null || me.moveTarget !== null || me.moving) {
+      if (this.isTurning) {
+        this.isTurning = false;
+        this.activeTurnSign = 0;
+        if (!me.moveTarget && !me.moving) {
+          this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+        }
+      }
+      return;
+    }
+    let diff = wantYaw - me.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const sign = Math.sign(diff);
+
+    if (this.isTurning) {
+      if (Math.abs(diff) <= 0.09 || (this.activeTurnSign !== 0 && sign !== this.activeTurnSign)) {
+        this.deps.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+        this.isTurning = false;
+        this.activeTurnSign = 0;
+        this.turnSendCooldown = 0.25;
+      }
+      return;
+    }
+
+    if (Math.abs(diff) <= 0.24) return;
+    if (this.turnSendCooldown <= 0) {
+      const turnMag = Math.min(0.75, Math.max(0.2, Math.abs(diff) / 0.85));
+      this.deps.sendCommand({
+        type: 'moveDir',
+        dx: 0,
+        dz: 0,
+        forward: 0,
+        turn: sign * turnMag,
+      });
+      this.isTurning = true;
+      this.activeTurnSign = sign;
+      this.turnSendCooldown = 0.12;
+    }
+  }
+
   gazeCamera(
     me: PlayerState,
     targetYaw: number,
@@ -121,20 +183,7 @@ export class DemoContext implements DemoContextLike {
     desiredDist: number,
     dtSec: number
   ): DemoFrameResult {
-    // Gently turn character toward what they're admiring (throttled)
-    let diff = targetYaw - me.yaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(diff) > 0.14 && this.turnSendCooldown <= 0 && !me.sleeping && !me.ridingBalloonId && !me.lure) {
-      this.deps.sendCommand({
-        type: 'moveDir',
-        dx: 0,
-        dz: 0,
-        forward: 0,
-        turn: diff > 0 ? 1 : -1,
-      });
-      this.turnSendCooldown = 0.18;
-    }
+    this.stepSmoothTurn(me, targetYaw);
     const camYaw = this.lockedGazeYaw ?? targetYaw;
     void dtSec;
     return {
@@ -146,30 +195,19 @@ export class DemoContext implements DemoContextLike {
   }
 
   faceToward(me: PlayerState, tx: number, tz: number, _dtSec: number): void {
-    if (me.sleeping || me.ridingBalloonId || me.lure || this.turnSendCooldown > 0) return;
     const dx = tx - me.x;
     const dz = tz - me.z;
     if (Math.hypot(dx, dz) < 0.35) return;
-    const want = Math.atan2(dx, dz);
-    let diff = want - me.yaw;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(diff) > 0.28) {
-      this.deps.sendCommand({
-        type: 'moveDir',
-        dx: 0,
-        dz: 0,
-        forward: 0,
-        turn: diff > 0 ? 1 : -1,
-      });
-      this.turnSendCooldown = 0.24;
-    }
+    this.stepSmoothTurn(me, Math.atan2(dx, dz));
   }
 
   sendStop(me: PlayerState): void {
     this.walkTarget = null;
     this.walkStuckSec = 0;
-    if (me.moving || me.moveTarget) {
+    const wasTurning = this.isTurning;
+    this.isTurning = false;
+    this.activeTurnSign = 0;
+    if (me.moving || me.moveTarget || wasTurning) {
       this.deps.sendCommand({ type: 'stopMove' });
     }
   }
@@ -200,6 +238,115 @@ export class DemoContext implements DemoContextLike {
     this.trappedDugBlocks.length = 0;
     this.perchBlocks.length = 0;
     this.perchStepOffStarted = false;
+    this.isTurning = false;
+    this.activeTurnSign = 0;
+    this.placeAttempts.clear();
+  }
+
+  canPlaceAt(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    x: number,
+    y: number,
+    z: number,
+    item: ItemType
+  ): PlacementCheckResult {
+    const { w, d } = this.worldBounds(snap);
+    const inBounds = (bx: number, by: number, bz: number) =>
+      bx >= 0 && bx < w && bz >= 0 && bz < d && by >= 0 && by < WORLD_HEIGHT;
+    const waterSourceCount = snap.fountainStrengths ? Object.keys(snap.fountainStrengths).length : 0;
+    return evaluatePlacement(
+      me,
+      x,
+      y,
+      z,
+      item,
+      (bx, by, bz) => this.deps.getBlock(bx, by, bz),
+      inBounds,
+      waterSourceCount
+    );
+  }
+
+  tryPlaceBlock(
+    snap: WorldSnapshot,
+    me: PlayerState,
+    x: number,
+    y: number,
+    z: number,
+    item: ItemType,
+    opts?: { rotation?: BlockRotation; clearSoft?: boolean; maxAttempts?: number }
+  ): 'placed' | 'sent' | 'cleared' | 'out_of_range' | 'failed' {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const iz = Math.floor(z);
+    const key = `${ix},${iy},${iz},${item}`;
+    const maxAttempts = opts?.maxAttempts ?? 4;
+
+    if (this.deps.getBlock(ix, iy, iz) === item) {
+      this.placeAttempts.delete(key);
+      return 'placed';
+    }
+
+    const check = this.canPlaceAt(snap, me, ix, iy, iz, item);
+    if (!check.ok) {
+      if (check.reason === 'out_of_range') {
+        return 'out_of_range';
+      }
+      if (check.reason === 'occupied' && opts?.clearSoft !== false) {
+        const requiredCells: IntVec3[] =
+          item === 'web_trampoline'
+            ? [
+                { x: ix, y: iy, z: iz },
+                { x: ix + 1, y: iy, z: iz },
+                { x: ix + 1, y: iy, z: iz + 1 },
+                { x: ix, y: iy, z: iz + 1 },
+              ]
+            : item === 'wood_door'
+              ? [
+                  { x: ix, y: iy, z: iz },
+                  { x: ix, y: iy + 1, z: iz },
+                ]
+              : [{ x: ix, y: iy, z: iz }];
+
+        for (const cell of requiredCells) {
+          const b = this.deps.getBlock(cell.x, cell.y, cell.z);
+          if (isFlowerBlock(b) || b === 'leaves' || b === 'sapling' || b === 'glow_mushroom') {
+            const dist3d = Math.hypot(
+              cell.x + 0.5 - me.x,
+              cell.y + 0.5 - (me.y + PLAYER_HEIGHT * 0.5),
+              cell.z + 0.5 - me.z
+            );
+            if (dist3d <= MINE_RADIUS) {
+              const attempts = (this.placeAttempts.get(key) ?? 0) + 1;
+              if (attempts > maxAttempts) {
+                return 'failed';
+              }
+              this.placeAttempts.set(key, attempts);
+              this.deps.sendCommand({ type: 'mineBlock', x: cell.x, y: cell.y, z: cell.z });
+              this.setCooldown(0.3);
+              return 'cleared';
+            }
+            return 'out_of_range';
+          }
+        }
+      }
+      return 'failed';
+    }
+
+    const attempts = (this.placeAttempts.get(key) ?? 0) + 1;
+    if (attempts > maxAttempts) {
+      return 'failed';
+    }
+    this.placeAttempts.set(key, attempts);
+    this.deps.sendCommand({
+      type: 'placeBlock',
+      x: ix,
+      y: iy,
+      z: iz,
+      item,
+      rotation: opts?.rotation,
+    });
+    return 'sent';
   }
 
   getPendingRestoreCount(): number {
@@ -398,7 +545,17 @@ export class DemoContext implements DemoContextLike {
     const py = Math.floor(me.y);
     const pz = Math.floor(me.z);
     if (py + 2 >= WORLD_HEIGHT) return false;
-    if (isSolidBlock(this.deps.getBlock(px, py + 2, pz))) return false;
+    if (
+      isSolidBlock(this.deps.getBlock(px, py + 1, pz)) ||
+      isSolidBlock(this.deps.getBlock(px, py + 2, pz))
+    ) {
+      return false;
+    }
+    const snap = this.deps.getSnapshot();
+    if (snap) {
+      const check = this.canPlaceAt(snap, me, px, py, pz, item);
+      if (!check.ok || !check.pillarLift) return false;
+    }
     this.deps.sendCommand({ type: 'placeBlock', x: px, y: py, z: pz, item });
     this.perchBlocks.push({ x: px, y: py, z: pz });
     this.setCooldown(0.32);
@@ -794,6 +951,7 @@ export class DemoContext implements DemoContextLike {
         const sy = this.findSurfaceY(tx, tz);
         if (sy < 3 || sy > WORLD_HEIGHT - 6) continue;
         let flat = true;
+        let flowerCount = 0;
         for (let dx = -radius; dx <= radius && flat; dx++) {
           for (let dz = -radius; dz <= radius && flat; dz++) {
             const gx = tx + dx;
@@ -808,17 +966,17 @@ export class DemoContext implements DemoContextLike {
               break;
             }
             const ab = this.deps.getBlock(gx, sy, gz);
-            if (
-              isWaterBlock(ab) ||
-              (isSolidBlock(ab) && ab !== 'flower_red' && ab !== 'flower_yellow' && ab !== 'flower_blue' && ab !== 'flower_purple')
-            ) {
-              flat = false;
-              break;
+            if (ab === 'air') continue;
+            if (isFlowerBlock(ab)) {
+              flowerCount++;
+              continue;
             }
+            flat = false;
+            break;
           }
         }
         if (!flat) continue;
-        const score = Math.hypot(tx - me.x, tz - me.z);
+        const score = Math.hypot(tx - me.x, tz - me.z) + flowerCount * 3;
         if (score < bestScore) {
           bestScore = score;
           best = { x: tx, y: sy, z: tz };
@@ -948,7 +1106,17 @@ export class DemoContext implements DemoContextLike {
     const py = Math.floor(me.y);
     const pz = Math.floor(me.z);
     if (py + 2 >= WORLD_HEIGHT) return false;
-    if (isSolidBlock(this.deps.getBlock(px, py + 2, pz))) return false;
+    if (
+      isSolidBlock(this.deps.getBlock(px, py + 1, pz)) ||
+      isSolidBlock(this.deps.getBlock(px, py + 2, pz))
+    ) {
+      return false;
+    }
+    const snap = this.deps.getSnapshot();
+    if (snap) {
+      const check = this.canPlaceAt(snap, me, px, py, pz, item);
+      if (!check.ok || !check.pillarLift) return false;
+    }
 
     this.deps.sendCommand({
       type: 'placeBlock',
@@ -1041,7 +1209,7 @@ export class DemoContext implements DemoContextLike {
     me: PlayerState,
     dtSec: number,
     arriveRadius = 1.0,
-    opts?: { allowTerrainSkills?: boolean }
+    opts?: { allowTerrainSkills?: boolean; speedScale?: number }
   ): 'walking' | 'arrived' | 'stuck' {
     // Always flush safe pillar-up/dig-down restores promptly as we move!
     this.flushObstacleRestores(me);
@@ -1121,7 +1289,7 @@ export class DemoContext implements DemoContextLike {
         x: this.walkTarget.x,
         y: this.walkTarget.y,
         z: this.walkTarget.z,
-        speedScale: 0.72,
+        speedScale: opts?.speedScale ?? 0.72,
       });
       this.walkSendCooldown = 0.65;
     }

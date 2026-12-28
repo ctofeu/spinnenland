@@ -180,12 +180,20 @@ export class TunnelStory implements DemoStory {
       if (ctx.cooldown > 0) return ctx.calmCam(0, 0.42, 6.2);
       const curY = Math.floor(me.y);
       if (curY <= 1) {
-        // Ensure every shaft cell from y=1..surfaceY-1 has a climbable ladder!
-        for (let y = 1; y < sh.surfaceY; y++) {
-          if (ctx.deps.getBlock(sh.x, y, sh.z) === 'air' && (me.inventory.ladder ?? 0) >= 1) {
-            ctx.deps.sendCommand({ type: 'placeBlock', x: sh.x, y, z: sh.z, item: 'ladder' });
-            ctx.setCooldown(0.22);
-            return ctx.calmCam(0, 0.38, 6.0);
+        // Ensure reachable shaft cells from y=1..surfaceY-1 have a climbable ladder (skip out-of-range upper rungs!)
+        if (this.phaseTime <= 20) {
+          for (let y = 1; y < sh.surfaceY; y++) {
+            if (
+              ctx.deps.getBlock(sh.x, y, sh.z) === 'air' &&
+              (me.inventory.ladder ?? 0) >= 1 &&
+              ctx.canPlaceAt(snap, me, sh.x, y, sh.z, 'ladder').ok
+            ) {
+              const res = ctx.tryPlaceBlock(snap, me, sh.x, y, sh.z, 'ladder');
+              if (res === 'sent' || res === 'cleared') {
+                ctx.setCooldown(0.22);
+                return ctx.calmCam(0, 0.38, 6.0);
+              }
+            }
           }
         }
         this.beginNextBranch(ctx, w, d);
@@ -281,16 +289,28 @@ export class TunnelStory implements DemoStory {
         return ctx.calmCam(0, 0.32, 6.0);
       }
       const fillItem: ItemType = (me.inventory.stone ?? 0) >= 1 ? 'stone' : 'dirt';
+      if (this.phaseTime > 12) {
+        this.refillIdx--;
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.32, 6.0);
+      }
       if ((me.inventory[fillItem] ?? 0) >= 1) {
         for (const ry of [2, 1]) {
           if (ctx.deps.getBlock(cell.x, ry, cell.z) === 'air') {
-            ctx.deps.sendCommand({ type: 'placeBlock', x: cell.x, y: ry, z: cell.z, item: fillItem });
-            ctx.setCooldown(0.24);
-            return ctx.calmCam(0, 0.32, 6.0);
+            const res = ctx.tryPlaceBlock(snap, me, cell.x, ry, cell.z, fillItem);
+            if (res === 'sent' || res === 'cleared') {
+              ctx.setCooldown(0.24);
+              return ctx.calmCam(0, 0.32, 6.0);
+            }
+            if (res === 'out_of_range') {
+              ctx.deps.sendCommand({ type: 'moveTo', x: prevCell.x + 0.5, y: 1, z: prevCell.z + 0.5 });
+              return ctx.calmCam(0, 0.32, 6.0);
+            }
           }
         }
       }
       this.refillIdx--;
+      this.phaseTime = 0;
       return ctx.calmCam(0, 0.32, 6.0);
     }
 
@@ -365,10 +385,25 @@ export class TunnelStory implements DemoStory {
       return ctx.calmCam(0, 0.32, 6.0);
     }
 
-    // climb_out: move straight up the ladder column to surfaceY without resetting moveTarget!
+    // climb_out: move straight up the ladder column to surfaceY, placing any missing reachable rungs!
     if (me.y >= sh.surfaceY - 0.3) {
       ctx.sendStop(me);
       return 'done';
+    }
+    const climbY = Math.floor(me.y);
+    if (
+      ctx.cooldown <= 0 &&
+      climbY >= 1 &&
+      climbY < sh.surfaceY &&
+      ctx.deps.getBlock(sh.x, climbY, sh.z) === 'air' &&
+      (me.inventory.ladder ?? 0) >= 1 &&
+      ctx.canPlaceAt(snap, me, sh.x, climbY, sh.z, 'ladder').ok
+    ) {
+      const res = ctx.tryPlaceBlock(snap, me, sh.x, climbY, sh.z, 'ladder');
+      if (res === 'sent' || res === 'cleared') {
+        ctx.setCooldown(0.22);
+        return ctx.calmCam(0, 0.15, 6.4);
+      }
     }
     if (ctx.cooldown <= 0 && (!me.moveTarget || me.moveTarget.y < sh.surfaceY - 0.5)) {
       ctx.deps.sendCommand({

@@ -897,4 +897,200 @@ describe('Client resilience & HUD asset guards', () => {
     expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('air');
     expect(sim.getBlock(sx + 1, sy + 1, sz + 1)).toBe('air');
   });
+
+  it('prevents Demo placement loops via evaluatePlacement, soft-clearing, and retry/range guards', () => {
+    const sim = new WorldSimulation(831, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Build flat clean meadow around spawn
+    for (let dx = -6; dx <= 6; dx++) {
+      for (let dz = -6; dz <= 6; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 4; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    // 1. Trampoline soft-clears a flower on (x+1, z+1) and then places cleanly!
+    p.inventory.web_trampoline = 1;
+    sim.setBlock(sx + 2, sy, sz + 1, 'flower_red');
+    expect(ctx.tryPlaceBlock(snap, p, sx + 1, sy, sz, 'web_trampoline')).toBe('cleared');
+    sim.tick(100);
+    expect(sim.getBlock(sx + 2, sy, sz + 1)).toBe('air');
+    snap = sim.getSnapshot(false, []);
+    expect(ctx.tryPlaceBlock(snap, p, sx + 1, sy, sz, 'web_trampoline')).toBe('sent');
+    sim.tick(100);
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('web_trampoline');
+
+    // 2. Trampoline exits cleanly if hard-blocked instead of looping forever
+    ctx.setCooldown(0);
+    const tramp = new TrampolineStory();
+    const tAny = tramp as any;
+    tAny.phase = 'place';
+    tAny.site = { x: sx - 2, y: sy, z: sz };
+    sim.setBlock(sx - 1, sy, sz + 1, 'stone');
+    p.inventory.web_trampoline = 1;
+    snap = sim.getSnapshot(false, []);
+    expect(tramp.step(ctx, snap, p, 0.1)).toBe('done');
+
+    // 3. Fountain exits cleanly when MAX_WATER_SOURCES is reached
+    const fountain = new FountainStory();
+    const fAny = fountain as any;
+    fAny.phase = 'place';
+    fAny.center = { x: sx, y: sy, z: sz + 2 };
+    p.inventory.water = 1;
+    const fakeSources: Record<string, 1 | 2 | 3> = {};
+    for (let i = 0; i < 8; i++) fakeSources[`${i},5,0`] = 1;
+    const maxWaterSnap = { ...snap, fountainStrengths: fakeSources };
+    expect(fountain.step(ctx, maxWaterSnap, p, 0.1)).toBe('done');
+
+    // 4. Deep TunnelStory shaft (surfaceY >= 8) does not loop forever on out-of-range upper ladder rungs
+    const tunnel = new TunnelStory();
+    const tuAny = tunnel as any;
+    ctx.memory.tunnelShaft = { x: sx + 3, z: sz + 3, surfaceY: 9 };
+    tuAny.phase = 'dig_shaft';
+    p.x = sx + 3.5;
+    p.y = 1;
+    p.z = sz + 3.5;
+    p.inventory.ladder = 10;
+    for (let y = 1; y < 9; y++) sim.setBlock(sx + 3, y, sz + 3, 'air');
+    let tunnelAdvanced = false;
+    for (let i = 0; i < 15; i++) {
+      snap = sim.getSnapshot(false, []);
+      ctx.tickCooldown(0.3);
+      tunnel.step(ctx, snap, p, 0.1);
+      sim.tick(100);
+      if (tuAny.phase !== 'dig_shaft') {
+        tunnelAdvanced = true;
+        break;
+      }
+    }
+    expect(tunnelAdvanced).toBe(true);
+  });
+
+  it('turns calmly to gaze target, sends turn:0 upon alignment, and stops fidgeting', () => {
+    const sim = new WorldSimulation(832, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    p.yaw = 0;
+    let snap = sim.getSnapshot(false, []);
+    const sentCmds: any[] = [];
+    const demo = new DemoController({
+      sendCommand: (cmd) => {
+        sentCmds.push(cmd);
+        sim.enqueueCommand(p.id, cmd);
+      },
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    const targetYaw = Math.PI * 0.5;
+    for (let i = 0; i < 40; i++) {
+      ctx.tickCooldown(0.05);
+      ctx.gazeCamera(p, targetYaw, 0.15, 7.0, 0.05);
+      sim.tick(50);
+    }
+
+    const turnCmds = sentCmds.filter((c) => c.type === 'moveDir');
+    expect(turnCmds.length).toBeGreaterThanOrEqual(2);
+    expect(turnCmds[turnCmds.length - 1].turn).toBe(0);
+
+    // Once aligned, 60 calm frames must emit ZERO extra moveDir commands!
+    const countAfterAlign = turnCmds.length;
+    for (let i = 0; i < 60; i++) {
+      ctx.tickCooldown(0.05);
+      ctx.gazeCamera(p, targetYaw, 0.15, 7.0, 0.05);
+      sim.tick(50);
+    }
+    const afterCmds = sentCmds.filter((c) => c.type === 'moveDir');
+    expect(afterCmds.length).toBe(countAfterAlign);
+  });
+
+  it('gives HouseStory a generous brisk 8-waypoint circular tour without turn fidgeting', () => {
+    const sim = new WorldSimulation(833, { sizeChunks: 5, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    for (let dx = -12; dx <= 12; dx++) {
+      for (let dz = -12; dz <= 12; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 5; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const sentCmds: any[] = [];
+    const demo = new DemoController({
+      sendCommand: (cmd) => {
+        sentCmds.push(cmd);
+        sim.enqueueCommand(p.id, cmd);
+      },
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    const house = new HouseStory();
+    const hAny = house as any;
+    hAny.blueprint = {
+      id: 'test_cottage',
+      radius: 2,
+      blocks: [],
+      admireOffset: { dx: 6, dz: 6 },
+    };
+    hAny.site = { x: sx, y: sy, z: sz };
+    hAny.phase = 'tour_inside';
+    hAny.phaseTime = 3.5;
+
+    house.step(ctx, snap, p, 0.1);
+    expect(hAny.phase).toBe('tour_around');
+    // 1 shifted out + 7 remaining = 8 waypoints total at generous radius!
+    expect(hAny.tourWaypoints.length).toBe(7);
+    for (const wp of hAny.tourWaypoints) {
+      expect(Math.hypot(wp.x - sx, wp.z - sz)).toBeGreaterThanOrEqual(5.5);
+    }
+
+    sentCmds.length = 0;
+    const camFrame = house.step(ctx, snap, p, 0.1);
+    expect(camFrame).not.toBe('done');
+    const moveToCmd = sentCmds.find((c) => c.type === 'moveTo');
+    expect(moveToCmd?.speedScale).toBe(1.0);
+    // Pure camera orbit must NOT emit moveDir turn commands during walk!
+    expect(sentCmds.some((c) => c.type === 'moveDir')).toBe(false);
+  });
 });
