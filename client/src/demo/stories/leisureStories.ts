@@ -1,5 +1,5 @@
-import { MINE_RADIUS, PLACE_RADIUS } from '@shared/constants';
-import type { AirTrick, IntVec3, PlayerState, WorldSnapshot } from '@shared/types';
+import { MINE_RADIUS, PLACE_RADIUS, WORLD_HEIGHT } from '@shared/constants';
+import type { IntVec3, PlayerState, WorldSnapshot } from '@shared/types';
 import type { DemoIdeaKind } from '../../thoughtBubbles';
 import { SpiderBefriendTask } from '../tasks';
 import type { DemoContextLike, DemoFrameResult, DemoStory } from '../types';
@@ -19,6 +19,7 @@ export class FountainStory implements DemoStory {
     | 'dismantle_old'
     | 'drain_old'
     | 'refill_old'
+    | 'relocate_walk'
     | 'ensure'
     | 'pick_site'
     | 'walk_site'
@@ -29,6 +30,7 @@ export class FountainStory implements DemoStory {
   private placeWalkStarted = false;
   private befriend: SpiderBefriendTask | null = null;
   private center: IntVec3 | null = null;
+  private oldCenter: IntVec3 | null = null;
   private digQueue: IntVec3[] = [];
   private dugBlocks: IntVec3[] = [];
   private refillQueue: IntVec3[] = [];
@@ -56,6 +58,7 @@ export class FountainStory implements DemoStory {
         this.phase = 'ensure';
         this.phaseTime = 0;
       } else {
+        this.oldCenter = { ...old.center };
         const sx = old.center.x;
         const sy = old.center.y - 1;
         const sz = old.center.z;
@@ -112,8 +115,24 @@ export class FountainStory implements DemoStory {
       }
       ctx.memory.currentFountain = null;
       this.center = null;
-      this.phase = 'ensure';
+      if (this.oldCenter) {
+        ctx.startWalk(ctx.findScenicWaypoint(snap, me, 14, 22));
+        this.phase = 'relocate_walk';
+      } else {
+        this.phase = 'ensure';
+      }
       this.phaseTime = 0;
+      return ctx.calmCam();
+    }
+
+    if (this.phase === 'relocate_walk') {
+      const w = ctx.tickWalk(snap, me, dtSec, 2.2);
+      if (w !== 'walking' || this.phaseTime > 14) {
+        ctx.sendStop(me);
+        this.phase = 'ensure';
+        this.phaseTime = 0;
+      }
+      return ctx.calmCam(0, 0.34, 8.2);
     }
 
     if (this.phase === 'ensure') {
@@ -136,10 +155,18 @@ export class FountainStory implements DemoStory {
     }
 
     if (this.phase === 'pick_site') {
-      const exclude = ctx.memory.currentHouse
-        ? { x: ctx.memory.currentHouse.site.x, z: ctx.memory.currentHouse.site.z, dist: 9 }
-        : null;
-      const site = ctx.findFlatMeadow(snap, me, 4, exclude);
+      const excludeOld = this.oldCenter
+        ? { x: this.oldCenter.x, z: this.oldCenter.z, dist: 14 }
+        : ctx.memory.currentHouse
+          ? { x: ctx.memory.currentHouse.site.x, z: ctx.memory.currentHouse.site.z, dist: 9 }
+          : null;
+      let site = ctx.findFlatMeadow(snap, me, 4, excludeOld);
+      if (!site && excludeOld) {
+        const fallbackExclude = ctx.memory.currentHouse
+          ? { x: ctx.memory.currentHouse.site.x, z: ctx.memory.currentHouse.site.z, dist: 9 }
+          : null;
+        site = ctx.findFlatMeadow(snap, me, 4, fallbackExclude);
+      }
       if (!site) return 'done';
       this.center = site;
       this.digQueue = [];
@@ -264,6 +291,7 @@ export class TrampolineStory implements DemoStory {
   private befriend: SpiderBefriendTask | null = null;
   private site: IntVec3 | null = null;
   private tricksDone = 0;
+  private hopRetries = 0;
   private walkRetries = 0;
 
   isSpiderInvolved(): boolean {
@@ -373,20 +401,35 @@ export class TrampolineStory implements DemoStory {
     }
 
     if (this.phase === 'bounce') {
-      const tricks: AirTrick[] = ['frontflip', 'spin', 'star'];
-      // Trigger ONE trick per ascending bounce while staying centered (no moveTo steering off the net!)
+      if (me.onGround && !me.onTrampolineJump && this.tricksDone < 3) {
+        if (this.hopRetries < 2) {
+          this.hopRetries++;
+          ctx.startWalk({ x: s.x + 1.0, y: s.y, z: s.z + 1.0 });
+          this.phase = 'hop_on';
+          this.phaseTime = 0;
+          return ctx.calmCam(0, 0.24, 9.5);
+        }
+      }
+      // 3 calm bounces including 2-trick air combos!
       if (this.tricksDone < 3 && me.onTrampolineJump && me.vy > 1.0 && ctx.cooldown <= 0) {
-        const trick = tricks[this.tricksDone % tricks.length];
-        ctx.deps.sendCommand({ type: 'performAirTrick', trick });
+        if (this.tricksDone === 0) {
+          ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'frontflip' });
+        } else if (this.tricksDone === 1) {
+          ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'spin' });
+          ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'star' });
+        } else {
+          ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'frontflip' });
+          ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'spin' });
+        }
         this.tricksDone++;
-        ctx.setCooldown(1.2);
+        ctx.setCooldown(1.25);
       }
       if ((this.tricksDone >= 3 && me.vy > 0.4) || this.phaseTime > 12) {
         ctx.deps.sendCommand({ type: 'performAirTrick', trick: 'exit', dirX: -1, dirZ: 0 });
         this.phase = 'exit';
         this.phaseTime = 0;
       }
-      return ctx.calmCam(0.06, 0.14, 11.2);
+      return ctx.calmCam(0, 0.16, 11.2);
     }
 
     if (this.phase === 'exit') {
@@ -411,12 +454,90 @@ export class TrampolineStory implements DemoStory {
   }
 }
 
+export interface CloudSculptureBlueprint {
+  id: 'arch' | 'heart' | 'tower' | 'spider' | 'crown';
+  offsets: IntVec3[];
+}
+
+export const CLOUD_SCULPTURES: readonly CloudSculptureBlueprint[] = [
+  {
+    id: 'arch',
+    offsets: [
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0, y: 2, z: 0 },
+      { x: 1, y: 2, z: 0 },
+      { x: 2, y: 2, z: 0 },
+      { x: 2, y: 1, z: 0 },
+      { x: 2, y: 0, z: 0 },
+    ],
+  },
+  {
+    id: 'heart',
+    offsets: [
+      { x: 2, y: 0, z: 0 },
+      { x: 1, y: 1, z: 0 },
+      { x: 2, y: 1, z: 0 },
+      { x: 3, y: 1, z: 0 },
+      { x: 0, y: 2, z: 0 },
+      { x: 1, y: 2, z: 0 },
+      { x: 2, y: 2, z: 0 },
+      { x: 3, y: 2, z: 0 },
+      { x: 4, y: 2, z: 0 },
+      { x: 1, y: 3, z: 0 },
+      { x: 3, y: 3, z: 0 },
+    ],
+  },
+  {
+    id: 'tower',
+    offsets: [
+      { x: 0, y: 0, z: 0 },
+      { x: 2, y: 0, z: 0 },
+      { x: 0, y: 1, z: 0 },
+      { x: 1, y: 1, z: 0 },
+      { x: 2, y: 1, z: 0 },
+      { x: 0, y: 2, z: 0 },
+      { x: 2, y: 2, z: 0 },
+      { x: 1, y: 2, z: 0 },
+      { x: 1, y: 3, z: 0 },
+    ],
+  },
+  {
+    id: 'spider',
+    offsets: [
+      { x: 0, y: 0, z: 0 },
+      { x: 2, y: 0, z: 0 },
+      { x: 0, y: 0, z: 2 },
+      { x: 2, y: 0, z: 2 },
+      { x: 1, y: 1, z: 1 },
+      { x: 0, y: 1, z: 1 },
+      { x: 2, y: 1, z: 1 },
+      { x: 1, y: 1, z: 0 },
+      { x: 1, y: 1, z: 2 },
+    ],
+  },
+  {
+    id: 'crown',
+    offsets: [
+      { x: 0, y: 0, z: 0 },
+      { x: 1, y: 0, z: 0 },
+      { x: 2, y: 0, z: 0 },
+      { x: 3, y: 0, z: 0 },
+      { x: 4, y: 0, z: 0 },
+      { x: 0, y: 1, z: 0 },
+      { x: 2, y: 1, z: 0 },
+      { x: 4, y: 1, z: 0 },
+    ],
+  },
+];
+
 /**
- * Balloon flight & drifting pure-cloud sculpture story with full self-cleanup:
- * 1. Ensures silk_balloon (and silk_fan if a fan spider is available).
- * 2. Places balloon, flies up to clouds (y >= 12.5) with throttled move3d.
- * 3. Mines a few cloud blocks, builds a small PURE-CLOUD sculpture (no non-cloud blocks touching!).
- * 4. Flies down, dismounts, collects balloon back into inventory, watches sculpture drift away!
+ * Expanded balloon flight & drifting pure-cloud sculpture story with full self-cleanup:
+ * 1. Ensures silk_balloon & silk_fan.
+ * 2. Ascends & flies a wide scenic panoramic loop over the world / buildings.
+ * 3. If walkable clouds exist, seeks a cloud island within 48 blocks, flies in 3D, lands ON it.
+ * 4. Mines outer cloud voxels & builds a sculpture from the 5-piece CLOUD_SCULPTURES catalog while standing on the cloud.
+ * 5. Remounts balloon, flies away so the pure-cloud sculpture drifts free, lands, collects balloon, and watches it drift!
  */
 export class BalloonCloudStory implements DemoStory {
   readonly id = 'balloon_clouds' as const;
@@ -427,9 +548,12 @@ export class BalloonCloudStory implements DemoStory {
     | 'ensure_fan'
     | 'place_balloon'
     | 'mount'
-    | 'ascend'
+    | 'scenic_flight'
+    | 'seek_cloud'
+    | 'land_on_cloud'
     | 'mine_clouds'
     | 'build_sculpture'
+    | 'remount_depart'
     | 'descend'
     | 'collect'
     | 'watch_drift' = 'ensure_balloon';
@@ -437,15 +561,13 @@ export class BalloonCloudStory implements DemoStory {
   private befriend: SpiderBefriendTask | null = null;
   private balloonId: string | null = null;
   private move3dCooldown = 0;
+  private scenicWaypoints: { x: number; y: number; z: number }[] = [];
+  private cloudTarget: IntVec3 | null = null;
   private sculptureBase: IntVec3 | null = null;
-  private sculptureOffsets: IntVec3[] = [
-    { x: 0, y: 0, z: 0 },
-    { x: 1, y: 0, z: 0 },
-    { x: -1, y: 0, z: 0 },
-    { x: 0, y: 1, z: 0 },
-    { x: 0, y: 2, z: 0 },
-  ];
+  private sculptureOffsets: IntVec3[] = [];
+  private sculptureIdx = 0;
   private placedCount = 0;
+  private departTarget: { x: number; y: number; z: number } | null = null;
 
   isSpiderInvolved(): boolean {
     return this.phase === 'ensure_balloon' || this.phase === 'ensure_fan';
@@ -453,6 +575,64 @@ export class BalloonCloudStory implements DemoStory {
 
   allowsSkyInterrupt(): boolean {
     return this.phase === 'watch_drift' || this.phase === 'place_balloon';
+  }
+
+  private findCloudIsland(
+    ctx: DemoContextLike,
+    snap: WorldSnapshot,
+    me: PlayerState,
+    maxR = 48
+  ): IntVec3 | null {
+    const { w, d } = ctx.worldBounds(snap);
+    const cx = Math.floor(me.x);
+    const cz = Math.floor(me.z);
+    const minX = Math.max(2, cx - maxR);
+    const maxX = Math.min(w - 3, cx + maxR);
+    const minZ = Math.max(2, cz - maxR);
+    const maxZ = Math.min(d - 3, cz + maxR);
+    let best: IntVec3 | null = null;
+    let bestD2 = maxR * maxR + 1;
+    for (let x = minX; x <= maxX; x++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        const d2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+        if (d2 >= bestD2) continue;
+        for (let y = WORLD_HEIGHT - 3; y >= 13; y--) {
+          if (
+            ctx.deps.getBlock(x, y, z) === 'cloud' &&
+            ctx.deps.getBlock(x, y + 1, z) === 'air' &&
+            ctx.deps.getBlock(x, y + 2, z) === 'air'
+          ) {
+            bestD2 = d2;
+            best = { x, y, z };
+            break;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
+  private flyToward3d(
+    ctx: DemoContextLike,
+    me: PlayerState,
+    tx: number,
+    ty: number,
+    tz: number
+  ): number {
+    const dx = tx - me.x;
+    const dy = ty - me.y;
+    const dz = tz - me.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > 0.1 && this.move3dCooldown <= 0) {
+      ctx.deps.sendCommand({
+        type: 'move3d',
+        dx: dx / dist,
+        dy: dy / dist,
+        dz: dz / dist,
+      });
+      this.move3dCooldown = 0.14;
+    }
+    return dist;
   }
 
   step(ctx: DemoContextLike, snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult | 'done' {
@@ -506,13 +686,16 @@ export class BalloonCloudStory implements DemoStory {
         return ctx.calmCam();
       }
       if ((me.inventory.silk_balloon ?? 0) < 1) return 'done';
-      ctx.deps.sendCommand({
-        type: 'placeBalloon',
-        x: me.x + 1.2,
-        y: Math.max(1, Math.floor(me.y)),
-        z: me.z,
-        kind: 'silk',
-      });
+      if (ctx.cooldown <= 0) {
+        ctx.deps.sendCommand({
+          type: 'placeBalloon',
+          x: me.x + 1.2,
+          y: Math.max(1, Math.floor(me.y)),
+          z: me.z,
+          kind: 'silk',
+        });
+        ctx.setCooldown(0.45);
+      }
       return ctx.calmCam(0, 0.25, 7.6);
     }
 
@@ -520,88 +703,270 @@ export class BalloonCloudStory implements DemoStory {
       const b = snap.balloons.find((bl) => bl.id === this.balloonId);
       if (!b) return 'done';
       if (me.ridingBalloonId === b.id) {
-        this.phase = 'ascend';
+        const { w, d } = ctx.worldBounds(snap);
+        const hasFan = (me.inventory.silk_fan ?? 0) >= 1;
+        this.scenicWaypoints = [];
+        if (hasFan) {
+          const r = Math.min(18, Math.max(10, Math.min(w, d) * 0.22));
+          if (ctx.memory.currentHouse) {
+            this.scenicWaypoints.push({
+              x: ctx.memory.currentHouse.site.x + 0.5,
+              y: 16,
+              z: ctx.memory.currentHouse.site.z + 0.5,
+            });
+          }
+          if (ctx.memory.currentFountain) {
+            this.scenicWaypoints.push({
+              x: ctx.memory.currentFountain.center.x + 0.5,
+              y: 16,
+              z: ctx.memory.currentFountain.center.z + 0.5,
+            });
+          }
+          for (let i = 0; i < (this.scenicWaypoints.length < 2 ? 3 : 2); i++) {
+            const a = (i * Math.PI * 2) / 3 + 0.4;
+            this.scenicWaypoints.push({
+              x: Math.max(5, Math.min(w - 6, me.x + Math.cos(a) * r)),
+              y: 16,
+              z: Math.max(5, Math.min(d - 6, me.z + Math.sin(a) * r)),
+            });
+          }
+        }
+        this.phase = 'scenic_flight';
         this.phaseTime = 0;
-        return ctx.calmCam(0, 0.16, 8.6);
+        return ctx.calmCam(0, 0.24, 12.0);
       }
-      ctx.deps.sendCommand({
-        type: 'interact',
-        x: b.x,
-        y: b.y,
-        z: b.z,
-        targetType: 'balloon',
-        targetId: b.id,
-      });
+      if (ctx.cooldown <= 0) {
+        ctx.deps.sendCommand({
+          type: 'interact',
+          x: b.x,
+          y: b.y,
+          z: b.z,
+          targetType: 'balloon',
+          targetId: b.id,
+        });
+        ctx.setCooldown(0.45);
+      }
       if (this.phaseTime > 6) return 'done';
       return ctx.calmCam(0, 0.24, 7.8);
     }
 
-    if (this.phase === 'ascend') {
-      if (me.y >= 13.0 || this.phaseTime > 12) {
-        this.move3dStop(ctx);
-        this.sculptureBase = {
-          x: Math.floor(me.x) + 2,
-          y: 13,
-          z: Math.floor(me.z),
-        };
-        this.placedCount = 0;
-        this.phase = (me.inventory.cloud ?? 0) >= 5 ? 'build_sculpture' : 'mine_clouds';
+    if (this.phase === 'scenic_flight') {
+      const targetAlt = (me.inventory.silk_fan ?? 0) >= 1 ? 15.5 : 13.5;
+      if (this.scenicWaypoints.length === 0) {
+        if (me.y >= targetAlt || this.phaseTime > 9) {
+          this.move3dStop(ctx);
+          this.cloudTarget = this.findCloudIsland(ctx, snap, me, 48);
+          this.phase = this.cloudTarget ? 'seek_cloud' : 'descend';
+          this.phaseTime = 0;
+          return ctx.calmCam(0, 0.24, 12.0);
+        }
+        if (this.move3dCooldown <= 0) {
+          ctx.deps.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0 });
+          this.move3dCooldown = 0.14;
+        }
+        return ctx.calmCam(0.05, 0.24, 12.0);
+      }
+
+      if (me.y < targetAlt - 1.5 && this.phaseTime < 8) {
+        if (this.move3dCooldown <= 0) {
+          ctx.deps.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0 });
+          this.move3dCooldown = 0.14;
+        }
+        return ctx.calmCam(0.04, 0.24, 12.0);
+      }
+
+      const wp = this.scenicWaypoints[0];
+      const dist = this.flyToward3d(ctx, me, wp.x, wp.y, wp.z);
+      if (dist <= 2.4 || this.phaseTime > 12) {
+        this.scenicWaypoints.shift();
         this.phaseTime = 0;
-        return ctx.calmCam(0, 0.18, 9.2);
+        if (this.scenicWaypoints.length === 0) {
+          this.move3dStop(ctx);
+          this.cloudTarget = this.findCloudIsland(ctx, snap, me, 48);
+          this.phase = this.cloudTarget ? 'seek_cloud' : 'descend';
+          this.phaseTime = 0;
+        }
+      }
+      return ctx.calmCam(0.05, 0.24, 12.0);
+    }
+
+    if (this.phase === 'seek_cloud') {
+      if (!this.cloudTarget) {
+        this.cloudTarget = this.findCloudIsland(ctx, snap, me, 48);
+      }
+      if (!this.cloudTarget) {
+        this.phase = 'descend';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.24, 10.5);
+      }
+      const hasFan = (me.inventory.silk_fan ?? 0) >= 1;
+      const distH = Math.hypot(this.cloudTarget.x + 0.5 - me.x, this.cloudTarget.z + 0.5 - me.z);
+      if (!hasFan && distH > 5) {
+        this.phase = 'descend';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.24, 10.5);
+      }
+      const dist = this.flyToward3d(
+        ctx,
+        me,
+        this.cloudTarget.x + 0.5,
+        this.cloudTarget.y + 2.2,
+        this.cloudTarget.z + 0.5
+      );
+      if (dist <= 1.8 || this.phaseTime > 16) {
+        this.move3dStop(ctx);
+        this.phase = 'land_on_cloud';
+        this.phaseTime = 0;
+      }
+      return ctx.calmCam(0, 0.22, 10.4);
+    }
+
+    if (this.phase === 'land_on_cloud') {
+      const ct = this.cloudTarget;
+      if (!ct) {
+        this.phase = 'descend';
+        this.phaseTime = 0;
+        return ctx.calmCam();
+      }
+      if (me.y <= ct.y + 1.35 || this.phaseTime > 6) {
+        this.move3dStop(ctx);
+        if (me.ridingBalloonId) {
+          ctx.deps.sendCommand({ type: 'dismountBalloon' });
+        }
+        const bp = CLOUD_SCULPTURES[ctx.memory.cloudSculptureIdx % CLOUD_SCULPTURES.length];
+        ctx.memory.cloudSculptureIdx++;
+        this.sculptureOffsets = [...bp.offsets];
+        this.sculptureIdx = 0;
+        this.placedCount = 0;
+        this.sculptureBase = { x: ct.x + 1, y: ct.y + 1, z: ct.z };
+        this.phase = (me.inventory.cloud ?? 0) >= this.sculptureOffsets.length ? 'build_sculpture' : 'mine_clouds';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.2, 8.8);
       }
       if (this.move3dCooldown <= 0) {
-        ctx.deps.sendCommand({ type: 'move3d', dx: 0, dy: 1, dz: 0 });
-        this.move3dCooldown = 0.12;
+        ctx.deps.sendCommand({ type: 'move3d', dx: 0, dy: -1, dz: 0 });
+        this.move3dCooldown = 0.14;
       }
-      return ctx.calmCam(0.06, 0.18, 9.0);
+      return ctx.calmCam(0, 0.22, 9.6);
     }
 
     if (this.phase === 'mine_clouds') {
-      if ((me.inventory.cloud ?? 0) >= 5 || this.phaseTime > 14) {
+      if ((me.inventory.cloud ?? 0) >= this.sculptureOffsets.length || this.phaseTime > 10) {
         this.phase = 'build_sculpture';
         this.phaseTime = 0;
-        return ctx.calmCam();
+        return ctx.calmCam(0, 0.2, 9.2);
       }
-      const cloudPos = ctx.findNearestBlock(me, (b, _x, y) => b === 'cloud' && y >= 12, 8);
-      if (!cloudPos) {
-        this.phase = 'descend';
-        this.phaseTime = 0;
-        return ctx.calmCam();
-      }
-      const distC = Math.hypot(cloudPos.x + 0.5 - me.x, cloudPos.z + 0.5 - me.z);
-      if (distC > MINE_RADIUS - 0.5 && (me.inventory.silk_fan ?? 0) >= 1) {
-        if (this.move3dCooldown <= 0) {
-          const dx = Math.sign(cloudPos.x + 0.5 - me.x);
-          const dz = Math.sign(cloudPos.z + 0.5 - me.z);
-          ctx.deps.sendCommand({ type: 'move3d', dx, dy: 0, dz });
-          this.move3dCooldown = 0.12;
+      const px = Math.floor(me.x);
+      const py = Math.floor(me.y);
+      const pz = Math.floor(me.z);
+      const rMine = Math.floor(MINE_RADIUS);
+      let cloudPos: IntVec3 | null = null;
+      let bestMineD2 = rMine * rMine + 1;
+      for (let dx = -rMine; dx <= rMine; dx++) {
+        for (let dz = -rMine; dz <= rMine; dz++) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= bestMineD2) continue;
+          const x = px + dx;
+          const z = pz + dz;
+          for (let y = 13; y <= WORLD_HEIGHT - 2; y++) {
+            if (x === px && z === pz && y === py - 1) continue;
+            if (ctx.deps.getBlock(x, y, z) === 'cloud') {
+              bestMineD2 = d2;
+              cloudPos = { x, y, z };
+              break;
+            }
+          }
         }
-        return ctx.calmCam(0, 0.18, 8.8);
       }
-      this.move3dStop(ctx);
+      if (!cloudPos) {
+        this.phase = 'build_sculpture';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.2, 9.2);
+      }
       if (ctx.cooldown <= 0) {
         ctx.deps.sendCommand({ type: 'mineBlock', x: cloudPos.x, y: cloudPos.y, z: cloudPos.z });
-        ctx.setCooldown(0.42);
+        ctx.setCooldown(0.4);
       }
-      return ctx.calmCam(0.05, 0.16, 8.8);
+      return ctx.calmCam(0, 0.2, 8.8);
     }
 
     if (this.phase === 'build_sculpture') {
-      if (!this.sculptureBase || this.placedCount >= this.sculptureOffsets.length || (me.inventory.cloud ?? 0) < 1) {
+      if (
+        !this.sculptureBase ||
+        this.sculptureIdx >= this.sculptureOffsets.length ||
+        (me.inventory.cloud ?? 0) < 1 ||
+        this.phaseTime > 18
+      ) {
+        this.departTarget = { x: me.x + 6, y: me.y + 2.5, z: me.z + 2 };
+        this.phase = 'remount_depart';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.22, 10.0);
+      }
+      if (ctx.cooldown > 0) return ctx.calmCam(0, 0.16, 9.6);
+      const off = this.sculptureOffsets[this.sculptureIdx];
+      const tx = this.sculptureBase.x + off.x;
+      const ty = this.sculptureBase.y + off.y;
+      const tz = this.sculptureBase.z + off.z;
+      const res = ctx.tryPlaceBlock(snap, me, tx, ty, tz, 'cloud', { clearSoft: false });
+      if (res === 'sent' || res === 'placed') {
+        this.placedCount++;
+        this.sculptureIdx++;
+        ctx.setCooldown(0.45);
+      } else if (res === 'failed' || res === 'out_of_range') {
+        this.sculptureIdx++;
+      }
+      return ctx.calmCam(0, 0.16, 9.8);
+    }
+
+    if (this.phase === 'remount_depart') {
+      const b =
+        (this.balloonId ? snap.balloons.find((bl) => bl.id === this.balloonId) : undefined) ??
+        snap.balloons.find((bl) => Math.hypot(bl.x - me.x, bl.z - me.z) < 8);
+      if (!me.ridingBalloonId) {
+        if (b) {
+          this.balloonId = b.id;
+          if (ctx.cooldown <= 0) {
+            ctx.deps.sendCommand({
+              type: 'interact',
+              x: b.x,
+              y: b.y,
+              z: b.z,
+              targetType: 'balloon',
+              targetId: b.id,
+            });
+            ctx.setCooldown(0.45);
+          }
+          if (this.phaseTime > 5) {
+            this.phase = 'descend';
+            this.phaseTime = 0;
+          }
+          return ctx.calmCam(0, 0.24, 9.2);
+        }
+        if ((me.inventory.silk_balloon ?? 0) >= 1 && this.phaseTime < 3) {
+          if (ctx.cooldown <= 0) {
+            ctx.deps.sendCommand({
+              type: 'placeBalloon',
+              x: me.x + 1.0,
+              y: Math.max(1, Math.floor(me.y)),
+              z: me.z,
+              kind: 'silk',
+            });
+            ctx.setCooldown(0.45);
+          }
+          return ctx.calmCam(0, 0.24, 9.2);
+        }
         this.phase = 'descend';
         this.phaseTime = 0;
         return ctx.calmCam();
       }
-      const off = this.sculptureOffsets[this.placedCount];
-      const tx = this.sculptureBase.x + off.x;
-      const ty = this.sculptureBase.y + off.y;
-      const tz = this.sculptureBase.z + off.z;
-      if (ctx.cooldown <= 0) {
-        ctx.deps.sendCommand({ type: 'placeBlock', x: tx, y: ty, z: tz, item: 'cloud' });
-        this.placedCount++;
-        ctx.setCooldown(0.5);
+      const dtgt = this.departTarget ?? { x: me.x + 6, y: me.y + 2.5, z: me.z };
+      const dist = this.flyToward3d(ctx, me, dtgt.x, dtgt.y, dtgt.z);
+      if (dist <= 2.0 || this.phaseTime > 10) {
+        this.move3dStop(ctx);
+        this.phase = 'descend';
+        this.phaseTime = 0;
       }
-      return ctx.calmCam(0.08, 0.12, 9.4);
+      return ctx.calmCam(0, 0.24, 10.8);
     }
 
     if (this.phase === 'descend') {
@@ -617,35 +982,47 @@ export class BalloonCloudStory implements DemoStory {
       }
       if (this.move3dCooldown <= 0) {
         ctx.deps.sendCommand({ type: 'move3d', dx: 0, dy: -1, dz: 0 });
-        this.move3dCooldown = 0.12;
+        this.move3dCooldown = 0.14;
       }
-      return ctx.calmCam(0.05, 0.24, 8.8);
+      return ctx.calmCam(0, 0.24, 8.8);
     }
 
     if (this.phase === 'collect') {
       const b = this.balloonId ? snap.balloons.find((bl) => bl.id === this.balloonId) : undefined;
-      if (b) {
+      if (b && this.phaseTime < 6) {
         if (ctx.cooldown <= 0) {
           ctx.deps.sendCommand({ type: 'collectBalloon', balloonId: b.id });
-          ctx.setCooldown(0.5);
+          ctx.setCooldown(0.45);
         }
         return ctx.calmCam(0, 0.24, 7.4);
       }
       if (this.placedCount > 0 && this.sculptureBase) {
         this.phase = 'watch_drift';
         this.phaseTime = 0;
-        return ctx.calmCam(0, -0.34, 6.8);
+        return ctx.calmCam(0, -0.22, 8.0);
       }
       return 'done';
     }
 
-    // watch_drift: tilt camera skyward and watch pure-cloud sculpture drift away!
+    // watch_drift: offset skyward camera to watch the pure-cloud sculpture drift free!
     const sb = this.sculptureBase!;
-    const lookYaw = Math.atan2(sb.x + this.phaseTime * 0.2 - me.x, sb.z - me.z);
+    const driftX = sb.x + this.phaseTime * 0.45;
+    const lookYaw = Math.atan2(driftX - me.x, sb.z - me.z);
     if (this.phaseTime >= 6.5) {
       return 'done';
     }
-    return ctx.gazeCamera(me, lookYaw, -0.36, 6.6, dtSec);
+    ctx.faceToward(me, driftX, sb.z, dtSec);
+    return {
+      demoCameraActive: true,
+      targetYaw: lookYaw + Math.PI + 0.16,
+      desiredPitch: -0.2,
+      desiredDist: 8.6,
+      focusPos: {
+        x: me.x + (driftX - me.x) * 0.45,
+        y: Math.max(me.y + 1.5, sb.y - 1.0),
+        z: me.z + (sb.z - me.z) * 0.45,
+      },
+    };
   }
 
   private move3dStop(ctx: DemoContextLike): void {

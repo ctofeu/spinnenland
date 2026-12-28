@@ -65,6 +65,7 @@ export interface DemoWorldMemory {
   currentHouse: HouseRecord | null;
   currentFountain: FountainRecord | null;
   houseCatalogIdx: number;
+  cloudSculptureIdx: number;
   tunnelShaft: { x: number; z: number; surfaceY: number } | null;
   tunnelBranches: TunnelBranch[];
   tunnelPerimeterRingDone: boolean;
@@ -83,6 +84,7 @@ export function createInitialMemory(): DemoWorldMemory {
     currentHouse: null,
     currentFountain: null,
     houseCatalogIdx: 0,
+    cloudSculptureIdx: 0,
     tunnelShaft: null,
     tunnelBranches: [],
     tunnelPerimeterRingDone: false,
@@ -114,6 +116,14 @@ export interface DemoContextLike {
   readonly deps: DemoControllerDeps;
   readonly memory: DemoWorldMemory;
   setIdea(idea: DemoIdeaKind | null): void;
+  resetIdeaHistory(): void;
+  isSightlineBlocked(
+    me: PlayerState,
+    dirX: number,
+    dirY: number,
+    dirZ: number,
+    maxDist?: number
+  ): boolean;
   calmCam(yawDelta?: number, desiredPitch?: number, desiredDist?: number): DemoFrameResult;
   gazeCamera(me: PlayerState, targetYaw: number, desiredPitch: number, desiredDist: number, dtSec: number): DemoFrameResult;
   lockGaze(yaw: number): void;
@@ -175,7 +185,11 @@ export interface DemoContextLike {
     nearZ: number,
     maxR?: number
   ): { x: number; y: number; z: number; elevationGain: number } | null;
-  stepBuildPerch(me: PlayerState, targetBlocks?: number): boolean;
+  stepBuildPerch(
+    me: PlayerState,
+    targetBlocks?: number,
+    sightDir?: { x: number; y: number; z: number }
+  ): boolean;
   stepDismantlePerch(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean;
   hasPerch(): boolean;
   ensureDryLand(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean;

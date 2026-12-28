@@ -40,6 +40,7 @@ export class HouseStory implements DemoStory {
   private phase:
     | 'dismantle_init'
     | 'dismantle'
+    | 'relocate_walk'
     | 'plan'
     | 'gather_wood'
     | 'pick_site'
@@ -59,6 +60,7 @@ export class HouseStory implements DemoStory {
   private tourWaypoints: { x: number; y: number; z: number }[] = [];
   private blueprint: HouseBlueprint | null = null;
   private site: IntVec3 | null = null;
+  private oldSite: IntVec3 | null = null;
   private targetWood = 0;
   private woodTask: WoodGatherTask | null = null;
   private craftQueue: RecipeId[] = [];
@@ -91,6 +93,7 @@ export class HouseStory implements DemoStory {
     if (this.phase === 'dismantle_init') {
       const old = ctx.memory.currentHouse;
       if (old && old.placedBlocks.length > 0) {
+        this.oldSite = { ...old.site };
         const sorted = [...old.placedBlocks]
           .sort((a, b) => b.y - a.y)
           .map((b) => ({ x: b.x, y: b.y, z: b.z }));
@@ -128,8 +131,24 @@ export class HouseStory implements DemoStory {
         return ctx.calmCam(0.05, 0.3, 8.0);
       }
       ctx.memory.currentHouse = null;
-      this.phase = 'plan';
+      if (this.oldSite) {
+        ctx.startWalk(ctx.findScenicWaypoint(snap, me, 15, 22));
+        this.phase = 'relocate_walk';
+      } else {
+        this.phase = 'plan';
+      }
       this.phaseTime = 0;
+      return ctx.calmCam();
+    }
+
+    if (this.phase === 'relocate_walk') {
+      const w = ctx.tickWalk(snap, me, dtSec, 2.2);
+      if (w !== 'walking' || this.phaseTime > 14) {
+        ctx.sendStop(me);
+        this.phase = 'plan';
+        this.phaseTime = 0;
+      }
+      return ctx.calmCam(0, 0.34, 8.2);
     }
 
     // --- 1. Plan blueprint & wood need ---
@@ -173,7 +192,11 @@ export class HouseStory implements DemoStory {
     // --- 3. Pick flat meadow & clear flowers ---
     if (this.phase === 'pick_site') {
       if (!this.blueprint) return 'done';
-      const site = ctx.findFlatMeadow(snap, me, this.blueprint.radius + 1);
+      const exclude = this.oldSite ? { x: this.oldSite.x, z: this.oldSite.z, dist: 14 } : null;
+      let site = ctx.findFlatMeadow(snap, me, this.blueprint.radius + 1, exclude);
+      if (!site && exclude) {
+        site = ctx.findFlatMeadow(snap, me, this.blueprint.radius + 1);
+      }
       if (!site) return 'done';
       this.site = site;
       ctx.startWalk({ x: site.x + 0.5, y: site.y, z: site.z + this.blueprint.radius + 2.5 });

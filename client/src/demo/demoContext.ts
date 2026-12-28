@@ -40,14 +40,39 @@ const RESTORABLE_TERRAIN_BLOCKS = new Set<BlockType>([
   'cloud',
 ]);
 
-/** Pure navigation & sky states that should NOT show distracting thought bubbles. */
-export const SILENT_DEMO_IDEAS = new Set<DemoIdeaKind>(['walk', 'sunrise', 'moon', 'night']);
+/** Minor/navigation/ambient states that should NEVER show distracting thought bubbles. */
+export const SILENT_DEMO_IDEAS = new Set<DemoIdeaKind>([
+  'thinking',
+  'walk',
+  'sunrise',
+  'moon',
+  'night',
+  'spider',
+  'pet',
+  'flower',
+  'fireflies',
+  'wood',
+  'paint',
+]);
+
+/** Major story activities that pop briefly (~2s) once at start (Variant B). */
+export const MAJOR_DEMO_IDEAS = new Set<DemoIdeaKind>([
+  'house',
+  'fountain',
+  'trampoline',
+  'balloon',
+  'tunnel',
+  'lamp',
+  'bouquet',
+]);
 
 export class DemoContext implements DemoContextLike {
   readonly deps: DemoControllerDeps;
   readonly memory: DemoWorldMemory;
 
   private currentIdea: DemoIdeaKind | null = null;
+  private ideaTimeLeftSec = 0;
+  private lastShownStoryIdea: DemoIdeaKind | null = null;
   private walkTarget: { x: number; y: number; z: number } | null = null;
   private walkStuckSec = 0;
   private walkLastX = 0;
@@ -93,10 +118,46 @@ export class DemoContext implements DemoContextLike {
   }
 
   setIdea(idea: DemoIdeaKind | null): void {
-    const effective = idea && SILENT_DEMO_IDEAS.has(idea) ? null : idea;
-    if (this.currentIdea === effective) return;
-    this.currentIdea = effective;
-    this.deps.setPlayerIdea(this.deps.getPlayerId(), effective);
+    const pid = this.deps.getPlayerId();
+    if (idea === null) {
+      if (this.currentIdea !== null || this.ideaTimeLeftSec !== 0) {
+        this.currentIdea = null;
+        this.ideaTimeLeftSec = 0;
+        this.deps.setPlayerIdea(pid, null);
+      }
+      return;
+    }
+    if (idea === 'grumpy') {
+      this.ideaTimeLeftSec = 0;
+      if (this.currentIdea !== 'grumpy') {
+        this.currentIdea = 'grumpy';
+        this.deps.setPlayerIdea(pid, 'grumpy');
+      }
+      return;
+    }
+    if (SILENT_DEMO_IDEAS.has(idea) || !MAJOR_DEMO_IDEAS.has(idea)) {
+      if (this.currentIdea !== null && this.currentIdea !== 'grumpy') {
+        this.currentIdea = null;
+        this.ideaTimeLeftSec = 0;
+        this.deps.setPlayerIdea(pid, null);
+      }
+      return;
+    }
+    // Major idea: show ONCE per story for 2.0s, never re-pop while story continues!
+    if (this.lastShownStoryIdea === idea) return;
+    this.lastShownStoryIdea = idea;
+    this.currentIdea = idea;
+    this.ideaTimeLeftSec = 2.0;
+    this.deps.setPlayerIdea(pid, idea);
+  }
+
+  resetIdeaHistory(): void {
+    this.lastShownStoryIdea = null;
+    this.ideaTimeLeftSec = 0;
+    if (this.currentIdea !== null && this.currentIdea !== 'grumpy') {
+      this.currentIdea = null;
+      this.deps.setPlayerIdea(this.deps.getPlayerId(), null);
+    }
   }
 
   setCooldown(sec: number): void {
@@ -109,6 +170,41 @@ export class DemoContext implements DemoContextLike {
     this.walkSendCooldown = Math.max(0, this.walkSendCooldown - dtSec);
     this.terrainActionCooldown = Math.max(0, this.terrainActionCooldown - dtSec);
     this.ledgeJumpCooldown = Math.max(0, this.ledgeJumpCooldown - dtSec);
+    if (this.ideaTimeLeftSec > 0 && this.currentIdea !== 'grumpy') {
+      this.ideaTimeLeftSec = Math.max(0, this.ideaTimeLeftSec - dtSec);
+      if (this.ideaTimeLeftSec <= 0 && this.currentIdea !== null) {
+        this.currentIdea = null;
+        this.deps.setPlayerIdea(this.deps.getPlayerId(), null);
+      }
+    }
+  }
+
+  isSightlineBlocked(
+    me: PlayerState,
+    dirX: number,
+    dirY: number,
+    dirZ: number,
+    maxDist = 18
+  ): boolean {
+    const len = Math.hypot(dirX, dirY, dirZ);
+    if (len < 0.001) return false;
+    const ux = dirX / len;
+    const uy = dirY / len;
+    const uz = dirZ / len;
+    const ox = me.x;
+    const oy = me.y + 1.15;
+    const oz = me.z;
+    for (let d = 1.2; d <= maxDist; d += 0.75) {
+      const bx = Math.floor(ox + ux * d);
+      const by = Math.floor(oy + uy * d);
+      const bz = Math.floor(oz + uz * d);
+      if (by >= WORLD_HEIGHT || by < 0) return false;
+      const b = this.deps.getBlock(bx, by, bz);
+      if (isSolidBlock(b) || b === 'leaves') {
+        return true;
+      }
+    }
+    return false;
   }
 
   calmCam(yawDelta = 0, desiredPitch = 0.34, desiredDist = 7.4): DemoFrameResult {
@@ -536,7 +632,14 @@ export class DemoContext implements DemoContextLike {
    * Builds a temporary non-destructive lookout perch (`targetBlocks`, default 2) underfoot.
    * Returns true while still building, false once perched or unable to build higher.
    */
-  stepBuildPerch(me: PlayerState, targetBlocks = 2): boolean {
+  stepBuildPerch(
+    me: PlayerState,
+    targetBlocks = 4,
+    sightDir?: { x: number; y: number; z: number }
+  ): boolean {
+    if (sightDir && !this.isSightlineBlocked(me, sightDir.x, sightDir.y, sightDir.z, 18)) {
+      return false;
+    }
     if (this.perchBlocks.length >= targetBlocks) return false;
     if (this.cooldown > 0) return true;
     const item = this.pickTempBuildItem(me);

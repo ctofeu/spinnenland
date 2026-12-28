@@ -11,8 +11,14 @@ import {
 } from '../../../client/src/cameraMath';
 import { DaySpiderStory } from '../../../client/src/demo/stories/daySpiderStory';
 import { HouseStory } from '../../../client/src/demo/stories/houseStory';
-import { FountainStory, TrampolineStory } from '../../../client/src/demo/stories/leisureStories';
+import {
+  BalloonCloudStory,
+  CLOUD_SCULPTURES,
+  FountainStory,
+  TrampolineStory,
+} from '../../../client/src/demo/stories/leisureStories';
 import { NightGlowSpiderStory, NightSleepStory } from '../../../client/src/demo/stories/nightStories';
+import { NightStrollStory, SkyInterludeStory } from '../../../client/src/demo/stories/skyStory';
 import { TunnelStory } from '../../../client/src/demo/stories/tunnelStory';
 import { SPIDER_SCALES_MINOR, computeSpiderMusicalStep } from '../../../client/src/audio';
 import { ICONS, itemSvg } from '../../../client/src/hudIcons';
@@ -118,8 +124,8 @@ describe('Client resilience & HUD asset guards', () => {
     demo.startStory(new HouseStory());
     expect(demo.getActiveStoryId()).toBe('house');
 
-    // Sunset arrives -> interrupts & parks house
-    snap = { ...sim.getSnapshot(false, []), dayTime: 0.615, dayCount: 1, nightBalloon: null };
+    // Sunset arrives -> interrupts & parks house (aligned with 0.618..0.688 real sky tint!)
+    snap = { ...sim.getSnapshot(false, []), dayTime: 0.620, dayCount: 1, nightBalloon: null };
     demo.update(0.1, 1);
     expect(demo.getActiveStoryId()).toBe('sky_interlude');
     expect(demo.getPausedStoryId()).toBe('house');
@@ -170,9 +176,10 @@ describe('Client resilience & HUD asset guards', () => {
     demo.update(1.0, 21);
     expect(demo.getActiveStoryId()).toBe('sky_interlude');
 
-    // Sunrise ends -> enters ponder, does NOT resume day_spider!
+    // Sunrise ends after wrapTimer >= 1.5s in daylight -> enters ponder, does NOT resume day_spider!
     snap = { ...snap, dayTime: 0.03, dayCount: 2 };
     demo.update(1.0, 22);
+    demo.update(1.0, 23);
     expect(demo.getActiveStoryId()).toBeNull();
     expect(demo.getPhase()).toBe('ponder');
   });
@@ -1092,5 +1099,209 @@ describe('Client resilience & HUD asset guards', () => {
     expect(moveToCmd?.speedScale).toBe(1.0);
     // Pure camera orbit must NOT emit moveDir turn commands during walk!
     expect(sentCmds.some((c) => c.type === 'moveDir')).toBe(false);
+  });
+
+  it('centers trampoline entry bounce so players stay on the 2x2 web for 3+ continuous bounces', () => {
+    const sim = new WorldSimulation(841, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 8; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.15;
+    p.y = sy;
+    p.z = sz + 0.15;
+    p.onGround = true;
+    p.inventory.web_trampoline = 1;
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: sy, z: sz, item: 'web_trampoline' });
+    sim.tick(100);
+    expect(sim.getBlock(sx, sy, sz)).toBe('web_trampoline');
+
+    let bounces = 0;
+    for (let i = 0; i < 120; i++) {
+      const evs = sim.tick(50);
+      bounces += evs.filter((e) => e.type === 'bounced').length;
+      if (bounces >= 3) break;
+    }
+    expect(bounces).toBeGreaterThanOrEqual(3);
+    expect(p.x).toBeGreaterThanOrEqual(sx - 0.1);
+    expect(p.x).toBeLessThanOrEqual(sx + 2.1);
+    expect(p.z).toBeGreaterThanOrEqual(sz - 0.1);
+    expect(p.z).toBeLessThanOrEqual(sz + 2.1);
+  });
+
+  it('implements Variant B bubbles, full-night fallback, 5-sculpture balloon catalog, and clear/offset sky cameras', () => {
+    const sim = new WorldSimulation(842, { sizeChunks: 5, nightMode: true, walkableClouds: true });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    for (let dx = -12; dx <= 12; dx++) {
+      for (let dz = -12; dz <= 12; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 6; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const emittedIdeas: (string | null)[] = [];
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: (_pid, idea) => emittedIdeas.push(idea),
+      getSunDirection: () => ({ x: 1, y: 0.25, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    // 1. Variant B bubbles: 'thinking' suppressed, major pops ONCE for 2s, 'grumpy' persists
+    ctx.setIdea('thinking');
+    expect(emittedIdeas.includes('thinking')).toBe(false);
+    ctx.setIdea('house');
+    expect(emittedIdeas[emittedIdeas.length - 1]).toBe('house');
+    ctx.tickCooldown(2.1);
+    expect(emittedIdeas[emittedIdeas.length - 1]).toBeNull();
+    // Re-calling 'house' within same story must NOT re-pop
+    const lenBefore = emittedIdeas.length;
+    ctx.setIdea('house');
+    expect(emittedIdeas.length).toBe(lenBefore);
+    ctx.setIdea('grumpy');
+    ctx.tickCooldown(10);
+    expect(emittedIdeas[emittedIdeas.length - 1]).toBe('grumpy');
+    ctx.setIdea(null);
+
+    // 2. Early-aborted night story (< 5s) falls back immediately to NightStrollStory
+    sim.dayTime = 0.78;
+    sim.dayCount = 2;
+    demo.getMemory().seenSunsetTag = 'sunset:2';
+    demo.getMemory().nightDecisionDay = 2;
+    p.inventory.sleeping_bag = 0;
+    snap = sim.getSnapshot(false, []);
+    demo.startStory(new NightSleepStory());
+    demo.update(0.1, 1);
+    expect(demo.getActiveStoryId()).toBe('night_stroll');
+
+    // NightStrollStory stays active while still night
+    const stroll = new NightStrollStory();
+    expect(stroll.step(ctx, { ...snap, dayTime: 0.8 }, p, 0.1)).not.toBe('done');
+
+    // 3. BalloonCloudStory has 5-sculpture catalog and discovers clouds > 8 blocks away
+    expect(CLOUD_SCULPTURES.length).toBe(5);
+    const balloonStory = new BalloonCloudStory();
+    for (let dx = -10; dx <= 10; dx++) {
+      for (let dz = -10; dz <= 10; dz++) {
+        for (let y = 12; y < 22; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    sim.setBlock(sx + 16, 15, sz, 'cloud');
+    sim.setBlock(sx + 16, 16, sz, 'air');
+    sim.setBlock(sx + 16, 17, sz, 'air');
+    const foundCloud = (balloonStory as any).findCloudIsland(ctx, snap, p, 48);
+    expect(foundCloud).not.toBeNull();
+    expect(Math.hypot(foundCloud.x - sx, foundCloud.z - sz)).toBeGreaterThanOrEqual(8);
+
+    // 4. SkyInterludeStory skips perch when sightline is clear & frames dance/sunrise cleanly with focusPos
+    const sky = new SkyInterludeStory('sunset_dance');
+    const sAny = sky as any;
+    sAny.phase = 'elevate';
+    const nbSnap = {
+      ...snap,
+      dayTime: 0.65,
+      nightBalloon: {
+        id: 'nb-dance',
+        x: sx + 8,
+        y: sy + 2,
+        z: sz + 1,
+        anchorY: sy,
+        phase: 'serenade' as const,
+        progress: 0.3,
+        spiderIds: [],
+        color: '#9b8cff',
+      },
+    };
+    const danceFrame = sky.step(ctx, nbSnap, p, 0.1);
+    expect(danceFrame).not.toBe('done');
+    expect(sAny.phase).toBe('watch_dance');
+    expect(ctx.hasPerch()).toBe(false);
+    expect((danceFrame as any).desiredPitch).toBeGreaterThan(0.15);
+    expect((danceFrame as any).focusPos).toBeDefined();
+
+    // Blocked sightline with silk_balloon triggers balloon elevation instead of ground perch
+    sim.setBlock(sx + 3, sy + 1, sz, 'stone');
+    sim.setBlock(sx + 3, sy + 2, sz, 'stone');
+    p.inventory.silk_balloon = 1;
+    const skyBlocked = new SkyInterludeStory('sunset_dance');
+    (skyBlocked as any).phase = 'elevate';
+    skyBlocked.step(ctx, { ...nbSnap, nightBalloon: null }, p, 0.1);
+    expect((skyBlocked as any).phase).toBe('balloon_place');
+  });
+
+  it('triggers relocate walk & distant site selection after dismantling a House or Fountain', () => {
+    const sim = new WorldSimulation(843, { sizeChunks: 5, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    // HouseStory dismantle -> relocate_walk
+    const house = new HouseStory();
+    const hAny = house as any;
+    demo.getMemory().currentHouse = {
+      blueprint: { id: 'old', radius: 2, blocks: [], admireOffset: { dx: 0, dz: 4 } },
+      site: { x: sx, y: sy, z: sz },
+      placedBlocks: [{ x: sx + 1, y: sy, z: sz, item: 'wood_wall' }],
+      bedSpot: null,
+      interiorSpot: { x: sx, y: sy, z: sz },
+    };
+    sim.setBlock(sx + 1, sy, sz, 'air');
+    house.step(ctx, snap, p, 0.1);
+    house.step(ctx, snap, p, 0.1);
+    expect(hAny.phase).toBe('relocate_walk');
+    expect(hAny.oldSite).toEqual({ x: sx, y: sy, z: sz });
+
+    // FountainStory dismantle -> refill -> relocate_walk
+    const fountain = new FountainStory();
+    const fAny = fountain as any;
+    demo.getMemory().currentFountain = {
+      center: { x: sx, y: sy, z: sz },
+      dugBlocks: [],
+    };
+    sim.setBlock(sx, sy - 1, sz, 'grass');
+    fountain.step(ctx, snap, p, 0.1); // dismantle_old -> drain_old
+    fountain.step(ctx, snap, p, 2.0); // drain_old -> refill_old
+    fountain.step(ctx, snap, p, 0.1); // refill_old -> relocate_walk
+    expect(fAny.phase).toBe('relocate_walk');
+    expect(fAny.oldCenter).toEqual({ x: sx, y: sy, z: sz });
   });
 });

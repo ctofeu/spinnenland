@@ -240,14 +240,17 @@ export class NightGlowSpiderStory implements DemoStory {
     }
 
     ctx.faceToward(me, myPet.x, myPet.z, dtSec);
-    if (this.phaseTime >= 3.0) {
+    if (this.phaseTime >= 3.5) {
       this.strollLegs--;
-      if (this.strollLegs <= 0) return 'done';
+      const dayTime = snap.dayTime ?? 0.78;
+      const keepNightGoing =
+        Boolean(snap.nightMode) && dayTime < DAY_PHASE_DAWN_START && dayTime >= 0.05;
+      if (!keepNightGoing && this.strollLegs <= 0) return 'done';
       ctx.setIdea('walk');
-      ctx.startWalk(ctx.findScenicWaypoint(snap, me, 5, 10));
+      ctx.startWalk(ctx.findScenicWaypoint(snap, me, 5, 11));
       this.phase = 'stroll';
       this.phaseTime = 0;
     }
-    return ctx.calmCam(0.08, 0.24, 5.8);
+    return ctx.calmCam(0, 0.24, 5.8);
   }
 }

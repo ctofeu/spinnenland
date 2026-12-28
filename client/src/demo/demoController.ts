@@ -3,7 +3,7 @@ import {
   DAY_PHASE_DUSK_START,
 } from '@shared/constants';
 import type { PlayerState, WorldSnapshot } from '@shared/types';
-import { DemoContext, SILENT_DEMO_IDEAS } from './demoContext';
+import { DemoContext, MAJOR_DEMO_IDEAS } from './demoContext';
 import { DaySpiderStory, VaseCallStory } from './stories/daySpiderStory';
 import { HouseStory } from './stories/houseStory';
 import {
@@ -43,6 +43,7 @@ export class DemoController {
 
   private phase: 'ponder' | 'idea' | 'run' = 'ponder';
   private phaseTimer = 0;
+  private storyElapsedSec = 0;
 
   constructor(deps: DemoControllerDeps) {
     this.deps = deps;
@@ -80,6 +81,8 @@ export class DemoController {
     this.pendingStory = null;
     this.phase = 'run';
     this.phaseTimer = 0;
+    this.storyElapsedSec = 0;
+    this.ctx.resetIdeaHistory();
     this.ctx.setIdea(story.idea);
     this.ctx.clearGaze();
   }
@@ -92,8 +95,10 @@ export class DemoController {
     this.pendingStory = null;
     this.phase = 'ponder';
     this.phaseTimer = 0;
+    this.storyElapsedSec = 0;
     this.ctx.resetNavigation();
-    this.ctx.setIdea('thinking');
+    this.ctx.resetIdeaHistory();
+    this.ctx.setIdea(null);
   }
 
   stop(): void {
@@ -146,21 +151,27 @@ export class DemoController {
       this.pendingStory = null;
       this.phase = 'run';
       this.phaseTimer = 0;
+      this.storyElapsedSec = 0;
+      this.ctx.resetIdeaHistory();
       this.ctx.clearWalk();
       this.ctx.clearGaze();
     }
 
     // 2. Active story step
     if (this.phase === 'run' && this.activeStory) {
+      this.storyElapsedSec += dtSec;
       const res = this.activeStory.step(this.ctx, snap, me, dtSec);
       if (res !== 'done') {
         return res;
       }
 
       const finishedId = this.activeStory.id;
+      const elapsed = this.storyElapsedSec;
       this.activeStory = null;
+      this.storyElapsedSec = 0;
       this.ctx.clearWalk();
       this.ctx.clearGaze();
+      this.ctx.resetIdeaHistory();
       // Safety net: dismantle any leftover temporary observation perch before next story
       if (this.ctx.hasPerch()) {
         this.ctx.stepDismantlePerch(snap, me, dtSec);
@@ -173,61 +184,102 @@ export class DemoController {
         this.activeStory = resume;
         this.phase = 'run';
         this.phaseTimer = 0;
+        this.storyElapsedSec = 0;
         resume.onResume?.(this.ctx);
         return this.ctx.calmCam();
       }
 
+      // If a chosen night option aborted very early (< 5s), immediately fall back to NightStrollStory!
+      if (
+        finishedId !== 'sky_interlude' &&
+        finishedId !== 'night_stroll' &&
+        this.isNight(snap) &&
+        elapsed < 5.0
+      ) {
+        this.memory.nightDecisionDay = -1;
+        this.activeStory = new NightStrollStory();
+        this.phase = 'run';
+        this.phaseTimer = 0;
+        this.storyElapsedSec = 0;
+        return this.ctx.calmCam(0, 0.24, 7.6);
+      }
+
       this.phase = 'ponder';
       this.phaseTimer = 0;
-      this.ctx.setIdea('thinking');
-      return this.ctx.calmCam(0.05, 0.34, 7.4);
+      this.ctx.setIdea(null);
+      return this.ctx.calmCam(0, 0.34, 7.4);
     }
 
-    // 3. Calm ponder & idea thought-bubble beats between stories (always step onto dry land first!)
+    // 3. Calm beats between stories (zero thinking bubble & zero idle camera wobble!)
     if (this.ctx.ensureDryLand(snap, me, dtSec)) {
-      return this.ctx.calmCam(0.03, 0.34, 7.4);
+      return this.ctx.calmCam(0, 0.34, 7.4);
     }
     this.phaseTimer += dtSec;
     if (this.phase === 'ponder') {
-      this.ctx.setIdea('thinking');
-      // Always finish any pending self-restoring pillar/dig blocks while pondering!
+      // Always finish any pending self-restoring pillar/dig blocks while resting!
       this.ctx.flushObstacleRestores(me);
-      if (this.phaseTimer >= 2.2) {
+      if (this.isNight(snap)) {
         const next = this.pickNextStory(snap, me);
-        if (!next) {
-          // Quiet night after already completing this night's single option -> rest & gaze gently
-          this.phaseTimer = 0;
-          return this.ctx.calmCam(0.08, 0.24, 7.0);
-        }
-        if (SILENT_DEMO_IDEAS.has(next.idea)) {
+        if (next) {
+          this.ctx.resetIdeaHistory();
+          if (MAJOR_DEMO_IDEAS.has(next.idea)) {
+            this.pendingStory = next;
+            this.phase = 'idea';
+            this.phaseTimer = 0;
+            this.ctx.setIdea(next.idea);
+            return this.ctx.calmCam(0, 0.28, 7.2);
+          }
           this.activeStory = next;
           this.pendingStory = null;
           this.phase = 'run';
           this.phaseTimer = 0;
+          this.storyElapsedSec = 0;
           this.ctx.setIdea(null);
-          return this.ctx.calmCam();
+          return this.ctx.calmCam(0, 0.28, 7.2);
         }
-        this.pendingStory = next;
-        this.phase = 'idea';
-        this.phaseTimer = 0;
-        this.ctx.setIdea(next.idea);
+        // Quiet night after completing tonight's main activity -> calmly watch moon until dawn
+        this.ctx.setIdea(null);
+        const m = this.deps.getMoonDirection();
+        return this.ctx.gazeCamera(me, Math.atan2(m.x, m.z), -0.22, 7.6, dtSec);
       }
-      return this.ctx.calmCam(0.08, 0.34, 7.4);
+      if (this.phaseTimer >= 1.4) {
+        const next = this.pickNextStory(snap, me);
+        if (next) {
+          this.ctx.resetIdeaHistory();
+          if (MAJOR_DEMO_IDEAS.has(next.idea)) {
+            this.pendingStory = next;
+            this.phase = 'idea';
+            this.phaseTimer = 0;
+            this.ctx.setIdea(next.idea);
+            return this.ctx.calmCam(0, 0.3, 7.0);
+          }
+          this.activeStory = next;
+          this.pendingStory = null;
+          this.phase = 'run';
+          this.phaseTimer = 0;
+          this.storyElapsedSec = 0;
+          this.ctx.setIdea(null);
+          return this.ctx.calmCam(0, 0.34, 7.4);
+        }
+        this.phaseTimer = 0;
+      }
+      return this.ctx.calmCam(0, 0.34, 7.4);
     }
 
-    // 'idea' pause
-    if (this.phaseTimer >= 1.6) {
+    // 'idea' pause (brief 1.8s comic popup for major activities only, calm still camera)
+    if (this.phaseTimer >= 1.8) {
       if (this.pendingStory) {
         this.activeStory = this.pendingStory;
         this.pendingStory = null;
         this.phase = 'run';
         this.phaseTimer = 0;
-        return this.ctx.calmCam();
+        this.storyElapsedSec = 0;
+        return this.ctx.calmCam(0, 0.32, 7.4);
       }
       this.phase = 'ponder';
       this.phaseTimer = 0;
     }
-    return this.ctx.calmCam(0.04, 0.28, 6.8);
+    return this.ctx.calmCam(0, 0.28, 7.0);
   }
 
   private checkSkyInterrupt(snap: WorldSnapshot, me: PlayerState): SkyInterludeStory | null {
@@ -238,18 +290,16 @@ export class DemoController {
     const dayTime = snap.dayTime ?? 0.25;
     const dayCount = snap.dayCount ?? 1;
 
-    // Sunrise (0.935..0.015) — wakes player from bed automatically!
-    if (dayTime >= 0.935 || dayTime < 0.015) {
-      const tag = `sunrise:${dayCount}:${dayTime >= 0.935 ? 'pre' : 'post'}`;
-      const baseTag = `sunrise:${dayTime >= 0.935 ? dayCount : dayCount - 1}`;
+    // Sunrise (0.930..0.006) — aligned tightly with real dawn sky colors (0.9375..1.0)!
+    if (dayTime >= 0.930 || dayTime < 0.006) {
+      const baseTag = `sunrise:${dayTime >= 0.930 ? dayCount : dayCount - 1}`;
       if (this.memory.seenSunriseTag !== baseTag) {
-        void tag;
         this.memory.seenSunriseTag = baseTag;
         return new SkyInterludeStory('sunrise', baseTag);
       }
     }
 
-    // Sunset (0.608..0.72) or active Spider Dance (knitting / serenade)
+    // Sunset (0.618..0.688) or active Spider Dance (knitting / serenade)
     const nb = snap.nightBalloon;
     const isDance = Boolean(nb && (nb.phase === 'knitting' || nb.phase === 'serenade'));
     if (isDance && nb && this.memory.seenDanceBalloonId !== nb.id) {
@@ -257,7 +307,7 @@ export class DemoController {
       this.memory.seenSunsetTag = `sunset:${dayCount}`;
       return new SkyInterludeStory('sunset_dance');
     }
-    if (dayTime >= 0.608 && dayTime < DAY_PHASE_DUSK_START + 0.04) {
+    if (dayTime >= 0.618 && dayTime < 0.688) {
       const tag = `sunset:${dayCount}`;
       if (this.memory.seenSunsetTag !== tag) {
         this.memory.seenSunsetTag = tag;

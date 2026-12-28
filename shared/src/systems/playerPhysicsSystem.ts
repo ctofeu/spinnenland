@@ -469,14 +469,17 @@ export function updatePlayerPhysics(
     player.airTrick2 = null;
     player.pendingAirTrick = null;
     player.pendingAirTrick2 = null;
-    player.vy = JUMP_VELOCITY * 1.1;
+    const launchVy = JUMP_VELOCITY * 1.1;
+    const airtime = (2 * launchVy) / (GRAVITY * 0.62);
+    player.vy = launchVy;
+
+    const toCx = cx - player.x;
+    const toCz = cz - player.z;
+    const distC = Math.hypot(toCx, toCz);
 
     if (!wasBouncing) {
-      const toCx = cx - player.x;
-      const toCz = cz - player.z;
-      const distC = Math.hypot(toCx, toCz);
-      if (distC > 0.15) {
-        const nudge = Math.min(0.35, distC * 0.45);
+      if (distC > 0.12) {
+        const nudge = Math.min(0.28, distC / (airtime * JUMP_HORIZONTAL_SPEED));
         ctx.jumpDirByPlayer.set(player.id, {
           x: (toCx / distC) * nudge,
           z: (toCz / distC) * nudge,
@@ -501,6 +504,12 @@ export function updatePlayerPhysics(
         const mdz = player.moveTarget.z - player.z;
         const mlen = Math.hypot(mdx, mdz) || 1;
         ctx.jumpDirByPlayer.set(player.id, { x: mdx / mlen, z: mdz / mlen });
+      } else if (distC > 0.45) {
+        const nudge = Math.min(0.12, distC / (airtime * JUMP_HORIZONTAL_SPEED));
+        ctx.jumpDirByPlayer.set(player.id, {
+          x: (toCx / distC) * nudge,
+          z: (toCz / distC) * nudge,
+        });
       } else {
         ctx.jumpDirByPlayer.delete(player.id);
       }
