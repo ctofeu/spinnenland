@@ -61,6 +61,7 @@ export interface VoxelMaterialSet {
   woodFrame: THREE.MeshLambertMaterial;
   woodFramePainted: THREE.MeshLambertMaterial;
   leaves: THREE.MeshLambertMaterial;
+  leavesCutaway: THREE.MeshLambertMaterial;
   sapling: THREE.MeshLambertMaterial;
   ladder: THREE.MeshLambertMaterial;
   flowerRed: THREE.MeshLambertMaterial;
@@ -523,6 +524,13 @@ export function createVoxelMaterials(): VoxelMaterialSet {
       alphaTest: 0.4,
       side: THREE.DoubleSide,
       vertexColors: true,
+    }),
+    leavesCutaway: new THREE.MeshLambertMaterial({
+      color: 0x66bb6a,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     }),
     sapling: new THREE.MeshLambertMaterial({
       map: toTexture(spc),

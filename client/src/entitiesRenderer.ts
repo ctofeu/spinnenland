@@ -108,10 +108,8 @@ export class EntitiesRenderer {
   private ghost: PlacementGhost;
   private moveMarker: THREE.Mesh;
 
-  private raycaster = new THREE.Raycaster();
   private tmpCam = new THREE.Vector3();
   private tmpTarget = new THREE.Vector3();
-  private tmpDir = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, _materials: VoxelMaterialSet) {
     this.scene = scene;
@@ -597,7 +595,7 @@ export class EntitiesRenderer {
     worldSpiders: WorldSpider[],
     balloons: Balloon[],
     camera: THREE.Camera,
-    terrainMeshes: THREE.Object3D[],
+    _terrainMeshes: THREE.Object3D[],
     timeSec: number,
     dtSec: number,
     boomerangs: BoomerangProjectile[] = [],
@@ -835,22 +833,14 @@ export class EntitiesRenderer {
         }
       }
 
-      // Line-of-sight opacity fade when camera sightline to player is obstructed
+      // Keep player crisp behind cutaway blocks; only fade when camera sits directly against player
       let targetOpacity = p.frozen ? 0.65 : 1.0;
-      if (terrainMeshes.length > 0 && p.id === localPlayerId) {
+      if (p.id === localPlayerId) {
         camera.getWorldPosition(this.tmpCam);
         this.tmpTarget.set(p.x, p.y + PLAYER_HEIGHT * 0.65, p.z);
-        this.tmpDir.copy(this.tmpTarget).sub(this.tmpCam);
-        const dist = this.tmpDir.length();
-        if (dist > 0.5) {
-          this.tmpDir.normalize();
-          this.raycaster.set(this.tmpCam, this.tmpDir);
-          this.raycaster.near = 0.2;
-          this.raycaster.far = dist - 0.35;
-          const hits = this.raycaster.intersectObjects(terrainMeshes, false);
-          if (hits.length > 0) {
-            targetOpacity = 0.32;
-          }
+        const dist = this.tmpTarget.distanceTo(this.tmpCam);
+        if (dist < 1.85) {
+          targetOpacity = Math.min(targetOpacity, Math.max(0.28, (dist - 0.65) / 1.2));
         }
       }
       rig.currentOpacity += (targetOpacity - rig.currentOpacity) * Math.min(1, dtSec * 10);

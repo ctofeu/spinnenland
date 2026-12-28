@@ -18,6 +18,9 @@ export interface SessionInfo {
   connected?: boolean;
   peerCount?: number;
   isHostAdmin?: boolean;
+  isBackupHost?: boolean;
+  hostEpoch?: number;
+  hostRank?: number;
   p2pPhase?: 'idle' | 'relays' | 'waiting_host' | 'loading_world' | 'connected' | 'error';
   relayCount?: number;
   p2pError?: string;

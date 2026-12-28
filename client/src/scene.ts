@@ -1,6 +1,11 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH_X, WORLD_WIDTH_Z, isSolidBlock } from '@shared/constants';
+import { WORLD_WIDTH_X, WORLD_WIDTH_Z } from '@shared/constants';
 import type { BlockType, CameraMode } from '@shared/types';
+import {
+  computeOccludingVoxelsCore,
+  computeSpringArmDistance,
+  findClearDemoYaw,
+} from './cameraMath';
 
 export interface RayHitResult {
   kind: 'terrain' | 'entity' | 'none';
@@ -24,6 +29,9 @@ export class GameScene {
   private pitch = 0.44;
   private distance = 10.5;
   private renderDistance = 10.5;
+  private springDistance = 10.5;
+  private demoAvoidYaw: number | null = null;
+  private demoAvoidCooldown = 0;
   private demoYawVel = 0;
   private demoPitchVel = 0;
   private demoDistVel = 0;
@@ -285,6 +293,10 @@ export class GameScene {
     this.yaw = (playerYaw ?? 0) + Math.PI;
     this.pitch = 0.44;
     this.distance = 10.5;
+    this.renderDistance = 10.5;
+    this.springDistance = 10.5;
+    this.demoAvoidYaw = null;
+    this.demoAvoidCooldown = 0;
     this.manualOrbitCooldownSec = 0;
     this.freeOffset.set(0, 0, 0);
   }
@@ -323,6 +335,7 @@ export class GameScene {
     yawDelta?: number;
     targetYaw?: number;
     dtSec: number;
+    getBlock?: (x: number, y: number, z: number) => BlockType;
   }): void {
     const dt = Math.max(0.001, Math.min(0.1, opts.dtSec));
     const maxYawSpeed = 0.34;
@@ -335,12 +348,37 @@ export class GameScene {
     const desiredPitchVel = Math.max(-maxPitchSpeed, Math.min(maxPitchSpeed, (clampedPitch - this.pitch) * 0.9));
     const desiredDistVel = Math.max(-maxDistSpeed, Math.min(maxDistSpeed, (clampedDist - this.distance) * 0.9));
 
+    const nominalYaw =
+      opts.targetYaw !== undefined
+        ? opts.targetYaw
+        : this.yaw + (opts.yawDelta ?? 0);
+
+    let effectiveYaw = nominalYaw;
+    if (opts.getBlock) {
+      this.demoAvoidCooldown = Math.max(0, this.demoAvoidCooldown - dt);
+      if (this.demoAvoidCooldown <= 0 || this.demoAvoidYaw === null) {
+        const res = findClearDemoYaw(
+          this.target,
+          nominalYaw,
+          this.yaw,
+          clampedPitch,
+          clampedDist,
+          opts.getBlock
+        );
+        this.demoAvoidYaw = res.cleared ? null : res.yaw;
+        this.demoAvoidCooldown = 0.35;
+      }
+      effectiveYaw = this.demoAvoidYaw ?? nominalYaw;
+    } else {
+      this.demoAvoidYaw = null;
+    }
+
     let desiredYawVel = 0;
-    if (opts.targetYaw !== undefined) {
-      let delta = opts.targetYaw - this.yaw;
+    if (opts.targetYaw !== undefined || this.demoAvoidYaw !== null) {
+      let delta = effectiveYaw - this.yaw;
       while (delta > Math.PI) delta -= Math.PI * 2;
       while (delta < -Math.PI) delta += Math.PI * 2;
-      desiredYawVel = Math.max(-maxYawSpeed, Math.min(maxYawSpeed, delta * 0.85));
+      desiredYawVel = Math.max(-maxYawSpeed, Math.min(maxYawSpeed, delta * 0.95));
     } else if (opts.yawDelta) {
       desiredYawVel = Math.max(-maxYawSpeed, Math.min(maxYawSpeed, opts.yawDelta / dt));
     }
@@ -368,12 +406,15 @@ export class GameScene {
     dtSec: number,
     allowAutoYaw = true,
     trampolineMode?: { active: boolean; anchorY: number },
-    demoMode = false
+    demoMode = false,
+    getBlock?: (x: number, y: number, z: number) => BlockType
   ): void {
     if (!demoMode) {
       this.demoYawVel = 0;
       this.demoPitchVel = 0;
       this.demoDistVel = 0;
+      this.demoAvoidYaw = null;
+      this.demoAvoidCooldown = 0;
     }
     if (this.manualOrbitCooldownSec > 0) {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
@@ -420,9 +461,27 @@ export class GameScene {
       this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : 6)));
     }
 
-    const horiz = Math.cos(this.pitch) * this.renderDistance;
+    // Gentle spring-arm collision avoids placing the camera inside solid terrain/walls
+    let targetSpringDist = this.renderDistance;
+    if (getBlock) {
+      const idealHoriz = Math.cos(this.pitch) * this.renderDistance;
+      const idealCamX = this.target.x + Math.sin(this.yaw) * idealHoriz;
+      const idealRawY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
+      const idealCamY = Math.max(idealRawY, Math.max(1.25, this.target.y - 0.35));
+      const idealCamZ = this.target.z + Math.cos(this.yaw) * idealHoriz;
+      targetSpringDist = computeSpringArmDistance(
+        { x: this.target.x, y: this.target.y + 0.25, z: this.target.z },
+        { x: idealCamX, y: idealCamY, z: idealCamZ },
+        this.renderDistance,
+        getBlock
+      );
+    }
+    const springSpeed = targetSpringDist < this.springDistance ? 12 : 3.2;
+    this.springDistance += (targetSpringDist - this.springDistance) * Math.min(1, dtSec * springSpeed);
+
+    const horiz = Math.cos(this.pitch) * this.springDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
-    const rawCamY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
+    const rawCamY = this.target.y + Math.sin(this.pitch) * this.springDistance;
     const camY = Math.max(rawCamY, Math.max(1.25, this.target.y - 0.35));
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
@@ -450,68 +509,7 @@ export class GameScene {
     playerPos: { x: number; y: number; z: number },
     getBlock: (x: number, y: number, z: number) => BlockType
   ): Set<string> {
-    const out = new Set<string>();
-    const minY = Math.floor(playerPos.y);
-    const px = Math.floor(playerPos.x);
-    const pz = Math.floor(playerPos.z);
-
-    // Detect if player is inside a cave / under a solid roof
-    let inCave = false;
-    for (let dy = 1; dy <= 4; dy++) {
-      if (isSolidBlock(getBlock(px, minY + dy, pz))) {
-        inCave = true;
-        break;
-      }
-    }
-
-    const sampleTargets = [
-      new THREE.Vector3(playerPos.x, playerPos.y + 0.85, playerPos.z),
-      new THREE.Vector3(playerPos.x + 0.35, playerPos.y + 0.9, playerPos.z),
-      new THREE.Vector3(playerPos.x - 0.35, playerPos.y + 0.9, playerPos.z),
-    ];
-
-    const camPos = this.camera.position;
-    const step = 0.35;
-    for (const tgt of sampleTargets) {
-      const dir = tgt.clone().sub(camPos);
-      const len = dir.length();
-      if (len < 0.8) continue;
-      dir.divideScalar(len);
-      for (let d = 0.3; d < len - 0.45; d += step) {
-        const sx = Math.floor(camPos.x + dir.x * d);
-        const sy = Math.floor(camPos.y + dir.y * d);
-        const sz = Math.floor(camPos.z + dir.z * d);
-        if (sy < minY) continue;
-        if (isSolidBlock(getBlock(sx, sy, sz))) {
-          out.add(`${sx},${sy},${sz}`);
-          if (inCave && sy >= minY + 1) {
-            for (let dx = -1; dx <= 1; dx++) {
-              for (let dz = -1; dz <= 1; dz++) {
-                if (isSolidBlock(getBlock(sx + dx, sy, sz + dz))) {
-                  out.add(`${sx + dx},${sy},${sz + dz}`);
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // If inside a cave, also fade the immediate overhead ceiling directly above the player
-    if (inCave) {
-      for (let dy = 2; dy <= 4; dy++) {
-        const cy = minY + dy;
-        for (let dx = -1; dx <= 1; dx++) {
-          for (let dz = -1; dz <= 1; dz++) {
-            if (isSolidBlock(getBlock(px + dx, cy, pz + dz))) {
-              out.add(`${px + dx},${cy},${pz + dz}`);
-            }
-          }
-        }
-      }
-    }
-
-    return out;
+    return computeOccludingVoxelsCore(playerPos, this.camera.position, this.yaw, getBlock);
   }
 
   getCameraForwardFlat(): { x: number; z: number } {

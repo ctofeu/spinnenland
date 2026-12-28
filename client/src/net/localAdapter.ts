@@ -19,6 +19,13 @@ import type {
 } from '@shared/types';
 import { saveLocalWorldSave } from '../localSaveStore';
 import {
+  createInitialCluster,
+  isValidControlMessage,
+  registerPlayerInRoster,
+  type P2pClusterMeta,
+  type P2pControlMessage,
+} from './p2pElection';
+import {
   P2P_APP_ID,
   buildP2pJoinUrl,
   expandBorderChunks,
@@ -52,6 +59,10 @@ export class LocalGameAdapter implements GameAdapter {
   private p2pRoom: Room | null = null;
   private p2pStarting: Promise<SessionInfo> | null = null;
   private p2pSrvAction: MessageAction<string> | null = null;
+  private cluster: P2pClusterMeta | null = null;
+  private awaitingHandover = false;
+  private awaitingHandoverTimer: number | null = null;
+  private clusterHeartbeatTimer: number | null = null;
   private peerToPlayer = new Map<string, string>();
   private playerToPeer = new Map<string, string>();
   private welcomingPeers = new Set<string>();
@@ -112,6 +123,9 @@ export class LocalGameAdapter implements GameAdapter {
         connected: true,
         peerCount: this.peerToPlayer.size,
         isHostAdmin: true,
+        isBackupHost: false,
+        hostEpoch: this.cluster?.epoch ?? 1,
+        hostRank: 0,
         relayCount: this.p2pRelayCount,
         p2pPhase: this.p2pError
           ? 'error'
@@ -158,13 +172,27 @@ export class LocalGameAdapter implements GameAdapter {
       const helloAction = room.makeAction<string>('hello');
       const cmdAction = room.makeAction<string>('cmd');
       const srvAction = room.makeAction<string>('srv');
+      const ctlAction = room.makeAction<string>('ctl');
 
       this.p2pRoom = room;
       this.p2pSrvAction = srvAction;
+      this.cluster = createInitialCluster(this.playerId);
+      this.awaitingHandover = false;
       this.p2pCode = code;
       this.p2pJoinUrl = joinUrl;
       this.p2pQrSvg = qrSvg;
       this._mode = 'p2p-host';
+
+      const sendCtl = (msg: P2pControlMessage, target?: string) => {
+        void ctlAction.send(JSON.stringify(msg), target ? { target } : undefined).catch(() => {
+          // Ignore transient control send error
+        });
+      };
+
+      const broadcastCluster = () => {
+        if (!this.cluster || this.awaitingHandover) return;
+        sendCtl({ type: 'cluster', meta: this.cluster });
+      };
 
       room.onError((err) => {
         this.p2pError = err.code;
@@ -186,8 +214,81 @@ export class LocalGameAdapter implements GameAdapter {
       updateRelayCount();
       this.relayPollTimer = window.setInterval(updateRelayCount, 1000);
 
+      if (this.clusterHeartbeatTimer !== null) clearInterval(this.clusterHeartbeatTimer);
+      this.clusterHeartbeatTimer = window.setInterval(() => {
+        if (this.p2pRoom && !this.awaitingHandover) {
+          broadcastCluster();
+        }
+      }, 4000);
+
+      room.onPeerJoin(({ peerId }) => {
+        sendCtl(
+          {
+            type: 'presence',
+            playerId: this.playerId,
+            epoch: this.cluster?.epoch ?? 1,
+            isHost: !this.awaitingHandover,
+            rank: 0,
+          },
+          peerId
+        );
+        if (this.cluster && !this.awaitingHandover) {
+          sendCtl({ type: 'cluster', meta: this.cluster }, peerId);
+        }
+      });
+
+      ctlAction.onMessage((raw, { peerId }) => {
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          if (!isValidControlMessage(parsed) || !this.cluster) return;
+
+          if (
+            (parsed.type === 'cluster' && parsed.meta.epoch > this.cluster.epoch) ||
+            (parsed.type === 'presence' && parsed.isHost && parsed.epoch > this.cluster.epoch)
+          ) {
+            // A temporary backup host advanced the world while we were away -> request handover back!
+            if (!this.awaitingHandover) {
+              this.awaitingHandover = true;
+              if (this.awaitingHandoverTimer !== null) clearTimeout(this.awaitingHandoverTimer);
+              this.awaitingHandoverTimer = window.setTimeout(() => {
+                this.awaitingHandover = false;
+                this.awaitingHandoverTimer = null;
+                broadcastCluster();
+              }, 5000);
+            }
+            const targetEpoch = parsed.type === 'cluster' ? parsed.meta.epoch : parsed.epoch;
+            sendCtl(
+              { type: 'handoverRequest', fromPlayerId: this.playerId, epoch: targetEpoch },
+              peerId
+            );
+            return;
+          }
+
+          if (parsed.type === 'handoverState') {
+            if (parsed.meta.hostPlayerId !== this.playerId) return;
+            if (parsed.meta.epoch < this.cluster.epoch) return;
+            if (this.awaitingHandoverTimer !== null) {
+              clearTimeout(this.awaitingHandoverTimer);
+              this.awaitingHandoverTimer = null;
+            }
+            this.sim.loadSave(parsed.save);
+            this.sim.connectPlayer(this.playerId);
+            this.cluster = parsed.meta;
+            this.awaitingHandover = false;
+            this.persistAutosave();
+            const fullSnap = this.sim.getSnapshot(true, []);
+            this.listener?.(fullSnap, 'all');
+            broadcastCluster();
+            this.sendFullSnapshotToPeers(fullSnap);
+            this.statusListener?.();
+          }
+        } catch {
+          // Ignore malformed control frame
+        }
+      });
+
       helloAction.onMessage((clientPlayerId, { peerId }) => {
-        if (this.welcomingPeers.has(peerId)) return;
+        if (this.awaitingHandover || this.welcomingPeers.has(peerId)) return;
         const cleanId =
           typeof clientPlayerId === 'string' && clientPlayerId.trim().length > 0
             ? clientPlayerId.trim().slice(0, 64)
@@ -203,6 +304,10 @@ export class LocalGameAdapter implements GameAdapter {
         this.peerToPlayer.set(peerId, cleanId);
         this.playerToPeer.set(cleanId, peerId);
         this.sim.connectPlayer(cleanId);
+        if (this.cluster) {
+          this.cluster = registerPlayerInRoster(this.cluster, cleanId);
+          broadcastCluster();
+        }
 
         const welcomeMsg: ServerMessage = {
           type: 'welcome',
@@ -400,6 +505,7 @@ export class LocalGameAdapter implements GameAdapter {
     window.addEventListener('pagehide', this.handlePageHide);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.timer = window.setInterval(() => {
+      if (this.awaitingHandover) return;
       const events = this.sim.tick(TICK_INTERVAL_MS);
       if (events.some((e) => e.type === 'bedtimeReached')) {
         this.persistAutosave();
@@ -440,6 +546,14 @@ export class LocalGameAdapter implements GameAdapter {
       clearInterval(this.relayPollTimer);
       this.relayPollTimer = null;
     }
+    if (this.clusterHeartbeatTimer !== null) {
+      clearInterval(this.clusterHeartbeatTimer);
+      this.clusterHeartbeatTimer = null;
+    }
+    if (this.awaitingHandoverTimer !== null) {
+      clearTimeout(this.awaitingHandoverTimer);
+      this.awaitingHandoverTimer = null;
+    }
     this.getRelaySocketsFn = null;
     this.welcomingPeers.clear();
     this.readyPeers.clear();
@@ -447,6 +561,8 @@ export class LocalGameAdapter implements GameAdapter {
       const r = this.p2pRoom;
       this.p2pRoom = null;
       this.p2pSrvAction = null;
+      this.cluster = null;
+      this.awaitingHandover = false;
       this.peerToPlayer.clear();
       this.playerToPeer.clear();
       void r.leave();

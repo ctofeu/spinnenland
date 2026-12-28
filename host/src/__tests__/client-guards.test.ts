@@ -3,6 +3,12 @@ import { DEFAULT_HOTBAR_SLOTS, INVENTORY_CATEGORIES } from '@shared/constants';
 import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import { DemoController } from '../../../client/src/demoController';
+import {
+  computeOccludingVoxelsCore,
+  computeSpringArmDistance,
+  findClearDemoYaw,
+  isCameraBlockingBlock,
+} from '../../../client/src/cameraMath';
 import { DaySpiderStory } from '../../../client/src/demo/stories/daySpiderStory';
 import { HouseStory } from '../../../client/src/demo/stories/houseStory';
 import { FountainStory, TrampolineStory } from '../../../client/src/demo/stories/leisureStories';
@@ -662,5 +668,66 @@ describe('Client resilience & HUD asset guards', () => {
       p
     );
     expect(pickedAgain).toBeNull();
+  });
+
+  it('fades only true sightline occluders (including leaves), pulls spring-arm in, and clears demo camera yaw', () => {
+    expect(isCameraBlockingBlock('leaves')).toBe(true);
+    expect(isCameraBlockingBlock('stone')).toBe(true);
+    expect(isCameraBlockingBlock('air')).toBe(false);
+    expect(isCameraBlockingBlock('water')).toBe(false);
+    expect(isCameraBlockingBlock('flower_red')).toBe(false);
+
+    // 1. Standing beside a stone wall behind/side of player must NOT fade that unrelated wall!
+    const getWallWorld = (x: number, y: number, z: number) => {
+      if (y === 4 && z === 11 && x >= 8 && x <= 12) return 'stone' as const; // behind player (cam is at z=4)
+      if (y === 4 && x === 12 && z === 10) return 'stone' as const; // beside player
+      return 'air' as const;
+    };
+    const occSide = computeOccludingVoxelsCore(
+      { x: 10.5, y: 4, z: 10.5 },
+      { x: 10.5, y: 6.5, z: 3.5 },
+      Math.PI,
+      getWallWorld
+    );
+    expect(occSide.size).toBe(0);
+
+    // 2. Tree leaves strictly on the sightline DO fade cleanly!
+    const getLeafWorld = (x: number, y: number, z: number) => {
+      if (x === 10 && y === 5 && z === 7) return 'leaves' as const;
+      return 'air' as const;
+    };
+    const occLeaf = computeOccludingVoxelsCore(
+      { x: 10.5, y: 4, z: 10.5 },
+      { x: 10.5, y: 6.0, z: 3.5 },
+      Math.PI,
+      getLeafWorld
+    );
+    expect(occLeaf.has('10,5,7')).toBe(true);
+
+    // 3. Spring-arm pulls camera forward when a solid wall sits between target and ideal camera
+    const pulled = computeSpringArmDistance(
+      { x: 10.5, y: 5.0, z: 10.5 },
+      { x: 10.5, y: 5.0, z: 0.5 },
+      10.0,
+      (x, y, z) => (x === 10 && y === 5 && z === 5 ? 'stone' : 'air')
+    );
+    expect(pulled).toBeLessThan(6.0);
+    expect(pulled).toBeGreaterThanOrEqual(2.3);
+
+    // 4. Demo camera yaw avoidance picks an unobstructed angle when a tree stands straight behind player
+    const treeBehind = (x: number, y: number, z: number) => {
+      if (x >= 9 && x <= 11 && y >= 5 && y <= 8 && z >= 15 && z <= 18) return 'leaves' as const;
+      return 'air' as const;
+    };
+    const clear = findClearDemoYaw(
+      { x: 10.5, y: 5.0, z: 10.5 },
+      0, // +Z direction hits the tree at z=15..18
+      0,
+      0.2,
+      8.0,
+      treeBehind
+    );
+    expect(clear.cleared).toBe(false);
+    expect(Math.abs(clear.yaw)).toBeGreaterThan(0.2);
   });
 });

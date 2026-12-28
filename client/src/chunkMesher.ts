@@ -943,10 +943,20 @@ export class ChunkMesher {
 
           if ((block === 'tree_trunk' || block === 'wood') && isSlimTrunk(x, y, z)) {
             // Render natural living tree trunks sleekly (0.62 wide) with end caps so no hollow tube appears
+            const isTrunkCutaway = this.occludingVoxels.has(`${x},${y},${z}`);
             const p0 = 0.19;
             const p1 = 0.81;
-            const trunkSideMat: keyof VoxelMaterialSet = tint ? 'woodPainted' : 'woodSide';
-            const trunkTopMat: keyof VoxelMaterialSet = tint ? 'woodPainted' : 'woodTop';
+            const trunkSideMat: keyof VoxelMaterialSet = isTrunkCutaway
+              ? 'cutaway'
+              : tint
+              ? 'woodPainted'
+              : 'woodSide';
+            const trunkTopMat: keyof VoxelMaterialSet = isTrunkCutaway
+              ? 'cutaway'
+              : tint
+              ? 'woodPainted'
+              : 'woodTop';
+            const trunkTint = isTrunkCutaway ? null : tint;
             const trunkFaces: { name: 'px' | 'nx' | 'pz' | 'nz'; corners: [number, number, number][]; dir: [number, number, number] }[] = [
               { name: 'px', dir: [1, 0, 0], corners: [[p1, 0, p1], [p1, 0, p0], [p1, 1, p0], [p1, 1, p1]] },
               { name: 'nx', dir: [-1, 0, 0], corners: [[p0, 0, p0], [p0, 0, p1], [p0, 1, p1], [p0, 1, p0]] },
@@ -954,7 +964,7 @@ export class ChunkMesher {
               { name: 'nz', dir: [0, 0, -1], corners: [[p1, 0, p0], [p0, 0, p0], [p0, 1, p0], [p1, 1, p0]] },
             ];
             for (const tf of trunkFaces) {
-              pushQuad(getBucket(trunkSideMat), x, y, z, tf.corners, tf.dir, 1, tint);
+              pushQuad(getBucket(trunkSideMat), x, y, z, tf.corners, tf.dir, 1, trunkTint);
             }
             if (!isSlimTrunk(x, y + 1, z)) {
               pushQuad(
@@ -970,12 +980,12 @@ export class ChunkMesher {
                 ],
                 [0, 1, 0],
                 1,
-                tint
+                trunkTint
               );
             }
             if (!isSlimTrunk(x, y - 1, z)) {
               pushQuad(
-                getBucket('woodTop'),
+                getBucket(isTrunkCutaway ? 'cutaway' : 'woodTop'),
                 x,
                 y,
                 z,
@@ -987,21 +997,24 @@ export class ChunkMesher {
                 ],
                 [0, -1, 0],
                 1,
-                tint
+                trunkTint
               );
             }
             continue;
           }
 
           if (block === 'leaves') {
-            const bucket = getBucket('leaves');
+            const isLeafCutaway = this.occludingVoxels.has(`${x},${y},${z}`);
+            const bucket = getBucket(isLeafCutaway ? 'leavesCutaway' : 'leaves');
             for (const { name, spec } of FACES) {
               const nx = x + spec.dir[0];
               const ny = y + spec.dir[1];
               const nz = z + spec.dir[2];
-              if (this.getBlock(nx, ny, nz) === 'leaves') continue;
-              const mk = materialKeyForFace(block, name);
-              pushQuad(bucket ?? getBucket(mk), x, y, z, spec.corners, spec.dir, 1, tint);
+              const neighborIsLeaves = this.getBlock(nx, ny, nz) === 'leaves';
+              const neighborCutaway = this.occludingVoxels.has(`${nx},${ny},${nz}`);
+              if (neighborIsLeaves && neighborCutaway === isLeafCutaway) continue;
+              const mk = isLeafCutaway ? 'leavesCutaway' : materialKeyForFace(block, name);
+              pushQuad(bucket ?? getBucket(mk), x, y, z, spec.corners, spec.dir, 1, isLeafCutaway ? null : tint);
             }
             continue;
           }
@@ -1066,7 +1079,7 @@ export class ChunkMesher {
       const mesh = new THREE.Mesh(geo, this.materials[mk]);
       const isWater = mk === 'water' || mk === 'waterFlow';
       const isTransparentPass =
-        isWater || mk === 'cutaway' || mk === 'web' || mk === 'windowGlass';
+        isWater || mk === 'cutaway' || mk === 'leavesCutaway' || mk === 'web' || mk === 'windowGlass';
       mesh.receiveShadow = !isTransparentPass;
       const isFlower =
         mk === 'flowerRed' || mk === 'flowerYellow' || mk === 'flowerBlue' || mk === 'flowerPurple';

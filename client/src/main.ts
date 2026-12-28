@@ -79,6 +79,7 @@ async function bootstrap(): Promise<void> {
   let latestSnapshot: WorldSnapshot | null = null;
   let lastWorldSeed: number | null = null;
   let lastSnapshotTick = -1;
+  let forceOcclusionRefresh = true;
   let demoStartedAtMs = 0;
   const demo = new DemoController({
     sendCommand: (cmd) => adapter.sendCommand(cmd),
@@ -715,6 +716,9 @@ async function bootstrap(): Promise<void> {
   };
 
   adapter.onSnapshot((snapshot, dirtyChunks) => {
+    if (dirtyChunks !== null) {
+      forceOcclusionRefresh = true;
+    }
     const isWorldReset =
       lastWorldSeed !== null &&
       (snapshot.seed !== lastWorldSeed || snapshot.tick < lastSnapshotTick);
@@ -1456,6 +1460,7 @@ async function bootstrap(): Promise<void> {
   let lastOccCheckY = -999;
   let lastOccCheckZ = -999;
   let lastOccCamX = -999;
+  let lastOccCamY = -999;
   let lastOccCamZ = -999;
   let prevInWater = false;
   let trampolineAnchorY: number | null = null;
@@ -1540,6 +1545,7 @@ async function bootstrap(): Promise<void> {
               yawDelta: demoCam.yawDelta,
               targetYaw: demoCam.targetYaw,
               dtSec,
+              getBlock: (x, y, z) => adapter.getBlock(x, y, z),
             });
           }
         }
@@ -1548,7 +1554,8 @@ async function bootstrap(): Promise<void> {
           dtSec,
           !backOrStrafe && !inDemo,
           { active: Boolean(me.onTrampolineJump), anchorY: trampolineAnchorY ?? me.y },
-          inDemo
+          inDemo,
+          (x, y, z) => adapter.getBlock(x, y, z)
         );
         if (!prevInWater && me.inWater) {
           sound.playSplash();
@@ -1556,13 +1563,16 @@ async function bootstrap(): Promise<void> {
         prevInWater = Boolean(me.inWater);
         const camPos = gameScene.camera.position;
         if (
+          forceOcclusionRefresh ||
           Math.hypot(me.x - lastOccCheckX, me.y - lastOccCheckY, me.z - lastOccCheckZ) > 0.15 ||
-          Math.hypot(camPos.x - lastOccCamX, camPos.z - lastOccCamZ) > 0.25
+          Math.hypot(camPos.x - lastOccCamX, camPos.y - lastOccCamY, camPos.z - lastOccCamZ) > 0.22
         ) {
+          forceOcclusionRefresh = false;
           lastOccCheckX = me.x;
           lastOccCheckY = me.y;
           lastOccCheckZ = me.z;
           lastOccCamX = camPos.x;
+          lastOccCamY = camPos.y;
           lastOccCamZ = camPos.z;
           mesher.setOccludingVoxels(
             gameScene.computeOccludingVoxels(me, (x, y, z) => adapter.getBlock(x, y, z))
