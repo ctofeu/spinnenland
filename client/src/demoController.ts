@@ -53,6 +53,8 @@ type StoryId =
   | 'explore_walk'
   | 'friendship'
   | 'build_cabin'
+  | 'dig_tunnel'
+  | 'get_lamp'
   | 'fountain_stream'
   | 'trampoline_tricks'
   | 'balloon_clouds'
@@ -78,12 +80,16 @@ interface SavedDemoActivity {
   digQueue: IntVec3[];
   canalTargets: IntVec3[];
   activeBalloonId: string | null;
+  tunnelDigQueue: { x: number; z: number }[];
+  tunnelLampSpot: IntVec3 | null;
+  tunnelNeedLadders: number;
 }
 
 const STORY_CYCLE: StoryId[] = [
   'explore_walk',
   'friendship',
   'build_cabin',
+  'dig_tunnel',
   'fountain_stream',
   'trampoline_tricks',
   'explore_walk',
@@ -158,6 +164,19 @@ export class DemoController {
   private digQueue: IntVec3[] = [];
   private canalTargets: IntVec3[] = [];
 
+  // Obstacle negotiation & persistent tunnel-building state
+  private terrainActionCooldown = 0;
+  private pillarStepsThisWalk = 0;
+  private tunnelShaft: { x: number; z: number; surfaceY: number } | null = null;
+  private tunnelBranches: { x: number; z: number; dx: number; dz: number; length: number }[] = [];
+  private tunnelDigQueue: { x: number; z: number }[] = [];
+  private tunnelLampSpot: IntVec3 | null = null;
+  private tunnelNeedLadders = 0;
+  private tunnelWoodNeeded = 0;
+  private tunnelLampCountBefore = 0;
+  private lastLampNightDay = -1;
+  private tunnelWaitSec = 0;
+
   // Reusable spider-item acquisition state
   private ensureRole: SpiderRole | null = null;
   private ensureItem: ItemType | null = null;
@@ -188,6 +207,17 @@ export class DemoController {
     this.seenSunriseTag = null;
     this.seenDanceBalloonId = null;
     this.danceWrapTimer = 0;
+    this.terrainActionCooldown = 0;
+    this.pillarStepsThisWalk = 0;
+    this.tunnelShaft = null;
+    this.tunnelBranches = [];
+    this.tunnelDigQueue = [];
+    this.tunnelLampSpot = null;
+    this.tunnelNeedLadders = 0;
+    this.tunnelWoodNeeded = 0;
+    this.tunnelLampCountBefore = 0;
+    this.lastLampNightDay = -1;
+    this.tunnelWaitSec = 0;
     this.beginNextStory();
   }
 
@@ -202,6 +232,17 @@ export class DemoController {
     this.ledgeEdgeSec = 0;
     this.ledgeJumpCooldown = 0;
     this.resumeWalkAfterJump = false;
+    this.terrainActionCooldown = 0;
+    this.pillarStepsThisWalk = 0;
+    this.tunnelShaft = null;
+    this.tunnelBranches = [];
+    this.tunnelDigQueue = [];
+    this.tunnelLampSpot = null;
+    this.tunnelNeedLadders = 0;
+    this.tunnelWoodNeeded = 0;
+    this.tunnelLampCountBefore = 0;
+    this.lastLampNightDay = -1;
+    this.tunnelWaitSec = 0;
     this.savedActivity = null;
     this.seenSunsetTag = null;
     this.seenSunriseTag = null;
@@ -289,6 +330,7 @@ export class DemoController {
   private isCurrentActivitySpiderInvolved(): boolean {
     return (
       this.story === 'friendship' ||
+      this.story === 'get_lamp' ||
       this.story === 'cleanup' ||
       this.story === 'gaze_sky' ||
       this.phase.startsWith('ensure_')
@@ -318,6 +360,9 @@ export class DemoController {
       digQueue: [...this.digQueue],
       canalTargets: [...this.canalTargets],
       activeBalloonId: this.activeBalloonId,
+      tunnelDigQueue: this.tunnelDigQueue.map((c) => ({ ...c })),
+      tunnelLampSpot: this.tunnelLampSpot ? { ...this.tunnelLampSpot } : null,
+      tunnelNeedLadders: this.tunnelNeedLadders,
     };
   }
 
@@ -347,6 +392,9 @@ export class DemoController {
       this.digQueue = saved.digQueue;
       this.canalTargets = saved.canalTargets;
       this.activeBalloonId = saved.activeBalloonId;
+      this.tunnelDigQueue = saved.tunnelDigQueue;
+      this.tunnelLampSpot = saved.tunnelLampSpot;
+      this.tunnelNeedLadders = saved.tunnelNeedLadders;
       this.subCooldown = 0.6;
       this.walkStuckSec = 0;
       this.ledgeEdgeSec = 0;
@@ -381,6 +429,14 @@ export class DemoController {
   private maybeInterruptForCelestialEvent(snap: WorldSnapshot, me: PlayerState): void {
     if (!snap.nightMode) return;
     if (me.onTrampolineJump && !me.onGround) return;
+    // Never interrupt underground tunnel digging (player cannot see the sky from inside a cave)
+    if (
+      this.story === 'dig_tunnel' &&
+      this.tunnelShaft &&
+      me.y < this.tunnelShaft.surfaceY - 0.5
+    ) {
+      return;
+    }
     const t = snap.dayTime ?? 0.15;
     const day = snap.dayCount ?? 1;
 
@@ -429,7 +485,28 @@ export class DemoController {
 
   private pickNextStory(): StoryId {
     const snap = this.deps.getSnapshot();
+    const me = this.getMe();
     if (snap) {
+      const t = snap.dayTime ?? 0.15;
+      const day = snap.dayCount ?? 1;
+      const isNight = Boolean(snap.nightMode) && t >= 0.69 && t < 0.91;
+      const hasGlowSpider = Boolean(
+        snap.worldSpiders.some((s) => s.nocturnal && s.role === 'firefly_lamp') ||
+          (me?.personalSpiderId &&
+            snap.personalSpiders.some(
+              (s) => s.id === me.personalSpiderId && s.role === 'firefly_lamp'
+            ))
+      );
+      if (
+        isNight &&
+        me &&
+        (me.inventory.firefly_lamp ?? 0) < 1 &&
+        this.lastLampNightDay !== day &&
+        hasGlowSpider
+      ) {
+        this.lastLampNightDay = day;
+        return 'get_lamp';
+      }
       const sky = this.detectSkyTag(snap);
       if (sky && sky.tag !== this.lastSkyTag) {
         this.lastSkyTag = sky.tag;
@@ -441,9 +518,14 @@ export class DemoController {
         return 'cleanup';
       }
     }
-    const next = STORY_CYCLE[this.storyIndex % STORY_CYCLE.length];
-    this.storyIndex++;
-    return next;
+    const hasLamp = (me?.inventory.firefly_lamp ?? 0) >= 1;
+    for (let i = 0; i < STORY_CYCLE.length; i++) {
+      const next = STORY_CYCLE[this.storyIndex % STORY_CYCLE.length];
+      this.storyIndex++;
+      if (next === 'dig_tunnel' && !hasLamp) continue;
+      return next;
+    }
+    return 'explore_walk';
   }
 
   private beginNextStory(forced?: StoryId): void {
@@ -455,6 +537,10 @@ export class DemoController {
     this.ledgeEdgeSec = 0;
     this.ledgeJumpCooldown = 0;
     this.resumeWalkAfterJump = false;
+    this.pillarStepsThisWalk = 0;
+    this.tunnelDigQueue = [];
+    this.tunnelLampSpot = null;
+    this.tunnelWaitSec = 0;
     this.pendingWaypoints = [];
     this.pendingBuildSpecs = [];
     this.craftQueue = [];
@@ -482,6 +568,10 @@ export class DemoController {
         return 'spider';
       case 'build_cabin':
         return 'house';
+      case 'dig_tunnel':
+        return 'tunnel';
+      case 'get_lamp':
+        return 'lamp';
       case 'fountain_stream':
         return 'fountain';
       case 'trampoline_tricks':
@@ -503,6 +593,7 @@ export class DemoController {
     const me = this.getMe();
     this.walkTarget = { x: tx, y: ty, z: tz };
     this.walkStuckSec = 0;
+    this.pillarStepsThisWalk = 0;
     this.walkLastX = me?.x ?? tx;
     this.walkLastZ = me?.z ?? tz;
     this.deps.sendCommand({
@@ -513,6 +604,95 @@ export class DemoController {
       speedScale: 0.56,
       avoidChasms: true,
     });
+  }
+
+  private pickPillarBlock(me: PlayerState): ItemType | null {
+    const candidates: ItemType[] = ['dirt', 'stone', 'sand', 'wood'];
+    for (const item of candidates) {
+      if ((me.inventory[item] ?? 0) >= 1) return item;
+    }
+    return null;
+  }
+
+  private isBuiltVoxel(x: number, y: number, z: number): boolean {
+    return this.builtVoxels.some((v) => v.x === x && v.y === y && v.z === z);
+  }
+
+  private tryObstaclePillarUp(me: PlayerState): boolean {
+    if (
+      !me.onGround ||
+      me.ridingBalloonId ||
+      me.onLadder ||
+      this.terrainActionCooldown > 0 ||
+      this.pillarStepsThisWalk >= 5
+    ) {
+      return false;
+    }
+    const item = this.pickPillarBlock(me);
+    if (!item) return false;
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y + 0.01);
+    const pz = Math.floor(me.z);
+    if (py >= WORLD_HEIGHT - 3) return false;
+    if (
+      isSolidBlock(this.deps.getBlock(px, py + 1, pz)) ||
+      isSolidBlock(this.deps.getBlock(px, py + 2, pz))
+    ) {
+      return false;
+    }
+    this.deps.sendCommand({ type: 'stopMove' });
+    this.deps.sendCommand({ type: 'placeBlock', x: px, y: py, z: pz, item });
+    this.terrainActionCooldown = 1.0;
+    this.pillarStepsThisWalk++;
+    this.walkStuckSec = 0;
+    this.resumeWalkAfterJump = Boolean(this.walkTarget);
+    return true;
+  }
+
+  private tryObstacleDigDown(me: PlayerState, allowBuilt = false): boolean {
+    if (!me.onGround || me.ridingBalloonId || me.onLadder || this.terrainActionCooldown > 0) {
+      return false;
+    }
+    const bx = Math.floor(me.x);
+    const by = Math.floor(me.y + 0.01) - 1;
+    const bz = Math.floor(me.z);
+    if (by < 1) return false; // Never mine y=0 bedrock
+    const b = this.deps.getBlock(bx, by, bz);
+    const isNatural = b === 'dirt' || b === 'grass' || b === 'sand' || b === 'stone';
+    const isAllowedBuilt = allowBuilt && (b === 'wood' || b === 'wood_wall' || b === 'wood_stairs');
+    if (!isNatural && !isAllowedBuilt) return false;
+    this.deps.sendCommand({ type: 'stopMove' });
+    this.deps.sendCommand({ type: 'mineBlock', x: bx, y: by, z: bz });
+    this.terrainActionCooldown = 1.05;
+    this.walkStuckSec = 0;
+    this.ledgeEdgeSec = 0;
+    this.resumeWalkAfterJump = Boolean(this.walkTarget);
+    return true;
+  }
+
+  private tryObstacleMineAhead(me: PlayerState): boolean {
+    if (!me.onGround || !this.walkTarget || this.terrainActionCooldown > 0) {
+      return false;
+    }
+    const dx = this.walkTarget.x - me.x;
+    const dz = this.walkTarget.z - me.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.2) return false;
+    const ax = Math.floor(me.x + (dx / len) * 0.95);
+    const az = Math.floor(me.z + (dz / len) * 0.95);
+    const baseY = Math.floor(me.y + 0.01);
+    for (const ty of [baseY + 1, baseY]) {
+      if (ty < 1 || ty >= WORLD_HEIGHT - 1) continue;
+      if (this.isBuiltVoxel(ax, ty, az)) continue;
+      const b = this.deps.getBlock(ax, ty, az);
+      if (b === 'dirt' || b === 'grass' || b === 'sand' || b === 'stone') {
+        this.deps.sendCommand({ type: 'mineBlock', x: ax, y: ty, z: az });
+        this.terrainActionCooldown = 1.05;
+        this.walkStuckSec = 0;
+        return true;
+      }
+    }
+    return false;
   }
 
   private tryLedgeEscapeJump(me: PlayerState): boolean {
@@ -596,7 +776,7 @@ export class DemoController {
     const me = this.getMe();
     if (!me || !this.walkTarget) return 'arrived';
     if (this.resumeWalkAfterJump) {
-      if (!me.onGround) return 'walking';
+      if (!me.onGround || this.terrainActionCooldown > 0.35) return 'walking';
       this.resumeWalkAfterJump = false;
       this.walkLastX = me.x;
       this.walkLastZ = me.z;
@@ -619,8 +799,16 @@ export class DemoController {
     if (me.atChasmEdge && me.onGround) {
       this.ledgeEdgeSec += dtSec;
       this.faceToward(me, this.walkTarget.x, this.walkTarget.z);
-      if (this.ledgeEdgeSec >= 0.7 && this.tryLedgeEscapeJump(me)) {
-        return 'walking';
+      if (this.ledgeEdgeSec >= 0.7) {
+        if (this.walkTarget.y <= me.y - 1.5 && this.tryObstacleDigDown(me, false)) {
+          return 'walking';
+        }
+        if (this.tryLedgeEscapeJump(me)) {
+          return 'walking';
+        }
+        if (this.tryObstacleDigDown(me, true)) {
+          return 'walking';
+        }
       }
     } else {
       this.ledgeEdgeSec = 0;
@@ -632,8 +820,39 @@ export class DemoController {
       this.walkStuckSec = 0;
     } else {
       this.walkStuckSec += dtSec;
-      if (this.walkStuckSec >= 3.5 && me.onGround && this.tryLedgeEscapeJump(me)) {
-        return 'walking';
+      if (this.walkStuckSec >= 2.2 && me.onGround) {
+        if (this.walkTarget.y >= me.y + 1.4 && this.tryObstaclePillarUp(me)) {
+          return 'walking';
+        }
+        if (
+          this.walkTarget.y <= me.y - 1.4 &&
+          (this.tryObstacleDigDown(me, false) || this.tryLedgeEscapeJump(me))
+        ) {
+          return 'walking';
+        }
+      }
+      if (this.walkStuckSec >= 3.2 && me.onGround) {
+        const dx = this.walkTarget.x - me.x;
+        const dz = this.walkTarget.z - me.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const ax = Math.floor(me.x + (dx / len) * 0.95);
+        const az = Math.floor(me.z + (dz / len) * 0.95);
+        const by = Math.floor(me.y + 0.01);
+        const wallAhead =
+          isSolidBlock(this.deps.getBlock(ax, by, az)) &&
+          isSolidBlock(this.deps.getBlock(ax, by + 1, az));
+        if (wallAhead && this.tryObstaclePillarUp(me)) {
+          return 'walking';
+        }
+        if (this.tryLedgeEscapeJump(me)) {
+          return 'walking';
+        }
+        if (this.tryObstacleMineAhead(me)) {
+          return 'walking';
+        }
+        if (this.tryObstacleDigDown(me, true)) {
+          return 'walking';
+        }
       }
       if (this.walkStuckSec > 8.0) {
         this.walkTarget = null;
@@ -962,6 +1181,9 @@ export class DemoController {
     if (this.ledgeJumpCooldown > 0) {
       this.ledgeJumpCooldown = Math.max(0, this.ledgeJumpCooldown - dtSec);
     }
+    if (this.terrainActionCooldown > 0) {
+      this.terrainActionCooldown = Math.max(0, this.terrainActionCooldown - dtSec);
+    }
 
     // 1. Calm contemplative pondering phase: look slowly left/right with '•••' bubble
     if (this.phase === 'ponder') {
@@ -1018,6 +1240,10 @@ export class DemoController {
         return this.stepFriendship(snap, me, dtSec, timeSec);
       case 'build_cabin':
         return this.stepBuildCabin(me, dtSec);
+      case 'dig_tunnel':
+        return this.stepDigTunnel(me, dtSec);
+      case 'get_lamp':
+        return this.stepGetLamp(snap, me, dtSec);
       case 'fountain_stream':
         return this.stepFountain(me, dtSec);
       case 'trampoline_tricks':
@@ -2251,6 +2477,694 @@ export class DemoController {
         this.beginNextStory();
       }
       return this.calmCam(0.3, 14.5, dtSec);
+    }
+
+    this.beginNextStory();
+    return this.calmCam(0.28, 12.2, dtSec);
+  }
+
+  private stepGetLamp(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult {
+    const myPet = me.personalSpiderId
+      ? snap.personalSpiders.find((s) => s.id === me.personalSpiderId) ?? null
+      : null;
+
+    if (this.phase === 'start') {
+      this.tunnelLampCountBefore = me.inventory.firefly_lamp ?? 0;
+      this.tunnelWaitSec = 0;
+      if (myPet?.role === 'firefly_lamp') {
+        this.setIdea('lamp');
+        if (myPet.workState === 'idle') {
+          this.deps.sendCommand({ type: 'commandSpiderWork' });
+        }
+        this.phase = 'wait_lamp';
+        this.phaseTime = 0;
+        return this.calmCam(0.22, 10.6, dtSec);
+      }
+      const glowWild = snap.worldSpiders.find((s) => s.nocturnal && s.role === 'firefly_lamp');
+      if (!glowWild) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      if (myPet) {
+        this.deps.sendCommand({ type: 'releaseSpider' });
+      }
+      this.targetSpiderId = glowWild.id;
+      this.setIdea('lamp');
+      if ((me.inventory.glow_mushroom ?? 0) >= 1) {
+        this.startWalk(glowWild.x, glowWild.y, glowWild.z);
+        this.phase = 'walk_glow_spider';
+        this.phaseTime = 0;
+        this.subCooldown = 2.2;
+        return this.calmCam(0.24, 11.2, dtSec);
+      }
+      const { widthX, widthZ } = this.getDims();
+      const mush = this.findNearestBlock(
+        me.x,
+        me.z,
+        (b) => b === 'glow_mushroom',
+        Math.max(widthX, widthZ)
+      );
+      if (!mush) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      this.targetVoxel = mush;
+      this.startWalk(mush.x + 0.5, mush.y, mush.z + 0.5);
+      this.phase = 'walk_mushroom';
+      this.phaseTime = 0;
+      return this.calmCam(0.24, 11.2, dtSec);
+    }
+
+    if (this.phase === 'walk_mushroom') {
+      const st = this.tickWalk(dtSec, 2.2);
+      if (st === 'arrived' && this.targetVoxel) {
+        this.deps.sendCommand({
+          type: 'mineBlock',
+          x: this.targetVoxel.x,
+          y: this.targetVoxel.y,
+          z: this.targetVoxel.z,
+        });
+        this.phase = 'walk_glow_spider';
+        this.phaseTime = 0;
+        this.walkTarget = null;
+        this.subCooldown = 0;
+      } else if (st === 'stuck' || this.phaseTime > 24) {
+        this.beginNextStory();
+      }
+      return this.calmCam(0.24, 11.2, dtSec);
+    }
+
+    if (this.phase === 'walk_glow_spider') {
+      const ws = snap.worldSpiders.find((s) => s.id === this.targetSpiderId);
+      if (!ws) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      if (
+        !this.walkTarget ||
+        (this.subCooldown <= 0 && Math.hypot(ws.x - this.walkTarget.x, ws.z - this.walkTarget.z) > 2.0)
+      ) {
+        this.startWalk(ws.x, ws.y, ws.z);
+        this.subCooldown = 2.2;
+      }
+      const d = Math.hypot(ws.x - me.x, ws.z - me.z);
+      if (d <= 2.8 && (me.inventory.glow_mushroom ?? 0) >= 1) {
+        if (me.personalSpiderId) {
+          this.deps.sendCommand({ type: 'stopMove' });
+          this.deps.sendCommand({ type: 'releaseSpider' });
+          return this.calmCam(0.24, 10.6, dtSec);
+        }
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.deps.sendCommand({
+          type: 'feedSpider',
+          spiderId: ws.id,
+          flower: 'glow_mushroom',
+        });
+        this.phase = 'watch_glow_lure';
+        this.phaseTime = 0;
+      } else if (this.tickWalk(dtSec, 2.4) === 'stuck' || this.phaseTime > 28) {
+        this.beginNextStory();
+      }
+      return this.calmCam(0.24, 10.8, dtSec);
+    }
+
+    if (this.phase === 'watch_glow_lure') {
+      if (myPet?.role === 'firefly_lamp') {
+        this.deps.sendCommand({ type: 'commandSpiderWork' });
+        this.phase = 'wait_lamp';
+        this.phaseTime = 0;
+        this.tunnelWaitSec = 0;
+      } else if (this.phaseTime > 6.0) {
+        this.beginNextStory();
+      }
+      return this.gazeCamera(me.yaw, 0.2, 8.8);
+    }
+
+    if (this.phase === 'wait_lamp') {
+      if ((me.inventory.firefly_lamp ?? 0) > this.tunnelLampCountBefore) {
+        this.phase = 'admire_lamp';
+        this.phaseTime = 0;
+        this.setIdea('lamp');
+        return this.calmCam(0.2, 9.6, dtSec);
+      }
+      if (!myPet || myPet.role !== 'firefly_lamp') {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      this.faceToward(me, myPet.x, myPet.z);
+      if (myPet.workState === 'idle') {
+        this.deps.sendCommand({ type: 'commandSpiderWork' });
+        this.tunnelWaitSec += dtSec;
+        if (this.tunnelWaitSec > 18) {
+          this.beginNextStory();
+        }
+      }
+      return this.gazeCamera(this.currentGazeYaw, 0.2, 10.2);
+    }
+
+    if (this.phase === 'admire_lamp') {
+      if (this.phaseTime >= 4.0) {
+        this.setIdea(null);
+        this.beginNextStory();
+      }
+      return this.calmCam(0.18, 9.4, dtSec);
+    }
+
+    this.beginNextStory();
+    return this.calmCam(0.28, 12.2, dtSec);
+  }
+
+  private findTunnelShaftSite(px: number, pz: number): IntVec3 | null {
+    const { widthX, widthZ } = this.getDims();
+    const candidate = this.findFlatMeadow(px, pz, 2, 6);
+    if (candidate) {
+      let dry = true;
+      for (let dx = -3; dx <= 3 && dry; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          if (
+            isWaterBlock(this.deps.getBlock(candidate.x + dx, candidate.y - 1, candidate.z + dz)) ||
+            isWaterBlock(this.deps.getBlock(candidate.x + dx, candidate.y, candidate.z + dz))
+          ) {
+            dry = false;
+            break;
+          }
+        }
+      }
+      if (
+        dry &&
+        candidate.x >= 9 &&
+        candidate.x < widthX - 9 &&
+        candidate.z >= 9 &&
+        candidate.z < widthZ - 9
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  private planNextTunnelBranch(): boolean {
+    const shaft = this.tunnelShaft;
+    if (!shaft) return false;
+    const { widthX, widthZ } = this.getDims();
+    const inTunnelBounds = (x: number, z: number) =>
+      x >= 4 && x < widthX - 4 && z >= 4 && z < widthZ - 4;
+
+    const queue: { x: number; z: number }[] = [];
+
+    if (this.tunnelBranches.length === 0) {
+      const dirs: [number, number][] = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+      const chosen =
+        dirs.find(([dx, dz]) => inTunnelBounds(shaft.x + dx * 6, shaft.z + dz * 6)) ?? [1, 0];
+      const [dx, dz] = chosen;
+      const pdx = -dz;
+      const pdz = dx;
+
+      for (let i = 1; i <= 5; i++) {
+        const cx = shaft.x + dx * i;
+        const cz = shaft.z + dz * i;
+        if (inTunnelBounds(cx, cz)) queue.push({ x: cx, z: cz });
+      }
+      const forkX = shaft.x + dx * 3;
+      const forkZ = shaft.z + dz * 3;
+      const sideSign = inTunnelBounds(forkX + pdx * 4, forkZ + pdz * 4) ? 1 : -1;
+      for (let j = 1; j <= 3; j++) {
+        const bx = forkX + pdx * sideSign * j;
+        const bz = forkZ + pdz * sideSign * j;
+        if (inTunnelBounds(bx, bz)) queue.push({ x: bx, z: bz });
+      }
+      this.tunnelBranches.push({ x: shaft.x, z: shaft.z, dx, dz, length: 5 });
+      this.tunnelBranches.push({
+        x: forkX,
+        z: forkZ,
+        dx: pdx * sideSign,
+        dz: pdz * sideSign,
+        length: 3,
+      });
+    } else {
+      const anchor = this.tunnelBranches[this.tunnelBranches.length - 1];
+      const baseDirs: [number, number][] = [
+        [-anchor.dz, anchor.dx],
+        [anchor.dz, -anchor.dx],
+        [anchor.dx, anchor.dz],
+      ];
+      const startX = anchor.x + anchor.dx * Math.max(1, anchor.length);
+      const startZ = anchor.z + anchor.dz * Math.max(1, anchor.length);
+      const pick = baseDirs.find(([dx, dz]) => inTunnelBounds(startX + dx * 4, startZ + dz * 4));
+      if (!pick) return false;
+      const [dx, dz] = pick;
+      for (let i = 1; i <= 4; i++) {
+        const cx = startX + dx * i;
+        const cz = startZ + dz * i;
+        if (inTunnelBounds(cx, cz)) queue.push({ x: cx, z: cz });
+      }
+      this.tunnelBranches.push({ x: startX, z: startZ, dx, dz, length: 4 });
+    }
+
+    if (queue.length === 0) return false;
+    this.tunnelDigQueue = queue;
+    const end = queue[queue.length - 1];
+    this.tunnelLampSpot = { x: end.x, y: 1, z: end.z };
+    return true;
+  }
+
+  private stepDigTunnel(me: PlayerState, dtSec: number): DemoFrameResult {
+    if (this.phase === 'start') {
+      if ((me.inventory.firefly_lamp ?? 0) < 1) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      this.setIdea('tunnel');
+      if (this.tunnelShaft) {
+        this.startWalk(this.tunnelShaft.x + 0.5, this.tunnelShaft.surfaceY, this.tunnelShaft.z + 0.5);
+        this.phase = 'descend_existing_shaft';
+        this.phaseTime = 0;
+        return this.calmCam(0.26, 11.4, dtSec);
+      }
+      const spot = this.findTunnelShaftSite(me.x, me.z);
+      if (!spot) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.2, dtSec);
+      }
+      this.tunnelShaft = { x: spot.x, z: spot.z, surfaceY: spot.y };
+      const needClimb = Math.max(4, spot.y);
+      const hasLadders = (me.inventory.ladder ?? 0) >= needClimb;
+      const hasRopes = (me.inventory.rope ?? 0) >= needClimb;
+      if (!hasLadders && !hasRopes) {
+        const missing = Math.max(0, needClimb - (me.inventory.ladder ?? 0));
+        this.tunnelNeedLadders = needClimb;
+        this.tunnelWoodNeeded = Math.ceil(missing / 2) * 2;
+        this.setIdea('wood');
+        this.phase = (me.inventory.wood ?? 0) >= this.tunnelWoodNeeded ? 'craft_ladders' : 'gather_ladder_wood';
+        this.phaseTime = 0;
+        return this.calmCam(0.26, 11.6, dtSec);
+      }
+      this.startWalk(spot.x + 0.5, spot.y, spot.z + 0.5);
+      this.phase = 'walk_to_shaft';
+      this.phaseTime = 0;
+      return this.calmCam(0.26, 11.6, dtSec);
+    }
+
+    if (this.phase === 'gather_ladder_wood') {
+      if ((me.inventory.wood ?? 0) >= this.tunnelWoodNeeded) {
+        this.phase = 'craft_ladders';
+        this.phaseTime = 0;
+        return this.calmCam(0.26, 11.2, dtSec);
+      }
+      if (this.pendingMined.length === 0) {
+        const { widthX, widthZ } = this.getDims();
+        const trunk = this.findNearestBlock(
+          me.x,
+          me.z,
+          (b) => b === 'tree_trunk',
+          Math.max(widthX, widthZ)
+        );
+        if (!trunk) {
+          this.beginNextStory();
+          return this.calmCam(0.28, 12.2, dtSec);
+        }
+        for (let dy = 0; dy < 6; dy++) {
+          if (this.deps.getBlock(trunk.x, trunk.y + dy, trunk.z) === 'tree_trunk') {
+            this.pendingMined.push({ x: trunk.x, y: trunk.y + dy, z: trunk.z });
+          }
+        }
+        this.choppedSpots.push({ x: trunk.x, y: trunk.y, z: trunk.z });
+        this.startWalk(trunk.x + 1.8, trunk.y, trunk.z + 0.5);
+        this.phaseTime = 0;
+      }
+      const next = this.pendingMined[0];
+      const d = Math.hypot(next.x + 0.5 - me.x, next.z + 0.5 - me.z);
+      if (d <= MINE_RADIUS - 0.3 && this.subCooldown <= 0) {
+        this.faceToward(me, next.x + 0.5, next.z + 0.5);
+        this.deps.sendCommand({ type: 'mineBlock', x: next.x, y: next.y, z: next.z });
+        this.pendingMined.shift();
+        this.subCooldown = 1.4;
+        if (this.pendingMined.length === 0 && (me.inventory.sapling ?? 0) >= 1 && this.choppedSpots.length > 0) {
+          const sp = this.choppedSpots[this.choppedSpots.length - 1];
+          this.deps.sendCommand({ type: 'placeBlock', x: sp.x, y: sp.y, z: sp.z, item: 'sapling' });
+        }
+      } else if (this.tickWalk(dtSec, 2.2) === 'stuck' || this.phaseTime > 20) {
+        this.pendingMined = [];
+      }
+      return this.calmCam(0.28, 12.0, dtSec);
+    }
+
+    if (this.phase === 'craft_ladders') {
+      if ((me.inventory.ladder ?? 0) >= this.tunnelNeedLadders) {
+        this.setIdea('tunnel');
+        if (this.tunnelShaft) {
+          this.startWalk(
+            this.tunnelShaft.x + 0.5,
+            this.tunnelShaft.surfaceY,
+            this.tunnelShaft.z + 0.5
+          );
+          this.phase = 'walk_to_shaft';
+          this.phaseTime = 0;
+        } else {
+          this.beginNextStory();
+        }
+        return this.calmCam(0.26, 11.4, dtSec);
+      }
+      if ((me.inventory.wood ?? 0) < 2) {
+        this.phase = 'gather_ladder_wood';
+        this.phaseTime = 0;
+        return this.calmCam(0.26, 11.4, dtSec);
+      }
+      if (this.subCooldown <= 0) {
+        this.deps.sendCommand({ type: 'craft', recipeId: 'ladder' });
+        this.subCooldown = 0.7;
+      }
+      return this.calmCam(0.26, 11.2, dtSec);
+    }
+
+    const shaft = this.tunnelShaft;
+    if (!shaft) {
+      this.beginNextStory();
+      return this.calmCam(0.28, 12.2, dtSec);
+    }
+
+    if (this.phase === 'walk_to_shaft') {
+      const st = this.tickWalk(dtSec, 0.75);
+      if (st === 'arrived') {
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.phase = 'dig_shaft';
+        this.phaseTime = 0;
+        this.subCooldown = 0.4;
+      } else if (st === 'stuck' || this.phaseTime > 22) {
+        this.tunnelShaft = null;
+        this.beginNextStory();
+      }
+      return this.calmCam(0.32, 11.4, dtSec);
+    }
+
+    if (this.phase === 'dig_shaft') {
+      if (this.subCooldown <= 0) {
+        const feetY = Math.floor(me.y + 0.05);
+        if (Math.hypot(me.x - (shaft.x + 0.5), me.z - (shaft.z + 0.5)) > 0.35) {
+          this.deps.sendCommand({
+            type: 'moveTo',
+            x: shaft.x + 0.5,
+            y: me.y,
+            z: shaft.z + 0.5,
+            speedScale: 0.7,
+          });
+          this.subCooldown = 0.4;
+        } else if (feetY > 1 && isSolidBlock(this.deps.getBlock(shaft.x, feetY - 1, shaft.z))) {
+          this.deps.sendCommand({ type: 'mineBlock', x: shaft.x, y: feetY - 1, z: shaft.z });
+          this.subCooldown = 0.85;
+        } else if (feetY <= 1 && isSolidBlock(this.deps.getBlock(shaft.x, 1, shaft.z))) {
+          this.deps.sendCommand({ type: 'mineBlock', x: shaft.x, y: 1, z: shaft.z });
+          this.subCooldown = 0.85;
+        } else if (me.y <= 1.35) {
+          this.phase = 'place_shaft_climb';
+          this.phaseTime = 0;
+          this.subCooldown = 0.4;
+        }
+      }
+      if (this.phaseTime > 26) {
+        this.phase = 'place_shaft_climb';
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.45, 9.2, dtSec);
+    }
+
+    if (this.phase === 'place_shaft_climb') {
+      const climbItem: ItemType | null =
+        (me.inventory.ladder ?? 0) >= 1
+          ? 'ladder'
+          : (me.inventory.rope ?? 0) >= 1
+          ? 'rope'
+          : null;
+      if (this.subCooldown <= 0 && climbItem) {
+        const topY = Math.min(shaft.surfaceY - 1, Math.floor(me.y) + 3);
+        let placedOne = false;
+        for (let y = 1; y <= topY; y++) {
+          const b = this.deps.getBlock(shaft.x, y, shaft.z);
+          if (b === 'air') {
+            this.deps.sendCommand({
+              type: 'placeBlock',
+              x: shaft.x,
+              y,
+              z: shaft.z,
+              item: climbItem,
+            });
+            this.recordBuilt(shaft.x, y, shaft.z);
+            this.subCooldown = 0.45;
+            placedOne = true;
+            break;
+          }
+        }
+        if (!placedOne) {
+          if (!this.planNextTunnelBranch()) {
+            this.phase = 'return_to_shaft';
+          } else {
+            this.phase = 'dig_corridor';
+          }
+          this.phaseTime = 0;
+        }
+      } else if (!climbItem || this.phaseTime > 12) {
+        if (!this.planNextTunnelBranch()) {
+          this.phase = 'return_to_shaft';
+        } else {
+          this.phase = 'dig_corridor';
+        }
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.28, 8.8, dtSec);
+    }
+
+    if (this.phase === 'descend_existing_shaft') {
+      const dTop = Math.hypot(me.x - (shaft.x + 0.5), me.z - (shaft.z + 0.5));
+      if (me.y <= 1.45) {
+        this.deps.sendCommand({ type: 'stopMove' });
+        if (!this.planNextTunnelBranch()) {
+          this.phase = 'return_to_shaft';
+        } else {
+          this.phase = 'dig_corridor';
+        }
+        this.phaseTime = 0;
+        return this.calmCam(0.22, 8.6, dtSec);
+      }
+      if (dTop > 1.0 && !this.walkTarget) {
+        this.startWalk(shaft.x + 0.5, shaft.surfaceY, shaft.z + 0.5);
+      } else if (dTop <= 1.1 && this.subCooldown <= 0) {
+        this.deps.sendCommand({
+          type: 'moveTo',
+          x: shaft.x + 0.5,
+          y: 1,
+          z: shaft.z + 0.5,
+          speedScale: 0.75,
+        });
+        this.subCooldown = 1.2;
+      } else if (this.walkTarget) {
+        this.tickWalk(dtSec, 0.9);
+      }
+      if (this.phaseTime > 20) {
+        this.phase = 'climb_to_surface';
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.32, 9.8, dtSec);
+    }
+
+    if (this.phase === 'dig_corridor') {
+      if (this.tunnelDigQueue.length === 0) {
+        this.phase = 'place_lamp';
+        this.phaseTime = 0;
+        this.subCooldown = 0.4;
+        this.setIdea('lamp');
+        return this.calmCam(0.22, 8.2, dtSec);
+      }
+      const cell = this.tunnelDigQueue[0];
+      const cx = cell.x + 0.5;
+      const cz = cell.z + 0.5;
+      const dist = Math.hypot(cx - me.x, cz - me.z);
+      const bHead = this.deps.getBlock(cell.x, 2, cell.z);
+      const bFeet = this.deps.getBlock(cell.x, 1, cell.z);
+      const clear = !isSolidBlock(bHead) && !isSolidBlock(bFeet);
+
+      if (clear) {
+        this.deps.sendCommand({
+          type: 'moveTo',
+          x: cx,
+          y: 1,
+          z: cz,
+          speedScale: 0.72,
+        });
+        this.tunnelDigQueue.shift();
+        this.phaseTime = 0;
+        return this.calmCam(0.18, 8.2, dtSec);
+      }
+
+      if (dist > MINE_RADIUS - 0.6) {
+        if (!this.walkTarget) {
+          this.deps.sendCommand({
+            type: 'moveTo',
+            x: cx,
+            y: 1,
+            z: cz,
+            speedScale: 0.72,
+          });
+          this.walkTarget = { x: cx, y: 1, z: cz };
+        }
+        this.tickWalk(dtSec, MINE_RADIUS - 0.8);
+      } else if (this.subCooldown <= 0) {
+        this.faceToward(me, cx, cz);
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.walkTarget = null;
+        if (isSolidBlock(bHead)) {
+          this.deps.sendCommand({ type: 'mineBlock', x: cell.x, y: 2, z: cell.z });
+        } else if (isSolidBlock(bFeet)) {
+          this.deps.sendCommand({ type: 'mineBlock', x: cell.x, y: 1, z: cell.z });
+        }
+        this.subCooldown = 0.75;
+      }
+
+      if (this.phaseTime > 12) {
+        this.tunnelDigQueue.shift();
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.18, 8.2, dtSec);
+    }
+
+    if (this.phase === 'place_lamp') {
+      const spot = this.tunnelLampSpot;
+      if (spot && (me.inventory.firefly_lamp ?? 0) >= 1) {
+        const d = Math.hypot(spot.x + 0.5 - me.x, spot.z + 0.5 - me.z);
+        if (d > PLACE_RADIUS - 0.4) {
+          if (!this.walkTarget) {
+            this.deps.sendCommand({
+              type: 'moveTo',
+              x: spot.x + 0.5,
+              y: 1,
+              z: spot.z + 0.5,
+              speedScale: 0.68,
+            });
+            this.walkTarget = { x: spot.x + 0.5, y: 1, z: spot.z + 0.5 };
+          }
+          this.tickWalk(dtSec, PLACE_RADIUS - 0.6);
+        } else if (this.subCooldown <= 0) {
+          this.faceToward(me, spot.x + 0.5, spot.z + 0.5);
+          this.deps.sendCommand({
+            type: 'placeBlock',
+            x: spot.x,
+            y: 1,
+            z: spot.z,
+            item: 'firefly_lamp',
+          });
+          this.recordBuilt(spot.x, 1, spot.z);
+          this.phase = 'admire_tunnel';
+          this.phaseTime = 0;
+          this.lockedGazeYaw = null;
+          return this.calmCam(0.16, 8.4, dtSec);
+        }
+      } else {
+        this.phase = 'return_to_shaft';
+        this.phaseTime = 0;
+      }
+      if (this.phaseTime > 10) {
+        this.phase = 'return_to_shaft';
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.18, 8.2, dtSec);
+    }
+
+    if (this.phase === 'admire_tunnel') {
+      if (this.tunnelLampSpot) {
+        const yaw = this.faceToward(me, this.tunnelLampSpot.x + 0.5, this.tunnelLampSpot.z + 0.5);
+        if (this.lockedGazeYaw === null) this.lockedGazeYaw = yaw;
+      }
+      if (this.phaseTime >= 5.5) {
+        this.setIdea(null);
+        this.lockedGazeYaw = null;
+        this.phase = 'return_to_shaft';
+        this.phaseTime = 0;
+        this.walkTarget = null;
+      }
+      return this.gazeCamera(this.lockedGazeYaw ?? this.currentGazeYaw, 0.14, 8.2);
+    }
+
+    if (this.phase === 'return_to_shaft') {
+      const dist = Math.hypot(shaft.x + 0.5 - me.x, shaft.z + 0.5 - me.z);
+      if (dist <= 0.9) {
+        this.deps.sendCommand({ type: 'stopMove' });
+        this.walkTarget = null;
+        this.phase = 'climb_to_surface';
+        this.phaseTime = 0;
+        this.subCooldown = 0.2;
+        return this.calmCam(0.32, 9.2, dtSec);
+      }
+      if (!this.walkTarget) {
+        this.deps.sendCommand({
+          type: 'moveTo',
+          x: shaft.x + 0.5,
+          y: 1,
+          z: shaft.z + 0.5,
+          speedScale: 0.78,
+        });
+        this.walkTarget = { x: shaft.x + 0.5, y: 1, z: shaft.z + 0.5 };
+      }
+      this.tickWalk(dtSec, 0.85);
+      if (this.phaseTime > 18) {
+        this.phase = 'climb_to_surface';
+        this.phaseTime = 0;
+      }
+      return this.calmCam(0.22, 8.6, dtSec);
+    }
+
+    if (this.phase === 'climb_to_surface') {
+      if (me.y >= shaft.surfaceY - 0.25 && me.onGround && !me.onLadder) {
+        this.beginNextStory();
+        return this.calmCam(0.28, 12.0, dtSec);
+      }
+      const feetY = Math.floor(me.y + 0.05);
+      const climbItem: ItemType | null =
+        (me.inventory.ladder ?? 0) >= 1
+          ? 'ladder'
+          : (me.inventory.rope ?? 0) >= 1
+          ? 'rope'
+          : null;
+      if (climbItem && this.subCooldown <= 0) {
+        for (const ry of [feetY, feetY + 1]) {
+          if (ry < shaft.surfaceY && this.deps.getBlock(shaft.x, ry, shaft.z) === 'air') {
+            this.deps.sendCommand({
+              type: 'placeBlock',
+              x: shaft.x,
+              y: ry,
+              z: shaft.z,
+              item: climbItem,
+            });
+            this.recordBuilt(shaft.x, ry, shaft.z);
+            this.subCooldown = 0.45;
+            return this.calmCam(0.32, 9.2, dtSec);
+          }
+        }
+      }
+      const hasClimbBlock =
+        this.deps.getBlock(shaft.x, feetY, shaft.z) === 'ladder' ||
+        this.deps.getBlock(shaft.x, feetY, shaft.z) === 'rope' ||
+        this.deps.getBlock(shaft.x, Math.min(shaft.surfaceY - 1, feetY + 1), shaft.z) === 'ladder' ||
+        this.deps.getBlock(shaft.x, Math.min(shaft.surfaceY - 1, feetY + 1), shaft.z) === 'rope';
+      if (hasClimbBlock && this.subCooldown <= 0) {
+        this.deps.sendCommand({
+          type: 'moveTo',
+          x: shaft.x + 0.5,
+          y: shaft.surfaceY + 0.5,
+          z: shaft.z + 0.5,
+          speedScale: 0.9,
+        });
+        this.subCooldown = 1.0;
+      } else if (!hasClimbBlock) {
+        this.tryObstaclePillarUp(me);
+      }
+      if (this.phaseTime > 24) {
+        this.beginNextStory();
+      }
+      return this.calmCam(0.32, 9.8, dtSec);
     }
 
     this.beginNextStory();

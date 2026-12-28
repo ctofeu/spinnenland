@@ -74,7 +74,9 @@ export type DemoIdeaKind =
   | 'walk'
   | 'sunrise'
   | 'moon'
-  | 'fireflies';
+  | 'fireflies'
+  | 'lamp'
+  | 'tunnel';
 
 export class ThoughtBubbleFactory {
   private wantedTextures = new Map<SpiderColor, THREE.CanvasTexture>();
@@ -616,6 +618,84 @@ export class ThoughtBubbleFactory {
           ctx.beginPath();
           ctx.arc(fx, fy, fr * 0.65, 0, Math.PI * 2);
           ctx.fill();
+        }
+        break;
+      }
+      case 'lamp': {
+        // Warm glowing firefly lantern jar over cozy night-blue sky circle
+        ctx.fillStyle = '#1f3358';
+        ctx.beginPath();
+        ctx.arc(128, 96, 46, 0, Math.PI * 2);
+        ctx.fill();
+        // Soft radial glow halo
+        ctx.fillStyle = 'rgba(255, 238, 88, 0.32)';
+        ctx.beginPath();
+        ctx.arc(128, 102, 34, 0, Math.PI * 2);
+        ctx.fill();
+        // Wire handle
+        ctx.strokeStyle = '#90a4ae';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(128, 72, 16, Math.PI, 0);
+        ctx.stroke();
+        // Glass jar body
+        ctx.fillStyle = '#fff59d';
+        ctx.strokeStyle = '#546e7a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(106, 78, 44, 52, 12);
+        ctx.fill();
+        ctx.stroke();
+        // Lid & base cap
+        ctx.fillStyle = '#5d4037';
+        ctx.fillRect(102, 70, 52, 10);
+        ctx.fillRect(104, 126, 48, 8);
+        // Tiny firefly core dots inside
+        ctx.fillStyle = '#ffca28';
+        ctx.beginPath();
+        ctx.arc(124, 104, 7, 0, Math.PI * 2);
+        ctx.arc(136, 94, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'tunnel': {
+        // Dark grey stone tunnel arch with warm lamp inside & wooden ladder on the side
+        ctx.fillStyle = '#78909c';
+        ctx.beginPath();
+        ctx.roundRect(76, 56, 104, 82, 22);
+        ctx.fill();
+        // Dark cave opening
+        ctx.fillStyle = '#263238';
+        ctx.beginPath();
+        ctx.arc(132, 98, 30, Math.PI, 0);
+        ctx.lineTo(162, 138);
+        ctx.lineTo(102, 138);
+        ctx.closePath();
+        ctx.fill();
+        // Warm lantern glow deep inside tunnel
+        ctx.fillStyle = 'rgba(255, 224, 130, 0.45)';
+        ctx.beginPath();
+        ctx.arc(138, 108, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff59d';
+        ctx.beginPath();
+        ctx.roundRect(130, 98, 16, 20, 4);
+        ctx.fill();
+        // Wooden ladder rails on the left side
+        ctx.strokeStyle = '#8d6e63';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(92, 66);
+        ctx.lineTo(92, 138);
+        ctx.moveTo(108, 66);
+        ctx.lineTo(108, 138);
+        ctx.stroke();
+        ctx.lineWidth = 4;
+        for (const ry of [78, 94, 110, 126]) {
+          ctx.beginPath();
+          ctx.moveTo(90, ry);
+          ctx.lineTo(110, ry);
+          ctx.stroke();
         }
         break;
       }

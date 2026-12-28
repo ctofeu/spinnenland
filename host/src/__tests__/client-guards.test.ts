@@ -265,4 +265,258 @@ describe('Client resilience & HUD asset guards', () => {
     );
     expect(seq1).not.toEqual(seq2);
   });
+
+  it('gates dig_tunnel on owning a firefly_lamp and digs a branched lit tunnel returning to surface', () => {
+    const sim = new WorldSimulation(808, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Flatten a generous dry stone-underlain meadow
+    for (let dx = -12; dx <= 12; dx++) {
+      for (let dz = -12; dz <= 12; dz++) {
+        sim.setBlock(sx + dx, 0, sz + dz, 'stone');
+        for (let y = 1; y < sy - 1; y++) sim.setBlock(sx + dx, y, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 3; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const d = demo as unknown as {
+      story: string;
+      phase: string;
+      tunnelShaft: { x: number; z: number; surfaceY: number } | null;
+      tunnelBranches: { x: number; z: number; dx: number; dz: number; length: number }[];
+    };
+
+    // 1. Without a firefly_lamp, dig_tunnel immediately exits!
+    p.inventory.firefly_lamp = 0;
+    d.story = 'dig_tunnel';
+    d.phase = 'start';
+    demo.update(0.1, 0);
+    expect(d.story).not.toBe('dig_tunnel');
+
+    // 2. With firefly_lamp + ladders, dig_tunnel digs to y=1, builds branches, places lamp & climbs out!
+    p.inventory.firefly_lamp = 1;
+    p.inventory.ladder = 8;
+    d.story = 'dig_tunnel';
+    d.phase = 'start';
+    d.tunnelShaft = null;
+    d.tunnelBranches = [];
+
+    let completed = false;
+    let sawLampPlaced = false;
+    let minY = p.y;
+    for (let i = 0; i < 900; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (p.y < minY) minY = p.y;
+      if (d.tunnelShaft && d.story !== 'dig_tunnel') {
+        completed = true;
+        break;
+      }
+    }
+
+    expect(d.tunnelShaft).not.toBeNull();
+    expect(minY).toBeLessThanOrEqual(1.5);
+    expect(d.tunnelBranches.length).toBeGreaterThanOrEqual(2);
+    expect(completed).toBe(true);
+    expect(p.y).toBeGreaterThanOrEqual(sy - 0.3);
+
+    let carvedCells = 0;
+    let ladderCells = 0;
+    const sh = d.tunnelShaft!;
+    for (let y = 1; y < sy; y++) {
+      if (sim.getBlock(sh.x, y, sh.z) === 'ladder') ladderCells++;
+    }
+    for (let dx = -12; dx <= 12; dx++) {
+      for (let dz = -12; dz <= 12; dz++) {
+        const b1 = sim.getBlock(sx + dx, 1, sz + dz);
+        const b2 = sim.getBlock(sx + dx, 2, sz + dz);
+        if (b1 === 'firefly_lamp') sawLampPlaced = true;
+        if (b1 !== 'stone' && b2 !== 'stone') carvedCells++;
+      }
+    }
+    expect(ladderCells).toBeGreaterThanOrEqual(2);
+    expect(carvedCells).toBeGreaterThanOrEqual(6);
+    expect(sawLampPlaced).toBe(true);
+  });
+
+  it('uses pillar-up and dig-down obstacle skills in demo mode', () => {
+    const sim = new WorldSimulation(809, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // 1. Pillar-up out of a 2-block-deep 1x1 stone pit
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy + 1, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 2, sz + dz, 'air');
+        sim.setBlock(sx + dx, sy + 3, sz + dz, 'air');
+      }
+    }
+    sim.setBlock(sx, sy - 1, sz, 'air');
+    sim.setBlock(sx, sy, sz, 'air');
+    sim.setBlock(sx, sy - 2, sz, 'stone');
+
+    p.x = sx + 0.5;
+    p.y = sy - 1;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    p.inventory.dirt = 4;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const d = demo as unknown as {
+      story: string;
+      phase: string;
+      walkTarget: { x: number; y: number; z: number } | null;
+      tickWalk: (dt: number, arrive: number) => string;
+      terrainActionCooldown: number;
+      walkStuckSec: number;
+    };
+    d.story = 'explore_walk';
+    d.phase = 'walk_leg';
+    d.walkTarget = { x: sx + 2.5, y: sy + 1, z: sz + 0.5 };
+    d.terrainActionCooldown = 0;
+
+    for (let i = 0; i < 80; i++) {
+      snap = sim.getSnapshot(false, []);
+      d.terrainActionCooldown = Math.max(0, d.terrainActionCooldown - 0.1);
+      d.tickWalk(0.1, 0.8);
+      sim.tick(100);
+      if (p.y >= sy + 1) break;
+    }
+    expect(p.y).toBeGreaterThanOrEqual(sy + 1);
+
+    // 2. Dig-down from a narrow 2-block-tall stone pillar when walled off on the sides
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 4; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    sim.setBlock(sx, sy, sz, 'stone');
+    sim.setBlock(sx, sy + 1, sz, 'stone');
+    p.x = sx + 0.5;
+    p.y = sy + 2;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    d.walkTarget = { x: sx + 2.5, y: sy, z: sz + 0.5 };
+    d.walkStuckSec = 0;
+    d.terrainActionCooldown = 0;
+
+    for (let i = 0; i < 80; i++) {
+      snap = sim.getSnapshot(false, []);
+      d.terrainActionCooldown = Math.max(0, d.terrainActionCooldown - 0.1);
+      d.tickWalk(0.1, 0.8);
+      sim.tick(100);
+      if (p.y <= sy) break;
+    }
+    expect(p.y).toBeLessThanOrEqual(sy);
+  });
+
+  it('commissions a firefly_lamp from the nocturnal Glow Spider in demo get_lamp story', () => {
+    const sim = new WorldSimulation(810, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Make a flat night clearing with glow mushroom, firefly, and awake Glow Spider
+    for (let dx = -5; dx <= 5; dx++) {
+      for (let dz = -5; dz <= 5; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 3; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    sim.dayTime = 0.78;
+    sim.setBlock(sx + 2, sy, sz, 'glow_mushroom');
+    sim.worldSpiders.set('glow-spider', {
+      id: 'glow-spider',
+      x: sx + 3.5,
+      y: sy,
+      z: sz + 0.5,
+      yaw: 0,
+      homeX: sx + 3.5,
+      homeY: sy,
+      homeZ: sz + 0.5,
+      spiderColor: 'glow',
+      role: 'firefly_lamp',
+      hat: 'glow_halo',
+      color: '#ffe082',
+      nocturnal: true,
+      wanderTarget: null,
+      wanderPauseMs: 5000,
+    });
+    sim.fireflies.set('ff-1', {
+      id: 'ff-1',
+      x: sx + 4.5,
+      y: sy + 1.0,
+      z: sz + 0.5,
+      homeX: sx + 4.5,
+      homeY: sy + 1.0,
+      homeZ: sz + 0.5,
+      caughtBySpiderId: null,
+    });
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    p.inventory.firefly_lamp = 0;
+
+    let snap = sim.getSnapshot(false, []);
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: -0.3, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.4, z: 0 }),
+    });
+    demo.start();
+    const d = demo as unknown as { story: string; phase: string };
+    d.story = 'get_lamp';
+    d.phase = 'start';
+
+    for (let i = 0; i < 350; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if ((p.inventory.firefly_lamp ?? 0) >= 1) break;
+    }
+
+    expect(p.inventory.firefly_lamp).toBeGreaterThanOrEqual(1);
+  });
 });
