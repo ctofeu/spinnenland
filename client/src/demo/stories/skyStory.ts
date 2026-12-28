@@ -15,8 +15,15 @@ export class SkyInterludeStory implements DemoStory {
   readonly idea: DemoIdeaKind;
   readonly mode: SkyInterludeMode;
 
-  private phase: 'prep_exit' | 'vantage_walk' | 'watch_sunrise' | 'watch_sunset' | 'watch_dance' | 'wrap_dance' =
-    'watch_sunrise';
+  private phase:
+    | 'prep_exit'
+    | 'vantage_walk'
+    | 'build_perch'
+    | 'watch_sunrise'
+    | 'watch_sunset'
+    | 'watch_dance'
+    | 'wrap_dance'
+    | 'dismantle_perch' = 'watch_sunrise';
   private phaseTime = 0;
   private wrapTimer = 0;
   private vantageTarget: { x: number; y: number; z: number } | null = null;
@@ -83,10 +90,27 @@ export class SkyInterludeStory implements DemoStory {
         const w = ctx.tickWalk(snap, me, dtSec, 1.5);
         if (w !== 'walking' || this.phaseTime > 5.0) {
           ctx.sendStop(me);
-          this.phase = 'watch_sunrise';
+          const elev = ctx.findElevatedVantage(snap, me.x, me.z, 5);
+          this.phase = elev && elev.elevationGain >= 1 ? 'watch_sunrise' : 'build_perch';
           this.phaseTime = 0;
         }
         return ctx.calmCam(0, 0.2, 6.6);
+      }
+
+      if (this.phase === 'build_perch') {
+        if (!ctx.isIndoorCeiling(me) && ctx.stepBuildPerch(me, 2)) {
+          return ctx.calmCam(0, 0.24, 6.8);
+        }
+        this.phase = 'watch_sunrise';
+        this.phaseTime = 0;
+      }
+
+      if (this.phase === 'dismantle_perch') {
+        if (ctx.stepDismantlePerch(snap, me, dtSec)) {
+          return ctx.calmCam(0, 0.28, 7.2);
+        }
+        if (this.sunriseTag) ctx.memory.seenSunriseTag = this.sunriseTag;
+        return 'done';
       }
 
       if (ctx.ensureDryLand(snap, me, dtSec)) {
@@ -102,10 +126,20 @@ export class SkyInterludeStory implements DemoStory {
       }
       this.wrapTimer += dtSec;
       if (dayTime >= 0.025 && dayTime < 0.5 && this.phaseTime >= 1.5 && this.wrapTimer >= 2.0) {
+        if (ctx.hasPerch()) {
+          this.phase = 'dismantle_perch';
+          this.phaseTime = 0;
+          return ctx.calmCam(0, 0.28, 7.2);
+        }
         if (this.sunriseTag) ctx.memory.seenSunriseTag = this.sunriseTag;
         return 'done';
       }
       if (!snap.nightMode && this.phaseTime >= 6.0) {
+        if (ctx.hasPerch()) {
+          this.phase = 'dismantle_perch';
+          this.phaseTime = 0;
+          return ctx.calmCam(0, 0.28, 7.2);
+        }
         return 'done';
       }
       return ctx.gazeCamera(me, sunYaw, -0.34, 6.2, dtSec);
@@ -141,10 +175,25 @@ export class SkyInterludeStory implements DemoStory {
       const w = ctx.tickWalk(snap, me, dtSec, 1.8);
       if (w !== 'walking' || this.phaseTime > 5.0) {
         ctx.sendStop(me);
-        this.phase = isDancePhase ? 'watch_dance' : 'watch_sunset';
+        this.phase = 'build_perch';
         this.phaseTime = 0;
       }
       return ctx.calmCam(0, 0.25, 7.6);
+    }
+
+    if (this.phase === 'build_perch') {
+      if (!ctx.isIndoorCeiling(me) && ctx.stepBuildPerch(me, 2)) {
+        return ctx.calmCam(0, 0.24, 7.4);
+      }
+      this.phase = isDancePhase ? 'watch_dance' : 'watch_sunset';
+      this.phaseTime = 0;
+    }
+
+    if (this.phase === 'dismantle_perch') {
+      if (ctx.stepDismantlePerch(snap, me, dtSec)) {
+        return ctx.calmCam(0, 0.28, 7.6);
+      }
+      return 'done';
     }
 
     if (this.phase === 'watch_sunset') {
@@ -183,10 +232,15 @@ export class SkyInterludeStory implements DemoStory {
       return 'done';
     }
 
-    // wrap_dance: admire cocoons gently swaying for ~3.5s
+    // wrap_dance: admire cocoons gently swaying for ~3.5s, then dismantle temporary perch
     this.wrapTimer += dtSec;
     const lookYaw = nb ? Math.atan2(nb.x - me.x, nb.z - me.z) : sunYaw;
     if (this.wrapTimer >= 3.5) {
+      if (ctx.hasPerch()) {
+        this.phase = 'dismantle_perch';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.28, 7.6);
+      }
       return 'done';
     }
     return ctx.gazeCamera(me, lookYaw, -0.28, 8.4, dtSec);

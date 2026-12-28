@@ -278,7 +278,7 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
       }
     } else if (nb.phase === 'floating') {
       const groundY = ctx.findSurfaceY(nb.x, nb.z);
-      const targetY = Math.min(WORLD_HEIGHT - 1.4, groundY + 11.2);
+      const targetY = Math.min(WORLD_HEIGHT + 1.5, groundY + 14.5);
       nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2800);
     } else if (nb.phase === 'departing') {
       nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 15000);

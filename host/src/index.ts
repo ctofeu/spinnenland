@@ -4,6 +4,7 @@ import { SaveManager } from './saveManager';
 
 interface CliArgs {
   port: number;
+  hostIp?: string;
   savePath: string;
   clientDir?: string;
   roomCode?: string;
@@ -26,6 +27,8 @@ function parseArgs(argv: string[]): CliArgs {
     const flag = argv[i];
     if (flag === '--port' && argv[i + 1]) {
       args.port = Number.parseInt(argv[++i], 10) || 8080;
+    } else if (flag === '--host-ip' && argv[i + 1]) {
+      args.hostIp = argv[++i];
     } else if (flag === '--save' && argv[i + 1]) {
       args.savePath = argv[++i];
     } else if (flag === '--client-dir' && argv[i + 1]) {
@@ -84,6 +87,7 @@ async function main(): Promise<void> {
 
   const host = await createSpinnenlandHost({
     port: args.port,
+    hostIp: args.hostIp,
     savePath: args.savePath,
     clientDir: args.clientDir,
     roomCode: args.roomCode,
@@ -102,8 +106,13 @@ async function main(): Promise<void> {
   console.log(`Wolken:    ${host.sim.walkableClouds ? 'begehbar' : 'aus'}`);
   console.log(`Nachtmodus:${host.sim.nightMode ? ' an' : ' aus'}`);
   console.log(`Link:      ${host.joinUrl}`);
+  if (host.allJoinUrls.length > 1) {
+    console.log(`Weitere:   ${host.allJoinUrls.filter((u) => u !== host.joinUrl).join(', ')}`);
+  }
   console.log(`Lokal:     http://localhost:${host.port}/?room=${host.roomCode}`);
   console.log(`Save:      ${host.saveManager.mainSavePath}`);
+  console.log('Hinweis Handy/WLAN: Port ' + host.port + ' in der Firewall fuer privates Netzwerk freigeben');
+  console.log('und beide Geraete im selben WLAN (ohne Gast-Isolation). Alternativ: --host-ip <IP>');
   console.log('\nQR-Code fuer Handy/Tablet:');
   console.log(host.qrTerminal);
   console.log('Beenden mit Strg+C (schreibt finalen Snapshot und raeumt Temp-Datei auf).\n');

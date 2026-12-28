@@ -50,7 +50,9 @@ export class HouseStory implements DemoStory {
     | 'paint_accents'
     | 'tour_inside'
     | 'tour_around'
-    | 'admire' = 'dismantle_init';
+    | 'admire_perch'
+    | 'admire'
+    | 'admire_cleanup' = 'dismantle_init';
   private phaseTime = 0;
 
   private dismantleQueue: { x: number; y: number; z: number }[] = [];
@@ -426,13 +428,40 @@ export class HouseStory implements DemoStory {
       );
     }
 
-    // admire finished house
+    // admire finished house from elevated vantage (or temporary 2-block perch)
+    if (this.phase === 'admire_perch') {
+      if (!ctx.isIndoorCeiling(me) && ctx.stepBuildPerch(me, 2)) {
+        return ctx.calmCam(0, 0.28, 8.8);
+      }
+      this.phase = 'admire';
+      this.phaseTime = 0;
+    }
+
+    if (this.phase === 'admire_cleanup') {
+      if (ctx.stepDismantlePerch(snap, me, dtSec)) {
+        return ctx.calmCam(0, 0.28, 8.8);
+      }
+      return 'done';
+    }
+
     const w = ctx.tickWalk(snap, me, dtSec, 1.4);
     if (w === 'walking' && this.phaseTime < 8) {
       return ctx.calmCam(0, 0.28, 8.8);
     }
     ctx.sendStop(me);
+    if (this.phaseTime < 1.0 && !ctx.hasPerch()) {
+      const elev = ctx.findElevatedVantage(snap, me.x, me.z, 4);
+      if (!elev || elev.elevationGain < 1) {
+        this.phase = 'admire_perch';
+        this.phaseTime = 0;
+      }
+    }
     if (this.phaseTime >= 11.5) {
+      if (ctx.hasPerch()) {
+        this.phase = 'admire_cleanup';
+        this.phaseTime = 0;
+        return ctx.calmCam(0, 0.28, 8.8);
+      }
       return 'done';
     }
     return ctx.gazeCamera(

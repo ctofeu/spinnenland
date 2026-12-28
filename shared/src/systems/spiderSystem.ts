@@ -730,7 +730,7 @@ export function stepSpiderTowards(
   return { arrived: Math.hypot(targetX - spider.x, targetZ - spider.z) <= 0.25, blocked: false };
 }
 
-const COCOON_DROPS = [3.2, 5.6, 4.3, 7.1, 6.0, 7.8, 4.9, 6.5];
+const COCOON_DROPS = [2.6, 8.8, 4.4, 11.2, 3.4, 9.8, 6.2, 12.2];
 
 /**
  * Shoots a silk thread to the owner and smoothly zips the spider over water or distance.

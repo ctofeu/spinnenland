@@ -14,6 +14,7 @@ import { SaveManager, type RecoveryStatus } from './saveManager';
 export interface HostOptions {
   port?: number;
   host?: string;
+  hostIp?: string;
   savePath?: string;
   clientDir?: string;
   roomCode?: string;
@@ -30,6 +31,7 @@ export interface HostOptions {
 export interface SpinnenlandHost {
   readonly port: number;
   readonly lanIp: string;
+  readonly allJoinUrls: string[];
   readonly roomCode: string;
   readonly joinUrl: string;
   readonly qrSvg: string;
@@ -55,25 +57,43 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-export function detectLanIp(): string {
+export interface LanIpCandidate {
+  name: string;
+  address: string;
+  virtual: boolean;
+}
+
+const VIRTUAL_IFACE_PATTERN =
+  /(vethernet|wsl|hyper-v|docker|virtualbox|vbox|vmware|tailscale|zerotier|hamachi|tun\d*|tap\d*|utun|br-|virbr|loopback)/i;
+
+export function detectAllLanIps(): LanIpCandidate[] {
   const nets = os.networkInterfaces();
-  const candidates: string[] = [];
-  for (const entries of Object.values(nets)) {
+  const candidates: LanIpCandidate[] = [];
+  for (const [name, entries] of Object.entries(nets)) {
     if (!entries) continue;
+    const isVirtual = VIRTUAL_IFACE_PATTERN.test(name);
     for (const net of entries) {
       if (net.family === 'IPv4' && !net.internal) {
-        if (
-          net.address.startsWith('192.168.') ||
-          net.address.startsWith('10.') ||
-          net.address.startsWith('172.')
-        ) {
-          return net.address;
-        }
-        candidates.push(net.address);
+        candidates.push({ name, address: net.address, virtual: isVirtual });
       }
     }
   }
-  return candidates[0] ?? '127.0.0.1';
+  const privateScore = (addr: string): number => {
+    if (addr.startsWith('192.168.')) return 0;
+    if (addr.startsWith('10.')) return 1;
+    if (addr.startsWith('172.')) return 2;
+    return 3;
+  };
+  candidates.sort((a, b) => {
+    if (a.virtual !== b.virtual) return a.virtual ? 1 : -1;
+    return privateScore(a.address) - privateScore(b.address);
+  });
+  return candidates;
+}
+
+export function detectLanIp(): string {
+  const list = detectAllLanIps();
+  return list[0]?.address ?? '127.0.0.1';
 }
 
 /**
@@ -172,9 +192,11 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
     }
   }
 
-  const lanIp = detectLanIp();
+  const detectedIps = detectAllLanIps();
+  const lanIp = options.hostIp || detectedIps[0]?.address || '127.0.0.1';
   let actualPort = portOption;
   let joinUrl = '';
+  let allJoinUrls: string[] = [];
   let qrSvg = '';
   let qrTerminal = '';
 
@@ -463,6 +485,10 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   });
 
   joinUrl = `http://${lanIp}:${actualPort}/?room=${roomCode}`;
+  allJoinUrls = (detectedIps.length > 0 ? detectedIps.map((c) => c.address) : [lanIp]).map(
+    (ip) => `http://${ip}:${actualPort}/?room=${roomCode}`
+  );
+  if (!allJoinUrls.includes(joinUrl)) allJoinUrls.unshift(joinUrl);
   qrSvg = await QRCode.toString(joinUrl, { type: 'svg', margin: 2, width: 220 });
   qrTerminal = renderTerminalQr(joinUrl);
 
@@ -497,6 +523,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
   return {
     port: actualPort,
     lanIp,
+    allJoinUrls,
     roomCode,
     joinUrl,
     qrSvg,

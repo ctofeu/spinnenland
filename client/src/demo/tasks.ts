@@ -45,6 +45,7 @@ export class SpiderBefriendTask {
   private targetFlowerPos: IntVec3 | null = null;
   private success = false;
   private pickedFlowerSmelled = false;
+  private watchingPositioned = false;
 
   constructor(opts: SpiderBefriendOptions) {
     this.opts = opts;
@@ -316,8 +317,10 @@ export class SpiderBefriendTask {
       }
       this.workElapsed += dtSec;
       const distSp = Math.hypot(myPet.x - me.x, myPet.z - me.z);
-      if (distSp > 8.5) {
-        // Walk gently closer so we watch the spider working from a sensible distance
+      if (distSp > 9.5) {
+        this.watchingPositioned = false;
+      }
+      if (!this.watchingPositioned && distSp > 6.5) {
         const ux = (me.x - myPet.x) / distSp;
         const uz = (me.z - myPet.z) / distSp;
         ctx.startWalk({
@@ -325,28 +328,36 @@ export class SpiderBefriendTask {
           y: ctx.findSurfaceY(Math.floor(myPet.x + ux * 5.2), Math.floor(myPet.z + uz * 5.2)),
           z: myPet.z + uz * 5.2,
         });
-        ctx.tickWalk(snap, me, dtSec, 1.8);
+        const w = ctx.tickWalk(snap, me, dtSec, 1.5);
+        if (w !== 'walking') {
+          this.watchingPositioned = true;
+          ctx.sendStop(me);
+        }
       } else if (ctx.ensureDryLand(snap, me, dtSec)) {
         // Step onto dry land instead of standing in water while watching
       } else {
+        if (!this.watchingPositioned) {
+          this.watchingPositioned = true;
+          ctx.sendStop(me);
+        }
         ctx.faceToward(me, myPet.x, myPet.z, dtSec);
       }
       if (this.workElapsed > 12 || this.phaseTime > 75) {
         this.phase = 'done';
         return 'done';
       }
-      // Frame BOTH the watching player AND the working spider cleanly side-by-side!
-      const midX = (me.x + myPet.x) * 0.5;
-      const midY = Math.max(me.y, myPet.y) + 0.6;
-      const midZ = (me.z + myPet.z) * 0.5;
+      // Side-on camera framing BOTH the calm watching player AND the spider's active 3D work!
+      const focusX = me.x + (myPet.x - me.x) * 0.62;
+      const focusY = Math.max(me.y, myPet.y) + 0.55;
+      const focusZ = me.z + (myPet.z - me.z) * 0.62;
       const angleToSpider = Math.atan2(myPet.x - me.x, myPet.z - me.z);
-      const sideCamYaw = angleToSpider + Math.PI * 0.42;
+      const sideCamYaw = angleToSpider + Math.PI * 0.48;
       return {
         demoCameraActive: true,
         targetYaw: sideCamYaw,
-        desiredPitch: 0.28,
-        desiredDist: Math.max(8.5, Math.min(16, distSp + 5.5)),
-        focusPos: { x: midX, y: midY, z: midZ },
+        desiredPitch: 0.3,
+        desiredDist: Math.max(8.0, Math.min(14.5, distSp * 1.1 + 5.0)),
+        focusPos: { x: focusX, y: focusY, z: focusZ },
       };
     }
 

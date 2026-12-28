@@ -29,6 +29,9 @@ const RESTORABLE_TERRAIN_BLOCKS = new Set<BlockType>([
   'cloud',
 ]);
 
+/** Pure navigation & sky states that should NOT show distracting thought bubbles. */
+export const SILENT_DEMO_IDEAS = new Set<DemoIdeaKind>(['walk', 'sunrise', 'moon', 'night']);
+
 export class DemoContext implements DemoContextLike {
   readonly deps: DemoControllerDeps;
   readonly memory: DemoWorldMemory;
@@ -50,12 +53,25 @@ export class DemoContext implements DemoContextLike {
   readonly pillarUndoStack: IntVec3[] = [];
   readonly digUndoQueue: DigUndoEntry[] = [];
 
-  // Trapped-by-others escape state (30s grumpy bubble -> constructive dig-out -> restore!)
-  trappedState: 'none' | 'grumpy' | 'dig_out' | 'step_out' | 'restore' = 'none';
+  // Trapped-by-others escape state (above-ground: 30s grumpy -> dig out -> restore; underground: immediate non-destructive dig-up!)
+  trappedState:
+    | 'none'
+    | 'grumpy'
+    | 'dig_out'
+    | 'step_out'
+    | 'restore'
+    | 'ug_dig_up'
+    | 'ug_step_out'
+    | 'ug_restore' = 'none';
   trappedTimerSec = 0;
   private trappedExitDir: [number, number] = [1, 0];
   private trappedOrigin: IntVec3 | null = null;
+  private trappedTargetY = 6;
   readonly trappedDugBlocks: DigUndoEntry[] = [];
+
+  // Temporary 2-block non-destructive observation perch
+  readonly perchBlocks: IntVec3[] = [];
+  private perchStepOffStarted = false;
 
   constructor(deps: DemoControllerDeps, memory: DemoWorldMemory) {
     this.deps = deps;
@@ -63,9 +79,10 @@ export class DemoContext implements DemoContextLike {
   }
 
   setIdea(idea: DemoIdeaKind | null): void {
-    if (this.currentIdea === idea) return;
-    this.currentIdea = idea;
-    this.deps.setPlayerIdea(this.deps.getPlayerId(), idea);
+    const effective = idea && SILENT_DEMO_IDEAS.has(idea) ? null : idea;
+    if (this.currentIdea === effective) return;
+    this.currentIdea = effective;
+    this.deps.setPlayerIdea(this.deps.getPlayerId(), effective);
   }
 
   setCooldown(sec: number): void {
@@ -132,12 +149,12 @@ export class DemoContext implements DemoContextLike {
     if (me.sleeping || me.ridingBalloonId || me.lure || this.turnSendCooldown > 0) return;
     const dx = tx - me.x;
     const dz = tz - me.z;
-    if (Math.hypot(dx, dz) < 0.25) return;
+    if (Math.hypot(dx, dz) < 0.35) return;
     const want = Math.atan2(dx, dz);
     let diff = want - me.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(diff) > 0.14) {
+    if (Math.abs(diff) > 0.28) {
       this.deps.sendCommand({
         type: 'moveDir',
         dx: 0,
@@ -145,7 +162,7 @@ export class DemoContext implements DemoContextLike {
         forward: 0,
         turn: diff > 0 ? 1 : -1,
       });
-      this.turnSendCooldown = 0.18;
+      this.turnSendCooldown = 0.24;
     }
   }
 
@@ -181,6 +198,8 @@ export class DemoContext implements DemoContextLike {
     this.trappedTimerSec = 0;
     this.trappedOrigin = null;
     this.trappedDugBlocks.length = 0;
+    this.perchBlocks.length = 0;
+    this.perchStepOffStarted = false;
   }
 
   getPendingRestoreCount(): number {
@@ -309,8 +328,145 @@ export class DemoContext implements DemoContextLike {
     return res === 'walking';
   }
 
+  /** True if below the local surface without any nearby climbable ladder or rope. */
+  isTrappedUnderground(me: PlayerState): boolean {
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+    const surfY = this.findSurfaceY(px, pz);
+    if (py >= surfY - 1) return false;
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let y = Math.max(1, py); y <= Math.min(surfY, py + 2); y++) {
+          const b = this.deps.getBlock(px + dx, y, pz + dz);
+          if (b === 'ladder' || b === 'rope') return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  hasPerch(): boolean {
+    return this.perchBlocks.length > 0;
+  }
+
+  /** Finds a nearby dry, walkable spot elevated +1..+4 blocks above the baseline near `(nearX, nearZ)`. */
+  findElevatedVantage(
+    snap: WorldSnapshot,
+    nearX: number,
+    nearZ: number,
+    maxR = 6
+  ): { x: number; y: number; z: number; elevationGain: number } | null {
+    const { w, d } = this.worldBounds(snap);
+    const cx = Math.round(nearX);
+    const cz = Math.round(nearZ);
+    const baseY = this.findSurfaceY(cx, cz);
+    let best: { x: number; y: number; z: number; elevationGain: number } | null = null;
+    let bestScore = -Infinity;
+    for (let dx = -maxR; dx <= maxR; dx++) {
+      for (let dz = -maxR; dz <= maxR; dz++) {
+        const tx = cx + dx;
+        const tz = cz + dz;
+        if (tx < 3 || tz < 3 || tx > w - 4 || tz > d - 4) continue;
+        const sy = this.findSurfaceY(tx, tz);
+        const gain = sy - baseY;
+        if (gain < 1 || gain > 4) continue;
+        const below = this.deps.getBlock(tx, sy - 1, tz);
+        const at = this.deps.getBlock(tx, sy, tz);
+        const head = this.deps.getBlock(tx, sy + 1, tz);
+        if (isWaterBlock(below) || isWaterBlock(at) || isSolidBlock(at) || isSolidBlock(head)) continue;
+        const score = gain * 2 - Math.hypot(dx, dz) * 0.25;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { x: tx + 0.5, y: sy, z: tz + 0.5, elevationGain: gain };
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Builds a temporary non-destructive lookout perch (`targetBlocks`, default 2) underfoot.
+   * Returns true while still building, false once perched or unable to build higher.
+   */
+  stepBuildPerch(me: PlayerState, targetBlocks = 2): boolean {
+    if (this.perchBlocks.length >= targetBlocks) return false;
+    if (this.cooldown > 0) return true;
+    const item = this.pickTempBuildItem(me);
+    if (!item) return false;
+    const px = Math.floor(me.x);
+    const py = Math.floor(me.y);
+    const pz = Math.floor(me.z);
+    if (py + 2 >= WORLD_HEIGHT) return false;
+    if (isSolidBlock(this.deps.getBlock(px, py + 2, pz))) return false;
+    this.deps.sendCommand({ type: 'placeBlock', x: px, y: py, z: pz, item });
+    this.perchBlocks.push({ x: px, y: py, z: pz });
+    this.setCooldown(0.32);
+    return true;
+  }
+
+  /**
+   * Steps sideways off the temporary lookout perch and removes all perch blocks top-to-bottom.
+   * Returns true while dismantling, false once completely cleaned up.
+   */
+  stepDismantlePerch(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean {
+    if (this.perchBlocks.length === 0) {
+      this.perchStepOffStarted = false;
+      return false;
+    }
+    const base = this.perchBlocks[0];
+    const px = Math.floor(me.x);
+    const pz = Math.floor(me.z);
+    if (px === base.x && pz === base.z) {
+      if (!this.perchStepOffStarted) {
+        this.perchStepOffStarted = true;
+        const dirs: [number, number][] = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        const { w, d } = this.worldBounds(snap);
+        for (const [dx, dz] of dirs) {
+          const tx = Math.max(2, Math.min(w - 3, base.x + dx));
+          const tz = Math.max(2, Math.min(d - 3, base.z + dz));
+          const sy = this.findSurfaceY(tx, tz);
+          if (!isWaterBlock(this.deps.getBlock(tx, sy - 1, tz)) && !isSolidBlock(this.deps.getBlock(tx, sy, tz))) {
+            this.startWalk({ x: tx + 0.5, y: sy, z: tz + 0.5 });
+            break;
+          }
+        }
+      }
+      this.tickWalk(snap, me, dtSec, 0.7, { allowTerrainSkills: false });
+      return true;
+    }
+    this.perchStepOffStarted = false;
+    if (this.cooldown > 0) return true;
+    const top = this.perchBlocks[this.perchBlocks.length - 1];
+    if (this.deps.getBlock(top.x, top.y, top.z) === 'air') {
+      this.perchBlocks.pop();
+      return this.perchBlocks.length > 0;
+    }
+    this.deps.sendCommand({ type: 'mineBlock', x: top.x, y: top.y, z: top.z });
+    this.setCooldown(0.28);
+    return true;
+  }
+
   triggerTrappedEscape(me: PlayerState): void {
     if (this.trappedState !== 'none') return;
+    // Underground trapped: immediately dig up & pillar up non-destructively (NO grumpy wait!)
+    if (this.isTrappedUnderground(me)) {
+      const px = Math.floor(me.x);
+      const py = Math.floor(me.y);
+      const pz = Math.floor(me.z);
+      this.trappedOrigin = { x: px, y: py, z: pz };
+      this.trappedTargetY = this.findSurfaceY(px, pz);
+      this.trappedDugBlocks.length = 0;
+      this.trappedTimerSec = 0;
+      this.sendStop(me);
+      this.trappedState = 'ug_dig_up';
+      return;
+    }
     if (!this.isEnclosedWithoutDoor(me)) return;
     this.trappedState = 'grumpy';
     this.trappedTimerSec = 0;
@@ -322,6 +478,121 @@ export class DemoContext implements DemoContextLike {
 
   stepTrappedEscape(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult | null {
     if (this.trappedState === 'none') return null;
+
+    // --- Non-destructive underground escape: dig straight up, pillar up, step aside, restore surface cap! ---
+    if (this.trappedState === 'ug_dig_up') {
+      const px = this.trappedOrigin?.x ?? Math.floor(me.x);
+      const pz = this.trappedOrigin?.z ?? Math.floor(me.z);
+      const py = Math.floor(me.y);
+      // Clean previous pillar block underneath as soon as we have stacked >= 2 blocks
+      if (this.pillarUndoStack.length >= 2 && this.cooldown <= 0) {
+        const oldest = this.pillarUndoStack[0];
+        if (oldest.y <= py - 2) {
+          this.pillarUndoStack.shift();
+          if (this.deps.getBlock(oldest.x, oldest.y, oldest.z) !== 'air') {
+            this.deps.sendCommand({ type: 'mineBlock', x: oldest.x, y: oldest.y, z: oldest.z });
+            this.setCooldown(0.24);
+            return this.calmCam(0, 0.2, 6.4);
+          }
+        }
+      }
+      if (py >= this.trappedTargetY) {
+        const dirs: [number, number][] = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ];
+        const { w, d } = this.worldBounds(snap);
+        for (const [dx, dz] of dirs) {
+          const tx = Math.max(2, Math.min(w - 3, px + dx));
+          const tz = Math.max(2, Math.min(d - 3, pz + dz));
+          if (!isSolidBlock(this.deps.getBlock(tx, this.trappedTargetY, tz))) {
+            this.startWalk({ x: tx + 0.5, y: this.trappedTargetY, z: tz + 0.5 });
+            break;
+          }
+        }
+        this.trappedState = 'ug_step_out';
+        this.trappedTimerSec = 0;
+        return this.calmCam(0, 0.28, 6.8);
+      }
+      if (this.cooldown > 0) return this.calmCam(0, 0.16, 6.2);
+      // Clear headroom (y+2 then y+1), recording blocks so we can restore the top surface cap
+      for (const cy of [py + 2, py + 1]) {
+        if (cy >= WORLD_HEIGHT) continue;
+        const b = this.deps.getBlock(px, cy, pz);
+        if (isSolidBlock(b)) {
+          const restoreItem: ItemType = b === 'grass' ? 'dirt' : (b as ItemType);
+          this.trappedDugBlocks.push({ pos: { x: px, y: cy, z: pz }, item: restoreItem });
+          this.deps.sendCommand({ type: 'mineBlock', x: px, y: cy, z: pz });
+          this.setCooldown(0.26);
+          return this.calmCam(0, 0.15, 6.2);
+        }
+      }
+      const item = this.pickTempBuildItem(me);
+      if (!item) {
+        this.trappedState = 'none';
+        return null;
+      }
+      this.deps.sendCommand({ type: 'placeBlock', x: px, y: py, z: pz, item });
+      this.pillarUndoStack.push({ x: px, y: py, z: pz });
+      this.setCooldown(0.3);
+      return this.calmCam(0, 0.2, 6.4);
+    }
+
+    if (this.trappedState === 'ug_step_out') {
+      this.trappedTimerSec += dtSec;
+      const wres = this.tickWalk(snap, me, dtSec, 0.7, { allowTerrainSkills: false });
+      if (wres !== 'walking' || this.trappedTimerSec > 5.0) {
+        this.sendStop(me);
+        this.trappedState = 'ug_restore';
+        this.trappedTimerSec = 0;
+      }
+      return this.calmCam(0, 0.3, 6.8);
+    }
+
+    if (this.trappedState === 'ug_restore') {
+      // 1. Remove any remaining temporary pillar block(s)
+      if (this.pillarUndoStack.length > 0) {
+        if (this.cooldown <= 0) {
+          const top = this.pillarUndoStack.pop()!;
+          if (this.deps.getBlock(top.x, top.y, top.z) !== 'air') {
+            this.deps.sendCommand({ type: 'mineBlock', x: top.x, y: top.y, z: top.z });
+            this.setCooldown(0.24);
+          }
+        }
+        return this.calmCam(0, 0.32, 6.8);
+      }
+      // 2. Restore the top 1–2 surface cap blocks so the meadow stays intact!
+      const capBlocks = this.trappedDugBlocks
+        .filter((e) => e.pos.y >= this.trappedTargetY - 2 && e.pos.y < this.trappedTargetY)
+        .sort((a, b) => a.pos.y - b.pos.y);
+      if (capBlocks.length > 0) {
+        const entry = capBlocks[0];
+        const idx = this.trappedDugBlocks.indexOf(entry);
+        if (this.cooldown <= 0) {
+          if (idx >= 0) this.trappedDugBlocks.splice(idx, 1);
+          if (this.deps.getBlock(entry.pos.x, entry.pos.y, entry.pos.z) === 'air') {
+            const item = (me.inventory[entry.item] ?? 0) >= 1 ? entry.item : this.pickTempBuildItem(me);
+            if (item) {
+              this.deps.sendCommand({
+                type: 'placeBlock',
+                x: entry.pos.x,
+                y: entry.pos.y,
+                z: entry.pos.z,
+                item,
+              });
+              this.setCooldown(0.26);
+            }
+          }
+        }
+        return this.calmCam(0, 0.32, 6.8);
+      }
+      this.trappedDugBlocks.length = 0;
+      this.trappedState = 'none';
+      this.trappedOrigin = null;
+      return null;
+    }
 
     if (this.trappedState === 'grumpy') {
       // If someone freed us (removed a wall or added a door), immediately resume normal play!
@@ -837,7 +1108,7 @@ export class DemoContext implements DemoContextLike {
     if (this.walkStuckSec > 3.8) {
       this.walkTarget = null;
       this.walkStuckSec = 0;
-      if (allowSkills && this.isEnclosedWithoutDoor(me)) {
+      if (allowSkills && (this.isTrappedUnderground(me) || this.isEnclosedWithoutDoor(me))) {
         this.triggerTrappedEscape(me);
       }
       return 'stuck';

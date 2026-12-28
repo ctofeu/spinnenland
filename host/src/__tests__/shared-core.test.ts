@@ -739,6 +739,35 @@ describe('WorldSimulation Core & Movement', () => {
     expect(sim.openDoors.has(`${sx + 2},${sy},${sz}`)).toBe(false);
   });
 
+  it('proactively routes around walls and walks down corridor centers without scraping diagonally', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    for (let dx = -4; dx <= 6; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 3; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    // Build a solid stone wall blocking direct line from (sx, sz) to (sx+4, sz), with gap at z = sz + 3
+    for (let dz = -2; dz <= 2; dz++) {
+      sim.setBlock(sx + 2, sy, sz + dz, 'stone');
+      sim.setBlock(sx + 2, sy + 1, sz + dz, 'stone');
+    }
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.onGround = true;
+
+    sim.enqueueCommand(p.id, { type: 'moveTo', x: sx + 4.5, y: sy, z: sz + 0.5 });
+    for (let i = 0; i < 80; i++) sim.tick(100);
+    expect(p.x).toBeGreaterThan(sx + 3.8);
+    expect(Math.hypot(p.x - (sx + 4.5), p.z - (sz + 0.5))).toBeLessThan(1.0);
+  });
+
   it('handles smellFlower emote lifecycle and rejects missing or non-flower items', () => {
     const sim = new WorldSimulation(42, { sizeChunks: 3, nightMode: false });
     const p = sim.connectPlayer('p1');

@@ -18,27 +18,30 @@ export async function createGameAdapter(): Promise<GameAdapter> {
     }
   }
 
-  // 2. Probe local LAN host API (same-origin avoids mixed content)
-  try {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 800);
-    const res = await fetch('/api/session', { signal: controller.signal });
-    clearTimeout(timeout);
-    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
-      const data = await res.json();
-      if (data && data.mode === 'lan') {
-        return new LanGameAdapter({
-          mode: 'lan',
-          roomCode: data.roomCode ?? '',
-          joinUrl: data.joinUrl ?? window.location.href,
-          qrSvg: data.qrSvg ?? '',
-          frozenCount: data.frozenCount ?? 0,
-          isHostAdmin: Boolean(data.isHostAdmin),
-        });
+  // 2. Probe local LAN host API (same-origin avoids mixed content; skip slow wait on GitHub Pages)
+  const isGitHubPages = window.location.hostname.endsWith('.github.io');
+  if (!isGitHubPages) {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 3000);
+      const res = await fetch('/api/session', { signal: controller.signal });
+      clearTimeout(timeout);
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        const data = await res.json();
+        if (data && data.mode === 'lan') {
+          return new LanGameAdapter({
+            mode: 'lan',
+            roomCode: data.roomCode ?? '',
+            joinUrl: data.joinUrl ?? window.location.href,
+            qrSvg: data.qrSvg ?? '',
+            frozenCount: data.frozenCount ?? 0,
+            isHostAdmin: Boolean(data.isHostAdmin),
+          });
+        }
       }
+    } catch {
+      // No LAN host detected -> start local singleplayer (hostable via QR button)
     }
-  } catch {
-    // No LAN host detected (e.g. GitHub Pages) -> start local singleplayer (hostable via QR button)
   }
 
   // No LAN host detected (e.g. GitHub Pages) -> parse ?seed=, ?size=, ?clouds=, ?night=

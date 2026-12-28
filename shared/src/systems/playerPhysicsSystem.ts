@@ -212,7 +212,22 @@ function findLocalPlayerPath(
 
       const waterPenalty = ctx.isWaterAt(nx + 0.5, ny, nz + 0.5) ? 1.6 : 0;
       const elevPenalty = ny !== cur.y ? 0.35 : 0;
-      const g = cur.g + stepCost + waterPenalty + elevPenalty;
+      let adjWalls = 0;
+      const wallNeighbors: [number, number][] = [
+        [nx + 1, nz],
+        [nx - 1, nz],
+        [nx, nz + 1],
+        [nx, nz - 1],
+      ];
+      for (const [wx, wz] of wallNeighbors) {
+        const wb0 = ctx.getBlock(wx, ny, wz);
+        const wb1 = ctx.getBlock(wx, ny + 1, wz);
+        if ((isSolidBlock(wb0) && wb0 !== 'wood_door') || (isSolidBlock(wb1) && wb1 !== 'wood_door')) {
+          adjWalls++;
+        }
+      }
+      const wallPenalty = adjWalls * 0.18;
+      const g = cur.g + stepCost + waterPenalty + elevPenalty + wallPenalty;
       const existing = open.get(nk);
       if (!existing || g < existing.g) {
         open.set(nk, {
@@ -759,9 +774,57 @@ export function updatePlayerPhysics(
     }
     const moveOpts = ctx.moveOptsByPlayer.get(player.id);
     const scale = moveOpts ? Math.max(0.35, Math.min(1.0, moveOpts.speedScale)) : 1.0;
-    dirX = dx / dist;
-    dirZ = dz / dist;
-    stepDist = Math.min(stepDist * scale, dist);
+    // Proactive A* before colliding diagonally into a wall ahead!
+    if ((!path || path.length === 0) && dist > 1.2) {
+      const probeMax = Math.min(dist - 0.35, 6.5);
+      let lineBlocked = false;
+      for (let d = 0.5; d <= probeMax; d += 0.5) {
+        const px = player.x + (dx / dist) * d;
+        const pz = player.z + (dz / dist) * d;
+        if (ctx.isColumnBlockedIgnoringDoors(px, player.y, pz)) {
+          lineBlocked = true;
+          break;
+        }
+      }
+      if (lineBlocked) {
+        const detour = findLocalPlayerPath(
+          ctx,
+          player.x,
+          player.y,
+          player.z,
+          player.moveTarget.x,
+          player.moveTarget.z
+        );
+        if (detour && detour.length > 0) {
+          ctx.movePathByPlayer.set(player.id, detour);
+          const nextWp = detour[0];
+          const ndx = nextWp.x - player.x;
+          const ndz = nextWp.z - player.z;
+          const ndist = Math.hypot(ndx, ndz);
+          if (ndist > 0.01) {
+            dirX = ndx / ndist;
+            dirZ = ndz / ndist;
+            stepDist = Math.min(stepDist * scale, ndist);
+          } else {
+            dirX = dx / dist;
+            dirZ = dz / dist;
+            stepDist = Math.min(stepDist * scale, dist);
+          }
+        } else {
+          dirX = dx / dist;
+          dirZ = dz / dist;
+          stepDist = Math.min(stepDist * scale, dist);
+        }
+      } else {
+        dirX = dx / dist;
+        dirZ = dz / dist;
+        stepDist = Math.min(stepDist * scale, dist);
+      }
+    } else {
+      dirX = dx / dist;
+      dirZ = dz / dist;
+      stepDist = Math.min(stepDist * scale, dist);
+    }
   } else {
     ctx.movePathByPlayer.delete(player.id);
     ctx.moveOptsByPlayer.delete(player.id);
@@ -856,26 +919,7 @@ export function updatePlayerPhysics(
       player.moving = true;
       return;
     }
-    const minSlide = Math.max(0.012, stepDist * 0.35);
-    const canSlideX =
-      Math.abs(nx - player.x) >= minSlide &&
-      !ctx.isColumnBlocked(nx, player.y, player.z) &&
-      ctx.hasFloorAt(nx, player.y, player.z);
-    const canSlideZ =
-      Math.abs(nz - player.z) >= minSlide &&
-      !ctx.isColumnBlocked(player.x, player.y, nz) &&
-      ctx.hasFloorAt(player.x, player.y, nz);
-    if (canSlideX) {
-      player.x = nx;
-      player.moving = true;
-      return;
-    }
-    if (canSlideZ) {
-      player.z = nz;
-      player.moving = true;
-      return;
-    }
-    // Bounded A* detour for click-to-move hitting a solid obstacle (closed doors are already passable!)
+    // Bounded A* detour FIRST for click-to-move hitting a solid obstacle (instead of diagonal wall-scraping!)
     if (!heldDir && player.moveTarget) {
       const existingPath = ctx.movePathByPlayer.get(player.id);
       if (!existingPath || existingPath.length === 0) {
@@ -909,6 +953,31 @@ export function updatePlayerPhysics(
         }
         ctx.movePathByPlayer.delete(player.id);
       }
+    }
+    const minSlide = Math.max(0.012, stepDist * 0.35);
+    const canSlideX =
+      Math.abs(nx - player.x) >= minSlide &&
+      !ctx.isColumnBlocked(nx, player.y, player.z) &&
+      ctx.hasFloorAt(nx, player.y, player.z);
+    const canSlideZ =
+      Math.abs(nz - player.z) >= minSlide &&
+      !ctx.isColumnBlocked(player.x, player.y, nz) &&
+      ctx.hasFloorAt(player.x, player.y, nz);
+    if (canSlideX) {
+      if (!heldDir?.preserveYaw) {
+        player.yaw = Math.atan2(nx - player.x, 0);
+      }
+      player.x = nx;
+      player.moving = true;
+      return;
+    }
+    if (canSlideZ) {
+      if (!heldDir?.preserveYaw) {
+        player.yaw = Math.atan2(0, nz - player.z);
+      }
+      player.z = nz;
+      player.moving = true;
+      return;
     }
     player.moveTarget = null;
     player.moving = false;

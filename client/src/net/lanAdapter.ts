@@ -20,6 +20,7 @@ export class LanGameAdapter implements GameAdapter {
   private session: SessionInfo;
   private ws: WebSocket | null = null;
   private listener: ((snapshot: WorldSnapshot, dirtyChunks: DirtyChunkSignal) => void) | null = null;
+  private statusListener: (() => void) | null = null;
   private store = new RemoteWorldStore();
   private disposed = false;
   private reconnectTimer: number | null = null;
@@ -94,6 +95,7 @@ export class LanGameAdapter implements GameAdapter {
         walkableClouds: data.walkableClouds,
         nightMode: data.nightMode,
       };
+      this.statusListener?.();
     }
     return this.session;
   }
@@ -121,6 +123,10 @@ export class LanGameAdapter implements GameAdapter {
     this.listener = cb;
   }
 
+  onSessionChange(cb: () => void): void {
+    this.statusListener = cb;
+  }
+
   private connectWs(): void {
     if (this.disposed) return;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -133,6 +139,7 @@ export class LanGameAdapter implements GameAdapter {
 
     ws.addEventListener('open', () => {
       this.session = { ...this.session, connected: true };
+      this.statusListener?.();
     });
 
     ws.addEventListener('message', (evt) => {
@@ -150,6 +157,7 @@ export class LanGameAdapter implements GameAdapter {
 
     ws.addEventListener('close', () => {
       this.session = { ...this.session, connected: false };
+      this.statusListener?.();
       if (!this.disposed) {
         this.reconnectTimer = window.setTimeout(() => this.connectWs(), 1500);
       }

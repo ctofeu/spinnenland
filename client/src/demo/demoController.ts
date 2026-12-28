@@ -3,7 +3,7 @@ import {
   DAY_PHASE_DUSK_START,
 } from '@shared/constants';
 import type { PlayerState, WorldSnapshot } from '@shared/types';
-import { DemoContext } from './demoContext';
+import { DemoContext, SILENT_DEMO_IDEAS } from './demoContext';
 import { DaySpiderStory, VaseCallStory } from './stories/daySpiderStory';
 import { HouseStory } from './stories/houseStory';
 import {
@@ -161,6 +161,10 @@ export class DemoController {
       this.activeStory = null;
       this.ctx.clearWalk();
       this.ctx.clearGaze();
+      // Safety net: dismantle any leftover temporary observation perch before next story
+      if (this.ctx.hasPerch()) {
+        this.ctx.stepDismantlePerch(snap, me, dtSec);
+      }
 
       // Resume parked non-spider story right after sky interlude finishes!
       if (finishedId === 'sky_interlude' && this.pausedStory) {
@@ -194,6 +198,14 @@ export class DemoController {
           // Quiet night after already completing this night's single option -> rest & gaze gently
           this.phaseTimer = 0;
           return this.ctx.calmCam(0.08, 0.24, 7.0);
+        }
+        if (SILENT_DEMO_IDEAS.has(next.idea)) {
+          this.activeStory = next;
+          this.pendingStory = null;
+          this.phase = 'run';
+          this.phaseTimer = 0;
+          this.ctx.setIdea(null);
+          return this.ctx.calmCam();
         }
         this.pendingStory = next;
         this.phase = 'idea';

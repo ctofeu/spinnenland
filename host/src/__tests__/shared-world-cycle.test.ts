@@ -625,13 +625,14 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(sawSerenade).toBe(true);
     expect(sawFloating).toBe(true);
 
-    // Floating night balloon rises roughly double height & cocoons hang at varied longer heights!
+    // Floating night balloon rises high & cocoons hang at widely varied heights (clearly not level!)
     const nb = sim.nightBalloon!;
     const groundY = sim.findSurfaceY(nb.x, nb.z);
-    for (let i = 0; i < 120; i++) sim.tick(100);
-    expect(nb.y).toBeGreaterThanOrEqual(groundY + 9.5);
+    for (let i = 0; i < 140; i++) sim.tick(100);
+    expect(nb.y).toBeGreaterThanOrEqual(groundY + 12.5);
     const cocoonHeights = nb.spiderIds.map((id) => sim.worldSpiders.get(id)!.y);
     const distinctRounded = new Set(cocoonHeights.map((y) => Math.round(y * 2)));
-    expect(distinctRounded.size).toBeGreaterThanOrEqual(3);
+    expect(distinctRounded.size).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...cocoonHeights) - Math.min(...cocoonHeights)).toBeGreaterThanOrEqual(5.0);
   });
 });

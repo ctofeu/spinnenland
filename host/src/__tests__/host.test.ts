@@ -8,7 +8,14 @@ import { WorldSimulation } from '@shared/simulation';
 import { isValidClientCommand } from '@shared/validation';
 import type { ServerMessage } from '@shared/types';
 import { SaveManager } from '../saveManager';
-import { createSpinnenlandHost, isLoopbackAddress, renderTerminalQr, type SpinnenlandHost } from '../server';
+import {
+  createSpinnenlandHost,
+  detectAllLanIps,
+  detectLanIp,
+  isLoopbackAddress,
+  renderTerminalQr,
+  type SpinnenlandHost,
+} from '../server';
 
 const tempDirs: string[] = [];
 
@@ -248,5 +255,13 @@ describe('Spinnenland LAN Host HTTP + WebSocket server', () => {
     expect(isLoopbackAddress('::ffff:127.0.0.1')).toBe(true);
     expect(isLoopbackAddress('192.168.10.42')).toBe(false);
     expect(isLoopbackAddress(undefined)).toBe(false);
+
+    // LAN IP detection returns clean IPv4 candidates sorted physical-first
+    const candidates = detectAllLanIps();
+    const chosen = detectLanIp();
+    expect(chosen).toMatch(/^\d+\.\d+\.\d+\.\d+$/);
+    if (candidates.length > 0) {
+      expect(chosen).toBe(candidates[0].address);
+    }
   });
 });

@@ -141,7 +141,17 @@ export interface DemoContextLike {
   findTreeTrunk(me: PlayerState, maxR: number): IntVec3 | null;
   isIndoorCeiling(me: PlayerState): boolean;
   isEnclosedWithoutDoor(me: PlayerState): boolean;
+  isTrappedUnderground(me: PlayerState): boolean;
   findNearestDryLand(me: PlayerState, maxR?: number): { x: number; y: number; z: number } | null;
+  findElevatedVantage(
+    snap: WorldSnapshot,
+    nearX: number,
+    nearZ: number,
+    maxR?: number
+  ): { x: number; y: number; z: number; elevationGain: number } | null;
+  stepBuildPerch(me: PlayerState, targetBlocks?: number): boolean;
+  stepDismantlePerch(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean;
+  hasPerch(): boolean;
   ensureDryLand(snap: WorldSnapshot, me: PlayerState, dtSec: number): boolean;
   triggerTrappedEscape(me: PlayerState): void;
   stepTrappedEscape(snap: WorldSnapshot, me: PlayerState, dtSec: number): DemoFrameResult | null;

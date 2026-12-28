@@ -666,9 +666,9 @@ describe('Client resilience & HUD asset guards', () => {
       demo.getMemory().seenDanceBalloonId = nb.id;
     }
 
-    // First ponder chooses tonight's single story
+    // First ponder chooses tonight's single story (skips idle 'idea' beat for silent night/moon bubbles!)
     demo.update(2.5, 1);
-    expect(demo.getPhase()).toBe('idea');
+    expect(['idea', 'run']).toContain(demo.getPhase());
     expect(demo.getMemory().nightDecisionDay).toBe(3);
 
     // Finish it and ponder again during the SAME night -> stays null (rest quietly until dawn!)
@@ -811,5 +811,90 @@ describe('Client resilience & HUD asset guards', () => {
     expect(Math.hypot(p.x - (sx + 0.5), p.z - (sz + 0.5))).toBeGreaterThan(1.5);
     expect(sim.getBlock(sx + 1, sy, sz)).toBe('stone');
     expect(sim.getBlock(sx + 1, sy + 1, sz)).toBe('stone');
+  });
+
+  it('hides clutter thought bubbles, escapes underground immediately, and cleans up 2-block lookout perch', () => {
+    const sim = new WorldSimulation(820, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Flatten surface & build a sealed underground pocket at y=2
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dz = -3; dz <= 3; dz++) {
+        sim.setBlock(sx + dx, 0, sz + dz, 'stone');
+        for (let y = 1; y < sy - 1; y++) sim.setBlock(sx + dx, y, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'grass');
+        for (let y = sy; y <= sy + 5; y++) sim.setBlock(sx + dx, y, sz + dz, 'air');
+      }
+    }
+    sim.setBlock(sx, 2, sz, 'air');
+    sim.setBlock(sx, 3, sz, 'air');
+
+    let snap = sim.getSnapshot(false, []);
+    const seenIdeas: (string | null)[] = [];
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: (_pid, idea) => seenIdeas.push(idea),
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+
+    // 1. Silent clutter bubbles emit null
+    for (const silent of ['walk', 'sunrise', 'moon', 'night'] as const) {
+      ctx.setIdea(silent);
+    }
+    expect(seenIdeas.some((i) => i === 'walk' || i === 'sunrise' || i === 'moon' || i === 'night')).toBe(false);
+    ctx.setIdea('house');
+    expect(seenIdeas[seenIdeas.length - 1]).toBe('house');
+
+    // 2. Trapped underground escapes immediately (NO grumpy phase!) and restores surface cap
+    p.x = sx + 0.5;
+    p.y = 2;
+    p.z = sz + 0.5;
+    p.onGround = true;
+    p.inventory.dirt = 6;
+    expect(ctx.isTrappedUnderground(p)).toBe(true);
+    ctx.triggerTrappedEscape(p);
+    expect(ctx.trappedState).toBe('ug_dig_up');
+    for (let i = 0; i < 260; i++) {
+      snap = sim.getSnapshot(false, []);
+      demo.update(0.1, i * 0.1);
+      sim.tick(100);
+      if (ctx.trappedState === 'none') break;
+    }
+    expect(ctx.trappedState).toBe('none');
+    expect(p.y).toBeGreaterThanOrEqual(sy - 0.1);
+    expect(sim.getBlock(sx, sy - 1, sz)).not.toBe('air');
+
+    // 3. Elevated 2-block lookout perch raises player +2 blocks and cleanly dismantles afterward
+    p.x = sx + 1.5;
+    p.y = sy;
+    p.z = sz + 1.5;
+    p.onGround = true;
+    p.inventory.dirt = 6;
+    for (let i = 0; i < 40; i++) {
+      snap = sim.getSnapshot(false, []);
+      ctx.tickCooldown(0.1);
+      if (!ctx.stepBuildPerch(p, 2)) break;
+      sim.tick(100);
+    }
+    expect(p.y).toBeGreaterThanOrEqual(sy + 2);
+    expect(ctx.hasPerch()).toBe(true);
+    for (let i = 0; i < 60; i++) {
+      snap = sim.getSnapshot(false, []);
+      ctx.tickCooldown(0.1);
+      if (!ctx.stepDismantlePerch(snap, p, 0.1)) break;
+      sim.tick(100);
+    }
+    expect(ctx.hasPerch()).toBe(false);
+    expect(sim.getBlock(sx + 1, sy, sz + 1)).toBe('air');
+    expect(sim.getBlock(sx + 1, sy + 1, sz + 1)).toBe('air');
   });
 });
