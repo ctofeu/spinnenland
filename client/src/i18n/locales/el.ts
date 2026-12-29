@@ -66,7 +66,7 @@ const el: TranslationDict = {
   ui: {
     recipeReady: 'Φτιάξε: {out} ({needs})',
     recipeNeeds: 'Χρειάζεται {needs} → {out}',
-    mouseLookStartTooltip: 'Λειτουργία ματιάς (Luanti: ποντίκι στρίβει, WASD περπατά)',
+    mouseLookStartTooltip: 'Λειτουργία ματιάς (ποντίκι στρίβει, WASD περπατά)',
     mouseLookActiveTooltip: 'Λειτουργία ματιάς ενεργή — Esc για έξοδο',
     camFollowTooltip: 'Η κάμερα ακολουθεί (κλικ για ελεύθερη)',
     camFreeTooltip: 'Ελεύθερη κάμερα (κλικ για παρακολούθηση)',

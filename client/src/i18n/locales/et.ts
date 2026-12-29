@@ -66,7 +66,7 @@ const et: TranslationDict = {
   ui: {
     recipeReady: 'Meisterda: {out} ({needs})',
     recipeNeeds: 'Vaja: {needs} → {out}',
-    mouseLookStartTooltip: 'Vaaterežiim (Luanti: hiir pöörab kaamerat, WASD kõnnib)',
+    mouseLookStartTooltip: 'Vaaterežiim (hiir pöörab kaamerat, WASD kõnnib)',
     mouseLookActiveTooltip: 'Vaaterežiim (hiir) aktiivne — Esc väljumiseks',
     camFollowTooltip: 'Kaamera järgib (klõpsa vabaks kaameraks)',
     camFreeTooltip: 'Vaba kaamera (klõpsa järgimiseks)',

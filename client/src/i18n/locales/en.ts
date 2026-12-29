@@ -66,7 +66,7 @@ const en: TranslationDict = {
   ui: {
     recipeReady: 'Craft: {out} ({needs})',
     recipeNeeds: 'Needs {needs} → {out}',
-    mouseLookStartTooltip: 'Look mode (Luanti style: mouse turns camera, WASD walks where you look)',
+    mouseLookStartTooltip: 'Look mode (mouse turns camera, WASD walks where you look)',
     mouseLookActiveTooltip: 'Look mode (mouse) active — Esc to exit',
     camFollowTooltip: 'Camera follows figure (click for free camera)',
     camFreeTooltip: 'Free camera (click to follow)',

@@ -66,7 +66,7 @@ const nb: TranslationDict = {
   ui: {
     recipeReady: 'Lag: {out} ({needs})',
     recipeNeeds: 'Trenger {needs} → {out}',
-    mouseLookStartTooltip: 'Tittemodus (Luanti: mus snur kamera, WASD går)',
+    mouseLookStartTooltip: 'Tittemodus (mus snur kamera, WASD går)',
     mouseLookActiveTooltip: 'Tittemodus (mus) aktiv — Esc for å avslutte',
     camFollowTooltip: 'Kamera følger figuren (klikk for fritt)',
     camFreeTooltip: 'Fritt kamera (klikk for å følge)',

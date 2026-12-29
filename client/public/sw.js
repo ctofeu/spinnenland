@@ -1,8 +1,9 @@
-const CACHE_NAME = 'spinnenland-shell-v1';
+const CACHE_NAME = 'spinnenland-shell-v1.0.0';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

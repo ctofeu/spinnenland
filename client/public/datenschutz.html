@@ -112,13 +112,26 @@
       </section>
 
       <section>
-        <h2>4. Lokaler Browser-Speicher (<code>localStorage</code>)</h2>
+        <h2>4. Lokaler Browser-Speicher (<code>localStorage</code> &amp; <code>IndexedDB</code>)</h2>
         <p>
-          Das Spiel speichert im Browser ausschließlich eine zufällige, anonyme Spieler-ID
-          (<code>spinnenland_player_id</code>), damit eine getrennte Multiplayer-Verbindung
-          dieselbe Spielfigur wiedererkennen kann. Dies ist technisch erforderlich und dient
-          keinerlei Tracking.
+          Alle lokal abgelegten Daten verbleiben ausschließlich auf Ihrem Gerät, dienen keinerlei
+          Tracking und können jederzeit über die Browser-Einstellungen gelöscht werden:
         </p>
+        <ul>
+          <li>
+            <code>localStorage</code>: anonyme Spieler-ID für Reconnects
+            (<code>spinnenland_player_id</code>), gewählte Sprache
+            (<code>spinnenland_locale</code>), Lautstärkemixer
+            (<code>spinnenland_volumes</code>) sowie lokale Kamera- und Audio-Einstellungen
+            (<code>spinnenland_client_config</code>).
+          </li>
+          <li>
+            <code>IndexedDB</code> (<code>spinnenland-local</code>): lokales
+            Einzelspieler-Autosave (<code>autosave</code>) sowie ein stilles lokales
+            Sicherungs-Backup bei aufgelösten P2P-Netzwerktrennungen
+            (<code>split-recovery-backup</code>).
+          </li>
+        </ul>
       </section>
 
       <section>

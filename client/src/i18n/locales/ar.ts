@@ -66,7 +66,7 @@ const ar: TranslationDict = {
   ui: {
     recipeReady: 'اصنع: {out} ({needs})',
     recipeNeeds: 'يحتاج {needs} ← {out}',
-    mouseLookStartTooltip: 'وضع النظر (Luanti: الفأرة تدير الكاميرا، WASD للمشي)',
+    mouseLookStartTooltip: 'وضع النظر (الفأرة تدير الكاميرا، WASD للمشي)',
     mouseLookActiveTooltip: 'وضع النظر (الفأرة) نشط — Esc للخروج',
     camFollowTooltip: 'الكاميرا تتبع الشخصية (انقر للحرة)',
     camFreeTooltip: 'كاميرا حرة (انقر للمتابعة)',

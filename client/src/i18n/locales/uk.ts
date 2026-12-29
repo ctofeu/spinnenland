@@ -66,7 +66,7 @@ const uk: TranslationDict = {
   ui: {
     recipeReady: 'Створити: {out} ({needs})',
     recipeNeeds: 'Потрібно {needs} → {out}',
-    mouseLookStartTooltip: 'Режим огляду (Luanti: миша крутить камеру, WASD ходить)',
+    mouseLookStartTooltip: 'Режим огляду (миша крутить камеру, WASD ходить)',
     mouseLookActiveTooltip: 'Режим огляду (миша) активний — Esc для виходу',
     camFollowTooltip: 'Камера слідує (клік для вільної)',
     camFreeTooltip: 'Вільна камера (клік для слідування)',

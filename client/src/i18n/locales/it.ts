@@ -66,7 +66,7 @@ const it: TranslationDict = {
   ui: {
     recipeReady: 'Crea: {out} ({needs})',
     recipeNeeds: 'Serve {needs} → {out}',
-    mouseLookStartTooltip: 'Modalità visuale (stile Luanti: mouse gira camera, WASD cammina)',
+    mouseLookStartTooltip: 'Modalità visuale (mouse gira camera, WASD cammina)',
     mouseLookActiveTooltip: 'Modalità visuale (mouse) attiva — Esc per uscire',
     camFollowTooltip: 'Camera segue la figura (clic per camera libera)',
     camFreeTooltip: 'Camera libera (clic per seguire)',

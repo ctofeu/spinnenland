@@ -66,7 +66,7 @@ const sk: TranslationDict = {
   ui: {
     recipeReady: 'Vyrobiť: {out} ({needs})',
     recipeNeeds: 'Potrebuje {needs} → {out}',
-    mouseLookStartTooltip: 'Režim rozhliadania (Luanti: myš otáča kameru, WASD chodí)',
+    mouseLookStartTooltip: 'Režim rozhliadania (myš otáča kameru, WASD chodí)',
     mouseLookActiveTooltip: 'Režim rozhliadania (myš) aktívny — Esc pre koniec',
     camFollowTooltip: 'Kamera sleduje postavu (klikni pre voľnú)',
     camFreeTooltip: 'Voľná kamera (klikni pre sledovanie)',

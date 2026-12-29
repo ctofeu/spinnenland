@@ -66,7 +66,7 @@ const mt: TranslationDict = {
   ui: {
     recipeReady: 'Agħmel: {out} ({needs})',
     recipeNeeds: 'Jeħtieġ {needs} → {out}',
-    mouseLookStartTooltip: 'Mod ħarsa (Luanti: il-maws idur, WASD jimxi)',
+    mouseLookStartTooltip: 'Mod ħarsa (il-maws idur, WASD jimxi)',
     mouseLookActiveTooltip: 'Mod ħarsa (maws) attiv — Esc biex toħroġ',
     camFollowTooltip: 'Il-kamera ssegwi (klikk għal ħielsa)',
     camFreeTooltip: 'Kamera ħielsa (klikk biex ssegwi)',

@@ -66,7 +66,7 @@ const zhCN: TranslationDict = {
   ui: {
     recipeReady: '制作：{out}（{needs}）',
     recipeNeeds: '需要 {needs} → {out}',
-    mouseLookStartTooltip: '视角模式（Luanti风格：鼠标转镜头，WASD行走）',
+    mouseLookStartTooltip: '视角模式（鼠标转镜头，WASD行走）',
     mouseLookActiveTooltip: '视角模式（鼠标）已开启 — 按 Esc 退出',
     camFollowTooltip: '镜头跟随人物（点击切换自由镜头）',
     camFreeTooltip: '自由镜头（点击切换跟随）',

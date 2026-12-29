@@ -66,7 +66,7 @@ const sl: TranslationDict = {
   ui: {
     recipeReady: 'Izdelaj: {out} ({needs})',
     recipeNeeds: 'Potrebuje {needs} → {out}',
-    mouseLookStartTooltip: 'Način pogleda (Luanti: miška obrača kamero, WASD hodi)',
+    mouseLookStartTooltip: 'Način pogleda (miška obrača kamero, WASD hodi)',
     mouseLookActiveTooltip: 'Način pogleda (miška) aktiven — Esc za izhod',
     camFollowTooltip: 'Kamera sledi figuri (klik za prosto)',
     camFreeTooltip: 'Prosta kamera (klik za sledenje)',

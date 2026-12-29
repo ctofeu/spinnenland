@@ -66,7 +66,7 @@ const nl: TranslationDict = {
   ui: {
     recipeReady: 'Maken: {out} ({needs})',
     recipeNeeds: 'Nodig: {needs} → {out}',
-    mouseLookStartTooltip: 'Kijkmodus (Luanti-stijl: muis draait camera, WASD loopt)',
+    mouseLookStartTooltip: 'Kijkmodus (muis draait camera, WASD loopt)',
     mouseLookActiveTooltip: 'Kijkmodus (muis) actief — Esc om te stoppen',
     camFollowTooltip: 'Camera volgt figuur (klik voor vrij)',
     camFreeTooltip: 'Vrije camera (klik voor volgen)',

@@ -66,7 +66,7 @@ const cs: TranslationDict = {
   ui: {
     recipeReady: 'Vyrobit: {out} ({needs})',
     recipeNeeds: 'Potřebuje {needs} → {out}',
-    mouseLookStartTooltip: 'Režim rozhlížení (Luanti: myš otáčí kameru, WASD chodí)',
+    mouseLookStartTooltip: 'Režim rozhlížení (myš otáčí kameru, WASD chodí)',
     mouseLookActiveTooltip: 'Režim rozhlížení (myš) aktivní — Esc pro konec',
     camFollowTooltip: 'Kamera sleduje postavu (klikni pro volnou)',
     camFreeTooltip: 'Volná kamera (klikni pro sledování)',

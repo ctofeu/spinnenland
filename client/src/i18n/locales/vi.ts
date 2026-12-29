@@ -66,7 +66,7 @@ const vi: TranslationDict = {
   ui: {
     recipeReady: 'Chế tạo: {out} ({needs})',
     recipeNeeds: 'Cần {needs} → {out}',
-    mouseLookStartTooltip: 'Chế độ nhìn (Luanti: chuột xoay camera, WASD đi)',
+    mouseLookStartTooltip: 'Chế độ nhìn (chuột xoay camera, WASD đi)',
     mouseLookActiveTooltip: 'Chế độ nhìn (chuột) bật — Esc để thoát',
     camFollowTooltip: 'Camera đi theo (nhấn cho camera tự do)',
     camFreeTooltip: 'Camera tự do (nhấn để đi theo)',

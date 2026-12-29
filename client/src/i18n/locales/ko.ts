@@ -66,7 +66,7 @@ const ko: TranslationDict = {
   ui: {
     recipeReady: '만들기: {out} ({needs})',
     recipeNeeds: '필요: {needs} → {out}',
-    mouseLookStartTooltip: '둘러보기 모드 (Luanti: 마우스 회전, WASD 이동)',
+    mouseLookStartTooltip: '둘러보기 모드 (마우스 회전, WASD 이동)',
     mouseLookActiveTooltip: '둘러보기 모드 켜짐 — Esc로 종료',
     camFollowTooltip: '카메라 따라가기 (자유 카메라로)',
     camFreeTooltip: '자유 카메라 (따라가기로)',

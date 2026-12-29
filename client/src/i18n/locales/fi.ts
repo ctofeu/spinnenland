@@ -66,7 +66,7 @@ const fi: TranslationDict = {
   ui: {
     recipeReady: 'Rakenna: {out} ({needs})',
     recipeNeeds: 'Tarvitsee {needs} → {out}',
-    mouseLookStartTooltip: 'Katsetila (Luanti: hiiri kääntää kameraa, WASD kävelee)',
+    mouseLookStartTooltip: 'Katsetila (hiiri kääntää kameraa, WASD kävelee)',
     mouseLookActiveTooltip: 'Katsetila (hiiri) päällä — Esc lopettaa',
     camFollowTooltip: 'Kamera seuraa (klikkaa vapaalle)',
     camFreeTooltip: 'Vapaa kamera (klikkaa seurannalle)',

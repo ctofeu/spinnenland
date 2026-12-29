@@ -66,7 +66,7 @@ const hi: TranslationDict = {
   ui: {
     recipeReady: 'बनाएँ: {out} ({needs})',
     recipeNeeds: 'चाहिए {needs} → {out}',
-    mouseLookStartTooltip: 'लुक मोड (Luanti: माउस से देखें, WASD से चलें)',
+    mouseLookStartTooltip: 'लुक मोड (माउस से देखें, WASD से चलें)',
     mouseLookActiveTooltip: 'लुक मोड चालू — बाहर निकलने के लिए Esc',
     camFollowTooltip: 'कैमरा साथ चलता है (मुक्त के लिए क्लिक करें)',
     camFreeTooltip: 'मुक्त कैमरा (साथ चलने के लिए क्लिक करें)',

@@ -66,7 +66,7 @@ const id: TranslationDict = {
   ui: {
     recipeReady: 'Buat: {out} ({needs})',
     recipeNeeds: 'Butuh {needs} → {out}',
-    mouseLookStartTooltip: 'Mode lihat (Luanti: mouse putar kamera, WASD jalan)',
+    mouseLookStartTooltip: 'Mode lihat (mouse putar kamera, WASD jalan)',
     mouseLookActiveTooltip: 'Mode lihat (mouse) aktif — Esc untuk keluar',
     camFollowTooltip: 'Kamera mengikuti (klik untuk kamera bebas)',
     camFreeTooltip: 'Kamera bebas (klik untuk mengikuti)',

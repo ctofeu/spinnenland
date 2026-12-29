@@ -66,7 +66,7 @@ const da: TranslationDict = {
   ui: {
     recipeReady: 'Lav: {out} ({needs})',
     recipeNeeds: 'Kræver {needs} → {out}',
-    mouseLookStartTooltip: 'Kig-tilstand (Luanti-stil: mus drejer kamera, WASD går)',
+    mouseLookStartTooltip: 'Kig-tilstand (mus drejer kamera, WASD går)',
     mouseLookActiveTooltip: 'Kig-tilstand (mus) aktiv — Esc for at afslutte',
     camFollowTooltip: 'Kamera følger figuren (klik for frit)',
     camFreeTooltip: 'Frit kamera (klik for at følge)',

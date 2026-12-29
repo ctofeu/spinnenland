@@ -66,7 +66,7 @@ const sv: TranslationDict = {
   ui: {
     recipeReady: 'Tillverka: {out} ({needs})',
     recipeNeeds: 'Behöver {needs} → {out}',
-    mouseLookStartTooltip: 'Tittläge (Luanti-stil: musen vrider kameran, WASD går)',
+    mouseLookStartTooltip: 'Tittläge (musen vrider kameran, WASD går)',
     mouseLookActiveTooltip: 'Tittläge (mus) aktivt — Esc för att avsluta',
     camFollowTooltip: 'Kameran följer figuren (klicka för fri)',
     camFreeTooltip: 'Fri kamera (klicka för att följa)',

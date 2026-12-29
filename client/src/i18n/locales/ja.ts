@@ -66,7 +66,7 @@ const ja: TranslationDict = {
   ui: {
     recipeReady: '作る：{out}（{needs}）',
     recipeNeeds: 'ひつよう：{needs} → {out}',
-    mouseLookStartTooltip: 'みわたすモード（Luanti風：マウスで回転、WASDで移動）',
+    mouseLookStartTooltip: 'みわたすモード（マウスで回転、WASDで移動）',
     mouseLookActiveTooltip: 'みわたすモード中 — Escで終了',
     camFollowTooltip: 'カメラ追従（クリックで自由カメラ）',
     camFreeTooltip: '自由カメラ（クリックで追従）',

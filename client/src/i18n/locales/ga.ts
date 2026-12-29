@@ -66,7 +66,7 @@ const ga: TranslationDict = {
   ui: {
     recipeReady: 'Déan: {out} ({needs})',
     recipeNeeds: 'Teastaíonn {needs} → {out}',
-    mouseLookStartTooltip: 'Mód féachana (Luanti: bogann luch an ceamara, siúlann WASD)',
+    mouseLookStartTooltip: 'Mód féachana (bogann luch an ceamara, siúlann WASD)',
     mouseLookActiveTooltip: 'Mód féachana (luch) gníomhach — Esc chun éalú',
     camFollowTooltip: 'Leanann an ceamara (clic do cheamara saor)',
     camFreeTooltip: 'Ceamara saor (clic chun leanúint)',

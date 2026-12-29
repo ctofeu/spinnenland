@@ -66,7 +66,7 @@ const tr: TranslationDict = {
   ui: {
     recipeReady: 'Üret: {out} ({needs})',
     recipeNeeds: 'Gerekli: {needs} → {out}',
-    mouseLookStartTooltip: 'Bakış modu (Luanti: fare kamerayı çevirir, WASD yürür)',
+    mouseLookStartTooltip: 'Bakış modu (fare kamerayı çevirir, WASD yürür)',
     mouseLookActiveTooltip: 'Bakış modu (fare) açık — çıkmak için Esc',
     camFollowTooltip: 'Kamera karakteri izler (serbest için tıkla)',
     camFreeTooltip: 'Serbest kamera (izlemek için tıkla)',

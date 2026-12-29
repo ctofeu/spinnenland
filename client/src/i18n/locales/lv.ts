@@ -66,7 +66,7 @@ const lv: TranslationDict = {
   ui: {
     recipeReady: 'Izgatavot: {out} ({needs})',
     recipeNeeds: 'Vajag {needs} → {out}',
-    mouseLookStartTooltip: 'Skata režīms (Luanti: pele griež kameru, WASD iet)',
+    mouseLookStartTooltip: 'Skata režīms (pele griež kameru, WASD iet)',
     mouseLookActiveTooltip: 'Skata režīms (pele) aktīvs — Esc, lai izietu',
     camFollowTooltip: 'Kamera seko (klikšķini brīvai kamerai)',
     camFreeTooltip: 'Brīva kamera (klikšķini sekošanai)',

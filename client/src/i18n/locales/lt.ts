@@ -66,7 +66,7 @@ const lt: TranslationDict = {
   ui: {
     recipeReady: 'Pagaminti: {out} ({needs})',
     recipeNeeds: 'Reikia {needs} → {out}',
-    mouseLookStartTooltip: 'Žvalgymosi režimas (Luanti: pelė suka kamerą, WASD eina)',
+    mouseLookStartTooltip: 'Žvalgymosi režimas (pelė suka kamerą, WASD eina)',
     mouseLookActiveTooltip: 'Žvalgymosi režimas (pelė) aktyvus — Esc išeiti',
     camFollowTooltip: 'Kamera seka (spausk laisvai kamerai)',
     camFreeTooltip: 'Laisva kamera (spausk sekti)',

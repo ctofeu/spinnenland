@@ -66,7 +66,7 @@ const zhTW: TranslationDict = {
   ui: {
     recipeReady: '製作：{out}（{needs}）',
     recipeNeeds: '需要 {needs} → {out}',
-    mouseLookStartTooltip: '視角模式（Luanti風格：滑鼠轉鏡頭，WASD行走）',
+    mouseLookStartTooltip: '視角模式（滑鼠轉鏡頭，WASD行走）',
     mouseLookActiveTooltip: '視角模式（滑鼠）已開啟 — 按 Esc 結束',
     camFollowTooltip: '鏡頭跟隨角色（點擊切換自由鏡頭）',
     camFreeTooltip: '自由鏡頭（點擊切換跟隨）',

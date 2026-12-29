@@ -66,7 +66,7 @@ const ro: TranslationDict = {
   ui: {
     recipeReady: 'Creează: {out} ({needs})',
     recipeNeeds: 'Are nevoie de {needs} → {out}',
-    mouseLookStartTooltip: 'Mod privire (Luanti: mouse-ul rotește camera, WASD merge)',
+    mouseLookStartTooltip: 'Mod privire (mouse-ul rotește camera, WASD merge)',
     mouseLookActiveTooltip: 'Mod privire (mouse) activ — Esc pentru ieșire',
     camFollowTooltip: 'Camera urmărește (clic pentru cameră liberă)',
     camFreeTooltip: 'Cameră liberă (clic pentru urmărire)',

@@ -66,7 +66,7 @@ const bg: TranslationDict = {
   ui: {
     recipeReady: 'Изработи: {out} ({needs})',
     recipeNeeds: 'Трябва {needs} → {out}',
-    mouseLookStartTooltip: 'Режим поглед (Luanti: мишката върти, WASD ходи)',
+    mouseLookStartTooltip: 'Режим поглед (мишката върти, WASD ходи)',
     mouseLookActiveTooltip: 'Режим поглед активен — Esc за изход',
     camFollowTooltip: 'Камерата следва (кликни за свободна)',
     camFreeTooltip: 'Свободна камера (кликни за следване)',
