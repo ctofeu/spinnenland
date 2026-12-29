@@ -158,6 +158,15 @@ const ko: TranslationDict = {
     p2pRetryBtn: "다시 시도",
     p2pPlaySoloBtn: "혼자 플레이",
     p2pHostReady: "호스트 준비됨 · 릴레이 {relays} · 플레이어 {count}",
+    settingsBtn: "설정",
+    settingsTitle: "고급 설정",
+    settingsResetAll: "모두 초기화",
+    settingsCatDayNight: "낮/밤",
+    settingsCatSpiders: "거미",
+    settingsCatClouds: "구름",
+    settingsCatPhysics: "물리",
+    settingsCatCamera: "카메라",
+    settingsCatAudio: "오디오",
   },
 };
 

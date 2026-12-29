@@ -158,6 +158,15 @@ const zhCN: TranslationDict = {
     p2pRetryBtn: "重试",
     p2pPlaySoloBtn: "单人游玩",
     p2pHostReady: "主机就绪 · {relays} 个中继 · {count} 位玩家",
+    settingsBtn: "设置",
+    settingsTitle: "高级设置",
+    settingsResetAll: "全部重置",
+    settingsCatDayNight: "昼/夜",
+    settingsCatSpiders: "蜘蛛",
+    settingsCatClouds: "云",
+    settingsCatPhysics: "物理",
+    settingsCatCamera: "相机",
+    settingsCatAudio: "音频",
   },
 };
 

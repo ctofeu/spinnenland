@@ -1,5 +1,7 @@
 export * from './types';
 export * from './constants';
+export * from './config/schema';
+export * from './config/worldConfig';
 export * from './rle';
 export * from './worldGen';
 export * from './saveFormat';

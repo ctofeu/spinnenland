@@ -317,6 +317,8 @@ export interface SerializedChunk {
   rle: [number, number][];
 }
 
+import type { WorldConfig } from './config/worldConfig';
+
 export interface SpinnenlandSaveFile {
   format: 'spinnenland-save';
   version: number;
@@ -342,6 +344,8 @@ export interface SpinnenlandSaveFile {
   dayCount?: number;
   nightBalloon?: NightBalloonState | null;
   glowCocoon?: GlowCocoonState | null;
+  worldConfig?: Partial<WorldConfig>;
+  worldRevision?: number;
   savedAt: string;
 }
 
@@ -411,6 +415,7 @@ export type ClientCommand =
   | { type: 'throwBoomerang'; dirX: number; dirY: number; dirZ: number }
   | { type: 'collectBalloon'; balloonId: string }
   | { type: 'setBedtimeMode'; dusks: 0 | 1 | 2 }
+  | { type: 'updateWorldConfig'; patch: Partial<WorldConfig> }
   | { type: 'spiderCleanup'; targets: IntVec3[] };
 
 export type SimEvent =
@@ -469,6 +474,8 @@ export interface WorldSnapshot {
   glowCocoon?: GlowCocoonState | null;
   fireflies?: Firefly[];
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
+  worldConfig?: WorldConfig;
+  worldRevision?: number;
   events: SimEvent[];
 }
 

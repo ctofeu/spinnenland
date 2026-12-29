@@ -1,17 +1,12 @@
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
-  BOUQUET_IDLE_DELAY_MS,
   DAY_PHASE_DAWN_START,
   DAY_PHASE_DUSK_START,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   SPIDER_BRIEF_DURATION_MS,
-  SPIDER_CLIMB_SPEED,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
-  SPIDER_LOOP_COOLDOWN_MS,
-  SPIDER_LURE_DURATION_MS,
-  SPIDER_RAPPEL_SPEED,
   SPIDER_ROLE_HATS,
-  SPIDER_WALK_SPEED,
   SPIDER_WORK_SPECS,
   WORLD_HEIGHT,
   isSolidBlock,
@@ -46,6 +41,7 @@ export interface SpiderSystemContext {
   nightMode: boolean;
   dayTime: number;
   nightBalloon: NightBalloonState | null;
+  config?: WorldConfig;
   players: Map<string, PlayerState>;
   personalSpiders: Map<string, PersonalSpider>;
   worldSpiders: Map<string, WorldSpider>;
@@ -483,7 +479,7 @@ export function adoptWorldSpider(
   player.sleeping = false;
   player.yaw = Math.atan2(ws.x - player.x, ws.z - player.z);
   ws.wanderTarget = null;
-  ws.wanderPauseMs = SPIDER_LURE_DURATION_MS + 500;
+  ws.wanderPauseMs = (ctx.config?.spiderLureDurationMs ?? DEFAULT_WORLD_CONFIG.spiderLureDurationMs) + 500;
   ws.yaw = Math.atan2(player.x - ws.x, player.z - ws.z);
   player.lure = {
     spiderId: ws.id,
@@ -530,7 +526,7 @@ export function updatePlayerLure(
     lure.stage = 'sniff';
   } else if (lure.totalMs < 1900) {
     lure.stage = 'eat';
-  } else if (lure.totalMs < SPIDER_LURE_DURATION_MS) {
+  } else if (lure.totalMs < (ctx.config?.spiderLureDurationMs ?? DEFAULT_WORLD_CONFIG.spiderLureDurationMs)) {
     lure.stage = 'joy';
   } else {
     // Complete adoption warmly!
@@ -584,8 +580,9 @@ export function stepSpiderTowards(
   dtSec: number
 ): { arrived: boolean; blocked: boolean } {
   // Active vertical wall climb UP
+  const climbSpeed = ctx.config?.spiderClimbSpeed ?? DEFAULT_WORLD_CONFIG.spiderClimbSpeed;
   if (spider.locomotion === 'climb_up' && spider.climbTargetY !== undefined && spider.climbTargetXZ) {
-    spider.y = Math.min(spider.climbTargetY, spider.y + SPIDER_CLIMB_SPEED * dtSec);
+    spider.y = Math.min(spider.climbTargetY, spider.y + climbSpeed * dtSec);
     if (spider.y >= spider.climbTargetY - 0.01) {
       spider.x = spider.climbTargetXZ.x;
       spider.z = spider.climbTargetXZ.z;
@@ -598,9 +595,10 @@ export function stepSpiderTowards(
   }
 
   // Active vertical silk-thread rappel DOWN
+  const rappelSpeed = ctx.config?.spiderRappelSpeed ?? DEFAULT_WORLD_CONFIG.spiderRappelSpeed;
   if (spider.locomotion === 'rappel_down' && spider.rappelAnchor) {
     const targetY = ctx.findFloorBelow(spider.x, spider.z, spider.y - 0.05, true);
-    spider.y = Math.max(targetY, spider.y - SPIDER_RAPPEL_SPEED * dtSec);
+    spider.y = Math.max(targetY, spider.y - rappelSpeed * dtSec);
     if (spider.y <= targetY + 0.01) {
       spider.y = targetY;
       spider.locomotion = 'walk';
@@ -893,7 +891,11 @@ export function updatePersonalSpider(
   if (workState === 'working' && spider.workTarget) {
     spider.tethered = false;
     spider.locomotion = 'walk';
-    const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / spec.durationMs);
+    const scaledDuration = Math.max(
+      400,
+      spec.durationMs * (ctx.config?.spiderWorkDurationScale ?? DEFAULT_WORLD_CONFIG.spiderWorkDurationScale)
+    );
+    const nextProgress = Math.min(1, (spider.workProgress ?? 0) + dtMs / scaledDuration);
     spider.workProgress = nextProgress;
     spider.y = ctx.getSpiderSupportY(spider.x, spider.y, spider.z);
 
@@ -1148,7 +1150,9 @@ export function updatePersonalSpider(
       spider.locomotion = 'walk';
       spider.rappelAnchor = null;
       spider.idleSinceMs = ctx.simTimeMs;
-      spider.loopCooldownMs = spider.loopWork ? SPIDER_LOOP_COOLDOWN_MS : 0;
+      spider.loopCooldownMs = spider.loopWork
+        ? (ctx.config?.spiderLoopCooldownMs ?? DEFAULT_WORLD_CONFIG.spiderLoopCooldownMs)
+        : 0;
       spider.happyTimerMs = 1800;
       ctx.pendingEvents.push({
         type: 'spiderWorkDone',
@@ -1179,7 +1183,9 @@ export function updatePersonalSpider(
         spider.locomotion = 'walk';
         spider.rappelAnchor = null;
         spider.idleSinceMs = ctx.simTimeMs;
-        spider.loopCooldownMs = spider.loopWork ? SPIDER_LOOP_COOLDOWN_MS : 0;
+        spider.loopCooldownMs = spider.loopWork
+          ? (ctx.config?.spiderLoopCooldownMs ?? DEFAULT_WORLD_CONFIG.spiderLoopCooldownMs)
+          : 0;
         spider.happyTimerMs = 1800;
         ctx.navStates.delete(spider.id);
         ctx.pendingEvents.push({
@@ -1215,7 +1221,9 @@ export function updatePersonalSpider(
   // (fast-tracked to 2.5 s after 3+ affectionate pets when owner has no vase yet!)
   const petCount = spider.petCount ?? 0;
   const bouquetDelay =
-    petCount >= 3 && (owner.inventory.flower_vase ?? 0) === 0 ? 2500 : BOUQUET_IDLE_DELAY_MS;
+    petCount >= 3 && (owner.inventory.flower_vase ?? 0) === 0
+      ? 2500
+      : (ctx.config?.bouquetIdleDelayMs ?? DEFAULT_WORLD_CONFIG.bouquetIdleDelayMs);
   if (
     !spider.loopWork &&
     !owner.ridingBalloonId &&
@@ -1263,7 +1271,7 @@ export function updatePersonalSpider(
       spider,
       targetX,
       targetZ,
-      Math.min(3.8, Math.max(SPIDER_WALK_SPEED, dist * 2.2)),
+      Math.min(3.8, Math.max(ctx.config?.spiderWalkSpeed ?? DEFAULT_WORLD_CONFIG.spiderWalkSpeed, dist * 2.2)),
       dtMs,
       dtSec
     );

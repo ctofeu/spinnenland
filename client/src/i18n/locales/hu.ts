@@ -158,6 +158,15 @@ const hu: TranslationDict = {
     p2pRetryBtn: "Újra",
     p2pPlaySoloBtn: "Egyedül játszom",
     p2pHostReady: "Gazdagép kész · {relays} relé · {count} játékos",
+    settingsBtn: "Beállítások",
+    settingsTitle: "Haladó beállítások",
+    settingsResetAll: "Összes visszaállítása",
+    settingsCatDayNight: "Nappal/Éjjel",
+    settingsCatSpiders: "Pókok",
+    settingsCatClouds: "Felhők",
+    settingsCatPhysics: "Fizika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Hang",
   },
 };
 

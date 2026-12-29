@@ -158,6 +158,15 @@ const et: TranslationDict = {
     p2pRetryBtn: "Proovi uuesti",
     p2pPlaySoloBtn: "Mängi üksi",
     p2pHostReady: "Host valmis · {relays} releed · {count} mängijat",
+    settingsBtn: "Seaded",
+    settingsTitle: "Täpsemad seaded",
+    settingsResetAll: "Lähtesta kõik",
+    settingsCatDayNight: "Päev/Öö",
+    settingsCatSpiders: "Ämblikud",
+    settingsCatClouds: "Pilved",
+    settingsCatPhysics: "Füüsika",
+    settingsCatCamera: "Kaamera",
+    settingsCatAudio: "Heli",
   },
 };
 

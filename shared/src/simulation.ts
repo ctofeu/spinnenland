@@ -1,20 +1,20 @@
 import {
+  DEFAULT_WORLD_CONFIG,
+  mergeWorldConfig,
+  type WorldConfig,
+} from './config/worldConfig';
+import {
   BALLOON_SPECS,
   BLOCK_PALETTE,
   BLOCK_TO_ID,
   CHUNK_SIZE,
-  CLOUD_DRIFT_INTERVAL_MS,
   CRAFTING_RECIPES,
-  DAY_PHASE_DAWN_START,
-  DAY_PHASE_DUSK_START,
   DEFAULT_FOUNTAIN_STRENGTH,
-  GLOW_MUSHROOM_DURATION_MS,
   type FountainStrength,
   INTERACT_RADIUS,
   JUMP_VELOCITY,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   MAX_WATER_SOURCES,
-  MINE_RADIUS,
   PLACEABLE_BLOCK_ITEMS,
   PLAYER_HEIGHT,
   PLAYER_PALETTE,
@@ -236,7 +236,8 @@ export function evaluatePlacement(
   item: ItemType,
   getBlock: (bx: number, by: number, bz: number) => BlockType,
   inBounds: (bx: number, by: number, bz: number) => boolean,
-  waterSourceCount = 0
+  waterSourceCount = 0,
+  maxRadius = PLACE_RADIUS
 ): PlacementCheckResult {
   if (player.frozen) return { ok: false, reason: 'player_frozen' };
   if (!PLACEABLE_BLOCK_ITEMS.has(item)) return { ok: false, reason: 'invalid_item' };
@@ -253,7 +254,7 @@ export function evaluatePlacement(
     iy + 0.5 - (player.y + PLAYER_HEIGHT * 0.5),
     iz + 0.5 - player.z
   );
-  if (dist > PLACE_RADIUS) return { ok: false, reason: 'out_of_range' };
+  if (dist > maxRadius) return { ok: false, reason: 'out_of_range' };
 
   const incoming = item as BlockType;
   const current = getBlock(ix, iy, iz);
@@ -335,6 +336,8 @@ export class WorldSimulation {
   nightBalloon: NightBalloonState | null = null;
   glowCocoon: GlowCocoonState | null = null;
   bedtime: { dusksRemaining: number; triggered: boolean } | null = null;
+  config: WorldConfig = { ...DEFAULT_WORLD_CONFIG };
+  worldRevision = 0;
   landmarks: WorldLandmarks;
   tickCount = 0;
   chunks: Map<string, ChunkData>;
@@ -611,6 +614,7 @@ export class WorldSimulation {
       }
     }
     this.pendingChunkUpdates.push({ x: ix, y: iy, z: iz, block });
+    this.worldRevision++;
     return true;
   }
 
@@ -829,7 +833,8 @@ export class WorldSimulation {
       item,
       (bx, by, bz) => this.getBlock(bx, by, bz),
       (bx, by, bz) => this.inBounds(bx, by, bz),
-      this.countWaterSources()
+      this.countWaterSources(),
+      this.config.placeRadius
     );
   }
 
@@ -910,7 +915,7 @@ export class WorldSimulation {
     // 7b. Gently drift untouched walkable clouds across the sky
     if (this.walkableClouds) {
       this.cloudDriftTimerMs += dtMs;
-      if (this.cloudDriftTimerMs >= CLOUD_DRIFT_INTERVAL_MS) {
+      if (this.cloudDriftTimerMs >= this.config.cloudDriftIntervalMs) {
         this.cloudDriftTimerMs = 0;
         this.stepCloudDrift();
       }
@@ -931,6 +936,12 @@ export class WorldSimulation {
   private executeCommand(playerId: string, command: ClientCommand): void {
     const player = this.players.get(playerId);
     if (!player || player.frozen) return;
+
+    if (command.type === 'updateWorldConfig') {
+      this.config = mergeWorldConfig(this.config, command.patch);
+      this.worldRevision++;
+      return;
+    }
 
     if (command.type === 'setBedtimeMode') {
       if (command.dusks === 0) {
@@ -1284,7 +1295,7 @@ export class WorldSimulation {
           return;
         }
         const dist = Math.hypot(command.x - player.x, command.z - player.z);
-        if (dist > PLACE_RADIUS + 1) {
+        if (dist > this.config.placeRadius + 1) {
           this.pendingEvents.push({
             type: 'rejected',
             playerId,
@@ -1341,7 +1352,7 @@ export class WorldSimulation {
           iy + 0.5 - (player.y + PLAYER_HEIGHT * 0.5),
           iz + 0.5 - player.z
         );
-        if (dist > MINE_RADIUS) {
+        if (dist > this.config.mineRadius) {
           this.setMoveTarget(player, ix + 0.5, Math.max(1, iy), iz + 0.5);
           return;
         }
@@ -1794,7 +1805,7 @@ export class WorldSimulation {
         const balloon = this.balloons.get(command.balloonId);
         if (!balloon) return;
         const dist = Math.hypot(balloon.x - player.x, balloon.z - player.z);
-        if (dist > MINE_RADIUS + 1.5) {
+        if (dist > this.config.mineRadius + 1.5) {
           this.setMoveTarget(player, balloon.x, Math.max(1, balloon.anchorY), balloon.z);
           return;
         }
@@ -2284,6 +2295,7 @@ export class WorldSimulation {
       decayingLeaves: this.decayingLeaves,
       plantedSaplings: this.plantedSaplings,
       players: this.players,
+      config: this.config,
       inBounds: (x, y, z) => this.inBounds(x, y, z),
       getBlock: (x, y, z) => this.getBlock(x, y, z),
       setBlock: (x, y, z, block) => this.setBlock(x, y, z, block),
@@ -2304,6 +2316,7 @@ export class WorldSimulation {
       get nightBalloon() {
         return sim.nightBalloon;
       },
+      config: this.config,
       players: this.players,
       personalSpiders: this.personalSpiders,
       worldSpiders: this.worldSpiders,
@@ -2377,6 +2390,7 @@ export class WorldSimulation {
       set nightBalloon(v: NightBalloonState | null) {
         sim.nightBalloon = v;
       },
+      config: this.config,
       players: this.players,
       worldSpiders: this.worldSpiders,
       balloons: this.balloons,
@@ -2428,6 +2442,7 @@ export class WorldSimulation {
       blockColors: this.blockColors,
       players: this.players,
       balloons: this.balloons,
+      config: this.config,
       inBounds: (x: number, y: number, z: number) => this.inBounds(x, y, z),
       getBlock: (x: number, y: number, z: number) => this.getBlock(x, y, z),
       setBlock: (x: number, y: number, z: number, block: BlockType) => this.setBlock(x, y, z, block),
@@ -2453,7 +2468,7 @@ export class WorldSimulation {
   private addGlowMushroom(player: PlayerState): void {
     this.addInventory(player, 'glow_mushroom', 1);
     if (!player.glowMushroomExpiresAt) player.glowMushroomExpiresAt = [];
-    player.glowMushroomExpiresAt.push(this.simTimeMs + GLOW_MUSHROOM_DURATION_MS);
+    player.glowMushroomExpiresAt.push(this.simTimeMs + this.config.glowMushroomDurationMs);
     player.hasGlowLight = true;
   }
 
@@ -2470,6 +2485,7 @@ export class WorldSimulation {
       worldWidthX: this.worldWidthX,
       worldWidthZ: this.worldWidthZ,
       nightMode: this.nightMode,
+      config: this.config,
       bedtime: this.bedtime,
       players: this.players,
       personalSpiders: this.personalSpiders,
@@ -2544,10 +2560,10 @@ export class WorldSimulation {
         y: spot.y,
         z: spot.z,
         onGround: this.getBlock(Math.floor(spot.x), Math.floor(spot.y + 0.25), Math.floor(spot.z)) !== 'leaves',
-        active: this.dayTime < DAY_PHASE_DUSK_START || this.dayTime >= DAY_PHASE_DAWN_START,
+        active: this.dayTime < this.config.duskStart || this.dayTime >= this.config.dawnStart,
       };
     }
-    const isNightish = this.dayTime >= DAY_PHASE_DUSK_START && this.dayTime < DAY_PHASE_DAWN_START;
+    const isNightish = this.dayTime >= this.config.duskStart && this.dayTime < this.config.dawnStart;
     if (isNightish && !this.worldSpiders.has(glowId) && !this.personalSpiders.has(glowId)) {
       const groundY = this.findFloorBelow(this.glowCocoon.x, this.glowCocoon.z, this.glowCocoon.y + 0.5);
       this.worldSpiders.set(glowId, {
@@ -2748,7 +2764,7 @@ export class WorldSimulation {
   }
 
   private updateBalloon(balloon: Balloon, dtSec: number): void {
-    advanceBalloon(balloon, dtSec);
+    advanceBalloon(balloon, dtSec, this.config);
   }
 
   getSnapshot(includeChunks: boolean, events: SimEvent[] = []): WorldSnapshot {
@@ -2784,6 +2800,8 @@ export class WorldSimulation {
       glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
       fireflies: Array.from(this.fireflies.values()).map((f) => ({ ...f })),
       bedtime: this.bedtime ? { ...this.bedtime } : null,
+      worldConfig: { ...this.config },
+      worldRevision: this.worldRevision,
       events,
     };
   }
@@ -2814,12 +2832,16 @@ export class WorldSimulation {
       dayCount: this.dayCount,
       nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
       glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
+      worldConfig: { ...this.config },
+      worldRevision: this.worldRevision,
     });
   }
 
   loadSave(saveData: string | SpinnenlandSaveFile): void {
     const loaded = deserializeSave(saveData);
     this.seed = loaded.seed;
+    this.config = mergeWorldConfig(DEFAULT_WORLD_CONFIG, loaded.worldConfig);
+    this.worldRevision = loaded.worldRevision ?? 0;
     this.nightMode = loaded.nightMode ?? true;
     this.dayTime = loaded.dayTime ?? 0.15;
     this.dayCount = loaded.dayCount ?? 1;

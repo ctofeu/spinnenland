@@ -240,6 +240,8 @@ export class RemoteWorldStore {
       dayCount: snap.dayCount,
       nightBalloon: snap.nightBalloon ?? null,
       glowCocoon: snap.glowCocoon ?? null,
+      worldConfig: snap.worldConfig,
+      worldRevision: snap.worldRevision,
     });
   }
 }

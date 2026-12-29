@@ -1,3 +1,4 @@
+import { sanitizeWorldConfigPatch } from './config/worldConfig';
 import type { ClientCommand } from './types';
 
 const MAX_ID_LEN = 96;
@@ -141,6 +142,13 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
       return isNonEmptyStr(o.balloonId);
     case 'setBedtimeMode':
       return o.dusks === 0 || o.dusks === 1 || o.dusks === 2;
+    case 'updateWorldConfig':
+      return Boolean(
+        o.patch &&
+          typeof o.patch === 'object' &&
+          !Array.isArray(o.patch) &&
+          Object.keys(sanitizeWorldConfigPatch(o.patch)).length > 0
+      );
     case 'spiderCleanup':
       return (
         Array.isArray(o.targets) &&

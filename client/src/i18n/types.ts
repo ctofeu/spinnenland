@@ -183,6 +183,15 @@ export interface TranslationUi {
   p2pRetryBtn: string;
   p2pPlaySoloBtn: string;
   p2pHostReady: string;
+  settingsBtn: string;
+  settingsTitle: string;
+  settingsResetAll: string;
+  settingsCatDayNight: string;
+  settingsCatSpiders: string;
+  settingsCatClouds: string;
+  settingsCatPhysics: string;
+  settingsCatCamera: string;
+  settingsCatAudio: string;
 }
 
 export interface TranslationDict {

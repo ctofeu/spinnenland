@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_WIDTH_X, WORLD_WIDTH_Z } from '@shared/constants';
 import type { BlockType, CameraMode } from '@shared/types';
+import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from './config/clientConfig';
 import {
   computeOccludingVoxelsCore,
   computeSpringArmDistance,
@@ -27,9 +28,10 @@ export class GameScene {
   private mouseLookActive = false;
   private yaw = Math.PI;
   private pitch = 0.44;
-  private distance = 10.5;
-  private renderDistance = 10.5;
-  private springDistance = 10.5;
+  private distance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
+  private renderDistance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
+  private springDistance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
+  private camCfg: ClientConfig = DEFAULT_CLIENT_CONFIG;
   private demoAvoidYaw: number | null = null;
   private demoAvoidCooldown = 0;
   private demoYawVel = 0;
@@ -289,12 +291,18 @@ export class GameScene {
     return new THREE.Sprite(mat);
   }
 
+  setCameraConfig(cfg: ClientConfig): void {
+    this.camCfg = cfg;
+    this.distance = Math.max(cfg.camMinDist, Math.min(cfg.camMaxDist, this.distance));
+  }
+
   resetCamera(playerYaw?: number): void {
+    const def = this.camCfg.camDefaultDist;
     this.yaw = (playerYaw ?? 0) + Math.PI;
     this.pitch = 0.44;
-    this.distance = 10.5;
-    this.renderDistance = 10.5;
-    this.springDistance = 10.5;
+    this.distance = def;
+    this.renderDistance = def;
+    this.springDistance = def;
     this.demoAvoidYaw = null;
     this.demoAvoidCooldown = 0;
     this.manualOrbitCooldownSec = 0;
@@ -398,7 +406,10 @@ export class GameScene {
   }
 
   zoom(delta: number): void {
-    this.distance = Math.max(6, Math.min(28, this.distance + delta * 0.015));
+    this.distance = Math.max(
+      this.camCfg.camMinDist,
+      Math.min(this.camCfg.camMaxDist, this.distance + delta * 0.015)
+    );
   }
 
   updateCamera(
@@ -442,7 +453,9 @@ export class GameScene {
 
     // Calm zoom-out camera during trampoline jumps so the full bounce arc stays in view without bobbing!
     const desiredY = onTrampoline && trampolineMode ? trampolineMode.anchorY + 2.5 : focusPos.y + 0.8;
-    const desiredDist = onTrampoline ? Math.max(this.distance, 15.5) : this.distance;
+    const desiredDist = onTrampoline
+      ? Math.max(this.distance, this.camCfg.camTrampolineDist)
+      : this.distance;
     this.renderDistance += (desiredDist - this.renderDistance) * Math.min(1, dtSec * (demoMode ? 1.6 : 4.5));
 
     const desired = new THREE.Vector3(focusPos.x, desiredY, focusPos.z);
@@ -458,7 +471,7 @@ export class GameScene {
       this.target.z += (desired.z - this.target.z) * alphaXZ;
       this.target.y += (desired.y - this.target.y) * alphaY;
     } else {
-      this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : 6)));
+      this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : this.camCfg.camFollowSmooth)));
     }
 
     // Gentle spring-arm collision avoids placing the camera inside solid terrain/walls
@@ -467,13 +480,18 @@ export class GameScene {
       const idealHoriz = Math.cos(this.pitch) * this.renderDistance;
       const idealCamX = this.target.x + Math.sin(this.yaw) * idealHoriz;
       const idealRawY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
-      const idealCamY = Math.max(idealRawY, Math.max(1.25, this.target.y - 0.35));
+      const idealCamY = Math.max(
+        idealRawY,
+        Math.max(this.camCfg.camMinHeightAboveFloor, this.target.y - this.camCfg.camMaxDropBelowTarget)
+      );
       const idealCamZ = this.target.z + Math.cos(this.yaw) * idealHoriz;
       targetSpringDist = computeSpringArmDistance(
         { x: this.target.x, y: this.target.y + 0.25, z: this.target.z },
         { x: idealCamX, y: idealCamY, z: idealCamZ },
         this.renderDistance,
-        getBlock
+        getBlock,
+        this.camCfg.camSpringArmMinDist,
+        this.camCfg.camSpringArmBackoff
       );
     }
     const springSpeed = targetSpringDist < this.springDistance ? 12 : 3.2;
@@ -482,7 +500,10 @@ export class GameScene {
     const horiz = Math.cos(this.pitch) * this.springDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
     const rawCamY = this.target.y + Math.sin(this.pitch) * this.springDistance;
-    const camY = Math.max(rawCamY, Math.max(1.25, this.target.y - 0.35));
+    const camY = Math.max(
+      rawCamY,
+      Math.max(this.camCfg.camMinHeightAboveFloor, this.target.y - this.camCfg.camMaxDropBelowTarget)
+    );
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
     this.camera.position.set(camX, camY, camZ);
@@ -509,7 +530,18 @@ export class GameScene {
     playerPos: { x: number; y: number; z: number },
     getBlock: (x: number, y: number, z: number) => BlockType
   ): Set<string> {
-    return computeOccludingVoxelsCore(playerPos, this.camera.position, this.yaw, getBlock);
+    return computeOccludingVoxelsCore(playerPos, this.camera.position, this.yaw, getBlock, {
+      frontMargin: this.camCfg.camOccludeFrontMargin,
+      springArmMinDist: this.camCfg.camSpringArmMinDist,
+      springArmBackoff: this.camCfg.camSpringArmBackoff,
+      backClearance: this.camCfg.camOccludeBackClearance,
+      topMaxDy: this.camCfg.camOccludeTopMaxDy,
+      caveWallThreshold: this.camCfg.camCaveWallThreshold,
+      foliageRadius: this.camCfg.camOccludeFoliageRadius,
+      leftOffset: this.camCfg.camOccludeLeftOffset,
+      rightOffset: this.camCfg.camOccludeRightOffset,
+      bottomMargin: this.camCfg.camOccludeBottomMargin,
+    });
   }
 
   getCameraForwardFlat(): { x: number; z: number } {

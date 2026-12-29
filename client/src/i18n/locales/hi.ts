@@ -158,6 +158,15 @@ const hi: TranslationDict = {
     p2pRetryBtn: "फिर से कोशिश करें",
     p2pPlaySoloBtn: "अकेले खेलें",
     p2pHostReady: "होस्ट तैयार · {relays} रिले · {count} खिलाड़ी",
+    settingsBtn: "सेटिंग्स",
+    settingsTitle: "उन्नत सेटिंग्स",
+    settingsResetAll: "सभी रीसेट करें",
+    settingsCatDayNight: "दिन/रात",
+    settingsCatSpiders: "मकड़ियाँ",
+    settingsCatClouds: "बादल",
+    settingsCatPhysics: "भौतिकी",
+    settingsCatCamera: "कैमरा",
+    settingsCatAudio: "ऑडियो",
   },
 };
 

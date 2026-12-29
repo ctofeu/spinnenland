@@ -158,6 +158,15 @@ const lt: TranslationDict = {
     p2pRetryBtn: "Bandyti dar kartą",
     p2pPlaySoloBtn: "Žaisti vienam",
     p2pHostReady: "Šeimininkas paruoštas · {relays} relių · {count} žaidėjų",
+    settingsBtn: "Nustatymai",
+    settingsTitle: "Išplėstiniai nustatymai",
+    settingsResetAll: "Atstatyti viską",
+    settingsCatDayNight: "Diena/Naktis",
+    settingsCatSpiders: "Vorai",
+    settingsCatClouds: "Debesys",
+    settingsCatPhysics: "Fizika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Garsas",
   },
 };
 

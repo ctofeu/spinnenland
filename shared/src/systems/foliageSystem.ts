@@ -1,6 +1,5 @@
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
-  GRASS_GROW_DELAY_MS,
-  SAPLING_GROW_DELAY_MS,
   WORLD_HEIGHT,
   isSolidBlock,
   isWaterBlock,
@@ -17,6 +16,7 @@ export interface FoliageSystemContext {
   decayingLeaves: Map<string, number>;
   plantedSaplings: Map<string, number>;
   players: Map<string, PlayerState>;
+  config?: WorldConfig;
   inBounds: (x: number, y: number, z: number) => boolean;
   getBlock: (x: number, y: number, z: number) => BlockType;
   setBlock: (x: number, y: number, z: number, block: BlockType) => boolean;
@@ -25,8 +25,9 @@ export interface FoliageSystemContext {
 
 export function stepGrassGrowth(ctx: FoliageSystemContext): void {
   if (ctx.exposedDirt.size === 0) return;
+  const delayMs = ctx.config?.grassGrowDelayMs ?? DEFAULT_WORLD_CONFIG.grassGrowDelayMs;
   for (const [key, sinceMs] of ctx.exposedDirt.entries()) {
-    if (ctx.simTimeMs - sinceMs < GRASS_GROW_DELAY_MS) continue;
+    if (ctx.simTimeMs - sinceMs < delayMs) continue;
     const [xs, ys, zs] = key.split(',');
     const x = Number(xs);
     const y = Number(ys);
@@ -125,8 +126,9 @@ export function stepLeafDecay(ctx: FoliageSystemContext): void {
 
 export function stepSaplingGrowth(ctx: FoliageSystemContext): void {
   if (ctx.plantedSaplings.size === 0) return;
+  const delayMs = ctx.config?.saplingGrowDelayMs ?? DEFAULT_WORLD_CONFIG.saplingGrowDelayMs;
   for (const [key, plantedAt] of Array.from(ctx.plantedSaplings.entries())) {
-    if (ctx.simTimeMs - plantedAt < SAPLING_GROW_DELAY_MS) continue;
+    if (ctx.simTimeMs - plantedAt < delayMs) continue;
     const [xs, ys, zs] = key.split(',');
     const x = Number(xs);
     const y = Number(ys);

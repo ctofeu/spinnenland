@@ -696,7 +696,7 @@ export class P2pClientAdapter implements GameAdapter {
       try {
         const parsed: unknown = JSON.parse(raw);
         if (isValidClientCommand(parsed)) {
-          if (parsed.type === 'setBedtimeMode') return; // Host-only control
+          if (parsed.type === 'setBedtimeMode' || parsed.type === 'updateWorldConfig') return; // Host-only control
           this.backupSim.enqueueCommand(clientPlayerId, parsed);
         }
       } catch {

@@ -158,6 +158,15 @@ const ar: TranslationDict = {
     p2pRetryBtn: "إعادة المحاولة",
     p2pPlaySoloBtn: "اللعب بمفردك",
     p2pHostReady: "المضيف جاهز · {relays} مرحلات · {count} لاعبين",
+    settingsBtn: "الإعدادات",
+    settingsTitle: "إعدادات متقدمة",
+    settingsResetAll: "إعادة تعيين الكل",
+    settingsCatDayNight: "نهار/ليل",
+    settingsCatSpiders: "عناكب",
+    settingsCatClouds: "غيوم",
+    settingsCatPhysics: "فيزياء",
+    settingsCatCamera: "كاميرا",
+    settingsCatAudio: "صوت",
   },
 };
 

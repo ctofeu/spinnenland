@@ -158,6 +158,15 @@ const id: TranslationDict = {
     p2pRetryBtn: "Coba lagi",
     p2pPlaySoloBtn: "Main sendiri",
     p2pHostReady: "Host siap · {relays} relai · {count} pemain",
+    settingsBtn: "Pengaturan",
+    settingsTitle: "Pengaturan lanjutan",
+    settingsResetAll: "Atur ulang semua",
+    settingsCatDayNight: "Siang/Malam",
+    settingsCatSpiders: "Laba-laba",
+    settingsCatClouds: "Awan",
+    settingsCatPhysics: "Fisika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Audio",
   },
 };
 

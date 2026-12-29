@@ -158,6 +158,15 @@ const ro: TranslationDict = {
     p2pRetryBtn: "Încearcă din nou",
     p2pPlaySoloBtn: "Joacă singur",
     p2pHostReady: "Gazdă pregătită · {relays} relee · {count} jucători",
+    settingsBtn: "Setări",
+    settingsTitle: "Setări avansate",
+    settingsResetAll: "Resetează tot",
+    settingsCatDayNight: "Zi/Noapte",
+    settingsCatSpiders: "Păianjeni",
+    settingsCatClouds: "Nori",
+    settingsCatPhysics: "Fizică",
+    settingsCatCamera: "Cameră",
+    settingsCatAudio: "Audio",
   },
 };
 

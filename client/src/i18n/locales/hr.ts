@@ -158,6 +158,15 @@ const hr: TranslationDict = {
     p2pRetryBtn: "Pokušaj ponovo",
     p2pPlaySoloBtn: "Igraj sam",
     p2pHostReady: "Domaćin spreman · {relays} releja · {count} igrača",
+    settingsBtn: "Postavke",
+    settingsTitle: "Napredne postavke",
+    settingsResetAll: "Vrati sve",
+    settingsCatDayNight: "Dan/Noć",
+    settingsCatSpiders: "Pauci",
+    settingsCatClouds: "Oblaci",
+    settingsCatPhysics: "Fizika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Zvuk",
   },
 };
 

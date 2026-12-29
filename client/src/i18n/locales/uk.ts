@@ -158,6 +158,15 @@ const uk: TranslationDict = {
     p2pRetryBtn: "Спробувати ще",
     p2pPlaySoloBtn: "Грати самому",
     p2pHostReady: "Хост готовий · {relays} ретрансляторів · {count} гравців",
+    settingsBtn: "Налаштування",
+    settingsTitle: "Розширені налаштування",
+    settingsResetAll: "Скинути все",
+    settingsCatDayNight: "День/Ніч",
+    settingsCatSpiders: "Павуки",
+    settingsCatClouds: "Хмари",
+    settingsCatPhysics: "Фізика",
+    settingsCatCamera: "Камера",
+    settingsCatAudio: "Звук",
   },
 };
 

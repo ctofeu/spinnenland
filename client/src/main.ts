@@ -47,7 +47,8 @@ import {
   type PlacementQueryContext,
 } from './placementHelper';
 import { GameScene, type RayHitResult } from './scene';
-import { createVoxelMaterials } from './textures';
+import { ClientConfigStore } from './config/clientConfig';
+import { createVoxelMaterials, setCutawayOpacity } from './textures';
 import { ScreenWakeLockManager } from './wakeLock';
 
 async function bootstrap(): Promise<void> {
@@ -57,6 +58,14 @@ async function bootstrap(): Promise<void> {
 
   const gameScene = new GameScene(canvas);
   const materials = createVoxelMaterials();
+  const clientConfigStore = new ClientConfigStore();
+  const applyClientConfig = () => {
+    const cfg = clientConfigStore.get();
+    gameScene.setCameraConfig(cfg);
+    sound.setAudioConfig(cfg);
+    setCutawayOpacity(materials, cfg.camOccludeOpacity);
+    forceOcclusionRefresh = true;
+  };
   const entities = new EntitiesRenderer(gameScene.scene, materials);
   const sound = new SoundFX();
   const wakeLock = new ScreenWakeLockManager();
@@ -80,6 +89,11 @@ async function bootstrap(): Promise<void> {
   let lastWorldSeed: number | null = null;
   let lastSnapshotTick = -1;
   let forceOcclusionRefresh = true;
+  applyClientConfig();
+  clientConfigStore.subscribe(() => {
+    applyClientConfig();
+    syncHud();
+  });
   let demoStartedAtMs = 0;
   const demo = new DemoController({
     sendCommand: (cmd) => adapter.sendCommand(cmd),
@@ -449,6 +463,16 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       adapter.sendCommand({ type: 'setBedtimeMode', dusks });
     },
+    onUpdateWorldConfig(patch) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'updateWorldConfig', patch });
+    },
+    onUpdateClientConfig(patch) {
+      clientConfigStore.update(patch);
+    },
+    onResetClientConfig() {
+      clientConfigStore.resetAll();
+    },
     onMove3d(dx, dy, dz, step) {
       sound.unlock();
       // Map screen-relative horizontal inputs onto camera forward/right vectors
@@ -576,6 +600,8 @@ async function bootstrap(): Promise<void> {
       dayTime: latestSnapshot?.dayTime ?? 0.15,
       demoMode: demo.isActive(),
       bedtime: latestSnapshot?.bedtime ?? null,
+      worldConfig: latestSnapshot?.worldConfig,
+      clientConfig: clientConfigStore.get(),
       atChasmEdge: Boolean(p?.atChasmEdge),
       onTrampolineJump: Boolean(p?.onTrampolineJump),
       activeTrampolineTricks: Array.from(

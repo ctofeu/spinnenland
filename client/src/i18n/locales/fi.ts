@@ -158,6 +158,15 @@ const fi: TranslationDict = {
     p2pRetryBtn: "Yritä uudelleen",
     p2pPlaySoloBtn: "Pelaa yksin",
     p2pHostReady: "Isäntä valmis · {relays} välityspalvelinta · {count} pelaajaa",
+    settingsBtn: "Asetukset",
+    settingsTitle: "Lisäasetukset",
+    settingsResetAll: "Palauta kaikki",
+    settingsCatDayNight: "Päivä/Yö",
+    settingsCatSpiders: "Hämähäkit",
+    settingsCatClouds: "Pilvet",
+    settingsCatPhysics: "Fysiikka",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Ääni",
   },
 };
 

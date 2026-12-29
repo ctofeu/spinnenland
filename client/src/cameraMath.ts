@@ -18,27 +18,56 @@ function isHardCollisionBlock(block: BlockType): boolean {
   return isSolidBlock(block) && block !== 'cloud';
 }
 
+export interface CameraOcclusionOptions {
+  /** Front: stop well before player along camera->player ray (blocks behind/beside stay opaque). */
+  frontMargin?: number;
+  /** Front: spring-arm minimum distance when pulled in by a wall. */
+  springArmMinDist?: number;
+  /** Front: spring-arm wall backoff distance. */
+  springArmBackoff?: number;
+  /** Back: rear clearance behind player target / wall margin. */
+  backClearance?: number;
+  /** Top: overhead ceiling cutaway max dy above player feet. */
+  topMaxDy?: number;
+  /** Top: minimum adjacent solid side walls to trigger cave/interior ceiling fade. */
+  caveWallThreshold?: number;
+  /** Top/Sides: peephole radius when fading tree leaves. */
+  foliageRadius?: number;
+  /** Left: horizontal ray offset toward camera-left. */
+  leftOffset?: number;
+  /** Right: horizontal ray offset toward camera-right. */
+  rightOffset?: number;
+  /** Bottom: floor protection offset relative to player feet (`minY + bottomMargin`). */
+  bottomMargin?: number;
+}
+
 /**
  * Finds voxels tightly between the camera and player so only genuine occluders fade away.
- * - Uses camera-relative horizontal offsets (±0.20 * camRight) instead of world ±X.
- * - Only enters `inCave` when truly enclosed (ceiling + ≥2 adjacent solid side walls).
- * - Fades tree `leaves` directly on the sightline or hugging the camera lens.
+ * All 6 directions (front, back, top, left, right, bottom) are configurable via `opts`.
  */
 export function computeOccludingVoxelsCore(
   playerPos: Vec3Like,
   camPos: Vec3Like,
   camYaw: number,
-  getBlock: BlockGetter
+  getBlock: BlockGetter,
+  opts: CameraOcclusionOptions = {}
 ): Set<string> {
   const out = new Set<string>();
-  const minY = Math.floor(playerPos.y);
+  const minY = Math.floor(playerPos.y) + (opts.bottomMargin ?? 0);
+  const baseMinY = Math.floor(playerPos.y);
   const px = Math.floor(playerPos.x);
   const pz = Math.floor(playerPos.z);
+  const topMaxDy = Math.max(1, Math.round(opts.topMaxDy ?? 3));
+  const caveWallThreshold = Math.max(1, Math.round(opts.caveWallThreshold ?? 2));
+  const foliageRadius = Math.max(0, Math.round(opts.foliageRadius ?? 1));
+  const leftOffset = Math.max(0, opts.leftOffset ?? 0.2);
+  const rightOffset = Math.max(0, opts.rightOffset ?? 0.2);
+  const frontMargin = Math.max(0.05, opts.frontMargin ?? 0.65);
 
-  // Strict enclosed-interior / cave detection: ceiling directly overhead AND >= 2 solid side walls
+  // Strict enclosed-interior / cave detection: ceiling directly overhead AND >= threshold solid side walls
   let hasCeiling = false;
-  for (let dy = 2; dy <= 4; dy++) {
-    if (isHardCollisionBlock(getBlock(px, minY + dy, pz))) {
+  for (let dy = 2; dy <= Math.max(4, topMaxDy + 1); dy++) {
+    if (isHardCollisionBlock(getBlock(px, baseMinY + dy, pz))) {
       hasCeiling = true;
       break;
     }
@@ -53,22 +82,22 @@ export function computeOccludingVoxelsCore(
     ];
     for (const [dx, dz] of cardinals) {
       if (
-        isHardCollisionBlock(getBlock(px + dx, minY + 1, pz + dz)) ||
-        isHardCollisionBlock(getBlock(px + dx, minY + 2, pz + dz))
+        isHardCollisionBlock(getBlock(px + dx, baseMinY + 1, pz + dz)) ||
+        isHardCollisionBlock(getBlock(px + dx, baseMinY + 2, pz + dz))
       ) {
         wallCount++;
       }
     }
   }
-  const inCave = hasCeiling && wallCount >= 2;
+  const inCave = hasCeiling && wallCount >= caveWallThreshold;
 
   // Camera-right horizontal unit vector (perpendicular to camera forward on XZ plane)
   const rightX = Math.cos(camYaw);
   const rightZ = -Math.sin(camYaw);
   const sampleTargets: Vec3Like[] = [
     { x: playerPos.x, y: playerPos.y + 0.78, z: playerPos.z },
-    { x: playerPos.x + rightX * 0.2, y: playerPos.y + 0.8, z: playerPos.z + rightZ * 0.2 },
-    { x: playerPos.x - rightX * 0.2, y: playerPos.y + 0.8, z: playerPos.z - rightZ * 0.2 },
+    { x: playerPos.x + rightX * rightOffset, y: playerPos.y + 0.8, z: playerPos.z + rightZ * rightOffset },
+    { x: playerPos.x - rightX * leftOffset, y: playerPos.y + 0.8, z: playerPos.z - rightZ * leftOffset },
   ];
 
   const step = 0.3;
@@ -77,13 +106,14 @@ export function computeOccludingVoxelsCore(
     const vy = tgt.y - camPos.y;
     const vz = tgt.z - camPos.z;
     const len = Math.hypot(vx, vy, vz);
-    if (len < 0.85) continue;
+    if (len < Math.max(0.4, frontMargin + 0.2)) continue;
     const dx = vx / len;
     const dy = vy / len;
     const dz = vz / len;
 
-    // Stop well before player (len - 0.65) so blocks right beside/behind the player stay opaque
-    for (let d = 0.25; d < len - 0.65; d += step) {
+    // Stop before player (`len - frontMargin`) so blocks right beside/behind the player stay opaque
+    const maxD = len - frontMargin;
+    for (let d = 0.25; d < maxD; d += step) {
       const sx = Math.floor(camPos.x + dx * d);
       const sy = Math.floor(camPos.y + dy * d);
       const sz = Math.floor(camPos.z + dz * d);
@@ -91,10 +121,10 @@ export function computeOccludingVoxelsCore(
       const b = getBlock(sx, sy, sz);
       if (!isCameraBlockingBlock(b)) continue;
       out.add(`${sx},${sy},${sz}`);
-      if (b === 'leaves') {
+      if (b === 'leaves' && foliageRadius > 0) {
         // Widen peephole slightly inside foliage ONLY (never fades neighboring walls!)
-        for (let ox = -1; ox <= 1; ox++) {
-          for (let oz = -1; oz <= 1; oz++) {
+        for (let ox = -foliageRadius; ox <= foliageRadius; ox++) {
+          for (let oz = -foliageRadius; oz <= foliageRadius; oz++) {
             if (ox === 0 && oz === 0) continue;
             if (getBlock(sx + ox, sy, sz + oz) === 'leaves') {
               out.add(`${sx + ox},${sy},${sz + oz}`);
@@ -106,33 +136,38 @@ export function computeOccludingVoxelsCore(
   }
 
   // Also fade any leaves right around the camera lens itself
-  const camIx = Math.floor(camPos.x);
-  const camIy = Math.floor(camPos.y);
-  const camIz = Math.floor(camPos.z);
-  for (let ox = -1; ox <= 1; ox++) {
-    for (let oy = -1; oy <= 1; oy++) {
-      for (let oz = -1; oz <= 1; oz++) {
-        if (getBlock(camIx + ox, camIy + oy, camIz + oz) === 'leaves') {
-          out.add(`${camIx + ox},${camIy + oy},${camIz + oz}`);
+  if (foliageRadius > 0) {
+    const camIx = Math.floor(camPos.x);
+    const camIy = Math.floor(camPos.y);
+    const camIz = Math.floor(camPos.z);
+    for (let ox = -foliageRadius; ox <= foliageRadius; ox++) {
+      for (let oy = -foliageRadius; oy <= foliageRadius; oy++) {
+        for (let oz = -foliageRadius; oz <= foliageRadius; oz++) {
+          if (getBlock(camIx + ox, camIy + oy, camIz + oz) === 'leaves') {
+            out.add(`${camIx + ox},${camIy + oy},${camIz + oz}`);
+          }
         }
       }
     }
   }
 
-  // In true enclosed caves/interiors, only fade overhead ceiling directly above player + 1 step toward camera
+  // In true enclosed caves/interiors, only fade overhead ceiling directly above player + back clearance steps toward camera
   if (inCave) {
     const toCamX = camPos.x - playerPos.x;
     const toCamZ = camPos.z - playerPos.z;
     const toCamLen = Math.hypot(toCamX, toCamZ) || 1;
     const stepX = Math.round(toCamX / toCamLen);
     const stepZ = Math.round(toCamZ / toCamLen);
-    for (let dy = 2; dy <= 3; dy++) {
-      const cy = minY + dy;
+    const backSteps = Math.max(0, Math.round(opts.backClearance ?? 0.65));
+    for (let dy = 2; dy <= topMaxDy; dy++) {
+      const cy = baseMinY + dy;
       if (isHardCollisionBlock(getBlock(px, cy, pz))) {
         out.add(`${px},${cy},${pz}`);
       }
-      if ((stepX !== 0 || stepZ !== 0) && isHardCollisionBlock(getBlock(px + stepX, cy, pz + stepZ))) {
-        out.add(`${px + stepX},${cy},${pz + stepZ}`);
+      for (let bs = 1; bs <= backSteps; bs++) {
+        if ((stepX !== 0 || stepZ !== 0) && isHardCollisionBlock(getBlock(px + stepX * bs, cy, pz + stepZ * bs))) {
+          out.add(`${px + stepX * bs},${cy},${pz + stepZ * bs}`);
+        }
       }
     }
   }
@@ -146,7 +181,8 @@ export function computeSpringArmDistance(
   idealCam: Vec3Like,
   desiredDist: number,
   getBlock: BlockGetter,
-  minDist = 2.3
+  minDist = 2.3,
+  wallBackoff = 0.55
 ): number {
   const vx = idealCam.x - origin.x;
   const vy = idealCam.y - origin.y;
@@ -162,7 +198,7 @@ export function computeSpringArmDistance(
     const sy = Math.floor(origin.y + dy * d);
     const sz = Math.floor(origin.z + dz * d);
     if (isHardCollisionBlock(getBlock(sx, sy, sz))) {
-      return Math.max(minDist, Math.min(desiredDist, d - 0.55));
+      return Math.max(minDist, Math.min(desiredDist, d - wallBackoff));
     }
   }
   return desiredDist;

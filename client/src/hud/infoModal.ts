@@ -23,11 +23,13 @@ export interface InfoModalCallbacks {
   onImportSaveClick(): void;
   getVolumes(): VolumeSettings;
   onSetVolume(channel: AudioChannel, value: number): void;
+  onOpenSettings?(): void;
   onPlaySolo?(): void;
 }
 
 export interface InfoModalState {
   canGenerateWorld: boolean;
+  canOpenSettings?: boolean;
   canLeaveP2p?: boolean;
   worldSeed: number;
   worldSizeChunks: number;
@@ -44,6 +46,7 @@ export class InfoModalController {
 
   private worldMetaEl: HTMLDivElement;
   private leaveP2pBtn: HTMLButtonElement;
+  private settingsBtn: HTMLButtonElement;
   private worldGenSection: HTMLDivElement;
   private bedtimeSection: HTMLDivElement;
   private bedtimeBtns = new Map<0 | 1 | 2, HTMLButtonElement>();
@@ -124,6 +127,22 @@ export class InfoModalController {
       e.stopPropagation();
       this.close();
       cb.onPlaySolo?.();
+    });
+
+    this.settingsBtn = document.createElement('button');
+    this.settingsBtn.type = 'button';
+    this.settingsBtn.className = 'info-action-btn settings-open-btn hidden';
+    const settingsIcon = document.createElement('span');
+    settingsIcon.className = 'world-inline-icon';
+    settingsIcon.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const settingsLabel = document.createElement('span');
+    h.bindText(settingsLabel, () => t('settingsBtn'));
+    this.settingsBtn.append(settingsIcon, settingsLabel);
+    h.bindTooltip(this.settingsBtn, () => t('settingsBtn'));
+    this.settingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.close();
+      cb.onOpenSettings?.();
     });
 
     this.worldGenSection = document.createElement('div');
@@ -358,6 +377,7 @@ export class InfoModalController {
       langRow,
       saveRow,
       mixerSection,
+      this.settingsBtn,
       this.worldMetaEl,
       this.leaveP2pBtn,
       this.worldGenSection,
@@ -409,6 +429,7 @@ export class InfoModalController {
 
   update(state: InfoModalState): void {
     this.leaveP2pBtn.classList.toggle('hidden', !state.canLeaveP2p);
+    this.settingsBtn.classList.toggle('hidden', !state.canOpenSettings);
     this.worldGenSection.classList.toggle('hidden', !state.canGenerateWorld);
     this.bedtimeSection.classList.toggle('hidden', !state.canGenerateWorld);
 

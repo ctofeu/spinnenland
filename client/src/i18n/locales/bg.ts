@@ -158,6 +158,15 @@ const bg: TranslationDict = {
     p2pRetryBtn: "Опитай отново",
     p2pPlaySoloBtn: "Играй сам",
     p2pHostReady: "Домакинът е готов · {relays} релета · {count} играчи",
+    settingsBtn: "Настройки",
+    settingsTitle: "Разширени настройки",
+    settingsResetAll: "Нулирай всичко",
+    settingsCatDayNight: "Ден/Нощ",
+    settingsCatSpiders: "Паяци",
+    settingsCatClouds: "Облаци",
+    settingsCatPhysics: "Физика",
+    settingsCatCamera: "Камера",
+    settingsCatAudio: "Аудио",
   },
 };
 

@@ -158,6 +158,15 @@ const ru: TranslationDict = {
     p2pRetryBtn: "Повторить",
     p2pPlaySoloBtn: "Играть одному",
     p2pHostReady: "Хост готов · {relays} ретрансляторов · {count} игроков",
+    settingsBtn: "Настройки",
+    settingsTitle: "Расширенные настройки",
+    settingsResetAll: "Сбросить всё",
+    settingsCatDayNight: "День/Ночь",
+    settingsCatSpiders: "Пауки",
+    settingsCatClouds: "Облака",
+    settingsCatPhysics: "Физика",
+    settingsCatCamera: "Камера",
+    settingsCatAudio: "Звук",
   },
 };
 

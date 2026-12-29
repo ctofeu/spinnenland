@@ -158,6 +158,15 @@ const en: TranslationDict = {
     p2pRetryBtn: "Retry",
     p2pPlaySoloBtn: "Play solo",
     p2pHostReady: "Host ready · {relays} relays · {count} players",
+    settingsBtn: "Settings",
+    settingsTitle: "Advanced settings",
+    settingsResetAll: "Reset all",
+    settingsCatDayNight: "Day/Night",
+    settingsCatSpiders: "Spiders",
+    settingsCatClouds: "Clouds",
+    settingsCatPhysics: "Physics",
+    settingsCatCamera: "Camera",
+    settingsCatAudio: "Audio",
   },
 };
 

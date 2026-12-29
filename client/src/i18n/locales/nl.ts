@@ -158,6 +158,15 @@ const nl: TranslationDict = {
     p2pRetryBtn: "Opnieuw proberen",
     p2pPlaySoloBtn: "Alleen spelen",
     p2pHostReady: "Host klaar · {relays} relays · {count} spelers",
+    settingsBtn: "Instellingen",
+    settingsTitle: "Geavanceerde instellingen",
+    settingsResetAll: "Alles resetten",
+    settingsCatDayNight: "Dag/Nacht",
+    settingsCatSpiders: "Spinnen",
+    settingsCatClouds: "Wolken",
+    settingsCatPhysics: "Fysica",
+    settingsCatCamera: "Camera",
+    settingsCatAudio: "Audio",
   },
 };
 

@@ -158,6 +158,15 @@ const lv: TranslationDict = {
     p2pRetryBtn: "Mēģināt vēlreiz",
     p2pPlaySoloBtn: "Spēlēt vienam",
     p2pHostReady: "Resursdators gatavs · {relays} releji · {count} spēlētāji",
+    settingsBtn: "Iestatījumi",
+    settingsTitle: "Papildu iestatījumi",
+    settingsResetAll: "Atiestatīt visu",
+    settingsCatDayNight: "Diena/Nakts",
+    settingsCatSpiders: "Zirnekļi",
+    settingsCatClouds: "Mākoņi",
+    settingsCatPhysics: "Fizika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Audio",
   },
 };
 

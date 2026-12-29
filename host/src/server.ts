@@ -456,7 +456,7 @@ export async function createSpinnenlandHost(options: HostOptions = {}): Promise<
       try {
         const parsed: unknown = JSON.parse(String(data));
         if (isValidClientCommand(parsed)) {
-          if (parsed.type === 'setBedtimeMode' && !isHostAdmin) return;
+          if ((parsed.type === 'setBedtimeMode' || parsed.type === 'updateWorldConfig') && !isHostAdmin) return;
           sim.enqueueCommand(playerId, parsed);
         }
       } catch {

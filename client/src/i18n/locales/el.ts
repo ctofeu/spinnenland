@@ -158,6 +158,15 @@ const el: TranslationDict = {
     p2pRetryBtn: "Δοκίμασε ξανά",
     p2pPlaySoloBtn: "Παίξε μόνος",
     p2pHostReady: "Υποδοχέας έτοιμος · {relays} αναμεταδότες · {count} παίκτες",
+    settingsBtn: "Ρυθμίσεις",
+    settingsTitle: "Προχωρημένες ρυθμίσεις",
+    settingsResetAll: "Επαναφορά όλων",
+    settingsCatDayNight: "Μέρα/Νύχτα",
+    settingsCatSpiders: "Αράχνες",
+    settingsCatClouds: "Σύννεφα",
+    settingsCatPhysics: "Φυσική",
+    settingsCatCamera: "Κάμερα",
+    settingsCatAudio: "Ήχος",
   },
 };
 

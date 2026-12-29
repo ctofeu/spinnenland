@@ -158,6 +158,15 @@ const tr: TranslationDict = {
     p2pRetryBtn: "Tekrar dene",
     p2pPlaySoloBtn: "Tek başına oyna",
     p2pHostReady: "Ana cihaz hazır · {relays} aktarıcı · {count} oyuncu",
+    settingsBtn: "Ayarlar",
+    settingsTitle: "Gelişmiş ayarlar",
+    settingsResetAll: "Tümünü sıfırla",
+    settingsCatDayNight: "Gündüz/Gece",
+    settingsCatSpiders: "Örümcekler",
+    settingsCatClouds: "Bulutlar",
+    settingsCatPhysics: "Fizik",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Ses",
   },
 };
 

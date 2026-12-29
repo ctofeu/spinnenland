@@ -1,9 +1,6 @@
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
   CHUNK_SIZE,
-  DAY_NIGHT_CYCLE_MS,
-  DAY_PHASE_DAWN_START,
-  DAY_PHASE_DUSK_START,
-  DAY_PHASE_NIGHT_START,
   GRAVITY,
   MAX_WILD_GLOW_MUSHROOMS,
   WORLD_HEIGHT,
@@ -31,7 +28,8 @@ export interface DayNightContext {
   dayTime: number;
   readonly dayCount: number;
   glowMushroomSpawnTimerMs: number;
-  glowCocoon: GlowCocoonState | null;
+  readonly glowCocoon: GlowCocoonState | null;
+  readonly config?: WorldConfig;
   nightBalloon: NightBalloonState | null;
   getBlock(x: number, y: number, z: number): BlockType;
   setBlock(x: number, y: number, z: number, block: BlockType): boolean;
@@ -42,10 +40,11 @@ export interface DayNightContext {
 }
 
 export function isPlayerInDarkness(
-  ctx: Pick<DayNightContext, 'nightMode' | 'dayTime' | 'getBlock'>,
+  ctx: Pick<DayNightContext, 'nightMode' | 'dayTime' | 'getBlock' | 'config'>,
   p: PlayerState
 ): boolean {
-  if (ctx.nightMode && (ctx.dayTime >= DAY_PHASE_DUSK_START || ctx.dayTime < 0.04)) {
+  const duskStart = ctx.config?.duskStart ?? DEFAULT_WORLD_CONFIG.duskStart;
+  if (ctx.nightMode && (ctx.dayTime >= duskStart || ctx.dayTime < 0.04)) {
     return true;
   }
   const px = Math.floor(p.x);
@@ -96,12 +95,13 @@ export function updateGlowLights(ctx: DayNightContext): void {
 
 export function spawnNightFireflies(ctx: DayNightContext): void {
   ctx.fireflies.clear();
+  const fireflyCount = Math.max(1, Math.round(ctx.config?.fireflyCount ?? DEFAULT_WORLD_CONFIG.fireflyCount));
   let s = (ctx.seed ^ Math.imul(ctx.dayCount + 17, 2246822519)) >>> 0;
   const rand = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 4294967296;
   };
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < fireflyCount; i++) {
     const fx = 5 + rand() * Math.max(4, ctx.worldWidthX - 10);
     const fz = 5 + rand() * Math.max(4, ctx.worldWidthZ - 10);
     const fy = ctx.findSurfaceY(fx, fz) + 1.0 + rand() * 1.6;
@@ -265,29 +265,32 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
     }
   }
 
-  // Fast-forward night (18×) when ALL connected players are sleeping in dusk/night!
+  // Fast-forward night when ALL connected players are sleeping in dusk/night!
+  const cfg = ctx.config ?? DEFAULT_WORLD_CONFIG;
   const connected = Array.from(ctx.players.values()).filter((p) => p.connected && !p.frozen);
   const allSleeping = connected.length > 0 && connected.every((p) => Boolean(p.sleeping));
   const speedMult =
-    allSleeping && ctx.dayTime >= DAY_PHASE_DUSK_START && ctx.dayTime < 0.96 ? 18 : 1;
+    allSleeping && ctx.dayTime >= cfg.duskStart && ctx.dayTime < 0.96
+      ? cfg.sleepSpeedMultiplier
+      : 1;
   const prev = ctx.dayTime;
-  const rawNext = prev + (dtMs * speedMult) / DAY_NIGHT_CYCLE_MS;
+  const rawNext = prev + (dtMs * speedMult) / cfg.dayNightCycleMs;
   const next = rawNext % 1;
   ctx.dayTime = next;
 
   const crossedDusk =
-    (prev < DAY_PHASE_DUSK_START && rawNext >= DAY_PHASE_DUSK_START) ||
-    (rawNext >= 1 && next >= DAY_PHASE_DUSK_START);
+    (prev < cfg.duskStart && rawNext >= cfg.duskStart) ||
+    (rawNext >= 1 && next >= cfg.duskStart);
   const crossedDawn =
-    (prev < DAY_PHASE_DAWN_START && rawNext >= DAY_PHASE_DAWN_START) ||
-    (rawNext >= 1 && next >= DAY_PHASE_DAWN_START);
+    (prev < cfg.dawnStart && rawNext >= cfg.dawnStart) ||
+    (rawNext >= 1 && next >= cfg.dawnStart);
 
-  if (prev < DAY_PHASE_DUSK_START && crossedDusk) {
+  if (prev < cfg.duskStart && crossedDusk) {
     ctx.onDuskEntered();
   }
-  if (next >= DAY_PHASE_NIGHT_START && next < DAY_PHASE_DAWN_START) {
+  if (next >= cfg.nightStart && next < cfg.dawnStart) {
     ctx.glowMushroomSpawnTimerMs += dtMs * speedMult;
-    if (ctx.glowMushroomSpawnTimerMs >= 8000) {
+    if (ctx.glowMushroomSpawnTimerMs >= cfg.glowMushroomSpawnIntervalMs) {
       ctx.glowMushroomSpawnTimerMs = 0;
       spawnWildGlowMushroom(ctx, { nearPlayer: (ctx.tickCount + ctx.dayCount) % 2 === 0 });
     }
@@ -295,14 +298,14 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
   if (crossedDawn) {
     ctx.onDawnEntered();
   }
-  if (prev >= DAY_PHASE_DUSK_START && rawNext >= 1 && next >= DAY_PHASE_DUSK_START) {
+  if (prev >= cfg.duskStart && rawNext >= 1 && next >= cfg.duskStart) {
     ctx.onDuskEntered();
   }
 
   if (ctx.nightBalloon) {
     const nb = ctx.nightBalloon;
     if (nb.phase === 'knitting') {
-      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 14000);
+      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / cfg.nightBalloonKnittingMs);
       if (nb.progress >= 1) {
         nb.phase = 'serenade';
         nb.progress = 0;
@@ -311,14 +314,14 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
       const groundY = ctx.findSurfaceY(nb.x, nb.z);
       const targetY = Math.min(WORLD_HEIGHT - 2.2, groundY + 2.6);
       nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 1800);
-      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 18000);
+      nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / cfg.nightBalloonSerenadeMs);
       if (nb.progress >= 1) {
         nb.phase = 'floating';
         nb.progress = 0;
       }
     } else if (nb.phase === 'floating') {
       const groundY = ctx.findSurfaceY(nb.x, nb.z);
-      const targetY = Math.min(WORLD_HEIGHT + 1.5, groundY + 14.5);
+      const targetY = Math.min(WORLD_HEIGHT + 1.5, groundY + cfg.nightBalloonFloatHeight);
       nb.y += (targetY - nb.y) * Math.min(1, (dtMs * speedMult) / 2800);
     } else if (nb.phase === 'departing') {
       nb.progress = Math.min(1, nb.progress + (dtMs * speedMult) / 15000);

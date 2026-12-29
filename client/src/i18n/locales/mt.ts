@@ -158,6 +158,15 @@ const mt: TranslationDict = {
     p2pRetryBtn: "Erġa’ pprova",
     p2pPlaySoloBtn: "Ilgħab waħdek",
     p2pHostReady: "Host lest · {relays} relays · {count} plejers",
+    settingsBtn: "Settings",
+    settingsTitle: "Settings avvanzati",
+    settingsResetAll: "Irrisettja kollox",
+    settingsCatDayNight: "Jum/Lejl",
+    settingsCatSpiders: "Brimb",
+    settingsCatClouds: "Sħab",
+    settingsCatPhysics: "Fiżika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Awdjo",
   },
 };
 

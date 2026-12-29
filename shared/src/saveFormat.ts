@@ -1,4 +1,9 @@
 import {
+  DEFAULT_WORLD_CONFIG,
+  mergeWorldConfig,
+  type WorldConfig,
+} from './config/worldConfig';
+import {
   BLOCK_PALETTE,
   CHUNK_SIZE,
   SAVE_FORMAT_ID,
@@ -42,6 +47,8 @@ export interface SaveableWorldState {
   dayCount?: number;
   nightBalloon?: NightBalloonState | null;
   glowCocoon?: GlowCocoonState | null;
+  worldConfig?: Partial<WorldConfig>;
+  worldRevision?: number;
 }
 
 export interface DeserializedWorldState {
@@ -66,6 +73,8 @@ export interface DeserializedWorldState {
   dayCount: number;
   nightBalloon: NightBalloonState | null;
   glowCocoon: GlowCocoonState | null;
+  worldConfig: WorldConfig;
+  worldRevision: number;
 }
 
 export function serializeChunks(chunks: Map<string, ChunkData>): SerializedChunk[] {
@@ -119,6 +128,8 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     dayCount: state.dayCount,
     nightBalloon: state.nightBalloon ? { ...state.nightBalloon, spiderIds: [...state.nightBalloon.spiderIds] } : null,
     glowCocoon: state.glowCocoon ? { ...state.glowCocoon } : null,
+    worldConfig: state.worldConfig ? { ...state.worldConfig } : undefined,
+    worldRevision: state.worldRevision,
     savedAt: new Date().toISOString(),
   };
 }
@@ -231,5 +242,10 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     dayCount: typeof parsed.dayCount === 'number' ? parsed.dayCount : 1,
     nightBalloon: parsed.nightBalloon ?? null,
     glowCocoon: parsed.glowCocoon ?? null,
+    worldConfig: mergeWorldConfig(DEFAULT_WORLD_CONFIG, parsed.worldConfig),
+    worldRevision:
+      typeof parsed.worldRevision === 'number' && Number.isFinite(parsed.worldRevision) && parsed.worldRevision >= 0
+        ? Math.floor(parsed.worldRevision)
+        : 0,
   };
 }

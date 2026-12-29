@@ -158,6 +158,15 @@ const cs: TranslationDict = {
     p2pRetryBtn: "Zkusit znovu",
     p2pPlaySoloBtn: "Hrát sólo",
     p2pHostReady: "Hostitel připraven · {relays} relé · {count} hráčů",
+    settingsBtn: "Nastavení",
+    settingsTitle: "Pokročilá nastavení",
+    settingsResetAll: "Obnovit vše",
+    settingsCatDayNight: "Den/Noc",
+    settingsCatSpiders: "Pavouci",
+    settingsCatClouds: "Mraky",
+    settingsCatPhysics: "Fyzika",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Zvuk",
   },
 };
 

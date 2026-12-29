@@ -158,6 +158,15 @@ const vi: TranslationDict = {
     p2pRetryBtn: "Thử lại",
     p2pPlaySoloBtn: "Chơi một mình",
     p2pHostReady: "Chủ phòng sẵn sàng · {relays} relay · {count} người chơi",
+    settingsBtn: "Cài đặt",
+    settingsTitle: "Cài đặt nâng cao",
+    settingsResetAll: "Đặt lại tất cả",
+    settingsCatDayNight: "Ngày/Đêm",
+    settingsCatSpiders: "Nhện",
+    settingsCatClouds: "Mây",
+    settingsCatPhysics: "Vật lý",
+    settingsCatCamera: "Camera",
+    settingsCatAudio: "Âm thanh",
   },
 };
 

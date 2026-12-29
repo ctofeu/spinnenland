@@ -1,4 +1,5 @@
 import type { BlockType, SpiderColor, SpiderRole } from '@shared/types';
+import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from './config/clientConfig';
 
 export type AudioChannel = 'sfx' | 'music' | 'ambience';
 
@@ -80,8 +81,6 @@ export function getSpiderScale(
   return grumpy ? SPIDER_SCALES_MINOR[color] : SPIDER_SCALES[color];
 }
 
-const GROOVE_STEP_SEC = 0.357; // ~84 BPM shared 8th-note grid
-
 export type SpiderMusicalStep =
   | { kind: 'glow' }
   | { kind: 'beatbox'; hit: 'kick' | 'hat' | 'pop' | 'bup' }
@@ -116,6 +115,8 @@ export function computeSpiderMusicalStep(opts: {
   role?: SpiderRole;
   ensemble: boolean;
   grumpy: boolean;
+  soloParticipation?: number;
+  ensembleParticipation?: number;
 }): SpiderMusicalStep | null {
   const { worldSeed, spiderId, stepIdx, color, role, ensemble, grumpy } = opts;
   const barIdx = Math.floor(stepIdx / 8);
@@ -130,7 +131,9 @@ export function computeSpiderMusicalStep(opts: {
   }
 
   // Bar-level participation shared identically across all clients
-  if (hashUnit(worldSeed, idHash, barIdx, 1) >= (ensemble ? 0.85 : 0.48)) {
+  const soloRate = opts.soloParticipation ?? DEFAULT_CLIENT_CONFIG.spiderSoloParticipation;
+  const ensembleRate = opts.ensembleParticipation ?? DEFAULT_CLIENT_CONFIG.spiderEnsembleParticipation;
+  if (hashUnit(worldSeed, idHash, barIdx, 1) >= (ensemble ? ensembleRate : soloRate)) {
     return null;
   }
 
@@ -226,8 +229,13 @@ export class SoundFX {
   private nextDropCooldownSec = 0.35;
   private lastMusicStepIdx = -1;
   private lastMusicSeed = -1;
+  private audioCfg: ClientConfig = DEFAULT_CLIENT_CONFIG;
   private volumes: VolumeSettings = loadStoredVolumes();
   muted = false;
+
+  setAudioConfig(cfg: ClientConfig): void {
+    this.audioCfg = cfg;
+  }
 
   getVolumes(): VolumeSettings {
     return { ...this.volumes };
@@ -421,7 +429,7 @@ export class SoundFX {
       return;
     }
 
-    const maxDist = 12;
+    const maxDist = this.audioCfg.fountainHearingRange;
     let bestLevel = 0;
     for (let i = 0; i < fountains.length; i++) {
       const f = fountains[i];
@@ -745,7 +753,8 @@ export class SoundFX {
     }
     if (spiders.length === 0) return;
 
-    const stepIdx = Math.floor((simTick * 100) / 357); // ~84 BPM driven by authoritative simTick
+    const stepSec = 30 / Math.max(30, this.audioCfg.musicBpm); // 8th-note grid from configured BPM
+    const stepIdx = Math.floor((simTick * (1 / 15)) / stepSec); // driven by authoritative simTick
     if (worldSeed !== this.lastMusicSeed) {
       this.lastMusicSeed = worldSeed;
       this.lastMusicStepIdx = stepIdx;
@@ -755,8 +764,10 @@ export class SoundFX {
     this.lastMusicStepIdx = stepIdx;
 
     const anySerenading = spiders.some((s) => s.serenading);
-    const maxDist = anySerenading ? 16 : 11;
-    const glowMaxDist = 11;
+    const maxDist = anySerenading
+      ? Math.max(this.audioCfg.spiderHearingRange, 16)
+      : this.audioCfg.spiderHearingRange;
+    const glowMaxDist = Math.max(11, this.audioCfg.spiderHearingRange * 0.7);
     const nearestByColor = new Map<'yellow' | 'red' | 'blue' | 'purple', { sp: AmbientSpiderInfo; vol: number }>();
     let glowBest: { sp: AmbientSpiderInfo; vol: number } | null = null;
     for (let i = 0; i < spiders.length; i++) {
@@ -814,6 +825,8 @@ export class SoundFX {
         role: sp.role,
         ensemble: Boolean(sp.serenading),
         grumpy: isGrumpy,
+        soloParticipation: this.audioCfg.spiderSoloParticipation,
+        ensembleParticipation: this.audioCfg.spiderEnsembleParticipation,
       });
       if (!step) continue;
 
@@ -826,7 +839,7 @@ export class SoundFX {
         const durMult = isGrumpy ? 1.15 : 1.0;
         this.humNote(
           step.freq,
-          step.durSteps * GROOVE_STEP_SEC * 0.94 * durMult,
+          step.durSteps * (30 / Math.max(30, this.audioCfg.musicBpm)) * 0.94 * durMult,
           color,
           Math.min(baseGain, baseGain * vol),
           step.prevFreq

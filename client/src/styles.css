@@ -1341,3 +1341,114 @@ body {
 .p2p-solo-btn:hover {
   background: #546e7a;
 }
+
+.settings-open-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.settings-card {
+  width: min(520px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.settings-header strong {
+  font-size: 16px;
+  margin-right: auto;
+}
+
+.settings-reset-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-tab {
+  border: 1px solid rgba(44, 62, 80, 0.16);
+  background: rgba(255, 255, 255, 0.72);
+  color: #2c3e50;
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-tab.active {
+  background: #42a5f5;
+  border-color: #1e88e5;
+  color: #fff;
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+  max-height: 55vh;
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.settings-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2c3e50;
+  margin-right: auto;
+}
+
+.settings-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1565c0;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-item-reset {
+  border: none;
+  background: rgba(44, 62, 80, 0.08);
+  color: #2c3e50;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.settings-item-reset:hover {
+  background: rgba(44, 62, 80, 0.16);
+}
+
+.settings-slider {
+  width: 100%;
+}

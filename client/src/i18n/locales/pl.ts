@@ -158,6 +158,15 @@ const pl: TranslationDict = {
     p2pRetryBtn: "Spróbuj ponownie",
     p2pPlaySoloBtn: "Graj solo",
     p2pHostReady: "Host gotowy · {relays} przekaźników · {count} graczy",
+    settingsBtn: "Ustawienia",
+    settingsTitle: "Ustawienia zaawansowane",
+    settingsResetAll: "Resetuj wszystko",
+    settingsCatDayNight: "Dzień/Noc",
+    settingsCatSpiders: "Pająki",
+    settingsCatClouds: "Chmury",
+    settingsCatPhysics: "Fizyka",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Audio",
   },
 };
 

@@ -23,8 +23,11 @@ import {
   t,
   type TranslationUi,
 } from './i18n';
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '@shared/config/worldConfig';
+import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from './config/clientConfig';
 import { InfoModalController } from './hud/infoModal';
 import { QrModalController, type HudDomHelpers } from './hud/qrModal';
+import { SettingsModalController } from './hud/settingsModal';
 
 function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
   const dict = getDict();
@@ -87,6 +90,9 @@ export interface HudCallbacks {
     nightMode?: boolean;
   }): void;
   onSetBedtimeMode(dusks: 0 | 1 | 2): void;
+  onUpdateWorldConfig?(patch: Partial<WorldConfig>): void;
+  onUpdateClientConfig?(patch: Partial<ClientConfig>): void;
+  onResetClientConfig?(): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
   onDismountBalloon(): void;
   onPerformAirTrick(trick: 'frontflip' | 'spin' | 'star' | 'exit'): void;
@@ -134,6 +140,8 @@ export interface HudRenderState {
   dayTime?: number;
   demoMode?: boolean;
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
+  worldConfig?: WorldConfig;
+  clientConfig?: ClientConfig;
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
   activeTrampolineTricks?: ('frontflip' | 'spin' | 'star')[];
@@ -226,6 +234,7 @@ export class HudUI {
 
   private qrModal!: QrModalController;
   private infoModal!: InfoModalController;
+  private settingsModal!: SettingsModalController;
   private bedtimeBadgeBtn!: HTMLButtonElement;
   private bedtimeBadgeCount!: HTMLSpanElement;
   private fileInput!: HTMLInputElement;
@@ -838,7 +847,17 @@ export class HudUI {
       onImportSaveClick: () => this.fileInput.click(),
       getVolumes: () => this.cb.getVolumes(),
       onSetVolume: (channel, value) => this.cb.onSetVolume(channel, value),
+      onOpenSettings: () => this.settingsModal.open(),
       onPlaySolo: () => this.cb.onPlaySolo?.(),
+    });
+    this.settingsModal = new SettingsModalController(this.root, domHelpers, {
+      onUpdateWorldConfig: (patch) => this.cb.onUpdateWorldConfig?.(patch),
+      onUpdateClientConfig: (patch) => this.cb.onUpdateClientConfig?.(patch),
+      onResetAllClientConfig: () => this.cb.onResetClientConfig?.(),
+      onBackToInfo: () => {
+        this.settingsModal.close();
+        this.infoModal.open();
+      },
     });
 
     // Subtle center crosshair shown only during desktop Mouse-Look (Luanti-style)
@@ -1103,6 +1122,7 @@ export class HudUI {
   closeModals(): void {
     this.qrModal.close();
     this.infoModal.close();
+    this.settingsModal.close();
     this.customizerPopover.classList.add('hidden');
     this.spiderPopover.classList.add('hidden');
     this.inventoryModal.classList.add('hidden');
@@ -1456,12 +1476,19 @@ export class HudUI {
     this.qrModal.setDemoAllowed(true);
     this.infoModal.update({
       canGenerateWorld,
+      canOpenSettings: canGenerateWorld,
       canLeaveP2p: state.sessionMode === 'p2p-client',
       worldSeed: state.worldSeed,
       worldSizeChunks: state.worldSizeChunks,
       walkableClouds: state.walkableClouds,
       nightMode: state.nightMode ?? true,
       bedtime: state.bedtime ?? null,
+    });
+    this.settingsModal.update({
+      visible: canGenerateWorld && !state.demoMode,
+      showAllSettings: state.sessionMode === 'lan' && state.isHostAdmin === true,
+      worldConfig: state.worldConfig ?? DEFAULT_WORLD_CONFIG,
+      clientConfig: state.clientConfig ?? DEFAULT_CLIENT_CONFIG,
     });
     const showBedtimeBadge = Boolean(state.bedtime && !state.bedtime.triggered);
     this.bedtimeBadgeBtn.classList.toggle('hidden', !showBedtimeBadge);

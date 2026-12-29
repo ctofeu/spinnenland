@@ -158,6 +158,15 @@ const ga: TranslationDict = {
     p2pRetryBtn: "Bain triail eile as",
     p2pPlaySoloBtn: "Seinn leat féin",
     p2pHostReady: "Óstach réidh · {relays} sealaí · {count} imreoir",
+    settingsBtn: "Socruithe",
+    settingsTitle: "Ardsocruithe",
+    settingsResetAll: "Athshocraigh uile",
+    settingsCatDayNight: "Lá/Oíche",
+    settingsCatSpiders: "Damháin",
+    settingsCatClouds: "Scamaill",
+    settingsCatPhysics: "Fisic",
+    settingsCatCamera: "Ceamara",
+    settingsCatAudio: "Fuaim",
   },
 };
 

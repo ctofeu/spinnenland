@@ -1,11 +1,9 @@
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
   BALLOON_SPECS,
   CLIMB_SPEED,
-  GRAVITY,
   JUMP_HORIZONTAL_SPEED,
-  JUMP_VELOCITY,
   PLAYER_HEIGHT,
-  PLAYER_SPEED,
   PLAYER_TURN_SPEED,
   WADE_SPEED,
   WORLD_HEIGHT,
@@ -28,6 +26,7 @@ export interface PlayerPhysicsContext {
   simTimeMs: number;
   dayCount: number;
   nightBalloon: NightBalloonState | null;
+  config?: WorldConfig;
   players: Map<string, PlayerState>;
   worldSpiders: Map<string, WorldSpider>;
   balloons: Map<string, Balloon>;
@@ -345,8 +344,9 @@ export function updatePlayerPhysics(
         dx /= len;
         dz /= len;
         // Body orientation (player.yaw) stays fixed during balloon flight
-        targetVx = dx * spec.flightSpeed;
-        targetVz = dz * spec.flightSpeed;
+        const flightSpeed = ctx.config?.balloonFlightSpeed ?? spec.flightSpeed;
+        targetVx = dx * flightSpeed;
+        targetVz = dz * flightSpeed;
       }
       const targetVy = dy > 0.01 ? spec.ascentSpeed * 1.15 : dy < -0.01 ? -spec.descentSpeed * 1.15 : 0;
 
@@ -469,8 +469,9 @@ export function updatePlayerPhysics(
     player.airTrick2 = null;
     player.pendingAirTrick = null;
     player.pendingAirTrick2 = null;
-    const launchVy = JUMP_VELOCITY * 1.1;
-    const airtime = (2 * launchVy) / (GRAVITY * 0.62);
+    const cfg = ctx.config ?? DEFAULT_WORLD_CONFIG;
+    const launchVy = cfg.jumpVelocity * 1.1;
+    const airtime = (2 * launchVy) / (cfg.gravity * 0.62);
     player.vy = launchVy;
 
     const toCx = cx - player.x;
@@ -557,7 +558,8 @@ export function updatePlayerPhysics(
     }
 
     const prevVy = player.vy;
-    const effectiveGravity = player.onTrampolineJump ? GRAVITY * 0.62 : GRAVITY;
+    const grav = ctx.config?.gravity ?? DEFAULT_WORLD_CONFIG.gravity;
+    const effectiveGravity = player.onTrampolineJump ? grav * 0.62 : grav;
     player.vy -= effectiveGravity * dtSec;
     if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.0) {
       const first = player.pendingAirTrick;
@@ -737,7 +739,8 @@ export function updatePlayerPhysics(
   // Grounded movement
   let dirX = 0;
   let dirZ = 0;
-  let stepDist = (player.inWater ? WADE_SPEED : PLAYER_SPEED) * dtSec;
+  const playerSpeed = ctx.config?.playerSpeed ?? DEFAULT_WORLD_CONFIG.playerSpeed;
+  let stepDist = (player.inWater ? WADE_SPEED : playerSpeed) * dtSec;
   const heldDir = ctx.moveDirByPlayer.get(player.id);
 
   if (heldDir) {
@@ -1133,13 +1136,14 @@ export function updateBoomerang(
   }
 }
 
-export function updateBalloon(balloon: Balloon, dtSec: number): void {
+export function updateBalloon(balloon: Balloon, dtSec: number, config?: WorldConfig): void {
   const spec = BALLOON_SPECS[balloon.kind];
   if (balloon.riderId && !balloon.active) {
     return;
   }
+  const maxOffset = config?.balloonMaxHeightOffset ?? spec.maxHeightOffset;
   const targetY = balloon.active
-    ? Math.min(WORLD_HEIGHT - 1.5, balloon.anchorY + spec.maxHeightOffset)
+    ? Math.min(WORLD_HEIGHT - 1.5, balloon.anchorY + maxOffset)
     : balloon.anchorY + 1.2;
 
   if (balloon.y < targetY) {

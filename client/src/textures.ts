@@ -579,3 +579,9 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     }),
   };
 }
+
+export function setCutawayOpacity(materials: VoxelMaterialSet, opacity: number): void {
+  const clamped = Math.max(0.05, Math.min(0.85, opacity));
+  materials.cutaway.opacity = clamped;
+  materials.leavesCutaway.opacity = Math.max(0.04, clamped * 0.64);
+}

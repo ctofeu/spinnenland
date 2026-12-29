@@ -158,6 +158,15 @@ const ja: TranslationDict = {
     p2pRetryBtn: "再試行",
     p2pPlaySoloBtn: "ひとりで遊ぶ",
     p2pHostReady: "ホスト準備完了 · {relays} リレー · {count} 人",
+    settingsBtn: "設定",
+    settingsTitle: "詳細設定",
+    settingsResetAll: "すべてリセット",
+    settingsCatDayNight: "昼/夜",
+    settingsCatSpiders: "クモ",
+    settingsCatClouds: "雲",
+    settingsCatPhysics: "物理",
+    settingsCatCamera: "カメラ",
+    settingsCatAudio: "音",
   },
 };
 

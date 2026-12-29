@@ -1,3 +1,4 @@
+import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import { WORLD_HEIGHT } from '../constants';
 import type { Balloon, BlockType, PlayerState } from '../types';
 
@@ -10,6 +11,7 @@ export interface CloudSystemContext {
   readonly blockColors: Map<string, string>;
   readonly players: Map<string, PlayerState>;
   readonly balloons: Map<string, Balloon>;
+  readonly config?: WorldConfig;
   inBounds(x: number, y: number, z: number): boolean;
   getBlock(x: number, y: number, z: number): BlockType;
   setBlock(x: number, y: number, z: number, block: BlockType): boolean;
@@ -74,7 +76,9 @@ export function advanceCloudDrift(ctx: CloudSystemContext): void {
     }
   }
 
-  // Multi-source BFS: cloud voxels within <= 5 blocks of an anchor stay stuck; beyond 5 detach & drift!
+  // Multi-source BFS: cloud voxels within <= anchorRadius blocks of an anchor stay stuck; beyond detach & drift!
+  const cfg = ctx.config ?? DEFAULT_WORLD_CONFIG;
+  const anchorRadius = Math.max(1, Math.round(cfg.cloudAnchorRadius));
   const anchoredSet = new Set<string>();
   const queue: { x: number; y: number; z: number; dist: number }[] = [];
   for (const seed of anchorSeeds) {
@@ -87,7 +91,7 @@ export function advanceCloudDrift(ctx: CloudSystemContext): void {
   let head = 0;
   while (head < queue.length) {
     const cur = queue[head++];
-    if (cur.dist >= 5) continue;
+    if (cur.dist >= anchorRadius) continue;
     for (const [dx, dy, dz] of DIRS_6) {
       const nx = cur.x + dx;
       const ny = cur.y + dy;
@@ -161,9 +165,9 @@ export function advanceCloudDrift(ctx: CloudSystemContext): void {
       return true;
     };
 
-    // Rare (~10%) scenic long cloud ribbon; normally a cozy puffy cloud.
+    // Rare scenic long cloud ribbon; normally a cozy puffy cloud.
     // Always wait for a clear spawn lane so new clouds never glue onto the tail of existing ones!
-    const wantRibbon = rand() < 0.1;
+    const wantRibbon = rand() < cfg.cloudRibbonChance;
     const requiredClearX = wantRibbon ? 13 : 10;
     for (let attempt = 0; attempt < 12; attempt++) {
       const cz = 6 + Math.floor(rand() * Math.max(4, ctx.worldWidthZ - 12));

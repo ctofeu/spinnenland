@@ -158,6 +158,15 @@ const da: TranslationDict = {
     p2pRetryBtn: "Prøv igen",
     p2pPlaySoloBtn: "Spil alene",
     p2pHostReady: "Vært klar · {relays} relæer · {count} spillere",
+    settingsBtn: "Indstillinger",
+    settingsTitle: "Avancerede indstillinger",
+    settingsResetAll: "Nulstil alle",
+    settingsCatDayNight: "Dag/Nat",
+    settingsCatSpiders: "Edderkopper",
+    settingsCatClouds: "Skyer",
+    settingsCatPhysics: "Fysik",
+    settingsCatCamera: "Kamera",
+    settingsCatAudio: "Lyd",
   },
 };
 
