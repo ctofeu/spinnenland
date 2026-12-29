@@ -25,6 +25,7 @@ import {
 } from './i18n';
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '@shared/config/worldConfig';
 import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from './config/clientConfig';
+import { DayNightDialWidget } from './hud/dayNightDial';
 import { InfoModalController } from './hud/infoModal';
 import { QrModalController, type HudDomHelpers } from './hud/qrModal';
 import { SettingsModalController } from './hud/settingsModal';
@@ -187,8 +188,8 @@ export class HudUI {
 
   private topRowEl!: HTMLDivElement;
   private bottomRowEl!: HTMLDivElement;
+  private dayNightDial!: DayNightDialWidget;
   private dayNightDialEl!: HTMLDivElement;
-  private dayNightHandEl!: SVGLineElement;
   private chasmChip!: HTMLDivElement;
   private figureArrows!: HTMLDivElement;
   private landBtn!: HTMLButtonElement;
@@ -453,36 +454,8 @@ export class HudUI {
 
     topRight.append(this.bedtimeBadgeBtn, this.muteBtn, this.fullscreenBtn, this.qrBtn, this.cleanupBtn, infoBtn, this.fileInput);
 
-    // Minimalist icon-only analog Day/Night dial (single hand + day/dusk/night/dawn sectors)
-    this.dayNightDialEl = document.createElement('div');
-    this.dayNightDialEl.className = 'hud-group day-night-dial hidden';
-    const sectorPath = (startFrac: number, endFrac: number): string => {
-      const r = 18;
-      const cx = 22;
-      const cy = 22;
-      const a0 = startFrac * Math.PI * 2 - Math.PI / 2;
-      const a1 = endFrac * Math.PI * 2 - Math.PI / 2;
-      const x0 = cx + Math.cos(a0) * r;
-      const y0 = cy + Math.sin(a0) * r;
-      const x1 = cx + Math.cos(a1) * r;
-      const y1 = cy + Math.sin(a1) * r;
-      const large = endFrac - startFrac > 0.5 ? 1 : 0;
-      return `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
-    };
-    const sunPtA = 0.3125 * Math.PI * 2 - Math.PI / 2;
-    const moonPtA = 0.8125 * Math.PI * 2 - Math.PI / 2;
-    this.dayNightDialEl.innerHTML = `<svg viewBox="0 0 44 44" aria-hidden="true">
-      <path d="${sectorPath(0, 0.625)}" fill="#64b5f6"/>
-      <path d="${sectorPath(0.625, 0.6875)}" fill="#ff8a65"/>
-      <path d="${sectorPath(0.6875, 0.9375)}" fill="#3949ab"/>
-      <path d="${sectorPath(0.9375, 1)}" fill="#ffb74d"/>
-      <circle cx="${(22 + Math.cos(sunPtA) * 11.5).toFixed(2)}" cy="${(22 + Math.sin(sunPtA) * 11.5).toFixed(2)}" r="3.1" fill="#ffeb3b"/>
-      <circle cx="${(22 + Math.cos(moonPtA) * 11.5).toFixed(2)}" cy="${(22 + Math.sin(moonPtA) * 11.5).toFixed(2)}" r="2.6" fill="#fff59d"/>
-      <circle cx="22" cy="22" r="18" fill="none" stroke="#3a2d22" stroke-opacity="0.3" stroke-width="2"/>
-      <line class="day-night-hand" x1="22" y1="22" x2="22" y2="6" stroke="#2a2018" stroke-width="2.6" stroke-linecap="round"/>
-      <circle cx="22" cy="22" r="2.8" fill="#2a2018" stroke="#fff" stroke-width="1"/>
-    </svg>`;
-    this.dayNightHandEl = this.dayNightDialEl.querySelector('.day-night-hand') as SVGLineElement;
+    this.dayNightDial = new DayNightDialWidget();
+    this.dayNightDialEl = this.dayNightDial.element;
     this.bindTooltip(this.dayNightDialEl, () => t('dayNightDialTooltip'));
 
     topRow.append(topLeft, this.dayNightDialEl, topRight);
@@ -1129,8 +1102,7 @@ export class HudUI {
   }
 
   setDayTime(dayTime: number): void {
-    const wrapped = ((dayTime % 1) + 1) % 1;
-    this.dayNightHandEl.setAttribute('transform', `rotate(${(wrapped * 360).toFixed(1)} 22 22)`);
+    this.dayNightDial.setDayTime(dayTime);
   }
 
   pulseSpiderHint(): void {
