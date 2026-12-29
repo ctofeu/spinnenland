@@ -1,4 +1,4 @@
-import type { MessageAction, Room } from 'trystero';
+import type { Room } from 'trystero';
 import {
   AUTOSAVE_INTERVAL_MS,
   TICK_INTERVAL_MS,
@@ -6,25 +6,28 @@ import {
   randomWorldSeed,
 } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
-import { isValidClientCommand } from '@shared/validation';
 import type {
   BlockRotation,
   BlockType,
   ClientCommand,
   PlayerLook,
-  ServerMessage,
   SpinnenlandSaveFile,
   WorldGenOptions,
   WorldSnapshot,
 } from '@shared/types';
-import { saveLocalWorldSave } from '../localSaveStore';
+import { saveLocalWorldSave, saveSplitRecoveryBackup } from '../localSaveStore';
 import {
+  compareHostAuthority,
   createInitialCluster,
+  generateHandoverNonce,
+  generateTermId,
   isValidControlMessage,
+  pickBestSplitBrainSource,
   registerPlayerInRoster,
   type P2pClusterMeta,
   type P2pControlMessage,
 } from './p2pElection';
+import { P2pHostBridge } from './p2pHostBridge';
 import {
   P2P_APP_ID,
   buildP2pJoinUrl,
@@ -37,6 +40,8 @@ import {
   type SessionInfo,
   type SessionMode,
 } from './types';
+
+const RECONCILE_SETTLE_MS = 1200;
 
 export class LocalGameAdapter implements GameAdapter {
   private _mode: SessionMode = 'local';
@@ -58,15 +63,14 @@ export class LocalGameAdapter implements GameAdapter {
   // Optional on-demand WebRTC P2P Browser-Host state
   private p2pRoom: Room | null = null;
   private p2pStarting: Promise<SessionInfo> | null = null;
-  private p2pSrvAction: MessageAction<string> | null = null;
+  private hostBridge = new P2pHostBridge();
   private cluster: P2pClusterMeta | null = null;
   private awaitingHandover = false;
   private awaitingHandoverTimer: number | null = null;
+  private reconcileTimer: number | null = null;
+  private reconcileCandidates = new Map<string, P2pClusterMeta>();
+  private pendingHandoverNonce: string | null = null;
   private clusterHeartbeatTimer: number | null = null;
-  private peerToPlayer = new Map<string, string>();
-  private playerToPeer = new Map<string, string>();
-  private welcomingPeers = new Set<string>();
-  private readyPeers = new Set<string>();
   private p2pRelayCount = 0;
   private p2pError = '';
   private relayPollTimer: number | null = null;
@@ -100,6 +104,17 @@ export class LocalGameAdapter implements GameAdapter {
     }
   }
 
+  private getLiveCluster(): P2pClusterMeta | null {
+    if (!this.cluster) return null;
+    this.cluster = {
+      ...this.cluster,
+      activePlayers: 1 + this.hostBridge.getConnectedPeerCount(),
+      worldRevision: this.sim.worldRevision,
+      simTick: this.sim.tickCount,
+    };
+    return this.cluster;
+  }
+
   get mode(): SessionMode {
     return this._mode;
   }
@@ -121,7 +136,7 @@ export class LocalGameAdapter implements GameAdapter {
         qrSvg: this.p2pQrSvg,
         frozenCount: this.getFrozenCount(),
         connected: true,
-        peerCount: this.peerToPlayer.size,
+        peerCount: this.hostBridge.getConnectedPeerCount(),
         isHostAdmin: true,
         isBackupHost: false,
         hostEpoch: this.cluster?.epoch ?? 1,
@@ -155,6 +170,20 @@ export class LocalGameAdapter implements GameAdapter {
     };
   }
 
+  private clearReconcileState(): void {
+    if (this.reconcileTimer !== null) {
+      clearTimeout(this.reconcileTimer);
+      this.reconcileTimer = null;
+    }
+    if (this.awaitingHandoverTimer !== null) {
+      clearTimeout(this.awaitingHandoverTimer);
+      this.awaitingHandoverTimer = null;
+    }
+    this.reconcileCandidates.clear();
+    this.pendingHandoverNonce = null;
+    this.awaitingHandover = false;
+  }
+
   private async startP2pHost(): Promise<SessionInfo> {
     if (this.p2pRoom) return this.getSession();
     if (this.p2pStarting) return this.p2pStarting;
@@ -175,9 +204,9 @@ export class LocalGameAdapter implements GameAdapter {
       const ctlAction = room.makeAction<string>('ctl');
 
       this.p2pRoom = room;
-      this.p2pSrvAction = srvAction;
+      this.hostBridge.attach(srvAction);
       this.cluster = createInitialCluster(this.playerId);
-      this.awaitingHandover = false;
+      this.clearReconcileState();
       this.p2pCode = code;
       this.p2pJoinUrl = joinUrl;
       this.p2pQrSvg = qrSvg;
@@ -190,8 +219,47 @@ export class LocalGameAdapter implements GameAdapter {
       };
 
       const broadcastCluster = () => {
-        if (!this.cluster || this.awaitingHandover) return;
-        sendCtl({ type: 'cluster', meta: this.cluster });
+        const meta = this.getLiveCluster();
+        if (!meta || this.awaitingHandover) return;
+        sendCtl({ type: 'cluster', meta });
+      };
+
+      const scheduleSplitReconcile = (peerId: string, candidate: P2pClusterMeta) => {
+        this.reconcileCandidates.set(peerId, candidate);
+        if (this.awaitingHandover || this.reconcileTimer !== null) return;
+        this.reconcileTimer = window.setTimeout(() => {
+          this.reconcileTimer = null;
+          const localMeta = this.getLiveCluster();
+          if (!localMeta || this.reconcileCandidates.size === 0) return;
+          const best = pickBestSplitBrainSource(Array.from(this.reconcileCandidates.values()));
+          if (!best || compareHostAuthority(best, localMeta) <= 0) {
+            this.reconcileCandidates.clear();
+            broadcastCluster();
+            return;
+          }
+          let targetPeerId: string | null = null;
+          for (const [pid, meta] of this.reconcileCandidates.entries()) {
+            if (meta === best) {
+              targetPeerId = pid;
+              break;
+            }
+          }
+          this.reconcileCandidates.clear();
+          if (!targetPeerId) return;
+
+          const nonce = generateHandoverNonce();
+          this.pendingHandoverNonce = nonce;
+          this.awaitingHandover = true;
+          if (this.awaitingHandoverTimer !== null) clearTimeout(this.awaitingHandoverTimer);
+          this.awaitingHandoverTimer = window.setTimeout(() => {
+            this.clearReconcileState();
+            broadcastCluster();
+          }, 5000);
+          sendCtl(
+            { type: 'handoverRequest', fromPlayerId: this.playerId, epoch: best.epoch, nonce },
+            targetPeerId
+          );
+        }, RECONCILE_SETTLE_MS);
       };
 
       room.onError((err) => {
@@ -222,64 +290,88 @@ export class LocalGameAdapter implements GameAdapter {
       }, 4000);
 
       room.onPeerJoin(({ peerId }) => {
+        const meta = this.getLiveCluster();
         sendCtl(
           {
             type: 'presence',
             playerId: this.playerId,
-            epoch: this.cluster?.epoch ?? 1,
+            epoch: meta?.epoch ?? 1,
             isHost: !this.awaitingHandover,
             rank: 0,
+            activePlayers: meta?.activePlayers ?? 1,
+            worldRevision: meta?.worldRevision ?? this.sim.worldRevision,
+            simTick: meta?.simTick ?? this.sim.tickCount,
+            termId: meta?.termId,
           },
           peerId
         );
-        if (this.cluster && !this.awaitingHandover) {
-          sendCtl({ type: 'cluster', meta: this.cluster }, peerId);
+        if (meta && !this.awaitingHandover) {
+          sendCtl({ type: 'cluster', meta }, peerId);
         }
       });
 
       ctlAction.onMessage((raw, { peerId }) => {
         try {
           const parsed: unknown = JSON.parse(raw);
-          if (!isValidControlMessage(parsed) || !this.cluster) return;
+          if (!isValidControlMessage(parsed)) return;
+          const localMeta = this.getLiveCluster();
+          if (!localMeta) return;
 
-          if (
-            (parsed.type === 'cluster' && parsed.meta.epoch > this.cluster.epoch) ||
-            (parsed.type === 'presence' && parsed.isHost && parsed.epoch > this.cluster.epoch)
-          ) {
-            // A temporary backup host advanced the world while we were away -> request handover back!
-            if (!this.awaitingHandover) {
-              this.awaitingHandover = true;
-              if (this.awaitingHandoverTimer !== null) clearTimeout(this.awaitingHandoverTimer);
-              this.awaitingHandoverTimer = window.setTimeout(() => {
-                this.awaitingHandover = false;
-                this.awaitingHandoverTimer = null;
-                broadcastCluster();
-              }, 5000);
+          if (parsed.type === 'cluster') {
+            if (parsed.meta.hostPlayerId === this.playerId) return;
+            if (compareHostAuthority(parsed.meta, localMeta) > 0) {
+              scheduleSplitReconcile(peerId, parsed.meta);
+            } else {
+              // We hold strictly higher authority -> assert our cluster so the stale host demotes
+              sendCtl({ type: 'cluster', meta: localMeta }, peerId);
             }
-            const targetEpoch = parsed.type === 'cluster' ? parsed.meta.epoch : parsed.epoch;
-            sendCtl(
-              { type: 'handoverRequest', fromPlayerId: this.playerId, epoch: targetEpoch },
-              peerId
-            );
+            return;
+          }
+
+          if (parsed.type === 'presence' && parsed.isHost && parsed.playerId !== this.playerId) {
+            const synthMeta: P2pClusterMeta = {
+              ...localMeta,
+              epoch: parsed.epoch,
+              hostPlayerId: parsed.playerId,
+              activePlayers: parsed.activePlayers ?? 1,
+              worldRevision: parsed.worldRevision ?? 0,
+              simTick: parsed.simTick ?? 0,
+              termId: parsed.termId,
+            };
+            if (compareHostAuthority(synthMeta, localMeta) > 0) {
+              scheduleSplitReconcile(peerId, synthMeta);
+            } else {
+              sendCtl({ type: 'cluster', meta: localMeta }, peerId);
+            }
             return;
           }
 
           if (parsed.type === 'handoverState') {
             if (parsed.meta.hostPlayerId !== this.playerId) return;
-            if (parsed.meta.epoch < this.cluster.epoch) return;
-            if (this.awaitingHandoverTimer !== null) {
-              clearTimeout(this.awaitingHandoverTimer);
-              this.awaitingHandoverTimer = null;
+            if (parsed.meta.epoch <= localMeta.epoch) return;
+            if (this.pendingHandoverNonce && parsed.nonce !== this.pendingHandoverNonce) return;
+
+            this.clearReconcileState();
+            // Silently preserve our superseded branch before adopting the winning split-brain state
+            try {
+              void saveSplitRecoveryBackup(this.sim.exportSave());
+            } catch {
+              // Ignore silent backup errors
             }
             this.sim.loadSave(parsed.save);
             this.sim.connectPlayer(this.playerId);
-            this.cluster = parsed.meta;
-            this.awaitingHandover = false;
+            this.cluster = {
+              ...parsed.meta,
+              termId: generateTermId(),
+              activePlayers: 1 + this.hostBridge.getConnectedPeerCount(),
+              worldRevision: this.sim.worldRevision,
+              simTick: this.sim.tickCount,
+            };
             this.persistAutosave();
             const fullSnap = this.sim.getSnapshot(true, []);
             this.listener?.(fullSnap, 'all');
             broadcastCluster();
-            this.sendFullSnapshotToPeers(fullSnap);
+            this.hostBridge.sendFullSnapshotToAll(fullSnap);
             this.statusListener?.();
           }
         } catch {
@@ -288,72 +380,29 @@ export class LocalGameAdapter implements GameAdapter {
       });
 
       helloAction.onMessage((clientPlayerId, { peerId }) => {
-        if (this.awaitingHandover || this.welcomingPeers.has(peerId)) return;
-        const cleanId =
-          typeof clientPlayerId === 'string' && clientPlayerId.trim().length > 0
-            ? clientPlayerId.trim().slice(0, 64)
-            : `guest-${peerId.slice(0, 8)}`;
-        const prevPeer = this.playerToPeer.get(cleanId);
-        if (prevPeer && prevPeer !== peerId) {
-          this.peerToPlayer.delete(prevPeer);
-          this.welcomingPeers.delete(prevPeer);
-          this.readyPeers.delete(prevPeer);
-        }
-        this.welcomingPeers.add(peerId);
-        this.readyPeers.delete(peerId);
-        this.peerToPlayer.set(peerId, cleanId);
-        this.playerToPeer.set(cleanId, peerId);
-        this.sim.connectPlayer(cleanId);
-        if (this.cluster) {
-          this.cluster = registerPlayerInRoster(this.cluster, cleanId);
-          broadcastCluster();
-        }
-
-        const welcomeMsg: ServerMessage = {
-          type: 'welcome',
-          playerId: cleanId,
+        if (this.awaitingHandover) return;
+        this.hostBridge.welcomePeer({
+          sim: this.sim,
+          peerId,
+          clientPlayerId,
           roomCode: this.p2pCode,
-          snapshot: this.sim.getSnapshot(true, []),
-        };
-        void srvAction
-          .send(JSON.stringify(welcomeMsg), { target: peerId })
-          .then(() => {
-            this.welcomingPeers.delete(peerId);
-            if (this.peerToPlayer.has(peerId)) {
-              this.readyPeers.add(peerId);
+          onAccepted: (cleanId) => {
+            if (this.cluster) {
+              this.cluster = registerPlayerInRoster(this.cluster, cleanId);
+              broadcastCluster();
             }
-            this.statusListener?.();
-          })
-          .catch(() => {
-            this.welcomingPeers.delete(peerId);
-          });
-        this.statusListener?.();
+          },
+          onStatusChange: () => this.statusListener?.(),
+        });
       });
 
       cmdAction.onMessage((raw, { peerId }) => {
-        const clientPlayerId = this.peerToPlayer.get(peerId);
-        if (!clientPlayerId) return;
-        try {
-          const parsed: unknown = JSON.parse(raw);
-          if (isValidClientCommand(parsed)) {
-            if (parsed.type === 'setBedtimeMode' || parsed.type === 'updateWorldConfig') return; // Host-only control
-            this.sim.enqueueCommand(clientPlayerId, parsed);
-          }
-        } catch {
-          // Ignore malformed peer command
-        }
+        this.hostBridge.handleCommand(this.sim, peerId, raw);
       });
 
       room.onPeerLeave(({ peerId }) => {
-        const clientPlayerId = this.peerToPlayer.get(peerId);
-        this.peerToPlayer.delete(peerId);
-        this.welcomingPeers.delete(peerId);
-        this.readyPeers.delete(peerId);
-        if (clientPlayerId && this.playerToPeer.get(clientPlayerId) === peerId) {
-          this.playerToPeer.delete(clientPlayerId);
-          this.sim.disconnectPlayer(clientPlayerId);
-        }
-        this.statusListener?.();
+        this.reconcileCandidates.delete(peerId);
+        this.hostBridge.handlePeerLeave(this.sim, peerId, () => this.statusListener?.());
       });
 
       this.statusListener?.();
@@ -364,37 +413,6 @@ export class LocalGameAdapter implements GameAdapter {
       return await this.p2pStarting;
     } finally {
       this.p2pStarting = null;
-    }
-  }
-
-  private broadcastToPeers(msg: ServerMessage): void {
-    if (!this.p2pSrvAction || this.readyPeers.size === 0) return;
-    const targets = Array.from(this.readyPeers);
-    void this.p2pSrvAction.send(JSON.stringify(msg), { target: targets }).catch(() => {
-      // Ignore transient broadcast errors
-    });
-  }
-
-  private sendFullSnapshotToPeers(fullSnap: WorldSnapshot): void {
-    if (!this.p2pSrvAction || this.peerToPlayer.size === 0) return;
-    const payload = JSON.stringify({ type: 'snapshot', snapshot: fullSnap } satisfies ServerMessage);
-    for (const peerId of Array.from(this.peerToPlayer.keys())) {
-      this.readyPeers.delete(peerId);
-      this.welcomingPeers.add(peerId);
-      void this.p2pSrvAction
-        .send(payload, { target: peerId })
-        .then(() => {
-          this.welcomingPeers.delete(peerId);
-          if (this.peerToPlayer.has(peerId)) {
-            this.readyPeers.add(peerId);
-          }
-        })
-        .catch(() => {
-          this.welcomingPeers.delete(peerId);
-          if (this.peerToPlayer.has(peerId)) {
-            this.readyPeers.add(peerId);
-          }
-        });
     }
   }
 
@@ -440,9 +458,7 @@ export class LocalGameAdapter implements GameAdapter {
     this.persistAutosave();
     const fullSnap = this.sim.getSnapshot(true, []);
     this.listener?.(fullSnap, 'all');
-    if (this.peerToPlayer.size > 0) {
-      this.sendFullSnapshotToPeers(fullSnap);
-    }
+    this.hostBridge.sendFullSnapshotToAll(fullSnap);
   }
 
   async refreshSession(): Promise<SessionInfo> {
@@ -477,7 +493,7 @@ export class LocalGameAdapter implements GameAdapter {
     const hostPlayer = this.sim.connectPlayer(this.playerId);
     const hostLook = savedLooks.get(this.playerId);
     if (hostLook) hostPlayer.look = { ...hostLook };
-    for (const remotePlayerId of this.peerToPlayer.values()) {
+    for (const remotePlayerId of this.hostBridge.getRemotePlayerIds()) {
       const rp = this.sim.connectPlayer(remotePlayerId);
       const rLook = savedLooks.get(remotePlayerId);
       if (rLook) rp.look = { ...rLook };
@@ -485,9 +501,7 @@ export class LocalGameAdapter implements GameAdapter {
     const fullSnap = this.sim.getSnapshot(true, []);
     this.persistAutosave();
     this.listener?.(fullSnap, 'all');
-    if (this.peerToPlayer.size > 0) {
-      this.sendFullSnapshotToPeers(fullSnap);
-    }
+    this.hostBridge.sendFullSnapshotToAll(fullSnap);
     this.statusListener?.();
   }
 
@@ -518,11 +532,8 @@ export class LocalGameAdapter implements GameAdapter {
         expandBorderChunks(u.x, u.z, out);
       }
       const snapshot = this.sim.getSnapshot(false, events);
-      if (this.p2pRoom && this.peerToPlayer.size > 0) {
-        if (updates.length > 0) {
-          this.broadcastToPeers({ type: 'chunkUpdates', updates });
-        }
-        this.broadcastToPeers({ type: 'snapshot', snapshot });
+      if (this.p2pRoom) {
+        this.hostBridge.broadcastTick(updates, snapshot);
       }
       const signal: DirtyChunkSignal =
         out.size > 0 ? Array.from(out) : waterChanged ? 'all' : null;
@@ -532,6 +543,7 @@ export class LocalGameAdapter implements GameAdapter {
 
   dispose(): void {
     this.persistAutosave();
+    this.clearReconcileState();
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
@@ -550,23 +562,13 @@ export class LocalGameAdapter implements GameAdapter {
       clearInterval(this.clusterHeartbeatTimer);
       this.clusterHeartbeatTimer = null;
     }
-    if (this.awaitingHandoverTimer !== null) {
-      clearTimeout(this.awaitingHandoverTimer);
-      this.awaitingHandoverTimer = null;
-    }
     this.getRelaySocketsFn = null;
-    this.welcomingPeers.clear();
-    this.readyPeers.clear();
+    this.hostBridge.detach();
     if (this.p2pRoom) {
       const r = this.p2pRoom;
       this.p2pRoom = null;
-      this.p2pSrvAction = null;
       this.cluster = null;
-      this.awaitingHandover = false;
-      this.peerToPlayer.clear();
-      this.playerToPeer.clear();
       void r.leave();
     }
   }
 }
-

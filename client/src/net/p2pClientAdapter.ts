@@ -6,7 +6,6 @@ import {
   randomWorldSeed,
 } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
-import { isValidClientCommand } from '@shared/validation';
 import type {
   BlockRotation,
   BlockType,
@@ -16,17 +15,21 @@ import type {
   SpinnenlandSaveFile,
   WorldSnapshot,
 } from '@shared/types';
-import { saveLocalWorldSave } from '../localSaveStore';
+import { saveLocalWorldSave, saveSplitRecoveryBackup } from '../localSaveStore';
 import {
+  compareHostAuthority,
   electHighestPriorityOnline,
+  generateHandoverNonce,
+  generateTermId,
   getPlayerRank,
   isValidControlMessage,
+  pickBestSplitBrainSource,
   registerPlayerInRoster,
-  shouldAcceptClusterUpdate,
   shouldHandoverTo,
   type P2pClusterMeta,
   type P2pControlMessage,
 } from './p2pElection';
+import { P2pHostBridge } from './p2pHostBridge';
 import { RemoteWorldStore } from './remoteWorldStore';
 import {
   P2P_APP_ID,
@@ -43,6 +46,7 @@ import {
 const ELECTION_GRACE_MS = 3500;
 const ELECTION_FALLBACK_MS = 4500;
 const HOST_SILENCE_MS = 6500;
+const RECONCILE_SETTLE_MS = 1200;
 
 export class P2pClientAdapter implements GameAdapter {
   playerId: string;
@@ -63,6 +67,9 @@ export class P2pClientAdapter implements GameAdapter {
   private relayPollTimer: number | null = null;
   private electionTimer: number | null = null;
   private handoverFallbackTimer: number | null = null;
+  private reconcileTimer: number | null = null;
+  private reconcileCandidates = new Map<string, P2pClusterMeta>();
+  private pendingHandoverNonce: string | null = null;
   private hostWatchdogTimer: number | null = null;
   private lastHostSignalMs = 0;
   private getRelaySocketsFn: (() => Record<string, WebSocket>) | null = null;
@@ -75,13 +82,10 @@ export class P2pClientAdapter implements GameAdapter {
 
   // Temporary Backup Host state (active strictly when promoted by seniority election or handover)
   private backupSim: WorldSimulation | null = null;
+  private hostBridge = new P2pHostBridge();
   private backupTickTimer: number | null = null;
   private backupAutosaveTimer: number | null = null;
   private backupClusterTimer: number | null = null;
-  private backupPeerToPlayer = new Map<string, string>();
-  private backupPlayerToPeer = new Map<string, string>();
-  private backupWelcoming = new Set<string>();
-  private backupReady = new Set<string>();
   private handingOver = false;
 
   constructor(roomCode: string) {
@@ -103,6 +107,17 @@ export class P2pClientAdapter implements GameAdapter {
     return count;
   }
 
+  private getLiveBackupCluster(): P2pClusterMeta | null {
+    if (!this.cluster || !this.backupSim) return this.cluster;
+    this.cluster = {
+      ...this.cluster,
+      activePlayers: 1 + this.hostBridge.getConnectedPeerCount(),
+      worldRevision: this.backupSim.worldRevision,
+      simTick: this.backupSim.tickCount,
+    };
+    return this.cluster;
+  }
+
   getSession(): SessionInfo {
     const rank = getPlayerRank(this.cluster, this.playerId);
     if (this.backupSim) {
@@ -113,7 +128,7 @@ export class P2pClientAdapter implements GameAdapter {
         qrSvg: this.qrSvg,
         frozenCount: this.getBackupFrozenCount(),
         connected: true,
-        peerCount: this.backupPeerToPlayer.size,
+        peerCount: this.hostBridge.getConnectedPeerCount(),
         isHostAdmin: true,
         isBackupHost: rank > 0,
         hostEpoch: this.cluster?.epoch ?? 1,
@@ -219,7 +234,7 @@ export class P2pClientAdapter implements GameAdapter {
     this.persistBackupAutosave();
     const fullSnap = this.backupSim.getSnapshot(true, []);
     this.listener?.(fullSnap, 'all');
-    this.sendFullSnapshotToBackupPeers(fullSnap);
+    this.hostBridge.sendFullSnapshotToAll(fullSnap);
   }
 
   async refreshSession(): Promise<SessionInfo> {
@@ -256,7 +271,7 @@ export class P2pClientAdapter implements GameAdapter {
     const hostPlayer = this.backupSim.connectPlayer(this.playerId);
     const hostLook = savedLooks.get(this.playerId);
     if (hostLook) hostPlayer.look = { ...hostLook };
-    for (const remoteId of this.backupPlayerToPeer.keys()) {
+    for (const remoteId of this.hostBridge.getRemotePlayerIds()) {
       const rp = this.backupSim.connectPlayer(remoteId);
       const rLook = savedLooks.get(remoteId);
       if (rLook) rp.look = { ...rLook };
@@ -264,7 +279,7 @@ export class P2pClientAdapter implements GameAdapter {
     const fullSnap = this.backupSim.getSnapshot(true, []);
     this.persistBackupAutosave();
     this.listener?.(fullSnap, 'all');
-    this.sendFullSnapshotToBackupPeers(fullSnap);
+    this.hostBridge.sendFullSnapshotToAll(fullSnap);
     this.statusListener?.();
   }
 
@@ -305,13 +320,18 @@ export class P2pClientAdapter implements GameAdapter {
 
   private sendPresence(target?: string): void {
     const rank = getPlayerRank(this.cluster, this.playerId);
+    const liveMeta = this.getLiveBackupCluster();
     this.sendCtl(
       {
         type: 'presence',
         playerId: this.playerId,
-        epoch: this.cluster?.epoch ?? 0,
-        isHost: Boolean(this.backupSim),
+        epoch: liveMeta?.epoch ?? 0,
+        isHost: Boolean(this.backupSim) && !this.handingOver,
         rank: Number.isFinite(rank) ? rank : 9999,
+        activePlayers: liveMeta?.activePlayers,
+        worldRevision: liveMeta?.worldRevision,
+        simTick: liveMeta?.simTick,
+        termId: liveMeta?.termId,
       },
       target
     );
@@ -326,15 +346,24 @@ export class P2pClientAdapter implements GameAdapter {
       clearTimeout(this.handoverFallbackTimer);
       this.handoverFallbackTimer = null;
     }
+    if (this.reconcileTimer !== null) {
+      clearTimeout(this.reconcileTimer);
+      this.reconcileTimer = null;
+    }
+    this.reconcileCandidates.clear();
+    this.pendingHandoverNonce = null;
   }
 
   private scheduleElection(delayMs = ELECTION_GRACE_MS): void {
     if (this.backupSim || this.disposed || !this.cluster) return;
+    // Offline promotion guard: never self-promote or bump epoch while we have zero open relays!
+    if (this.relayCount === 0) return;
     if (this.electionTimer !== null) return;
     this.sendPresence();
     this.electionTimer = window.setTimeout(() => {
       this.electionTimer = null;
       if (this.backupSim || this.connected || this.disposed || !this.cluster) return;
+      if (this.relayCount === 0) return;
       let save: SpinnenlandSaveFile | null = null;
       try {
         save = this.store.exportClientSave();
@@ -349,6 +378,8 @@ export class P2pClientAdapter implements GameAdapter {
           ...this.cluster,
           epoch: this.cluster.epoch + 1,
           hostPlayerId: this.playerId,
+          termId: generateTermId(),
+          activePlayers: 1,
         };
         this.promoteToBackupHost(nextMeta, save);
       } else {
@@ -358,86 +389,75 @@ export class P2pClientAdapter implements GameAdapter {
     }, delayMs);
   }
 
-  private broadcastToBackupPeers(msg: ServerMessage): void {
-    if (!this.srvAction || this.backupReady.size === 0) return;
-    const targets = Array.from(this.backupReady);
-    void this.srvAction.send(JSON.stringify(msg), { target: targets }).catch(() => {
-      // Ignore transient broadcast errors
-    });
-  }
+  private scheduleSplitReconcile(peerId: string, candidate: P2pClusterMeta): void {
+    this.reconcileCandidates.set(peerId, candidate);
+    if (this.handingOver || this.reconcileTimer !== null) return;
+    this.reconcileTimer = window.setTimeout(() => {
+      this.reconcileTimer = null;
+      const localMeta = this.getLiveBackupCluster();
+      if (!this.backupSim || !localMeta || this.reconcileCandidates.size === 0) return;
+      const best = pickBestSplitBrainSource(Array.from(this.reconcileCandidates.values()));
+      if (!best || compareHostAuthority(best, localMeta) <= 0) {
+        this.reconcileCandidates.clear();
+        this.sendCtl({ type: 'cluster', meta: localMeta });
+        return;
+      }
+      let targetPeerId: string | null = null;
+      for (const [pid, meta] of this.reconcileCandidates.entries()) {
+        if (meta === best) {
+          targetPeerId = pid;
+          break;
+        }
+      }
+      this.reconcileCandidates.clear();
+      if (!targetPeerId) return;
 
-  private sendFullSnapshotToBackupPeers(fullSnap: WorldSnapshot): void {
-    if (!this.srvAction || this.backupPeerToPlayer.size === 0) return;
-    const payload = JSON.stringify({ type: 'snapshot', snapshot: fullSnap } satisfies ServerMessage);
-    for (const peerId of Array.from(this.backupPeerToPlayer.keys())) {
-      this.backupReady.delete(peerId);
-      this.backupWelcoming.add(peerId);
-      void this.srvAction
-        .send(payload, { target: peerId })
-        .then(() => {
-          this.backupWelcoming.delete(peerId);
-          if (this.backupPeerToPlayer.has(peerId)) {
-            this.backupReady.add(peerId);
-          }
-        })
-        .catch(() => {
-          this.backupWelcoming.delete(peerId);
-          if (this.backupPeerToPlayer.has(peerId)) {
-            this.backupReady.add(peerId);
-          }
-        });
-    }
+      const nonce = generateHandoverNonce();
+      this.pendingHandoverNonce = nonce;
+      this.handingOver = true;
+      if (this.handoverFallbackTimer !== null) clearTimeout(this.handoverFallbackTimer);
+      this.handoverFallbackTimer = window.setTimeout(() => {
+        this.handoverFallbackTimer = null;
+        this.handingOver = false;
+        this.pendingHandoverNonce = null;
+        const m = this.getLiveBackupCluster();
+        if (m) this.sendCtl({ type: 'cluster', meta: m });
+      }, ELECTION_FALLBACK_MS);
+      this.sendCtl(
+        { type: 'handoverRequest', fromPlayerId: this.playerId, epoch: best.epoch, nonce },
+        targetPeerId
+      );
+    }, RECONCILE_SETTLE_MS);
   }
 
   private welcomeBackupPeer(peerId: string, clientPlayerId: string): void {
-    if (!this.backupSim || !this.srvAction || this.backupWelcoming.has(peerId)) return;
+    if (!this.backupSim || this.hostBridge.isWelcoming(peerId)) return;
     const cleanId =
       typeof clientPlayerId === 'string' && clientPlayerId.trim().length > 0
         ? clientPlayerId.trim().slice(0, 64)
         : `guest-${peerId.slice(0, 8)}`;
 
-    // Automatic handover back if a senior (lower rank) peer joins while we are backup host!
+    // Hand over back if a senior (lower rank) peer joins while we are backup host!
     if (this.cluster && shouldHandoverTo(this.cluster, cleanId)) {
-      this.handoverToSeniorPeer(peerId, cleanId);
+      this.handoverToSeniorPeer(peerId, cleanId, this.cluster.epoch);
       return;
     }
 
-    const prevPeer = this.backupPlayerToPeer.get(cleanId);
-    if (prevPeer && prevPeer !== peerId) {
-      this.backupPeerToPlayer.delete(prevPeer);
-      this.backupWelcoming.delete(prevPeer);
-      this.backupReady.delete(prevPeer);
-    }
-    this.backupWelcoming.add(peerId);
-    this.backupReady.delete(peerId);
-    this.backupPeerToPlayer.set(peerId, cleanId);
-    this.backupPlayerToPeer.set(cleanId, peerId);
     this.onlinePeers.set(peerId, cleanId);
-    this.backupSim.connectPlayer(cleanId);
-    if (this.cluster) {
-      this.cluster = registerPlayerInRoster(this.cluster, cleanId);
-      this.sendCtl({ type: 'cluster', meta: this.cluster });
-    }
-
-    const welcomeMsg: ServerMessage = {
-      type: 'welcome',
-      playerId: cleanId,
+    this.hostBridge.welcomePeer({
+      sim: this.backupSim,
+      peerId,
+      clientPlayerId: cleanId,
       roomCode: this.roomCode,
-      snapshot: this.backupSim.getSnapshot(true, []),
-    };
-    void this.srvAction
-      .send(JSON.stringify(welcomeMsg), { target: peerId })
-      .then(() => {
-        this.backupWelcoming.delete(peerId);
-        if (this.backupPeerToPlayer.has(peerId)) {
-          this.backupReady.add(peerId);
+      onAccepted: (acceptedId) => {
+        if (this.cluster) {
+          this.cluster = registerPlayerInRoster(this.cluster, acceptedId);
+          const liveMeta = this.getLiveBackupCluster();
+          if (liveMeta) this.sendCtl({ type: 'cluster', meta: liveMeta });
         }
-        this.statusListener?.();
-      })
-      .catch(() => {
-        this.backupWelcoming.delete(peerId);
-      });
-    this.statusListener?.();
+      },
+      onStatusChange: () => this.statusListener?.(),
+    });
   }
 
   private promoteToBackupHost(meta: P2pClusterMeta, save: SpinnenlandSaveFile): void {
@@ -447,14 +467,12 @@ export class P2pClientAdapter implements GameAdapter {
     this.connected = true;
     this.peerSeen = true;
     this.hostPeerId = null;
-    this.cluster = meta;
 
     const sim = new WorldSimulation(save.seed, {
       sizeChunks: save.worldChunksX,
       nightMode: save.nightMode ?? true,
     });
     sim.loadSave(save);
-    // Freeze any missing players until they re-hello into our backup host session
     for (const p of sim.players.values()) {
       if (p.id !== this.playerId) {
         sim.disconnectPlayer(p.id);
@@ -462,14 +480,20 @@ export class P2pClientAdapter implements GameAdapter {
     }
     sim.connectPlayer(this.playerId);
     this.backupSim = sim;
-    this.backupPeerToPlayer.clear();
-    this.backupPlayerToPeer.clear();
-    this.backupWelcoming.clear();
-    this.backupReady.clear();
+    if (this.srvAction) {
+      this.hostBridge.attach(this.srvAction);
+    }
+    this.cluster = {
+      ...meta,
+      termId: meta.termId ?? generateTermId(),
+      activePlayers: 1,
+      worldRevision: sim.worldRevision,
+      simTick: sim.tickCount,
+    };
 
     const fullSnap = sim.getSnapshot(true, []);
     this.listener?.(fullSnap, 'all');
-    this.sendCtl({ type: 'cluster', meta });
+    this.sendCtl({ type: 'cluster', meta: this.cluster });
 
     // Re-welcome currently connected peers seamlessly
     for (const [peerId, remotePlayerId] of this.onlinePeers.entries()) {
@@ -483,8 +507,9 @@ export class P2pClientAdapter implements GameAdapter {
       AUTOSAVE_INTERVAL_MS
     );
     this.backupClusterTimer = window.setInterval(() => {
-      if (this.backupSim && this.cluster) {
-        this.sendCtl({ type: 'cluster', meta: this.cluster });
+      const liveMeta = this.getLiveBackupCluster();
+      if (this.backupSim && liveMeta && !this.handingOver) {
+        this.sendCtl({ type: 'cluster', meta: liveMeta });
       }
     }, 4000);
     this.backupTickTimer = window.setInterval(() => {
@@ -499,12 +524,7 @@ export class P2pClientAdapter implements GameAdapter {
       const out = new Set<string>(dirty);
       for (const u of updates) expandBorderChunks(u.x, u.z, out);
       const snapshot = this.backupSim.getSnapshot(false, events);
-      if (this.backupPeerToPlayer.size > 0) {
-        if (updates.length > 0) {
-          this.broadcastToBackupPeers({ type: 'chunkUpdates', updates });
-        }
-        this.broadcastToBackupPeers({ type: 'snapshot', snapshot });
-      }
+      this.hostBridge.broadcastTick(updates, snapshot);
       const signal: DirtyChunkSignal =
         out.size > 0 ? Array.from(out) : waterChanged ? 'all' : null;
       this.listener?.(snapshot, signal);
@@ -513,17 +533,26 @@ export class P2pClientAdapter implements GameAdapter {
     this.statusListener?.();
   }
 
-  private handoverToSeniorPeer(peerId: string, seniorPlayerId: string): void {
+  private handoverToSeniorPeer(
+    peerId: string,
+    seniorPlayerId: string,
+    reqEpoch: number,
+    nonce?: string
+  ): void {
     if (!this.backupSim || !this.cluster || this.handingOver) return;
     this.handingOver = true;
     this.backupSim.connectPlayer(seniorPlayerId);
     const save = this.backupSim.exportSave();
     const nextMeta: P2pClusterMeta = {
       ...this.cluster,
-      epoch: this.cluster.epoch + 1,
+      epoch: Math.max(this.cluster.epoch, reqEpoch) + 1,
       hostPlayerId: seniorPlayerId,
+      termId: generateTermId(),
+      activePlayers: 1 + this.hostBridge.getConnectedPeerCount(),
+      worldRevision: this.backupSim.worldRevision,
+      simTick: this.backupSim.tickCount,
     };
-    this.sendCtl({ type: 'handoverState', meta: nextMeta, save }, peerId);
+    this.sendCtl({ type: 'handoverState', meta: nextMeta, save, nonce }, peerId);
     this.demoteFromBackupHost(nextMeta, peerId);
     // Safety fallback: if senior peer fails to confirm within 4.5s, re-run election
     if (this.handoverFallbackTimer !== null) clearTimeout(this.handoverFallbackTimer);
@@ -537,6 +566,11 @@ export class P2pClientAdapter implements GameAdapter {
 
   private demoteFromBackupHost(nextMeta: P2pClusterMeta, newHostPeerId: string | null): void {
     if (this.backupSim) {
+      try {
+        void saveSplitRecoveryBackup(this.backupSim.exportSave());
+      } catch {
+        // Ignore silent backup errors
+      }
       // Keep our local RemoteWorldStore synchronized with the exact moment of handover
       const snap = this.backupSim.getSnapshot(true, []);
       this.store.applyServerMessage({
@@ -560,10 +594,8 @@ export class P2pClientAdapter implements GameAdapter {
     }
     this.backupSim = null;
     this.handingOver = false;
-    this.backupPeerToPlayer.clear();
-    this.backupPlayerToPeer.clear();
-    this.backupWelcoming.clear();
-    this.backupReady.clear();
+    this.pendingHandoverNonce = null;
+    this.hostBridge.detach();
     this.cluster = nextMeta;
     this.hostPeerId = newHostPeerId;
     this.connected = false;
@@ -634,17 +666,23 @@ export class P2pClientAdapter implements GameAdapter {
         (ws) => ws && ws.readyState === WebSocket.OPEN
       ).length;
       if (openCount !== this.relayCount) {
+        const wasOffline = this.relayCount === 0;
         this.relayCount = openCount;
+        if (wasOffline && openCount > 0 && !this.connected && !this.backupSim && this.cluster) {
+          // Relays just came back -> exchange presence first before electing
+          this.sendPresence();
+          this.sendHello();
+        }
         this.statusListener?.();
       }
     };
     updateRelayCount();
     this.relayPollTimer = window.setInterval(updateRelayCount, 1000);
 
-    // Silence watchdog triggers election if host silently drops without peerLeave event
+    // Silence watchdog triggers election ONLY when relays are actually open
     this.hostWatchdogTimer = window.setInterval(() => {
       if (this.backupSim || this.disposed || !this.cluster) return;
-      if (this.connected && Date.now() - this.lastHostSignalMs > HOST_SILENCE_MS) {
+      if (this.connected && this.relayCount > 0 && Date.now() - this.lastHostSignalMs > HOST_SILENCE_MS) {
         this.hostPeerId = null;
         this.connected = false;
         this.statusListener?.();
@@ -691,20 +729,10 @@ export class P2pClientAdapter implements GameAdapter {
 
     cmdAction.onMessage((raw, { peerId }) => {
       if (!this.backupSim) return;
-      const clientPlayerId = this.backupPeerToPlayer.get(peerId);
-      if (!clientPlayerId) return;
-      try {
-        const parsed: unknown = JSON.parse(raw);
-        if (isValidClientCommand(parsed)) {
-          if (parsed.type === 'setBedtimeMode' || parsed.type === 'updateWorldConfig') return; // Host-only control
-          this.backupSim.enqueueCommand(clientPlayerId, parsed);
-        }
-      } catch {
-        // Ignore malformed peer command
-      }
+      this.hostBridge.handleCommand(this.backupSim, peerId, raw);
     });
 
-    // Control messages: seniority roster, presence, handover back to senior host
+    // Control messages: seniority roster, presence, quorum-first split-brain resolution & nonce handover
     ctlAction.onMessage((raw, { peerId }) => {
       try {
         const parsed: unknown = JSON.parse(raw);
@@ -712,8 +740,28 @@ export class P2pClientAdapter implements GameAdapter {
 
         if (parsed.type === 'presence') {
           this.onlinePeers.set(peerId, parsed.playerId);
-          if (this.backupSim && this.cluster && shouldHandoverTo(this.cluster, parsed.playerId)) {
-            this.handoverToSeniorPeer(peerId, parsed.playerId);
+          if (this.backupSim && this.cluster && parsed.playerId !== this.playerId) {
+            if (shouldHandoverTo(this.cluster, parsed.playerId)) {
+              this.handoverToSeniorPeer(peerId, parsed.playerId, this.cluster.epoch);
+              return;
+            }
+            if (parsed.isHost) {
+              const localMeta = this.getLiveBackupCluster()!;
+              const synthMeta: P2pClusterMeta = {
+                ...localMeta,
+                epoch: parsed.epoch,
+                hostPlayerId: parsed.playerId,
+                activePlayers: parsed.activePlayers ?? 1,
+                worldRevision: parsed.worldRevision ?? 0,
+                simTick: parsed.simTick ?? 0,
+                termId: parsed.termId,
+              };
+              if (compareHostAuthority(synthMeta, localMeta) > 0) {
+                this.demoteFromBackupHost(synthMeta, peerId);
+              } else {
+                this.sendCtl({ type: 'cluster', meta: localMeta }, peerId);
+              }
+            }
             return;
           }
           if (!this.backupSim && parsed.isHost) {
@@ -727,13 +775,21 @@ export class P2pClientAdapter implements GameAdapter {
 
         if (parsed.type === 'cluster') {
           if (this.backupSim) {
-            // Split-brain safety: yield if another peer legitimately holds a higher epoch
-            if (this.cluster && shouldAcceptClusterUpdate(this.cluster, parsed.meta) && parsed.meta.hostPlayerId !== this.playerId) {
-              this.demoteFromBackupHost(parsed.meta, peerId);
+            const localMeta = this.getLiveBackupCluster();
+            if (localMeta && parsed.meta.hostPlayerId !== this.playerId) {
+              if (compareHostAuthority(parsed.meta, localMeta) > 0) {
+                if (shouldHandoverTo(parsed.meta, this.playerId)) {
+                  this.scheduleSplitReconcile(peerId, parsed.meta);
+                } else {
+                  this.demoteFromBackupHost(parsed.meta, peerId);
+                }
+              } else {
+                this.sendCtl({ type: 'cluster', meta: localMeta }, peerId);
+              }
             }
             return;
           }
-          if (shouldAcceptClusterUpdate(this.cluster, parsed.meta)) {
+          if (!this.cluster || compareHostAuthority(parsed.meta, this.cluster) > 0) {
             this.cluster = parsed.meta;
             this.lastHostSignalMs = Date.now();
             if (parsed.meta.hostPlayerId === this.playerId) return;
@@ -749,14 +805,22 @@ export class P2pClientAdapter implements GameAdapter {
 
         if (parsed.type === 'handoverRequest') {
           if (this.backupSim && this.cluster && shouldHandoverTo(this.cluster, parsed.fromPlayerId)) {
-            this.handoverToSeniorPeer(peerId, parsed.fromPlayerId);
+            this.handoverToSeniorPeer(peerId, parsed.fromPlayerId, parsed.epoch, parsed.nonce);
           }
           return;
         }
 
         if (parsed.type === 'handoverState') {
           if (parsed.meta.hostPlayerId !== this.playerId) return;
-          if (this.backupSim && this.cluster && parsed.meta.epoch < this.cluster.epoch) return;
+          if (this.cluster && parsed.meta.epoch <= this.cluster.epoch) return;
+          if (this.pendingHandoverNonce && parsed.nonce !== this.pendingHandoverNonce) return;
+          if (this.backupSim) {
+            try {
+              void saveSplitRecoveryBackup(this.backupSim.exportSave());
+            } catch {
+              // Ignore silent backup errors
+            }
+          }
           this.promoteToBackupHost(parsed.meta, parsed.save);
         }
       } catch {
@@ -768,8 +832,9 @@ export class P2pClientAdapter implements GameAdapter {
       this.peerSeen = true;
       this.p2pError = '';
       this.sendPresence(peerId);
-      if (this.backupSim && this.cluster) {
-        this.sendCtl({ type: 'cluster', meta: this.cluster }, peerId);
+      const liveMeta = this.getLiveBackupCluster();
+      if (this.backupSim && liveMeta) {
+        this.sendCtl({ type: 'cluster', meta: liveMeta }, peerId);
       } else if (!this.connected) {
         this.sendHello(peerId);
       }
@@ -778,16 +843,9 @@ export class P2pClientAdapter implements GameAdapter {
 
     room.onPeerLeave(({ peerId }) => {
       this.onlinePeers.delete(peerId);
+      this.reconcileCandidates.delete(peerId);
       if (this.backupSim) {
-        const clientPlayerId = this.backupPeerToPlayer.get(peerId);
-        this.backupPeerToPlayer.delete(peerId);
-        this.backupWelcoming.delete(peerId);
-        this.backupReady.delete(peerId);
-        if (clientPlayerId && this.backupPlayerToPeer.get(clientPlayerId) === peerId) {
-          this.backupPlayerToPeer.delete(clientPlayerId);
-          this.backupSim.disconnectPlayer(clientPlayerId);
-        }
-        this.statusListener?.();
+        this.hostBridge.handlePeerLeave(this.backupSim, peerId, () => this.statusListener?.());
         return;
       }
       if (peerId === this.hostPeerId) {
@@ -829,10 +887,7 @@ export class P2pClientAdapter implements GameAdapter {
       this.peerSeen = false;
       this.onlinePeers.clear();
       this.backupSim = null;
-      this.backupPeerToPlayer.clear();
-      this.backupPlayerToPeer.clear();
-      this.backupWelcoming.clear();
-      this.backupReady.clear();
+      this.hostBridge.detach();
       void r.leave();
     }
     this.statusListener?.();
@@ -843,6 +898,7 @@ export class P2pClientAdapter implements GameAdapter {
     this.disposed = true;
     this.persistBackupAutosave();
     this.clearTimers();
+    this.hostBridge.detach();
     if (this.room) {
       const r = this.room;
       this.room = null;
@@ -852,10 +908,6 @@ export class P2pClientAdapter implements GameAdapter {
       this.ctlAction = null;
       this.backupSim = null;
       this.onlinePeers.clear();
-      this.backupPeerToPlayer.clear();
-      this.backupPlayerToPeer.clear();
-      this.backupWelcoming.clear();
-      this.backupReady.clear();
       void r.leave();
     }
   }

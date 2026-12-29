@@ -11,13 +11,39 @@ export interface P2pClusterMeta {
   hostPlayerId: string;
   roster: P2pHostRosterEntry[];
   nextRank: number;
+  /** Unique host-term identifier for correlating split-brain reconciliation. */
+  termId?: string;
+  /** Active connected players including the host (>= 1) for quorum-first election. */
+  activePlayers?: number;
+  /** Monotonic counter of real world mutations so progress beats idle partitions. */
+  worldRevision?: number;
+  /** Simulation tick count as secondary progress tie-breaker. */
+  simTick?: number;
 }
 
 export type P2pControlMessage =
-  | { type: 'presence'; playerId: string; epoch: number; isHost: boolean; rank: number }
+  | {
+      type: 'presence';
+      playerId: string;
+      epoch: number;
+      isHost: boolean;
+      rank: number;
+      activePlayers?: number;
+      worldRevision?: number;
+      simTick?: number;
+      termId?: string;
+    }
   | { type: 'cluster'; meta: P2pClusterMeta }
-  | { type: 'handoverRequest'; fromPlayerId: string; epoch: number }
-  | { type: 'handoverState'; meta: P2pClusterMeta; save: SpinnenlandSaveFile };
+  | { type: 'handoverRequest'; fromPlayerId: string; epoch: number; nonce?: string }
+  | { type: 'handoverState'; meta: P2pClusterMeta; save: SpinnenlandSaveFile; nonce?: string };
+
+export function generateTermId(): string {
+  return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function generateHandoverNonce(): string {
+  return `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function createInitialCluster(hostPlayerId: string): P2pClusterMeta {
   return {
@@ -25,6 +51,10 @@ export function createInitialCluster(hostPlayerId: string): P2pClusterMeta {
     hostPlayerId,
     roster: [{ playerId: hostPlayerId, rank: 0 }],
     nextRank: 1,
+    termId: generateTermId(),
+    activePlayers: 1,
+    worldRevision: 0,
+    simTick: 0,
   };
 }
 
@@ -46,6 +76,55 @@ export function getPlayerRank(meta: P2pClusterMeta | null, playerId: string): nu
   if (!meta) return Infinity;
   const entry = meta.roster.find((r) => r.playerId === playerId);
   return entry ? entry.rank : Infinity;
+}
+
+/**
+ * Strict total-order authority comparison for split-brain resolution.
+ * Returns > 0 when `a` has strictly higher authority than `b`, < 0 when lower, 0 only if identical.
+ *
+ * Priority:
+ * 1. Quorum (`activePlayers` higher wins — a group always beats an isolated solo reconnect)
+ * 2. Real world progress (`worldRevision` higher wins — building beats idle branch)
+ * 3. Simulation tick (`simTick` higher wins)
+ * 4. Epoch (`epoch` higher wins)
+ * 5. Seniority (`rank` lower wins)
+ * 6. Lexicographic `hostPlayerId` (strict tie-breaker)
+ */
+export function compareHostAuthority(a: P2pClusterMeta, b: P2pClusterMeta): number {
+  const actA = typeof a.activePlayers === 'number' && Number.isFinite(a.activePlayers) ? a.activePlayers : 1;
+  const actB = typeof b.activePlayers === 'number' && Number.isFinite(b.activePlayers) ? b.activePlayers : 1;
+  if (actA !== actB) return actA - actB;
+
+  const revA = typeof a.worldRevision === 'number' && Number.isFinite(a.worldRevision) ? a.worldRevision : 0;
+  const revB = typeof b.worldRevision === 'number' && Number.isFinite(b.worldRevision) ? b.worldRevision : 0;
+  if (revA !== revB) return revA - revB;
+
+  const tickA = typeof a.simTick === 'number' && Number.isFinite(a.simTick) ? a.simTick : 0;
+  const tickB = typeof b.simTick === 'number' && Number.isFinite(b.simTick) ? b.simTick : 0;
+  if (tickA !== tickB) return tickA - tickB;
+
+  if (a.epoch !== b.epoch) return a.epoch - b.epoch;
+
+  const rankA = getPlayerRank(a, a.hostPlayerId);
+  const rankB = getPlayerRank(b, b.hostPlayerId);
+  if (rankA !== rankB) return rankB - rankA; // smaller rank wins
+
+  if (a.hostPlayerId !== b.hostPlayerId) {
+    return a.hostPlayerId < b.hostPlayerId ? 1 : -1;
+  }
+  return 0;
+}
+
+/** Deterministically selects the single best split-brain host source from candidate cluster metas. */
+export function pickBestSplitBrainSource(candidates: readonly P2pClusterMeta[]): P2pClusterMeta | null {
+  if (candidates.length === 0) return null;
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    if (compareHostAuthority(candidates[i], best) > 0) {
+      best = candidates[i];
+    }
+  }
+  return best;
 }
 
 /**
@@ -81,17 +160,14 @@ export function shouldHandoverTo(meta: P2pClusterMeta, candidatePlayerId: string
 }
 
 /**
- * Split-brain-safe cluster state comparison:
- * prefers strictly higher epoch, or on equal epoch the lower-rank (older) host.
+ * Split-brain-safe cluster state comparison using strict total-order host authority.
  */
 export function shouldAcceptClusterUpdate(
   local: P2pClusterMeta | null,
   incoming: P2pClusterMeta
 ): boolean {
   if (!local) return true;
-  if (incoming.epoch > local.epoch) return true;
-  if (incoming.epoch < local.epoch) return false;
-  return getPlayerRank(incoming, incoming.hostPlayerId) < getPlayerRank(local, local.hostPlayerId);
+  return compareHostAuthority(incoming, local) > 0;
 }
 
 export function isValidClusterMeta(v: unknown): v is P2pClusterMeta {
@@ -103,6 +179,18 @@ export function isValidClusterMeta(v: unknown): v is P2pClusterMeta {
   }
   if (typeof o.nextRank !== 'number' || !Number.isInteger(o.nextRank) || o.nextRank < 1) return false;
   if (!Array.isArray(o.roster) || o.roster.length === 0 || o.roster.length > 256) return false;
+  if (o.activePlayers !== undefined && (typeof o.activePlayers !== 'number' || !Number.isFinite(o.activePlayers) || o.activePlayers < 0)) {
+    return false;
+  }
+  if (o.worldRevision !== undefined && (typeof o.worldRevision !== 'number' || !Number.isFinite(o.worldRevision) || o.worldRevision < 0)) {
+    return false;
+  }
+  if (o.simTick !== undefined && (typeof o.simTick !== 'number' || !Number.isFinite(o.simTick) || o.simTick < 0)) {
+    return false;
+  }
+  if (o.termId !== undefined && (typeof o.termId !== 'string' || o.termId.length > 64)) {
+    return false;
+  }
   return o.roster.every((item) => {
     if (!item || typeof item !== 'object') return false;
     const e = item as Record<string, unknown>;
@@ -132,9 +220,17 @@ export function isValidControlMessage(input: unknown): input is P2pControlMessag
     case 'cluster':
       return isValidClusterMeta(o.meta);
     case 'handoverRequest':
-      return typeof o.fromPlayerId === 'string' && typeof o.epoch === 'number';
+      return (
+        typeof o.fromPlayerId === 'string' &&
+        typeof o.epoch === 'number' &&
+        (o.nonce === undefined || typeof o.nonce === 'string')
+      );
     case 'handoverState':
-      return isValidClusterMeta(o.meta) && Boolean(o.save && typeof o.save === 'object');
+      return (
+        isValidClusterMeta(o.meta) &&
+        Boolean(o.save && typeof o.save === 'object') &&
+        (o.nonce === undefined || typeof o.nonce === 'string')
+      );
     default:
       return false;
   }

@@ -5,6 +5,7 @@ const DB_NAME = 'spinnenland-local';
 const DB_VERSION = 1;
 const STORE_NAME = 'worlds';
 const AUTOSAVE_KEY = 'autosave';
+const SPLIT_RECOVERY_KEY = 'split-recovery-backup';
 
 interface MinimalObjectStore {
   get(key: string): { result: unknown; onsuccess: (() => void) | null; onerror: (() => void) | null };
@@ -110,6 +111,36 @@ export async function saveLocalWorldSave(save: SpinnenlandSaveFile): Promise<voi
     try {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(save, AUTOSAVE_KEY);
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
+
+/**
+ * Persists a superseded split-brain world snapshot silently under a dedicated backup key
+ * so losing branches never overwrite the main autosave and are never silently destroyed.
+ */
+export async function saveSplitRecoveryBackup(save: SpinnenlandSaveFile): Promise<void> {
+  const db = await openDb();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put(save, SPLIT_RECOVERY_KEY);
       tx.oncomplete = () => {
         db.close();
         resolve();
