@@ -165,6 +165,8 @@ const tr: TranslationDict = {
     settingsCatPhysics: "Fizik",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Ses",
+    lureSpiderBtn: "Örümceği çek ({item})",
+    collectedRowTooltip: "Toplananlar (koklamak için çiçeğe tıkla)",
   },
 };
 

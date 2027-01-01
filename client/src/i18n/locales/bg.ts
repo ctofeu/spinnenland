@@ -165,6 +165,8 @@ const bg: TranslationDict = {
     settingsCatPhysics: "Физика",
     settingsCatCamera: "Камера",
     settingsCatAudio: "Аудио",
+    lureSpiderBtn: "Примами паяк ({item})",
+    collectedRowTooltip: "Събрани (кликни цвете за мирис)",
   },
 };
 

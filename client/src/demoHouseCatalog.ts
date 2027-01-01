@@ -155,7 +155,7 @@ export const HOUSE_CATALOG: readonly HouseBlueprint[] = [
     ],
   },
 
-  // 3. Aussichts-Pavillon (3×3 two-story lookout tower with exterior ladder & rooftop deck)
+  // 3. Aussichts-Pavillon (3×3 two-story lookout tower with rooftop deck)
   {
     id: 'lookout_pavilion',
     radius: 2,
@@ -170,7 +170,6 @@ export const HOUSE_CATALOG: readonly HouseBlueprint[] = [
       { dx: -1, dy: 0, dz: 1, item: 'wood_wall', paintable: true },
       { dx: 0, dy: 0, dz: 1, item: 'wood_door', rotation: 0, paintable: true },
       { dx: 1, dy: 0, dz: 1, item: 'wood_wall', paintable: true },
-      { dx: 2, dy: 0, dz: 0, item: 'ladder', rotation: 3 },
 
       // Second story (dy = 1; (0,1,1) stays open for upper door half)
       { dx: -1, dy: 1, dz: -1, item: 'wood_wall', paintable: true },
@@ -180,7 +179,6 @@ export const HOUSE_CATALOG: readonly HouseBlueprint[] = [
       { dx: 1, dy: 1, dz: 0, item: 'wood_window', rotation: 1 },
       { dx: -1, dy: 1, dz: 1, item: 'wood_wall', paintable: true },
       { dx: 1, dy: 1, dz: 1, item: 'wood_wall', paintable: true },
-      { dx: 2, dy: 1, dz: 0, item: 'ladder', rotation: 3 },
 
       // Solid rooftop deck (dy = 2)
       { dx: -1, dy: 2, dz: -1, item: 'wood', paintable: true },
@@ -192,7 +190,6 @@ export const HOUSE_CATALOG: readonly HouseBlueprint[] = [
       { dx: -1, dy: 2, dz: 1, item: 'wood', paintable: true },
       { dx: 0, dy: 2, dz: 1, item: 'wood' },
       { dx: 1, dy: 2, dz: 1, item: 'wood', paintable: true },
-      { dx: 2, dy: 2, dz: 0, item: 'ladder', rotation: 3 },
 
       // Corner railings & sloped crown canopy (dy = 3)
       { dx: -1, dy: 3, dz: -1, item: 'wood_wall', paintable: true },
@@ -289,7 +286,6 @@ const ITEM_TO_RECIPE: Partial<Record<ItemType, RecipeId>> = {
   wood_window: 'wood_window',
   wood_door: 'wood_door',
   wood_stairs: 'wood_stairs',
-  ladder: 'ladder',
 };
 
 /** Orders blueprint blocks strictly bottom-to-top (dy ascending) and clockwise within each layer. */

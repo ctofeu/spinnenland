@@ -1076,6 +1076,79 @@ export function updateWorldSpider(
     return;
   }
 
+  // Silk-cocoon swirl escape when a free-roaming wild spider gets trapped under a roof or stuck!
+  if ((spider.escapeSwirlMs ?? 0) > 0) {
+    spider.escapeSwirlMs = Math.max(0, (spider.escapeSwirlMs ?? 0) - dtMs);
+    if (spider.escapeSwirlMs <= 0) {
+      // Relocate gently onto the nearest open sunny surface spot
+      const ox = Math.floor(spider.x);
+      const oz = Math.floor(spider.z);
+      let destX = spider.x;
+      let destZ = spider.z;
+      let destY = ctx.findSurfaceY(ox, oz);
+      outer: for (let r = 2; r <= 20; r++) {
+        for (let dz = -r; dz <= r; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+            const nx = ox + dx;
+            const nz = oz + dz;
+            if (nx < 3 || nx >= ctx.worldWidthX - 3 || nz < 3 || nz >= ctx.worldWidthZ - 3) continue;
+            const gy = ctx.findSurfaceY(nx, nz);
+            if (
+              gy >= 2 &&
+              gy < WORLD_HEIGHT - 2 &&
+              ctx.getBlock(nx, gy - 1, nz) === 'grass' &&
+              ctx.getBlock(nx, gy, nz) === 'air'
+            ) {
+              destX = nx + 0.5;
+              destZ = nz + 0.5;
+              destY = gy;
+              break outer;
+            }
+          }
+        }
+      }
+      spider.x = destX;
+      spider.y = destY;
+      spider.z = destZ;
+      spider.homeX = destX;
+      spider.homeY = destY;
+      spider.homeZ = destZ;
+      spider.wanderTarget = null;
+      spider.wanderPauseMs = 900;
+      spider.trappedMs = 0;
+      spider.locomotion = 'walk';
+      spider.rappelAnchor = null;
+      ctx.navStates.delete(spider.id);
+    }
+    return;
+  }
+
+  // Detect trapped daytime wild spider enclosed under a solid ceiling
+  if (!spider.nocturnal) {
+    const sx = Math.floor(spider.x);
+    const sz = Math.floor(spider.z);
+    const sy = Math.max(1, Math.floor(spider.y + 0.05));
+    let hasRoof = false;
+    for (let ay = sy + 1; ay < WORLD_HEIGHT; ay++) {
+      const b = ctx.getBlock(sx, ay, sz);
+      if (b !== 'air' && b !== 'leaves' && b !== 'cloud' && !isWaterBlock(b)) {
+        hasRoof = true;
+        break;
+      }
+    }
+    if (hasRoof) {
+      spider.trappedMs = (spider.trappedMs ?? 0) + dtMs;
+      if (spider.trappedMs >= 22000) {
+        spider.escapeSwirlMs = 1800;
+        spider.wanderTarget = null;
+        return;
+      }
+    } else {
+      spider.trappedMs = Math.max(0, (spider.trappedMs ?? 0) - dtMs * 2);
+    }
+  }
+
   // Free-roaming gentle wandering around home area
   if ((spider.wanderPauseMs ?? 0) > 0) {
     spider.wanderPauseMs = Math.max(0, (spider.wanderPauseMs ?? 0) - dtMs);

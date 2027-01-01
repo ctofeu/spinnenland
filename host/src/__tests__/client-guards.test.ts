@@ -304,9 +304,9 @@ describe('Client resilience & HUD asset guards', () => {
     demo.update(0.1, 0);
     expect(demo.getActiveStoryId()).not.toBe('night_tunnel');
 
-    // 2. With firefly_lamp + ladders, digs to y=1, builds branches, places lamp & climbs out!
+    // 2. With firefly_lamp + ropes, digs to y=1, builds branches, places lamp & climbs out!
     p.inventory.firefly_lamp = 1;
-    p.inventory.ladder = 8;
+    p.inventory.rope = 8;
     mem.tunnelShaft = null;
     mem.tunnelBranches = [];
     demo.startStory(new TunnelStory());
@@ -332,10 +332,10 @@ describe('Client resilience & HUD asset guards', () => {
     expect(p.y).toBeGreaterThanOrEqual(sy - 0.3);
 
     let carvedCells = 0;
-    let ladderCells = 0;
+    let ropeCells = 0;
     const sh = mem.tunnelShaft!;
     for (let y = 1; y < sy; y++) {
-      if (sim.getBlock(sh.x, y, sh.z) === 'ladder') ladderCells++;
+      if (sim.getBlock(sh.x, y, sh.z) === 'rope') ropeCells++;
     }
     for (let dx = -12; dx <= 12; dx++) {
       for (let dz = -12; dz <= 12; dz++) {
@@ -345,7 +345,7 @@ describe('Client resilience & HUD asset guards', () => {
         if (b1 !== 'stone' && b2 !== 'stone') carvedCells++;
       }
     }
-    expect(ladderCells).toBeGreaterThanOrEqual(2);
+    expect(ropeCells).toBeGreaterThanOrEqual(2);
     expect(carvedCells).toBeGreaterThanOrEqual(6);
     expect(sawLampPlaced).toBe(true);
 
@@ -970,7 +970,7 @@ describe('Client resilience & HUD asset guards', () => {
     const maxWaterSnap = { ...snap, fountainStrengths: fakeSources };
     expect(fountain.step(ctx, maxWaterSnap, p, 0.1)).toBe('done');
 
-    // 4. Deep TunnelStory shaft (surfaceY >= 8) does not loop forever on out-of-range upper ladder rungs
+    // 4. Deep TunnelStory shaft (surfaceY >= 8) does not loop forever on out-of-range upper rope rungs
     const tunnel = new TunnelStory();
     const tuAny = tunnel as any;
     ctx.memory.tunnelShaft = { x: sx + 3, z: sz + 3, surfaceY: 9 };
@@ -978,7 +978,7 @@ describe('Client resilience & HUD asset guards', () => {
     p.x = sx + 3.5;
     p.y = 1;
     p.z = sz + 3.5;
-    p.inventory.ladder = 10;
+    p.inventory.rope = 10;
     for (let y = 1; y < 9; y++) sim.setBlock(sx + 3, y, sz + 3, 'air');
     let tunnelAdvanced = false;
     for (let i = 0; i < 15; i++) {

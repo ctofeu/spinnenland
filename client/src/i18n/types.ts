@@ -190,6 +190,8 @@ export interface TranslationUi {
   settingsCatPhysics: string;
   settingsCatCamera: string;
   settingsCatAudio: string;
+  lureSpiderBtn: string;
+  collectedRowTooltip: string;
 }
 
 export interface TranslationDict {

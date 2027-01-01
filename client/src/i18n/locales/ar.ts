@@ -165,6 +165,8 @@ const ar: TranslationDict = {
     settingsCatPhysics: "فيزياء",
     settingsCatCamera: "كاميرا",
     settingsCatAudio: "صوت",
+    lureSpiderBtn: "اجذب العنكبوت ({item})",
+    collectedRowTooltip: "المجموعات (انقر على الزهرة لشمّها)",
   },
 };
 

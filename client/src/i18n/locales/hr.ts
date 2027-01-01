@@ -165,6 +165,8 @@ const hr: TranslationDict = {
     settingsCatPhysics: "Fizika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Zvuk",
+    lureSpiderBtn: "Namami pauka ({item})",
+    collectedRowTooltip: "Sakupljeno (klikni cvijet za miris)",
   },
 };
 

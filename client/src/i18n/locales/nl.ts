@@ -165,6 +165,8 @@ const nl: TranslationDict = {
     settingsCatPhysics: "Fysica",
     settingsCatCamera: "Camera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Spin lokken ({item})",
+    collectedRowTooltip: "Verzameld (klik bloemen om te ruiken)",
   },
 };
 

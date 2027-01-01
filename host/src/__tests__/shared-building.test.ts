@@ -16,29 +16,27 @@ import {
 } from '../../../client/src/demoHouseCatalog';
 
 describe('WorldSimulation Building, Trees & Crafting', () => {
-  it('supports placing downward stair/ladder steps and climbing down a ladder', () => {
+  it('supports placing downward rope steps and climbing down a rope', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     const sx = Math.floor(p.x);
     const sy = Math.floor(p.y) + 2;
     const sz = Math.floor(p.z);
-    p.inventory.ladder = 4;
-    // Build a small platform at sy with a ladder descending downward
+    p.inventory.rope = 4;
+    // Build a small platform at sy with a rope descending downward
     sim.setBlock(sx, sy - 1, sz, 'stone');
     p.y = sy;
     p.onGround = true;
 
     sim.setBlock(sx + 1, sy - 1, sz, 'air');
     sim.setBlock(sx + 1, sy - 2, sz, 'air');
-    const stepCheck = sim.canPlaceBlock(p.id, sx + 1, sy - 1, sz, 'ladder');
+    const stepCheck = sim.canPlaceBlock(p.id, sx + 1, sy - 1, sz, 'rope');
     expect(stepCheck.ok).toBe(true);
-    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy - 1, z: sz, item: 'ladder' });
-    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy - 2, z: sz, item: 'ladder' });
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx + 1, y: sy - 1, z: sz, item: 'rope' });
     sim.tick(TICK_INTERVAL_MS);
-    expect(sim.getBlock(sx + 1, sy - 1, sz)).toBe('ladder');
-    expect(sim.getBlock(sx + 1, sy - 2, sz)).toBe('ladder');
+    expect(sim.getBlock(sx + 1, sy - 1, sz)).toBe('rope');
 
-    // Climb down the ladder toward a lower target
+    // Climb down the rope toward a lower target
     p.x = sx + 1.5;
     p.z = sz + 0.5;
     p.y = sy - 0.1;
@@ -49,30 +47,78 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(p.y).toBeLessThan(sy - 0.6);
   });
 
-  it('crafts only when ingredients are available', () => {
+  it('crafts only when ingredients are available (no ladder recipe)', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
     p.inventory = { wood: 1 };
     expect(sim.getAvailableRecipes(p.id)).toEqual(['wood_wall', 'wood_window']);
 
-    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_door' });
     const ev1 = sim.tick(TICK_INTERVAL_MS);
     expect(ev1.some((e) => e.type === 'rejected' && e.action === 'craft')).toBe(true);
 
     p.inventory = { wood: 2 };
     expect(sim.getAvailableRecipes(p.id)).toEqual([
-      'ladder',
       'wood_wall',
       'wood_window',
       'wood_door',
       'wood_stairs',
       'boomerang',
     ]);
-    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'ladder' });
+    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'wood_door' });
     const ev2 = sim.tick(TICK_INTERVAL_MS);
-    expect(ev2.some((e) => e.type === 'crafted' && e.item === 'ladder')).toBe(true);
+    expect(ev2.some((e) => e.type === 'crafted' && e.item === 'wood_door')).toBe(true);
     expect(p.inventory.wood).toBe(0);
-    expect(p.inventory.ladder).toBe(2);
+    expect(p.inventory.wood_door).toBe(1);
+  });
+
+  it('migrates legacy ladder voxels and inventory counts cleanly to rope on save load', () => {
+    const sim = new WorldSimulation(7);
+    const p = sim.connectPlayer('p1');
+    p.inventory.rope = 2;
+    const sx = Math.floor(p.x);
+    const sy = Math.floor(p.y);
+    const sz = Math.floor(p.z);
+    sim.setBlock(sx + 1, sy, sz, 'wood');
+    const save = sim.exportSave() as unknown as {
+      palette: string[];
+      players: { id: string; inventory: Record<string, number> }[];
+      chunks: { cx: number; cz: number; rle: [number, number][] }[];
+    };
+    const legacyIdx = save.palette.length;
+    save.palette.push('ladder');
+    const savedPlayer = save.players.find((pl) => pl.id === p.id)!;
+    savedPlayer.inventory.ladder = 5;
+    // Place legacy ladder voxel at (sx+2, sy, sz)
+    const tx = sx + 2;
+    const cx = Math.floor(tx / 16);
+    const cz = Math.floor(sz / 16);
+    const lx = tx - cx * 16;
+    const lz = sz - cz * 16;
+    const targetIdx = sy * 256 + lz * 16 + lx;
+    const chunk = save.chunks.find((c) => c.cx === cx && c.cz === cz)!;
+    const flat: number[] = [];
+    for (const [id, count] of chunk.rle) {
+      for (let i = 0; i < count; i++) flat.push(id);
+    }
+    flat[targetIdx] = legacyIdx;
+    const newRle: [number, number][] = [];
+    for (let i = 0; i < flat.length; i++) {
+      const id = flat[i];
+      if (newRle.length > 0 && newRle[newRle.length - 1][0] === id) {
+        newRle[newRle.length - 1][1]++;
+      } else {
+        newRle.push([id, 1]);
+      }
+    }
+    chunk.rle = newRle;
+
+    const sim2 = new WorldSimulation(7);
+    sim2.loadSave(save as unknown as Parameters<typeof sim2.loadSave>[0]);
+    expect(sim2.getBlock(tx, sy, sz)).toBe('rope');
+    const p2 = sim2.players.get(p.id)!;
+    expect(p2.inventory.rope).toBe(7);
+    expect((p2.inventory as Record<string, number>).ladder).toBeUndefined();
   });
 
   it('migrates legacy rubber_tree blocks cleanly to wood on save load', () => {
@@ -345,7 +391,7 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(p.inventory.wood_door).toBe(1);
   });
 
-  it('aligns doors, windows, ladders, and smart stairs at placement time and keeps rotation frozen', () => {
+  it('aligns doors, windows, ropes, and smart stairs at placement time and keeps rotation frozen', () => {
     const sim = new WorldSimulation(42, { walkableClouds: false });
     const p = sim.connectPlayer('p1');
     const sx = Math.floor(sim.spawnPoint.x);
@@ -355,7 +401,7 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     p.y = sy;
     p.z = sz + 0.5;
     p.inventory.wood_window = 2;
-    p.inventory.ladder = 2;
+    p.inventory.rope = 2;
     p.inventory.wood_stairs = 3;
 
     // 1. Window placed between two walls along Z gets rotation 1 (spans Z) and stays frozen when walls are removed!
@@ -368,11 +414,11 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     sim.setBlock(sx + 2, sy, sz + 1, 'air');
     expect(sim.blockRotations.get(`${sx + 2},${sy},${sz}`)).toBe(1);
 
-    // 2. Ladder attaches to solid wall at +X (rot 1) and stays frozen if wall is mined later
+    // 2. Rope attaches to solid wall at +X (rot 1) and stays frozen if wall is mined later
     sim.setBlock(sx, sy, sz - 1, 'air');
     sim.setBlock(sx - 1, sy, sz - 1, 'air');
     sim.setBlock(sx + 1, sy, sz - 1, 'stone');
-    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: sy, z: sz - 1, item: 'ladder' });
+    sim.enqueueCommand(p.id, { type: 'placeBlock', x: sx, y: sy, z: sz - 1, item: 'rope' });
     sim.tick(TICK_INTERVAL_MS);
     expect(sim.blockRotations.get(`${sx},${sy},${sz - 1}`)).toBe(1);
     sim.setBlock(sx + 1, sy, sz - 1, 'air');

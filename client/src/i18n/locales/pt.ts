@@ -165,6 +165,8 @@ const pt: TranslationDict = {
     settingsCatPhysics: "Física",
     settingsCatCamera: "Câmara",
     settingsCatAudio: "Áudio",
+    lureSpiderBtn: "Atrair aranha ({item})",
+    collectedRowTooltip: "Coletado (clique nas flores para cheirar)",
   },
 };
 

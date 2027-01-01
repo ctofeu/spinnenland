@@ -165,6 +165,8 @@ const vi: TranslationDict = {
     settingsCatPhysics: "Vật lý",
     settingsCatCamera: "Camera",
     settingsCatAudio: "Âm thanh",
+    lureSpiderBtn: "Dụ nhện ({item})",
+    collectedRowTooltip: "Đã nhặt (bấm hoa để ngửi)",
   },
 };
 

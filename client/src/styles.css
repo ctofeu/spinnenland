@@ -1459,3 +1459,35 @@ body {
   accent-color: #42a5f5;
   cursor: pointer;
 }
+
+.inventory-collected-row {
+  padding-bottom: 8px;
+  border-bottom: 1.5px dashed var(--border-soft);
+}
+
+.passive-inv-badge {
+  cursor: default;
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+.passive-inv-badge:hover {
+  transform: none;
+}
+
+.collected-flower-btn {
+  border-style: dashed;
+}
+
+.lure-spider-btn {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  z-index: 25;
+  width: 58px;
+  height: 58px;
+  border-width: 3px;
+  border-radius: 50%;
+  box-shadow: 0 8px 24px rgba(18, 14, 10, 0.28);
+  pointer-events: auto;
+}

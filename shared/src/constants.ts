@@ -315,11 +315,6 @@ export const PLACEABLE_BLOCK_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>([
 ]);
 
 export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
-  ladder: {
-    id: 'ladder',
-    inputs: { wood: 2 },
-    output: { item: 'ladder', count: 2 },
-  },
   wood_wall: {
     id: 'wood_wall',
     inputs: { wood: 1 },
@@ -368,7 +363,6 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
 };
 
 export const RECIPE_ORDER: RecipeId[] = [
-  'ladder',
   'wood_wall',
   'wood_window',
   'wood_door',
@@ -388,7 +382,7 @@ export const DEFAULT_HOTBAR_SLOTS: ItemType[] = [
   'wood',
   'wood_wall',
   'wood_stairs',
-  'ladder',
+  'rope',
   'water',
   'silk_balloon',
 ];
@@ -407,7 +401,7 @@ export const INVENTORY_CATEGORIES: {
   items: ItemType[];
 }[] = [
   { id: 'blocks', items: ['dirt', 'sand', 'stone', 'wood', 'water', 'cloud'] },
-  { id: 'woodwork', items: ['wood_wall', 'wood_window', 'wood_door', 'wood_stairs', 'ladder'] },
+  { id: 'woodwork', items: ['wood_wall', 'wood_window', 'wood_door', 'wood_stairs'] },
   { id: 'toys', items: ['rope', 'web_trampoline', 'sleeping_bag', 'silk_balloon', 'firefly_lamp', 'boomerang', 'silk_fan'] },
   {
     id: 'nature',

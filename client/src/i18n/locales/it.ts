@@ -165,6 +165,8 @@ const it: TranslationDict = {
     settingsCatPhysics: "Fisica",
     settingsCatCamera: "Camera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Attira ragno ({item})",
+    collectedRowTooltip: "Raccolto (clicca i fiori per annusare)",
   },
 };
 

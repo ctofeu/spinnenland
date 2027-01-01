@@ -113,20 +113,10 @@ export class TunnelStory implements DemoStory {
       }
 
       const sh = ctx.memory.tunnelShaft;
-      const missingLadders = Math.max(0, this.needLadders - (me.inventory.ladder ?? 0));
-      if (missingLadders > 0) {
-        const needWood = Math.ceil(missingLadders / 3) * 2;
-        if ((me.inventory.wood ?? 0) < needWood) {
-          this.woodTask = new WoodGatherTask(needWood, 4);
-          this.phase = 'gather_wood';
-          this.phaseTime = 0;
-          return ctx.calmCam();
-        }
-        this.phase = 'craft_ladders';
-        this.phaseTime = 0;
-        return ctx.calmCam();
+      const missingRopes = Math.max(0, this.needLadders - (me.inventory.rope ?? 0));
+      if (missingRopes > 0) {
+        this.needLadders = me.inventory.rope ?? 0;
       }
-
       ctx.startWalk({ x: sh.x + 0.5, y: sh.surfaceY, z: sh.z + 0.5 });
       this.phase = 'walk_shaft';
       this.phaseTime = 0;
@@ -138,20 +128,13 @@ export class TunnelStory implements DemoStory {
       const res = this.woodTask.step(ctx, snap, me, dtSec);
       if (res === 'done') {
         this.woodTask = null;
-        this.phase = 'craft_ladders';
+        this.phase = 'walk_shaft';
         this.phaseTime = 0;
       }
       return res === 'done' ? ctx.calmCam() : res;
     }
 
     if (this.phase === 'craft_ladders') {
-      if ((me.inventory.ladder ?? 0) < this.needLadders && (me.inventory.wood ?? 0) >= 2) {
-        if (ctx.cooldown <= 0) {
-          ctx.deps.sendCommand({ type: 'craft', recipeId: 'ladder' });
-          ctx.setCooldown(0.25);
-        }
-        return ctx.calmCam();
-      }
       const sh = ctx.memory.tunnelShaft!;
       ctx.startWalk({ x: sh.x + 0.5, y: sh.surfaceY, z: sh.z + 0.5 });
       this.phase = 'walk_shaft';
@@ -169,6 +152,7 @@ export class TunnelStory implements DemoStory {
         ctx.sendStop(me);
         const alreadyDug =
           ctx.deps.getBlock(sh.x, 1, sh.z) !== 'stone' ||
+          ctx.deps.getBlock(sh.x, 2, sh.z) === 'rope' ||
           ctx.deps.getBlock(sh.x, 2, sh.z) === 'ladder';
         this.phase = alreadyDug ? 'descend' : 'dig_shaft';
         this.phaseTime = 0;
@@ -185,10 +169,10 @@ export class TunnelStory implements DemoStory {
           for (let y = 1; y < sh.surfaceY; y++) {
             if (
               ctx.deps.getBlock(sh.x, y, sh.z) === 'air' &&
-              (me.inventory.ladder ?? 0) >= 1 &&
-              ctx.canPlaceAt(snap, me, sh.x, y, sh.z, 'ladder').ok
+              (me.inventory.rope ?? 0) >= 1 &&
+              ctx.canPlaceAt(snap, me, sh.x, y, sh.z, 'rope').ok
             ) {
-              const res = ctx.tryPlaceBlock(snap, me, sh.x, y, sh.z, 'ladder');
+              const res = ctx.tryPlaceBlock(snap, me, sh.x, y, sh.z, 'rope');
               if (res === 'sent' || res === 'cleared') {
                 ctx.setCooldown(0.22);
                 return ctx.calmCam(0, 0.38, 6.0);
@@ -200,15 +184,15 @@ export class TunnelStory implements DemoStory {
         return ctx.calmCam(0, 0.34, 6.0);
       }
 
-      // Place ladder rung at current shaft level BEFORE mining beneath feet
-      if (curY < sh.surfaceY && ctx.deps.getBlock(sh.x, curY, sh.z) === 'air' && (me.inventory.ladder ?? 0) >= 1) {
-        ctx.deps.sendCommand({ type: 'placeBlock', x: sh.x, y: curY, z: sh.z, item: 'ladder' });
+      // Place rope at current shaft level BEFORE mining beneath feet
+      if (curY < sh.surfaceY && ctx.deps.getBlock(sh.x, curY, sh.z) === 'air' && (me.inventory.rope ?? 0) >= 1) {
+        ctx.deps.sendCommand({ type: 'placeBlock', x: sh.x, y: curY, z: sh.z, item: 'rope' });
         ctx.setCooldown(0.24);
         return ctx.calmCam(0, 0.4, 6.0);
       }
       // Mine block directly beneath feet in shaft
       const bBelow = ctx.deps.getBlock(sh.x, curY - 1, sh.z);
-      if (bBelow !== 'air' && bBelow !== 'ladder') {
+      if (bBelow !== 'air' && bBelow !== 'rope' && bBelow !== 'ladder') {
         ctx.deps.sendCommand({ type: 'mineBlock', x: sh.x, y: curY - 1, z: sh.z });
         ctx.setCooldown(0.28);
         return ctx.calmCam(0, 0.44, 6.0);
@@ -396,10 +380,10 @@ export class TunnelStory implements DemoStory {
       climbY >= 1 &&
       climbY < sh.surfaceY &&
       ctx.deps.getBlock(sh.x, climbY, sh.z) === 'air' &&
-      (me.inventory.ladder ?? 0) >= 1 &&
-      ctx.canPlaceAt(snap, me, sh.x, climbY, sh.z, 'ladder').ok
+      (me.inventory.rope ?? 0) >= 1 &&
+      ctx.canPlaceAt(snap, me, sh.x, climbY, sh.z, 'rope').ok
     ) {
-      const res = ctx.tryPlaceBlock(snap, me, sh.x, climbY, sh.z, 'ladder');
+      const res = ctx.tryPlaceBlock(snap, me, sh.x, climbY, sh.z, 'rope');
       if (res === 'sent' || res === 'cleared') {
         ctx.setCooldown(0.22);
         return ctx.calmCam(0, 0.15, 6.4);

@@ -51,6 +51,7 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
       );
     case 'stopMove':
     case 'dismountBalloon':
+    case 'deployBalloon':
     case 'callSpider':
     case 'petSpider':
     case 'releaseSpider':

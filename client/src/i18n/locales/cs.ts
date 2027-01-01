@@ -165,6 +165,8 @@ const cs: TranslationDict = {
     settingsCatPhysics: "Fyzika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Zvuk",
+    lureSpiderBtn: "Přilákat pavouka ({item})",
+    collectedRowTooltip: "Nasbíráno (klikni na květinu k přivonění)",
   },
 };
 

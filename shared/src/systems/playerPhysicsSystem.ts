@@ -88,8 +88,14 @@ export function dismountBalloon(ctx: PlayerPhysicsContext, player: PlayerState):
   if (!player.ridingBalloonId) return;
   const balloon = ctx.balloons.get(player.ridingBalloonId);
   if (balloon && balloon.riderId === player.id) {
-    balloon.riderId = null;
-    balloon.active = false;
+    // Pack the player's own balloon neatly back into inventory on dismount / landing!
+    player.inventory.silk_balloon = (player.inventory.silk_balloon ?? 0) + 1;
+    ctx.balloons.delete(balloon.id);
+    ctx.pendingEvents.push({
+      type: 'balloonCollected',
+      playerId: player.id,
+      kind: balloon.kind,
+    });
   }
   player.ridingBalloonId = null;
   player.vy = 0;

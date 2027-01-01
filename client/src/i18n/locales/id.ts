@@ -165,6 +165,8 @@ const id: TranslationDict = {
     settingsCatPhysics: "Fisika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Pikat laba-laba ({item})",
+    collectedRowTooltip: "Terkumpul (klik bunga untuk mencium)",
   },
 };
 

@@ -823,6 +823,19 @@ export class EntitiesRenderer {
         }
         rig = this.createSpiderMesh(hex, desiredHat);
         rig.group.position.set(sp.x, sp.y, sp.z);
+        const swirl = new THREE.Mesh(
+          new THREE.TorusGeometry(0.46, 0.06, 8, 20),
+          new THREE.MeshBasicMaterial({
+            color: 0xe1bee7,
+            transparent: true,
+            opacity: 0.78,
+          })
+        );
+        swirl.rotation.x = Math.PI / 2.2;
+        swirl.position.y = 0.42;
+        swirl.visible = false;
+        rig.group.add(swirl);
+        rig.escapeSwirl = swirl;
         const threadMesh = new THREE.Mesh(this.silkThreadGeo, this.silkThreadMat);
         threadMesh.visible = false;
         this.scene.add(threadMesh);
@@ -903,6 +916,16 @@ export class EntitiesRenderer {
       }
 
       // Wrap sleeping spiders completely INSIDE a closed, opaque silk cocoon with very gentle sway!
+      if (rig.escapeSwirl) {
+        const swirling = !isPersonal && ((sp as WorldSpider).escapeSwirlMs ?? 0) > 0;
+        rig.escapeSwirl.visible = swirling;
+        if (swirling) {
+          rig.escapeSwirl.rotation.z = timeSec * 7.5;
+          rig.escapeSwirl.rotation.x = Math.PI / 2.2 + Math.sin(timeSec * 4) * 0.25;
+          const sc = 0.85 + Math.sin(timeSec * 9) * 0.2;
+          rig.escapeSwirl.scale.set(sc, sc, sc);
+        }
+      }
       const nIdx =
         isNightCocoon && nightBalloon ? Math.max(0, nightBalloon.spiderIds.indexOf(sp.id)) : 0;
       const cocoonSwayX = isNightCocoon ? Math.sin(timeSec * 1.15 + nIdx * 1.7) * 0.045 : 0;

@@ -228,22 +228,15 @@ export class BalloonCloudStory implements DemoStory {
     }
 
     if (this.phase === 'place_balloon') {
-      const existing = snap.balloons.find((b) => Math.hypot(b.x - me.x, b.z - me.z) < 4.5);
-      if (existing) {
-        this.balloonId = existing.id;
+      if (me.ridingBalloonId) {
+        this.balloonId = me.ridingBalloonId;
         this.phase = 'mount';
         this.phaseTime = 0;
         return ctx.calmCam();
       }
       if ((me.inventory.silk_balloon ?? 0) < 1) return 'done';
       if (ctx.cooldown <= 0) {
-        ctx.deps.sendCommand({
-          type: 'placeBalloon',
-          x: me.x + 1.2,
-          y: Math.max(1, Math.floor(me.y)),
-          z: me.z,
-          kind: 'silk',
-        });
+        ctx.deps.sendCommand({ type: 'deployBalloon' });
         ctx.setCooldown(0.45);
       }
       return ctx.calmCam(0, 0.25, 7.6);
@@ -494,13 +487,7 @@ export class BalloonCloudStory implements DemoStory {
         }
         if ((me.inventory.silk_balloon ?? 0) >= 1 && this.phaseTime < 3) {
           if (ctx.cooldown <= 0) {
-            ctx.deps.sendCommand({
-              type: 'placeBalloon',
-              x: me.x + 1.0,
-              y: Math.max(1, Math.floor(me.y)),
-              z: me.z,
-              kind: 'silk',
-            });
+            ctx.deps.sendCommand({ type: 'deployBalloon' });
             ctx.setCooldown(0.45);
           }
           return ctx.calmCam(0, 0.24, 9.2);
@@ -538,8 +525,9 @@ export class BalloonCloudStory implements DemoStory {
     }
 
     if (this.phase === 'collect') {
+      // dismountBalloon already packs the player's balloon straight back into inventory.
       const b = this.balloonId ? snap.balloons.find((bl) => bl.id === this.balloonId) : undefined;
-      if (b && this.phaseTime < 6) {
+      if (b && this.phaseTime < 4) {
         if (ctx.cooldown <= 0) {
           ctx.deps.sendCommand({ type: 'collectBalloon', balloonId: b.id });
           ctx.setCooldown(0.45);

@@ -200,8 +200,11 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(p.y).toBeGreaterThan(startY + 1.0);
     expect(p.x).toBeCloseTo(startX, 3);
 
-    // Dismount, feed the fan-weaving spider, wait for it to weave & deliver the Silk Fan, then remount!
+    // Dismount auto-packs the balloon back into inventory! Feed the fan-weaving spider, wait for Silk Fan, then re-deploy!
     sim.enqueueCommand(p.id, { type: 'dismountBalloon' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.inventory.silk_balloon).toBe(1);
+    expect(sim.balloons.size).toBe(0);
     const fanSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'fan')!;
     const fanFlower = SPIDER_COLOR_FLOWER[fanSp.spiderColor!];
     p.inventory[fanFlower] = 1;
@@ -216,13 +219,15 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
       if ((p.inventory.silk_fan ?? 0) >= 1) break;
     }
     expect(p.inventory.silk_fan).toBe(1);
-    // Remount balloon for horizontal flight test
-    const balloonObj = sim.balloons.get(placed.balloonId)!;
-    p.x = balloonObj.x;
+    // Direct-deploy balloon using player's body & accent colors
+    sim.enqueueCommand(p.id, { type: 'deployBalloon' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.ridingBalloonId).not.toBeNull();
+    const balloonObj = sim.balloons.get(p.ridingBalloonId!)!;
+    expect(balloonObj.color).toBe(p.look.bodyColor);
+    expect(balloonObj.accentColor).toBe(p.look.accentColor);
+    balloonObj.y = startY + 2.8;
     p.y = startY + 1.5;
-    p.z = balloonObj.z;
-    p.ridingBalloonId = placed.balloonId;
-    balloonObj.riderId = p.id;
     balloonObj.active = false;
 
     // Spider flies along tethered beneath the rider
@@ -1051,5 +1056,47 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(Math.hypot(finalSp.x - p.x, finalSp.z - p.z)).toBeLessThan(2.5);
     expect(finalSp.tethered).toBe(false);
     expect(finalSp.locomotion).toBe('walk');
+  });
+
+  it('escapes a trapped wild spider via silk-cocoon swirl to open surface grass', () => {
+    const sim = new WorldSimulation(42, { nightMode: false });
+    const ws = Array.from(sim.worldSpiders.values())[0];
+    const tx = Math.floor(sim.spawnPoint.x) + 4;
+    const tz = Math.floor(sim.spawnPoint.z) + 4;
+    const ty = 2;
+
+    // Seal a tiny cave box with solid stone roof around the wild spider
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let y = ty - 1; y <= ty + 2; y++) {
+          sim.setBlock(tx + dx, y, tz + dz, 'stone');
+        }
+      }
+    }
+    sim.setBlock(tx, ty, tz, 'air');
+    sim.setBlock(tx, ty + 1, tz, 'air');
+
+    ws.x = tx + 0.5;
+    ws.y = ty;
+    ws.z = tz + 0.5;
+    ws.trappedMs = 0;
+    ws.escapeSwirlMs = 0;
+
+    let sawSwirl = false;
+    for (let i = 0; i < 240; i++) {
+      sim.tick(100);
+      if ((ws.escapeSwirlMs ?? 0) > 0) {
+        sawSwirl = true;
+        break;
+      }
+    }
+    expect(sawSwirl).toBe(true);
+    // Let the 1.8s silk-cocoon swirl finish and relocate the spider to open surface grass
+    for (let i = 0; i < 22; i++) {
+      sim.tick(100);
+    }
+    expect(ws.escapeSwirlMs).toBe(0);
+    expect(ws.trappedMs).toBe(0);
+    expect(ws.y).toBeGreaterThan(ty);
   });
 });

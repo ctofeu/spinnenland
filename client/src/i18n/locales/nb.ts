@@ -165,6 +165,8 @@ const nb: TranslationDict = {
     settingsCatPhysics: "Fysikk",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Lyd",
+    lureSpiderBtn: "Lokk edderkopp ({item})",
+    collectedRowTooltip: "Samlet (klikk blomst for å lukte)",
   },
 };
 

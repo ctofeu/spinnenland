@@ -165,6 +165,8 @@ const hi: TranslationDict = {
     settingsCatPhysics: "भौतिकी",
     settingsCatCamera: "कैमरा",
     settingsCatAudio: "ऑडियो",
+    lureSpiderBtn: "मकड़ी को बुलाएं ({item})",
+    collectedRowTooltip: "संकलित (सूंघने के लिए फूल पर क्लिक करें)",
   },
 };
 

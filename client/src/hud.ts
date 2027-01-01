@@ -13,6 +13,7 @@ import {
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   SPIDER_WORK_SPECS,
+  isFlowerBlock,
 } from '@shared/constants';
 
 import {
@@ -59,6 +60,8 @@ import { ICONS, faceIconSvg, hatIconSvg, itemSvg, renderMiniAvatarSvg } from './
 export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
   onSelectBrush(color: SpiderColor | null): void;
+  onSmellFlower(flower: ItemType): void;
+  onLureNearbySpider(spiderId: string, flower: ItemType): void;
   onExitPaintMode(): void;
   onToggleControlMode(): void;
   onToggleBuildDown(): void;
@@ -146,6 +149,7 @@ export interface HudRenderState {
   atChasmEdge: boolean;
   onTrampolineJump?: boolean;
   activeTrampolineTricks?: ('frontflip' | 'spin' | 'star')[];
+  nearbyLurableSpider?: { spiderId: string; color: SpiderColor; flower: ItemType } | null;
 }
 
 /**
@@ -174,7 +178,11 @@ export class HudUI {
   private hotbarSlots: ItemType[] = [...DEFAULT_HOTBAR_SLOTS];
   private hotbarSlotEls: { btn: HTMLButtonElement; iconWrap: HTMLSpanElement; badge: HTMLSpanElement }[] = [];
   private invItemButtons = new Map<ItemType, { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private invPassiveItems = new Map<ItemType, { el: HTMLElement; badge: HTMLSpanElement }>();
+  private invCollectedRow!: HTMLDivElement;
   private invCategoryRows = new Map<'blocks' | 'woodwork' | 'toys' | 'nature', { row: HTMLDivElement; items: ItemType[] }>();
+  private lureSpiderBtn!: HTMLButtonElement;
+  private lureSpiderTarget: { spiderId: string; flower: ItemType } | null = null;
   private inventoryModal!: HTMLDivElement;
   private bagBtn!: HTMLButtonElement;
   private bagBadge!: HTMLSpanElement;
@@ -662,7 +670,16 @@ export class HudUI {
     this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
 
     bottomRow.append(modeGroup, hotbarGroup, this.paintBar, this.trampolineBar);
-    this.root.append(topRow, this.chasmChip, bottomRow);
+    this.lureSpiderBtn = this.makeBtn(
+      '',
+      () => {
+        if (this.lureSpiderTarget) {
+          this.cb.onLureNearbySpider(this.lureSpiderTarget.spiderId, this.lureSpiderTarget.flower);
+        }
+      },
+      'lure-spider-btn craft-ready hidden'
+    );
+    this.root.append(topRow, this.chasmChip, this.lureSpiderBtn, bottomRow);
 
     // Fullscreen semi-opaque Luanti-style Inventory & Crafting Overlay
     this.inventoryModal = document.createElement('div');
@@ -693,6 +710,43 @@ export class HudUI {
     invHeader.append(invTitleIcon, invCloseBtn);
     invCard.appendChild(invHeader);
 
+    // Passive / Collected row: flowers are clickable to smell (never build tools), paint_base & silk_fan are passive badges
+    this.invCollectedRow = document.createElement('div');
+    this.invCollectedRow.className = 'inventory-row inventory-collected-row hidden';
+    const collectedCatIcon = document.createElement('div');
+    collectedCatIcon.className = 'cat-icon';
+    collectedCatIcon.innerHTML = itemSvg('flower_vase');
+    this.bindTooltip(collectedCatIcon, () => t('collectedRowTooltip'));
+    this.invCollectedRow.appendChild(collectedCatIcon);
+    for (const item of PASSIVE_INVENTORY_ITEMS) {
+      const badge = document.createElement('span');
+      badge.className = 'count-badge zero';
+      badge.textContent = '0';
+      if (isFlowerBlock(item as Parameters<typeof isFlowerBlock>[0])) {
+        const btn = this.makeBtn(
+          itemSvg(item),
+          () => {
+            this.cb.onSmellFlower(item);
+            this.inventoryModal.classList.add('hidden');
+          },
+          'collected-flower-btn'
+        );
+        this.bindTooltip(btn, () => getDict().items[item]);
+        btn.appendChild(badge);
+        this.invCollectedRow.appendChild(btn);
+        this.invPassiveItems.set(item, { el: btn, badge });
+      } else {
+        const wrap = document.createElement('div');
+        wrap.className = 'icon-btn passive-inv-badge hidden';
+        wrap.innerHTML = itemSvg(item);
+        this.bindTooltip(wrap, () => getDict().items[item]);
+        wrap.appendChild(badge);
+        this.invCollectedRow.appendChild(wrap);
+        this.invPassiveItems.set(item, { el: wrap, badge });
+      }
+    }
+    invCard.appendChild(this.invCollectedRow);
+
     const catSvgs: Record<'blocks' | 'woodwork' | 'toys' | 'nature', string> = {
       blocks: itemSvg('dirt'),
       woodwork: itemSvg('wood_wall'),
@@ -701,6 +755,8 @@ export class HudUI {
     };
 
     for (const cat of INVENTORY_CATEGORIES) {
+      const activeItems = cat.items.filter((it) => !PASSIVE_INVENTORY_ITEMS.has(it));
+      if (activeItems.length === 0) continue;
       const row = document.createElement('div');
       row.className = 'inventory-row';
       const catIcon = document.createElement('div');
@@ -708,7 +764,7 @@ export class HudUI {
       catIcon.innerHTML = catSvgs[cat.id];
       this.bindTooltip(catIcon, () => getDict().categories[cat.id]);
       row.appendChild(catIcon);
-      for (const item of cat.items) {
+      for (const item of activeItems) {
         const btn = this.makeBtn(
           itemSvg(item),
           () => {
@@ -720,6 +776,11 @@ export class HudUI {
             ) {
               const color = item.slice(6) as SpiderColor;
               this.cb.onSelectBrush(color);
+              this.inventoryModal.classList.add('hidden');
+              return;
+            }
+            if (item === 'silk_balloon') {
+              this.cb.onSelectItem('silk_balloon');
               this.inventoryModal.classList.add('hidden');
               return;
             }
@@ -737,7 +798,7 @@ export class HudUI {
         row.appendChild(btn);
         this.invItemButtons.set(item, { btn, badge });
       }
-      this.invCategoryRows.set(cat.id, { row, items: cat.items });
+      this.invCategoryRows.set(cat.id, { row, items: activeItems });
       invCard.appendChild(row);
     }
 
@@ -1386,6 +1447,19 @@ export class HudUI {
       this.setTooltip(slotEl.btn, `${dict.items[item]} (${count}) [${visibleSlotNum}]`);
     }
 
+    // Passive / Collected row update
+    let hasAnyPassive = false;
+    for (const [item, { el, badge }] of this.invPassiveItems.entries()) {
+      const count = state.inventory[item] ?? 0;
+      el.classList.toggle('hidden', count <= 0);
+      if (count <= 0) continue;
+      hasAnyPassive = true;
+      badge.textContent = `${count}`;
+      badge.classList.toggle('zero', false);
+      this.setTooltip(el, `${dict.items[item]} (${count})`);
+    }
+    this.invCollectedRow.classList.toggle('hidden', !hasAnyPassive);
+
     // Fullscreen inventory category items (hide count 0 items & empty category rows!)
     const hotbarSet = new Set<ItemType>(this.hotbarSlots.filter((item) => (state.inventory[item] ?? 0) > 0));
     let hiddenTotal = 0;
@@ -1476,6 +1550,8 @@ export class HudUI {
     if (inDemo) {
       this.closeModals();
       this.chasmChip.classList.add('hidden');
+      this.lureSpiderBtn.classList.add('hidden');
+      this.lureSpiderTarget = null;
       this.figureArrows.classList.add('hidden');
       this.crosshairEl.classList.add('hidden');
       if (state.roomCode) {
@@ -1492,6 +1568,28 @@ export class HudUI {
 
     // Chasm edge indicator
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
+
+    // Contextual Spider Flower Lure button (near a wild spider with its desired flower in inventory)
+    const lure = state.nearbyLurableSpider ?? null;
+    if (lure && !state.onTrampolineJump) {
+      const changed =
+        !this.lureSpiderTarget ||
+        this.lureSpiderTarget.spiderId !== lure.spiderId ||
+        this.lureSpiderTarget.flower !== lure.flower;
+      this.lureSpiderTarget = { spiderId: lure.spiderId, flower: lure.flower };
+      if (changed) {
+        this.lureSpiderBtn.innerHTML = itemSvg(lure.flower);
+      }
+      this.lureSpiderBtn.style.borderColor = SPIDER_COLOR_HEX[lure.color];
+      this.setTooltip(
+        this.lureSpiderBtn,
+        t('lureSpiderBtn', { item: dict.items[lure.flower] })
+      );
+      this.lureSpiderBtn.classList.remove('hidden');
+    } else {
+      this.lureSpiderTarget = null;
+      this.lureSpiderBtn.classList.add('hidden');
+    }
 
     // Swap bottom bar between Trampoline Jump Tricks, Contextual Paint Mode, and normal Hotbar
     const bouncing = Boolean(state.onTrampolineJump);

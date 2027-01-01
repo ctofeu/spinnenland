@@ -9,6 +9,7 @@ import {
   PLACE_RADIUS,
   PLAYER_PALETTE,
   RECIPE_ORDER,
+  SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
@@ -238,12 +239,30 @@ async function bootstrap(): Promise<void> {
     onSelectItem(item) {
       sound.unlock();
       exitPaintMode();
+      if (item === 'silk_balloon') {
+        const p = getLocalPlayer();
+        if (p && (p.inventory.silk_balloon ?? 0) >= 1 && !p.ridingBalloonId) {
+          adapter.sendCommand({ type: 'deployBalloon' });
+        }
+        selectedItem = null;
+        ghostRotationOffset = 0;
+        syncHud();
+        return;
+      }
       selectedItem = selectedItem === item ? null : item;
       ghostRotationOffset = 0;
       if (selectedItem !== null && isFlowerBlock(selectedItem as BlockType)) {
         adapter.sendCommand({ type: 'smellFlower', flower: selectedItem });
       }
       syncHud();
+    },
+    onSmellFlower(flower) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'smellFlower', flower });
+    },
+    onLureNearbySpider(spiderId, flower) {
+      sound.unlock();
+      adapter.sendCommand({ type: 'feedSpider', spiderId, flower });
     },
     onSelectBrush(color) {
       sound.unlock();
@@ -559,6 +578,25 @@ async function bootstrap(): Promise<void> {
     if (paintModeActive && !hasAnyPaint(inv)) {
       exitPaintMode();
     }
+    let nearbyLurableSpider: { spiderId: string; color: SpiderColor; flower: ItemType } | null = null;
+    if (latestSnapshot && p && !demo.isActive() && !p.personalSpiderId && !p.ridingBalloonId) {
+      const nb = latestSnapshot.nightBalloon;
+      const dayNow = latestSnapshot.dayCount ?? 1;
+      let bestDist = 5.2;
+      for (const ws of latestSnapshot.worldSpiders) {
+        if ((ws.grumpyUntilDay ?? 0) > dayNow) continue;
+        if (nb && nb.phase === 'floating' && nb.spiderIds.includes(ws.id)) continue;
+        const color = ws.spiderColor ?? 'purple';
+        const flower = SPIDER_COLOR_FLOWER[color];
+        if ((inv[flower] ?? 0) < 1) continue;
+        const d = Math.hypot(ws.x - p.x, ws.y - p.y, ws.z - p.z);
+        if (d <= bestDist) {
+          bestDist = d;
+          nearbyLurableSpider = { spiderId: ws.id, color, flower };
+        }
+      }
+    }
+
     syncWakeLock();
     hud.update({
       selectedItem,
@@ -613,6 +651,7 @@ async function bootstrap(): Promise<void> {
           )
         )
       ),
+      nearbyLurableSpider,
     });
   };
 
@@ -1437,6 +1476,16 @@ async function bootstrap(): Promise<void> {
       const slots = hud.getHotbarSlots();
       if (n >= 1 && n <= 8 && slots[n - 1]) {
         const picked = slots[n - 1];
+        if (picked === 'silk_balloon') {
+          exitPaintMode();
+          const p = getLocalPlayer();
+          if (p && (p.inventory.silk_balloon ?? 0) >= 1 && !p.ridingBalloonId) {
+            adapter.sendCommand({ type: 'deployBalloon' });
+          }
+          selectedItem = null;
+          syncHud();
+          return;
+        }
         const color = paintItemToColor(picked);
         if (color) {
           selectedItem = null;

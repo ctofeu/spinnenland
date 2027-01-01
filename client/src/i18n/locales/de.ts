@@ -165,6 +165,8 @@ const de: TranslationDict = {
     settingsCatPhysics: "Physik",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Spinne anlocken ({item})",
+    collectedRowTooltip: "Gesammelt (Blumen anklicken zum Riechen)",
   },
 };
 

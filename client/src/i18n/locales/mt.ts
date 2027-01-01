@@ -165,6 +165,8 @@ const mt: TranslationDict = {
     settingsCatPhysics: "Fiżika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Awdjo",
+    lureSpiderBtn: "Ħajjar brimba ({item})",
+    collectedRowTooltip: "Miġbur (ikklikkja fjura biex ixxomm)",
   },
 };
 

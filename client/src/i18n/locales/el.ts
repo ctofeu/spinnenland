@@ -165,6 +165,8 @@ const el: TranslationDict = {
     settingsCatPhysics: "Φυσική",
     settingsCatCamera: "Κάμερα",
     settingsCatAudio: "Ήχος",
+    lureSpiderBtn: "Προσέλκυσε αράχνη ({item})",
+    collectedRowTooltip: "Συλλογή (κλικ σε λουλούδι για άρωμα)",
   },
 };
 

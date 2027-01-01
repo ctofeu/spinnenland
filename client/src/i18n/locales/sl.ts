@@ -165,6 +165,8 @@ const sl: TranslationDict = {
     settingsCatPhysics: "Fizika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Zvok",
+    lureSpiderBtn: "Privabi pajka ({item})",
+    collectedRowTooltip: "Zbrano (klikni rožo za vonj)",
   },
 };
 

@@ -165,6 +165,8 @@ const en: TranslationDict = {
     settingsCatPhysics: "Physics",
     settingsCatCamera: "Camera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Lure spider ({item})",
+    collectedRowTooltip: "Collected (click flowers to smell)",
   },
 };
 

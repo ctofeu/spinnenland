@@ -165,6 +165,8 @@ const ro: TranslationDict = {
     settingsCatPhysics: "Fizică",
     settingsCatCamera: "Cameră",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Ademenește păianjen ({item})",
+    collectedRowTooltip: "Colectat (clic pe flori pentru miros)",
   },
 };
 

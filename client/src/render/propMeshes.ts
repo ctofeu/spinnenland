@@ -15,6 +15,7 @@ export interface SpiderRig {
   workPropGroup?: THREE.Group;
   workPropRole?: SpiderRole;
   cocoonShell?: THREE.Mesh;
+  escapeSwirl?: THREE.Mesh;
   threadMesh?: THREE.Mesh;
   tetherProgress: number;
 }
@@ -93,14 +94,20 @@ export function createBalloonMesh(b: Balloon): THREE.Group {
   const orbMat = new THREE.MeshLambertMaterial({
     color: b.color,
     emissive: isSilk ? new THREE.Color(0x311b92) : new THREE.Color(0x000000),
-    emissiveIntensity: isSilk ? 0.25 : 0,
+    emissiveIntensity: isSilk ? 0.18 : 0,
   });
   const orb = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 16), orbMat);
   orb.scale.set(1, 1.15, 1);
   orb.castShadow = true;
   group.add(orb);
 
-  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 8), orbMat);
+  const trimColor = b.accentColor ?? b.color;
+  const trimMat = new THREE.MeshLambertMaterial({ color: trimColor });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.96, 0.032, 6, 20), trimMat);
+  band.rotation.x = Math.PI / 2;
+  group.add(band);
+
+  const knot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 8), trimMat);
   knot.position.y = -radius * 1.15;
   group.add(knot);
 

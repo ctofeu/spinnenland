@@ -546,6 +546,29 @@ export class ChunkMesher {
               1,
               tint
             );
+            // Visible top wall-mount knot + short horizontal tie bar when rope attaches to a wall!
+            const isTopRope = this.getBlock(x, y + 1, z) !== 'rope';
+            if (isTopRope) {
+              const bN = isSolidBlock(this.getBlock(x, y, z - 1));
+              const bE = isSolidBlock(this.getBlock(x + 1, y, z));
+              const bS = isSolidBlock(this.getBlock(x, y, z + 1));
+              const bW = isSolidBlock(this.getBlock(x - 1, y, z));
+              if (bN || bE || bS || bW) {
+                const tieMat = getBucket('woodBlock');
+                const tx0 = bW ? 0.0 : bE ? 0.44 : 0.44;
+                const tx1 = bE ? 1.0 : bW ? 0.56 : 0.56;
+                const tz0 = bN ? 0.0 : bS ? 0.44 : 0.44;
+                const tz1 = bS ? 1.0 : bN ? 0.56 : 0.56;
+                const ty0 = 0.78;
+                const ty1 = 0.92;
+                pushQuad(tieMat, x, y, z, [[tx0, ty1, tz1], [tx1, ty1, tz1], [tx1, ty1, tz0], [tx0, ty1, tz0]], [0, 1, 0], 1, '#f3e5f5');
+                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz0], [tx1, ty0, tz0], [tx1, ty0, tz1], [tx0, ty0, tz1]], [0, -1, 0], 1, '#f3e5f5');
+                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz1], [tx1, ty0, tz1], [tx1, ty1, tz1], [tx0, ty1, tz1]], [0, 0, 1], 1, '#f3e5f5');
+                pushQuad(tieMat, x, y, z, [[tx1, ty0, tz0], [tx0, ty0, tz0], [tx0, ty1, tz0], [tx1, ty1, tz0]], [0, 0, -1], 1, '#f3e5f5');
+                pushQuad(tieMat, x, y, z, [[tx1, ty0, tz1], [tx1, ty0, tz0], [tx1, ty1, tz0], [tx1, ty1, tz1]], [1, 0, 0], 1, '#f3e5f5');
+                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz0], [tx0, ty0, tz1], [tx0, ty1, tz1], [tx0, ty1, tz0]], [-1, 0, 0], 1, '#f3e5f5');
+              }
+            }
             continue;
           }
 

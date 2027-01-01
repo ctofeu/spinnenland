@@ -165,6 +165,8 @@ const zhCN: TranslationDict = {
     settingsCatPhysics: "物理",
     settingsCatCamera: "相机",
     settingsCatAudio: "音频",
+    lureSpiderBtn: "吸引蜘蛛 ({item})",
+    collectedRowTooltip: "收集品 (点击花朵闻一闻)",
   },
 };
 

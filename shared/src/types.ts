@@ -142,7 +142,6 @@ export type ControlMode = 'one-button' | 'multi-button';
 export type CameraMode = 'follow' | 'free';
 export type BalloonKind = 'silk';
 export type RecipeId =
-  | 'ladder'
   | 'wood_wall'
   | 'wood_window'
   | 'wood_door'
@@ -264,6 +263,8 @@ export interface WorldSpider extends SpiderBase {
   cleanupQueue?: IntVec3[];
   cleanupOwnerId?: string | null;
   cleanupWorkMs?: number;
+  trappedMs?: number;
+  escapeSwirlMs?: number;
 }
 
 export interface BoomerangProjectile {
@@ -292,6 +293,7 @@ export interface Balloon {
   anchorY: number;
   anchorZ: number;
   color: string;
+  accentColor?: string;
   riderId: string | null;
   active: boolean;
 }
@@ -384,6 +386,7 @@ export type ClientCommand =
       buildDown?: boolean;
     }
   | { type: 'placeBalloon'; x: number; y: number; z: number; kind: BalloonKind }
+  | { type: 'deployBalloon' }
   | { type: 'mineBlock'; x: number; y: number; z: number }
   | {
       type: 'interact';

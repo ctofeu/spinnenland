@@ -165,6 +165,8 @@ const lt: TranslationDict = {
     settingsCatPhysics: "Fizika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Garsas",
+    lureSpiderBtn: "Privilioti vorą ({item})",
+    collectedRowTooltip: "Surinkta (spustelėk gėlę pauostyti)",
   },
 };
 

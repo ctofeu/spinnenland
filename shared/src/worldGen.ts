@@ -237,13 +237,13 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     setLocal(lx, baseHeight + 1, caveZ1 + 1, 'air');
     setLocal(lx, baseHeight + 2, caveZ1 + 1, 'air');
   }
-  // Clear space in front of ladder & place ladder
+  // Clear space in front of cliff & hang a climbable rope from the cliff rim
   for (let y = baseHeight + 1; y <= cliffTopY + 2; y++) {
     setLocal(0, y, cliffZFront + 1, 'air');
     setLocal(0, y, cliffZFront + 2, 'air');
   }
   for (let y = baseHeight + 1; y <= cliffTopY; y++) {
-    setLocal(0, y, cliffZFront + 1, 'ladder');
+    setLocal(0, y, cliffZFront + 1, 'rope');
   }
 
   // Sprudelquellen-Becken + Starter-Kanal east (rotated by seed) of the meadow

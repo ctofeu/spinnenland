@@ -112,7 +112,14 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     players: state.players.map((p) => ({
       ...p,
       look: { ...p.look },
-      inventory: { ...p.inventory },
+      inventory: (() => {
+        const inv = { ...p.inventory };
+        if (inv.ladder && inv.ladder > 0) {
+          inv.rope = (inv.rope ?? 0) + inv.ladder;
+          delete inv.ladder;
+        }
+        return inv;
+      })(),
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
     })),
     personalSpiders: state.personalSpiders.map((s) => ({ ...s })),
@@ -182,8 +189,10 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
   const paletteMap = new Map<number, number>();
   for (let i = 0; i < parsed.palette.length; i++) {
     const rawBlock = parsed.palette[i] as string;
-    // Legacy save migration: map removed rubber_tree blocks cleanly to wood
-    const block = (rawBlock === 'rubber_tree' ? 'wood' : rawBlock) as BlockType;
+    // Legacy save migration: map removed rubber_tree -> wood and ladder -> rope
+    const block = (
+      rawBlock === 'rubber_tree' ? 'wood' : rawBlock === 'ladder' ? 'rope' : rawBlock
+    ) as BlockType;
     const targetIdx = BLOCK_PALETTE.indexOf(block);
     paletteMap.set(i, targetIdx >= 0 ? targetIdx : 0);
   }
@@ -217,7 +226,14 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
         faceStyle: 'smile',
         ...p.look,
       },
-      inventory: { ...p.inventory },
+      inventory: (() => {
+        const inv = { ...p.inventory };
+        if (inv.ladder && inv.ladder > 0) {
+          inv.rope = (inv.rope ?? 0) + inv.ladder;
+          delete inv.ladder;
+        }
+        return inv;
+      })(),
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
       inWater: Boolean(p.inWater),
       submerged: Boolean(p.submerged),

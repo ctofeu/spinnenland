@@ -165,6 +165,8 @@ const ko: TranslationDict = {
     settingsCatPhysics: "물리",
     settingsCatCamera: "카메라",
     settingsCatAudio: "오디오",
+    lureSpiderBtn: "거미 유인하기 ({item})",
+    collectedRowTooltip: "수집함 (꽃을 클릭해 향기 맡기)",
   },
 };
 

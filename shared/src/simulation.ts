@@ -1037,6 +1037,16 @@ export class WorldSimulation {
         // Auto-drop full available rope downward until hitting solid ground, cloud, water, or y=1!
         let placedCount = 1;
         if (block === 'rope') {
+          const wallRot: BlockRotation = isSolidBlock(this.getBlock(ix, iy, iz - 1))
+            ? 0
+            : isSolidBlock(this.getBlock(ix + 1, iy, iz))
+              ? 1
+              : isSolidBlock(this.getBlock(ix, iy, iz + 1))
+                ? 2
+                : isSolidBlock(this.getBlock(ix - 1, iy, iz))
+                  ? 3
+                  : 0;
+          this.blockRotations.set(`${ix},${iy},${iz}`, wallRot);
           const available = player.inventory.rope ?? 1;
           let ry = iy - 1;
           while (placedCount < available && ry >= 1 && this.getBlock(ix, ry, iz) === 'air') {
@@ -1086,6 +1096,53 @@ export class WorldSimulation {
           z: iz,
           block,
           pillarLift: Boolean(check.pillarLift),
+        });
+        return;
+      }
+
+      case 'deployBalloon': {
+        const item: ItemType = 'silk_balloon';
+        if (player.ridingBalloonId) {
+          this.dismountBalloon(player);
+          return;
+        }
+        if ((player.inventory[item] ?? 0) <= 0) {
+          this.pendingEvents.push({
+            type: 'rejected',
+            playerId,
+            action: 'deployBalloon',
+            reason: 'no_item',
+          });
+          return;
+        }
+        this.addInventory(player, item, -1);
+        const id = this.nextId('balloon');
+        const anchorY = Math.max(1, player.y);
+        const balloon: Balloon = {
+          id,
+          kind: 'silk',
+          x: player.x,
+          y: anchorY + PLAYER_HEIGHT + 0.55,
+          z: player.z,
+          anchorX: player.x,
+          anchorY,
+          anchorZ: player.z,
+          color: player.look.bodyColor || BALLOON_SPECS.silk.color,
+          accentColor: player.look.accentColor || '#ffe082',
+          riderId: player.id,
+          active: false,
+        };
+        this.balloons.set(id, balloon);
+        player.ridingBalloonId = id;
+        player.onGround = false;
+        player.sleeping = false;
+        player.moveTarget = null;
+        this.movePathByPlayer.delete(playerId);
+        this.pendingEvents.push({
+          type: 'balloonToggled',
+          playerId,
+          balloonId: id,
+          riding: true,
         });
         return;
       }

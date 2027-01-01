@@ -165,6 +165,8 @@ const pl: TranslationDict = {
     settingsCatPhysics: "Fizyka",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Zwab pająka ({item})",
+    collectedRowTooltip: "Zebrane (kliknij kwiat, aby powąchać)",
   },
 };
 

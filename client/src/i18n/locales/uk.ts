@@ -165,6 +165,8 @@ const uk: TranslationDict = {
     settingsCatPhysics: "Фізика",
     settingsCatCamera: "Камера",
     settingsCatAudio: "Звук",
+    lureSpiderBtn: "Приманити павука ({item})",
+    collectedRowTooltip: "Зібрано (натисни квітку, щоб понюхати)",
   },
 };
 

@@ -165,6 +165,8 @@ const ga: TranslationDict = {
     settingsCatPhysics: "Fisic",
     settingsCatCamera: "Ceamara",
     settingsCatAudio: "Fuaim",
+    lureSpiderBtn: "Meall damhán alla ({item})",
+    collectedRowTooltip: "Bailithe (cliceáil bláth le boladh a fháil)",
   },
 };
 

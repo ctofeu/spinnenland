@@ -165,6 +165,8 @@ const lv: TranslationDict = {
     settingsCatPhysics: "Fizika",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Audio",
+    lureSpiderBtn: "Pievilināt zirnekli ({item})",
+    collectedRowTooltip: "Savākts (noklikšķini ziedu pasmaržot)",
   },
 };
 

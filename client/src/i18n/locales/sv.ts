@@ -165,6 +165,8 @@ const sv: TranslationDict = {
     settingsCatPhysics: "Fysik",
     settingsCatCamera: "Kamera",
     settingsCatAudio: "Ljud",
+    lureSpiderBtn: "Locka spindel ({item})",
+    collectedRowTooltip: "Samlat (klicka blomma för att lukta)",
   },
 };
 

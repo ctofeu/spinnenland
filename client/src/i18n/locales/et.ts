@@ -165,6 +165,8 @@ const et: TranslationDict = {
     settingsCatPhysics: "Füüsika",
     settingsCatCamera: "Kaamera",
     settingsCatAudio: "Heli",
+    lureSpiderBtn: "Meelita ämblik ({item})",
+    collectedRowTooltip: "Kogutud (klõpsa lillel nuusutamiseks)",
   },
 };
 
