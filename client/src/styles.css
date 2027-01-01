@@ -1491,3 +1491,82 @@ body {
   box-shadow: 0 8px 24px rgba(18, 14, 10, 0.28);
   pointer-events: auto;
 }
+
+.underwater-veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(180deg, rgba(20, 118, 168, 0.34) 0%, rgba(10, 74, 118, 0.48) 100%);
+  transition: opacity 0.22s ease;
+}
+
+.vjoy-base {
+  position: fixed;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 8px 24px rgba(18, 14, 10, 0.22);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  pointer-events: auto;
+  z-index: 24;
+  user-select: none;
+}
+
+.vjoy-base.vjoy-locked {
+  opacity: 0.45;
+  filter: grayscale(0.75);
+}
+
+.vjoy-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  border: 2px solid #7e57c2;
+  box-shadow: 0 4px 12px rgba(18, 14, 10, 0.22);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.vjoy-vert-pad {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 24;
+  pointer-events: auto;
+}
+
+.vjoy-vert-pad .icon-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px rgba(18, 14, 10, 0.22);
+}
+
+.dive-btn {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: calc(156px + env(safe-area-inset-bottom));
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border-color: #29b6f6;
+  background: rgba(225, 245, 254, 0.92);
+  color: #0277bd;
+  z-index: 24;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(2, 119, 189, 0.28);
+}

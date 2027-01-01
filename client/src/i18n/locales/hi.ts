@@ -167,6 +167,10 @@ const hi: TranslationDict = {
     settingsCatAudio: "ऑडियो",
     lureSpiderBtn: "मकड़ी को बुलाएं ({item})",
     collectedRowTooltip: "संकलित (सूंघने के लिए फूल पर क्लिक करें)",
+    settingsCatDemo: "डेमो",
+    diveBtnTooltip: "गोता लगाएं",
+    diveUpTooltip: "ऊपर तैरें",
+    diveDownTooltip: "नीचे गोता",
   },
 };
 

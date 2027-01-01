@@ -167,6 +167,10 @@ const ko: TranslationDict = {
     settingsCatAudio: "오디오",
     lureSpiderBtn: "거미 유인하기 ({item})",
     collectedRowTooltip: "수집함 (꽃을 클릭해 향기 맡기)",
+    settingsCatDemo: "데모",
+    diveBtnTooltip: "잠수",
+    diveUpTooltip: "위로",
+    diveDownTooltip: "아래로",
   },
 };
 

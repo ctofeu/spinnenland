@@ -167,6 +167,10 @@ const hu: TranslationDict = {
     settingsCatAudio: "Hang",
     lureSpiderBtn: "Pók csalogatása ({item})",
     collectedRowTooltip: "Összegyűjtve (kattints a virágra szagláshoz)",
+    settingsCatDemo: "Demó",
+    diveBtnTooltip: "Merülés",
+    diveUpTooltip: "Fel",
+    diveDownTooltip: "Le",
   },
 };
 

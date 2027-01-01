@@ -4,7 +4,8 @@ export type ConfigCategory =
   | 'clouds'
   | 'physics'
   | 'camera'
-  | 'audio';
+  | 'audio'
+  | 'demo';
 
 export type ConfigScope = 'world' | 'client';
 

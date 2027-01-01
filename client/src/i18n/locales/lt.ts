@@ -167,6 +167,10 @@ const lt: TranslationDict = {
     settingsCatAudio: "Garsas",
     lureSpiderBtn: "Privilioti vorą ({item})",
     collectedRowTooltip: "Surinkta (spustelėk gėlę pauostyti)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Nerti",
+    diveUpTooltip: "Aukštyn",
+    diveDownTooltip: "Žemyn",
   },
 };
 

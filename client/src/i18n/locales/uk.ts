@@ -167,6 +167,10 @@ const uk: TranslationDict = {
     settingsCatAudio: "Звук",
     lureSpiderBtn: "Приманити павука ({item})",
     collectedRowTooltip: "Зібрано (натисни квітку, щоб понюхати)",
+    settingsCatDemo: "Демо",
+    diveBtnTooltip: "Пірнути",
+    diveUpTooltip: "Вгору",
+    diveDownTooltip: "Вниз",
   },
 };
 

@@ -167,6 +167,10 @@ const tr: TranslationDict = {
     settingsCatAudio: "Ses",
     lureSpiderBtn: "Örümceği çek ({item})",
     collectedRowTooltip: "Toplananlar (koklamak için çiçeğe tıkla)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Dal",
+    diveUpTooltip: "Yukarı",
+    diveDownTooltip: "Aşağı",
   },
 };
 

@@ -192,6 +192,10 @@ export interface TranslationUi {
   settingsCatAudio: string;
   lureSpiderBtn: string;
   collectedRowTooltip: string;
+  settingsCatDemo: string;
+  diveBtnTooltip: string;
+  diveUpTooltip: string;
+  diveDownTooltip: string;
 }
 
 export interface TranslationDict {

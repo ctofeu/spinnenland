@@ -8,6 +8,7 @@ import type {
   PlayerState,
   WorldSnapshot,
 } from '@shared/types';
+import type { ClientConfig } from '../config/clientConfig';
 import type { HouseBlueprint } from '../demoHouseCatalog';
 import type { DemoIdeaKind } from '../thoughtBubbles';
 
@@ -19,6 +20,7 @@ export interface DemoControllerDeps {
   setPlayerIdea(playerId: string, idea: DemoIdeaKind | null): void;
   getSunDirection(): { x: number; y: number; z: number };
   getMoonDirection(): { x: number; y: number; z: number };
+  getConfig?(): ClientConfig;
 }
 
 export interface DemoFrameResult {

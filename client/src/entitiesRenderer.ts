@@ -3,6 +3,7 @@ import { PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
 import type {
   Balloon,
   BlockRotation,
+  BlockType,
   BoomerangProjectile,
   Firefly,
   GlowCocoonState,
@@ -78,6 +79,15 @@ export class EntitiesRenderer {
   private glowCocoonInit = false;
   private activeCues: InteractionCue[] = [];
   private cueHeartGeo = new THREE.OctahedronGeometry(0.11, 0);
+  private chipGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  private localMining: {
+    playerId: string;
+    x: number;
+    y: number;
+    z: number;
+    block: BlockType;
+    nextChipSec: number;
+  } | null = null;
   private lastTimeSec = 0;
 
   private fountainJetGeo = new THREE.BoxGeometry(0.22, 0.7, 0.22);
@@ -473,6 +483,86 @@ export class EntitiesRenderer {
     }
   }
 
+  private blockChipColor(block: BlockType): string {
+    if (block === 'grass') return '#6ec04f';
+    if (block === 'dirt') return '#9c6b43';
+    if (block === 'sand') return '#efd28d';
+    if (block === 'stone') return '#90a4ae';
+    if (block === 'leaves' || block === 'sapling') return '#5cb85c';
+    if (block === 'cloud') return '#f0f8ff';
+    if (block === 'water' || block === 'water_flow') return '#4fc3f7';
+    if (block === 'flower_red') return '#ef5350';
+    if (block === 'flower_yellow') return '#ffca28';
+    if (block === 'flower_blue') return '#42a5f5';
+    if (block === 'flower_purple') return '#ab47bc';
+    if (block === 'glow_mushroom' || block === 'firefly_lamp') return '#a7ffeb';
+    if (block === 'wood' || block.startsWith('wood_')) return '#c69766';
+    return '#d7ccc8';
+  }
+
+  setLocalMiningState(
+    playerId: string,
+    active: boolean,
+    voxel?: { x: number; y: number; z: number } | null,
+    block?: BlockType | null
+  ): void {
+    if (!active || !voxel || !block) {
+      this.localMining = null;
+      return;
+    }
+    if (
+      !this.localMining ||
+      this.localMining.x !== voxel.x ||
+      this.localMining.y !== voxel.y ||
+      this.localMining.z !== voxel.z
+    ) {
+      this.localMining = {
+        playerId,
+        x: voxel.x,
+        y: voxel.y,
+        z: voxel.z,
+        block,
+        nextChipSec: this.lastTimeSec,
+      };
+    }
+  }
+
+  triggerPlayerMineSwing(playerId: string, timeSec: number): void {
+    const rig = this.players.get(playerId);
+    if (rig) {
+      rig.mineSwingUntilSec = timeSec + 0.35;
+    }
+  }
+
+  spawnMaterialBurst(x: number, y: number, z: number, block: BlockType, count = 9): void {
+    const baseHex = this.blockChipColor(block);
+    const center = new THREE.Vector3(x, y, z);
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: baseHex,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(this.chipGeo, mat);
+      mesh.position.copy(center);
+      mesh.rotation.set(i * 0.7, i * 1.1, i * 0.4);
+      this.scene.add(mesh);
+      const a = (i / Math.max(1, count)) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spread = 0.45 + Math.random() * 0.55;
+      const lift = 0.35 + Math.random() * 0.55;
+      this.activeCues.push({
+        obj: mesh,
+        isOwnedTree: false,
+        kind: 'float_up',
+        startPos: center.clone(),
+        endPos: center.clone().add(new THREE.Vector3(Math.cos(a) * spread, lift, Math.sin(a) * spread)),
+        startSec: this.lastTimeSec,
+        durationSec: 0.42 + Math.random() * 0.14,
+        angle: a,
+      });
+    }
+  }
+
   private createBoomerangMesh(): THREE.Group {
     return createBoomerangMesh();
   }
@@ -711,7 +801,23 @@ export class EntitiesRenderer {
         rig.rightLeg.rotation.z = 0;
         rig.leftArm.rotation.x = -swing * 0.7;
         rig.leftArm.rotation.z = 0;
-        if (rig.waveUntilSec && timeSec < rig.waveUntilSec) {
+        const isLocalMiningNow = Boolean(this.localMining && this.localMining.playerId === p.id);
+        const isMineSwinging = isLocalMiningNow || Boolean(rig.mineSwingUntilSec && timeSec < rig.mineSwingUntilSec);
+        if (isLocalMiningNow && this.localMining && timeSec >= this.localMining.nextChipSec) {
+          this.localMining.nextChipSec = timeSec + 0.09;
+          this.spawnMaterialBurst(
+            this.localMining.x + 0.5,
+            this.localMining.y + 0.5,
+            this.localMining.z + 0.5,
+            this.localMining.block,
+            2
+          );
+        }
+        if (isMineSwinging) {
+          // Lively rhythmic mining / wood-chopping swing
+          rig.rightArm.rotation.x = -1.25 + Math.sin(timeSec * 20) * 0.65;
+          rig.rightArm.rotation.z = -0.15;
+        } else if (rig.waveUntilSec && timeSec < rig.waveUntilSec) {
           // Warm friendly wave toward spider during feed/order/deliver/release!
           rig.rightArm.rotation.x = -1.6 + Math.sin(timeSec * 14) * 0.25;
           rig.rightArm.rotation.z = -0.35 + Math.cos(timeSec * 14) * 0.2;
@@ -725,7 +831,7 @@ export class EntitiesRenderer {
         const carryMushroom = !p.sleeping && !carryLamp && Boolean(p.hasGlowLight);
         rig.heldLamp.visible = carryLamp;
         rig.heldMushroom.visible = carryMushroom;
-        if (carryLamp || carryMushroom) {
+        if ((carryLamp || carryMushroom) && !isMineSwinging) {
           rig.rightArm.rotation.x = -0.65 + Math.sin(timeSec * 3) * 0.04;
         }
       }

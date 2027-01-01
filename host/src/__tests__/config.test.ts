@@ -19,6 +19,7 @@ import {
   computeOccludingVoxelsCore,
   computeSpringArmDistance,
 } from '../../../client/src/cameraMath';
+import { DemoController } from '../../../client/src/demo/demoController';
 
 describe('Central Config Architecture & 6-Direction Camera Occlusion', () => {
   it('validates bounds, bilingual labels, and curated editableInInfo subset for all specs', () => {
@@ -217,5 +218,60 @@ describe('Central Config Architecture & 6-Direction Camera Occlusion', () => {
     const sp = sim.personalSpiders.get('sp-test')!;
     expect(sp.locomotion).not.toBe('tethered');
     expect(Boolean(sp.tethered)).toBe(false);
+  });
+
+  it('respects DemoController story probability weights (0 disables, 100 picks exclusively)', () => {
+    const sim = new WorldSimulation(77, { sizeChunks: 3, nightMode: true });
+    const p = sim.connectPlayer('p1');
+    const cfg = {
+      ...DEFAULT_CLIENT_CONFIG,
+      demoWeightSpider: 0,
+      demoWeightHouse: 0,
+      demoWeightFountain: 100,
+      demoWeightTrampoline: 0,
+      demoWeightBalloon: 0,
+      demoWeightVase: 0,
+      demoWeightNightSleep: 0,
+      demoWeightNightGlow: 0,
+      demoWeightNightStroll: 0,
+      demoWeightNightTunnel: 100,
+    };
+    const demo = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => sim.getSnapshot(false, []),
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.5, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.5, z: 0 }),
+      getConfig: () => cfg,
+    });
+    demo.start();
+
+    // Daytime: only fountain weight is 100 -> must pick 'fountain'
+    sim.dayTime = 0.25;
+    demo.getMemory().lastDaySpiderDay = sim.dayCount;
+    demo.update(1.5, 1.5);
+    demo.update(2.0, 3.5);
+    expect(demo.getActiveStoryId()).toBe('fountain');
+
+    // Nighttime with lamp: only tunnel weight is 100 -> must pick 'night_tunnel'
+    p.inventory.firefly_lamp = 1;
+    const snap = sim.getSnapshot(false, []);
+    snap.dayTime = 0.78;
+    const demoNight = new DemoController({
+      sendCommand: (cmd) => sim.enqueueCommand(p.id, cmd),
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.5, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.5, z: 0 }),
+      getConfig: () => cfg,
+    });
+    demoNight.start();
+    demoNight.update(0.2, 0.2);
+    demoNight.update(2.0, 2.2);
+    expect(demoNight.getActiveStoryId()).toBe('night_tunnel');
   });
 });

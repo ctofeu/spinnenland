@@ -167,6 +167,10 @@ const mt: TranslationDict = {
     settingsCatAudio: "Awdjo",
     lureSpiderBtn: "Ħajjar brimba ({item})",
     collectedRowTooltip: "Miġbur (ikklikkja fjura biex ixxomm)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Ogħdos",
+    diveUpTooltip: "Il fuq",
+    diveDownTooltip: "Il isfel",
   },
 };
 

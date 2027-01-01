@@ -167,6 +167,10 @@ const cs: TranslationDict = {
     settingsCatAudio: "Zvuk",
     lureSpiderBtn: "Přilákat pavouka ({item})",
     collectedRowTooltip: "Nasbíráno (klikni na květinu k přivonění)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Potopit se",
+    diveUpTooltip: "Nahoru",
+    diveDownTooltip: "Dolů",
   },
 };
 

@@ -104,6 +104,7 @@ async function bootstrap(): Promise<void> {
     setPlayerIdea: (pid, idea) => entities.setPlayerIdeaBubble(pid, idea),
     getSunDirection: () => gameScene.getSunDirection(),
     getMoonDirection: () => gameScene.getMoonDirection(),
+    getConfig: () => clientConfigStore.get(),
   });
   const syncWakeLock = (): void => {
     wakeLock.setDesired(demo.isActive() || adapter.mode === 'p2p-host');
@@ -141,6 +142,7 @@ async function bootstrap(): Promise<void> {
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
     navigator.maxTouchPoints > 0;
   let mouseLookActive = false;
+  let hasHardwareKeyboard = false;
   let triedAutoFullscreen = false;
   const activeTouchPointers = new Map<number, { x: number; y: number }>();
   let lastPinchDist: number | null = null;
@@ -175,6 +177,8 @@ async function bootstrap(): Promise<void> {
   let lastSentTurn = 0;
   let lastSentWasFlying = false;
   let lastSentKeyVert = 0;
+  let lastJoyActive = false;
+  let lastJoySendMs = 0;
 
   const getLocalPlayer = (): PlayerState | null => {
     if (!latestSnapshot) return null;
@@ -508,6 +512,10 @@ async function bootstrap(): Promise<void> {
       sound.unlock();
       adapter.sendCommand({ type: 'dismountBalloon' });
     },
+    onDiveStart() {
+      sound.unlock();
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: -1, dz: 0, step: true });
+    },
     onPerformAirTrick(trick) {
       sound.unlock();
       const fwd = gameScene.getCameraForwardFlat();
@@ -597,6 +605,25 @@ async function bootstrap(): Promise<void> {
       }
     }
 
+    let canDive = false;
+    if (p && p.inWater && !p.diving && !p.ridingBalloonId) {
+      const ix = Math.floor(p.x);
+      const iz = Math.floor(p.z);
+      let topY = Math.floor(p.y + 0.15);
+      while (topY + 1 < WORLD_HEIGHT) {
+        const ab = adapter.getBlock(ix, topY + 1, iz);
+        if (ab === 'water' || ab === 'water_flow') topY++;
+        else break;
+      }
+      let depth = 0;
+      for (let cy = topY; cy >= 0; cy--) {
+        const b = adapter.getBlock(ix, cy, iz);
+        if (b === 'water' || b === 'water_flow') depth++;
+        else break;
+      }
+      canDive = depth >= 2;
+    }
+
     syncWakeLock();
     hud.update({
       selectedItem,
@@ -652,6 +679,11 @@ async function bootstrap(): Promise<void> {
         )
       ),
       nearbyLurableSpider,
+      isFlying: Boolean(p?.ridingBalloonId),
+      isDiving: Boolean(p?.diving),
+      isSubmerged: Boolean(p?.diving || p?.submerged),
+      canDive,
+      hasHardwareKeyboard,
     });
   };
 
@@ -689,6 +721,8 @@ async function bootstrap(): Promise<void> {
       if (ev.type === 'mined') {
         const vol = isLocal ? 1 : spatialVolume(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5);
         if (vol > 0.03) sound.playBlockSound('mine', ev.block, vol);
+        entities.spawnMaterialBurst(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5, ev.block, 9);
+        entities.triggerPlayerMineSwing(ev.playerId, performance.now() / 1000);
         continue;
       }
       if (ev.type === 'doorToggled') {
@@ -1421,11 +1455,23 @@ async function bootstrap(): Promise<void> {
       return below === 'rope' || below === 'ladder';
     };
 
-    // Simultaneous vertical key input when flying a balloon or climbing a rope/ladder
-    if (p && (p.ridingBalloonId || isOnOrAboveClimbable(p))) {
+    // Simultaneous vertical key input when flying a balloon, diving, initiating a dive, or climbing a rope
+    const diveDownHeld =
+      keysHeld.has('KeyQ') ||
+      keysHeld.has('ShiftLeft') ||
+      keysHeld.has('ShiftRight') ||
+      keysHeld.has('PageDown');
+    const allowVert = Boolean(
+      p &&
+        (p.ridingBalloonId ||
+          p.diving ||
+          isOnOrAboveClimbable(p) ||
+          (p.inWater && diveDownHeld))
+    );
+    if (p && allowVert) {
       let vert = 0;
-      if (keysHeld.has('Space') || keysHeld.has('KeyE')) vert += 1;
-      if (keysHeld.has('KeyQ') || keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight')) vert -= 1;
+      if (keysHeld.has('Space') || keysHeld.has('KeyE') || keysHeld.has('PageUp')) vert += 1;
+      if (diveDownHeld) vert -= 1;
       if (vert !== lastSentKeyVert) {
         lastSentKeyVert = vert;
         const pNow = getLocalPlayer();
@@ -1441,6 +1487,10 @@ async function bootstrap(): Promise<void> {
   };
 
   window.addEventListener('keydown', (e) => {
+    if (!hasHardwareKeyboard) {
+      hasHardwareKeyboard = true;
+      syncHud();
+    }
     if (stopDemoIfActive()) return;
     // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
     if (e.code === 'Escape') {
@@ -1519,14 +1569,33 @@ async function bootstrap(): Promise<void> {
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
       keysHeld.add(e.code);
       sendFacingAlignedKeyMove();
-    } else if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+    } else if (
+      e.code === 'Space' ||
+      e.code === 'KeyE' ||
+      e.code === 'KeyQ' ||
+      e.code === 'ShiftLeft' ||
+      e.code === 'ShiftRight' ||
+      e.code === 'PageUp' ||
+      e.code === 'PageDown'
+    ) {
       keysHeld.add(e.code);
       const p = getLocalPlayer();
       const below = p
         ? adapter.getBlock(Math.floor(p.x), Math.floor(p.y - 0.25), Math.floor(p.z))
         : 'air';
       const nearClimbable = Boolean(p?.onLadder) || below === 'rope' || below === 'ladder';
-      if (p && (p.ridingBalloonId || (nearClimbable && e.code !== 'Space'))) {
+      const isDownKey =
+        e.code === 'KeyQ' ||
+        e.code === 'ShiftLeft' ||
+        e.code === 'ShiftRight' ||
+        e.code === 'PageDown';
+      if (
+        p &&
+        (p.ridingBalloonId ||
+          p.diving ||
+          (p.inWater && isDownKey) ||
+          (nearClimbable && e.code !== 'Space'))
+      ) {
         sendFacingAlignedKeyMove();
       } else if (e.code === 'Space') {
         const fwd = gameScene.getCameraForwardFlat();
@@ -1561,7 +1630,48 @@ async function bootstrap(): Promise<void> {
       sendFacingAlignedKeyMove();
     }
 
-    // Hold-to-mine (blocks OR placed balloons) progress ring
+    // Virtual joystick & vertical action pad continuous steering (throttled ~15 Hz)
+    const jv = hud.getJoystickValue();
+    const vDy = hud.getVerticalPadDy();
+    const joyActiveNow = hud.isJoystickActive() || vDy !== 0;
+    if (joyActiveNow && now - lastJoySendMs >= 65) {
+      lastJoySendMs = now;
+      lastJoyActive = true;
+      const pNow = getLocalPlayer();
+      const fwd = gameScene.getCameraForwardFlat();
+      const rightX = -fwd.z;
+      const rightZ = fwd.x;
+      const wx = fwd.x * jv.y + rightX * jv.x;
+      const wz = fwd.z * jv.y + rightZ * jv.x;
+      if (pNow && (pNow.ridingBalloonId || pNow.diving)) {
+        const facingYaw = pNow.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
+        adapter.sendCommand({ type: 'move3d', dx: wx, dy: vDy, dz: wz, facingYaw });
+      } else if (Math.abs(jv.x) > 0.01 || Math.abs(jv.y) > 0.01) {
+        const len = Math.hypot(wx, wz) || 1;
+        adapter.sendCommand({ type: 'moveDir', dx: wx / len, dz: wz / len, preserveYaw: false });
+      }
+    } else if (!joyActiveNow && lastJoyActive) {
+      lastJoyActive = false;
+      const pNow = getLocalPlayer();
+      if (pNow && (pNow.ridingBalloonId || pNow.diving)) {
+        const facingYaw = pNow.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0, facingYaw });
+      } else {
+        adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, preserveYaw: false });
+      }
+    }
+
+    // Hold-to-mine (blocks OR placed balloons) progress ring + arm-swing animation & chips
+    if (pointerDown && !dragged && !holdTriggered && holdTargetVoxel) {
+      entities.setLocalMiningState(
+        adapter.playerId,
+        true,
+        holdTargetVoxel,
+        adapter.getBlock(holdTargetVoxel.x, holdTargetVoxel.y, holdTargetVoxel.z)
+      );
+    } else {
+      entities.setLocalMiningState(adapter.playerId, false);
+    }
     if (pointerDown && !dragged && !holdTriggered && (holdTargetVoxel || holdBalloonId)) {
       const elapsed = now - downTime;
       const progress = Math.min(1, elapsed / HOLD_MINE_DURATION_MS);

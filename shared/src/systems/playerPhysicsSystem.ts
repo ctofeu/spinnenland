@@ -250,10 +250,124 @@ export function updatePlayerPhysics(
     }
   }
 
-  // Simple wading & calm surface floating (no diving mode, no submerged overlay)
+  // Active diving (Q/Shift/PageDown) in deep water (>= 2 blocks deep); calm surface floating otherwise
   const feetWater = ctx.isWaterAt(player.x, player.y + 0.15, player.z);
+  const headWater = ctx.isWaterAt(player.x, player.y + PLAYER_HEIGHT - 0.1, player.z);
   const waterBelow = ctx.isWaterAt(player.x, player.y - 0.15, player.z);
   player.inWater = feetWater || waterBelow;
+
+  // Compute contiguous column depth at the player's position
+  let waterDepth = 0;
+  let topWaterY = player.y;
+  if (player.inWater) {
+    const startCheckY = feetWater ? player.y + 0.15 : player.y - 0.15;
+    topWaterY = ctx.getTopWaterSurfaceY(player.x, startCheckY, player.z);
+    for (let cy = topWaterY; cy >= 0; cy--) {
+      if (ctx.isWaterAt(player.x, cy + 0.5, player.z)) {
+        waterDepth++;
+      } else {
+        break;
+      }
+    }
+  }
+
+  const m3DiveRaw = ctx.move3dByPlayer.get(player.id);
+  const m3Dive =
+    m3DiveRaw && (m3DiveRaw.expiresAtMs === null || ctx.simTimeMs < m3DiveRaw.expiresAtMs)
+      ? m3DiveRaw
+      : null;
+
+  // Never auto-dive at surface: enter diving only on explicit downward input in >= 2-deep water
+  if (!player.diving && player.inWater && waterDepth >= 2 && m3Dive && m3Dive.dy < -0.2) {
+    player.diving = true;
+    player.onGround = false;
+    player.moveTarget = null;
+    ctx.movePathByPlayer.delete(player.id);
+  }
+
+  if (player.diving) {
+    if (!feetWater && !headWater && !waterBelow) {
+      player.diving = false;
+      player.submerged = false;
+    } else {
+      let dx = m3Dive?.dx ?? 0;
+      let dz = m3Dive?.dz ?? 0;
+      const dy = m3Dive?.dy ?? 0;
+      const hd = ctx.moveDirByPlayer.get(player.id);
+      if (hd && Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) {
+        if (hd.forward !== undefined || hd.turn !== undefined) {
+          if (hd.turn) player.yaw -= hd.turn * PLAYER_TURN_SPEED * dtSec;
+          if (hd.forward) {
+            dx = Math.sin(player.yaw) * hd.forward;
+            dz = Math.cos(player.yaw) * hd.forward;
+          }
+        } else {
+          dx = hd.dx;
+          dz = hd.dz;
+        }
+      }
+
+      let vx = 0;
+      let vz = 0;
+      const horizLen = Math.hypot(dx, dz);
+      if (horizLen > 0.01) {
+        const speed = WADE_SPEED * 0.95;
+        vx = (dx / horizLen) * speed;
+        vz = (dz / horizLen) * speed;
+        const nx = Math.max(0.4, Math.min(ctx.worldWidthX - 0.4, player.x + vx * dtSec));
+        const nz = Math.max(0.4, Math.min(ctx.worldWidthZ - 0.4, player.z + vz * dtSec));
+        if (!ctx.isColumnBlocked(nx, player.y, nz)) {
+          player.x = nx;
+          player.z = nz;
+        } else if (!ctx.isColumnBlocked(nx, player.y, player.z)) {
+          player.x = nx;
+          vz = 0;
+        } else if (!ctx.isColumnBlocked(player.x, player.y, nz)) {
+          player.z = nz;
+          vx = 0;
+        } else {
+          vx = 0;
+          vz = 0;
+        }
+        if (m3Dive?.facingYaw === undefined) {
+          player.yaw = Math.atan2(vx, vz);
+        }
+      }
+      if (m3Dive?.facingYaw !== undefined) {
+        let yawDiff = m3Dive.facingYaw - player.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        player.yaw += yawDiff * Math.min(1, dtSec * 8.0);
+      }
+
+      const vy = dy > 0.15 ? 2.6 : dy < -0.15 ? -2.4 : 0;
+      const floorBelow = ctx.findFloorBelow(player.x, player.z, Math.floor(player.y + 0.5), false);
+      const nextTopY = ctx.getTopWaterSurfaceY(
+        player.x,
+        ctx.isWaterAt(player.x, player.y + 0.15, player.z) ? player.y + 0.15 : player.y - 0.15,
+        player.z
+      );
+      player.y = Math.max(floorBelow, Math.min(nextTopY, player.y + vy * dtSec));
+      player.vy = 0;
+      player.inWater = true;
+
+      if (dy > 0.2 && player.y >= nextTopY - 0.12) {
+        player.y = nextTopY;
+        player.diving = false;
+        player.submerged = false;
+        player.onGround = true;
+        player.moving = Math.hypot(vx, vz) > 0.05;
+        return;
+      }
+
+      const nowHeadWater = ctx.isWaterAt(player.x, player.y + PLAYER_HEIGHT - 0.1, player.z);
+      player.submerged = nowHeadWater || player.y < nextTopY - 0.55;
+      player.onGround = false;
+      player.moving = Math.hypot(vx, vz) > 0.05 || Math.abs(vy) > 0.05;
+      return;
+    }
+  }
+
   player.submerged = false;
 
   // If airborne and dropping into water, settle softly onto the water surface
@@ -267,9 +381,9 @@ export function updatePlayerPhysics(
 
   // If resting inside deeper water (2+ blocks), gently float up to the calm top surface
   if (player.inWater && player.onGround) {
-    const topWaterY = ctx.getTopWaterSurfaceY(player.x, player.y + 0.15, player.z);
-    if (player.y < topWaterY) {
-      player.y = Math.min(topWaterY, player.y + 4.0 * dtSec);
+    const surfaceY = ctx.getTopWaterSurfaceY(player.x, player.y + 0.15, player.z);
+    if (player.y < surfaceY) {
+      player.y = Math.min(surfaceY, player.y + 4.0 * dtSec);
       player.vy = 0;
     }
   }

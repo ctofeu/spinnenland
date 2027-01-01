@@ -167,6 +167,10 @@ const sl: TranslationDict = {
     settingsCatAudio: "Zvok",
     lureSpiderBtn: "Privabi pajka ({item})",
     collectedRowTooltip: "Zbrano (klikni rožo za vonj)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Potop",
+    diveUpTooltip: "Gor",
+    diveDownTooltip: "Dol",
   },
 };
 

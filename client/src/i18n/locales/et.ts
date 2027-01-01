@@ -167,6 +167,10 @@ const et: TranslationDict = {
     settingsCatAudio: "Heli",
     lureSpiderBtn: "Meelita ämblik ({item})",
     collectedRowTooltip: "Kogutud (klõpsa lillel nuusutamiseks)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Sukeldu",
+    diveUpTooltip: "Üles",
+    diveDownTooltip: "Alla",
   },
 };
 

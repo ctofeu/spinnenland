@@ -167,6 +167,10 @@ const es: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Atraer araña ({item})",
     collectedRowTooltip: "Recogido (clic en flores para oler)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Bucear",
+    diveUpTooltip: "Subir",
+    diveDownTooltip: "Bajar",
   },
 };
 

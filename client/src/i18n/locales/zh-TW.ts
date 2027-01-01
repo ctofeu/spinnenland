@@ -167,6 +167,10 @@ const zhTW: TranslationDict = {
     settingsCatAudio: "音訊",
     lureSpiderBtn: "吸引蜘蛛 ({item})",
     collectedRowTooltip: "收集品 (點擊花朵聞一聞)",
+    settingsCatDemo: "示範",
+    diveBtnTooltip: "潛水",
+    diveUpTooltip: "上浮",
+    diveDownTooltip: "下潛",
   },
 };
 

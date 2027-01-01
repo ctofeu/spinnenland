@@ -524,6 +524,7 @@ export class WorldSimulation {
       onLadder: false,
       inWater: false,
       submerged: false,
+      diving: false,
       atChasmEdge: false,
       connected: true,
       frozen: false,
@@ -1135,6 +1136,8 @@ export class WorldSimulation {
         this.balloons.set(id, balloon);
         player.ridingBalloonId = id;
         player.onGround = false;
+        player.diving = false;
+        player.submerged = false;
         player.sleeping = false;
         player.moveTarget = null;
         this.movePathByPlayer.delete(playerId);
@@ -1825,6 +1828,8 @@ export class WorldSimulation {
         balloon.riderId = player.id;
         balloon.active = true;
         player.ridingBalloonId = balloon.id;
+        player.diving = false;
+        player.submerged = false;
         player.moveTarget = null;
         player.vy = 0;
         this.pendingEvents.push({

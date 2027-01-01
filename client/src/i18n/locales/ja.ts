@@ -167,6 +167,10 @@ const ja: TranslationDict = {
     settingsCatAudio: "音",
     lureSpiderBtn: "クモをさそう ({item})",
     collectedRowTooltip: "あつめたもの (花をクリックでかぐ)",
+    settingsCatDemo: "デモ",
+    diveBtnTooltip: "もぐる",
+    diveUpTooltip: "うえへ",
+    diveDownTooltip: "したへ",
   },
 };
 

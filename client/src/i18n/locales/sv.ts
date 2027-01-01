@@ -167,6 +167,10 @@ const sv: TranslationDict = {
     settingsCatAudio: "Ljud",
     lureSpiderBtn: "Locka spindel ({item})",
     collectedRowTooltip: "Samlat (klicka blomma för att lukta)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Dyk",
+    diveUpTooltip: "Upp",
+    diveDownTooltip: "Ned",
   },
 };
 

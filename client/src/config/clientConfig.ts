@@ -38,6 +38,17 @@ export interface ClientConfig {
   fountainHearingRange: number;
   spiderSoloParticipation: number;
   spiderEnsembleParticipation: number;
+  // Demo story weights (0-100%)
+  demoWeightSpider: number;
+  demoWeightHouse: number;
+  demoWeightFountain: number;
+  demoWeightTrampoline: number;
+  demoWeightBalloon: number;
+  demoWeightVase: number;
+  demoWeightNightSleep: number;
+  demoWeightNightGlow: number;
+  demoWeightNightStroll: number;
+  demoWeightNightTunnel: number;
 }
 
 export type ClientConfigKey = keyof ClientConfig;
@@ -331,6 +342,127 @@ export const CLIENT_CONFIG_SPECS: readonly ConfigFieldSpec<ClientConfigKey>[] = 
     step: 0.05,
     editableInInfo: false,
     label: { de: 'Spinnen Chor-Dichte', en: 'Spider ensemble density' },
+  },
+  // Demo story probability weights (0% disables story)
+  {
+    key: 'demoWeightSpider',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 30,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Spinnen-Freundschaft', en: 'Day: Spider friendship' },
+  },
+  {
+    key: 'demoWeightHouse',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 25,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Haus bauen', en: 'Day: Build house' },
+  },
+  {
+    key: 'demoWeightFountain',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 15,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Brunnen bauen', en: 'Day: Build fountain' },
+  },
+  {
+    key: 'demoWeightTrampoline',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 15,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Trampolin springen', en: 'Day: Trampoline bounce' },
+  },
+  {
+    key: 'demoWeightBalloon',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 15,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Ballon & Wolken', en: 'Day: Balloon & clouds' },
+  },
+  {
+    key: 'demoWeightVase',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 50,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Tag: Blumenvase aufstellen', en: 'Day: Place flower vase' },
+  },
+  {
+    key: 'demoWeightNightSleep',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 30,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Nacht: Schlafen', en: 'Night: Sleep' },
+  },
+  {
+    key: 'demoWeightNightGlow',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 30,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Nacht: Leuchtspinne', en: 'Night: Glow spider' },
+  },
+  {
+    key: 'demoWeightNightStroll',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 25,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Nacht: Spaziergang', en: 'Night: Stroll' },
+  },
+  {
+    key: 'demoWeightNightTunnel',
+    category: 'demo',
+    scope: 'client',
+    defaultValue: 15,
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    editableInInfo: true,
+    label: { de: 'Nacht: Tunnel graben', en: 'Night: Dig tunnel' },
   },
 ];
 

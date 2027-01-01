@@ -84,7 +84,7 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(sim.getBlock(4, 9, 4)).toBe('air');
     expect(sim.getBlock(9, 9, 4)).toBe('air');
 
-    // 3. Deep/wide pit NEVER floods endlessly: strictly capped at <= WATER_BUDGET_PER_SOURCE
+    // 3. Ground pit on floor y=2 enforces per-level cap (8 / 18 / 32) by fountain strength
     for (let x = 3; x <= 11; x++) {
       for (let z = 33; z <= 41; z++) {
         for (let y = 1; y <= 6; y++) {
@@ -92,7 +92,7 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
         }
       }
     }
-    sim.setBlock(7, 6, 37, 'water');
+    sim.setBlock(7, 2, 37, 'water');
     for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
     let pitFlowCount = 0;
     for (let x = 3; x <= 11; x++) {
@@ -105,13 +105,13 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(pitFlowCount).toBeGreaterThan(0);
     expect(pitFlowCount).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[2]);
 
-    // Cycle fountain strength 2 -> 3 -> 1 -> 2 and verify exact budget changes
+    // Cycle fountain strength 2 -> 3 -> 1 -> 2 and verify exact per-level caps
     p.x = 7.5;
-    p.y = 7;
+    p.y = 3;
     p.z = 37.5;
-    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 6, z: 37.5, targetType: 'block' });
+    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 2, z: 37.5, targetType: 'block' });
     for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.fountainStrengths.get('7,6,37')).toBe(3);
+    expect(sim.fountainStrengths.get('7,2,37')).toBe(3);
 
     let count3 = 0;
     for (let x = 3; x <= 11; x++) {
@@ -124,9 +124,9 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(count3).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[3]);
     expect(count3).toBeGreaterThan(pitFlowCount);
 
-    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 6, z: 37.5, targetType: 'block' });
+    sim.enqueueCommand(p.id, { type: 'interact', x: 7.5, y: 2, z: 37.5, targetType: 'block' });
     for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(sim.fountainStrengths.get('7,6,37')).toBe(1);
+    expect(sim.fountainStrengths.get('7,2,37')).toBe(1);
 
     let count1 = 0;
     for (let x = 3; x <= 11; x++) {
@@ -688,5 +688,85 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
       }
     }
     expect(left).toBe(0);
+  });
+
+  it('drops sky fountains as a crisp 1-3-1 cross waterfall and caps ground terraces per level', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, walkableClouds: false });
+    // Build flat stone floor at y=3 with open air above
+    for (let x = 10; x <= 32; x++) {
+      for (let z = 10; z <= 32; z++) {
+        sim.setBlock(x, 3, z, 'stone');
+        for (let y = 4; y <= 16; y++) sim.setBlock(x, y, z, 'air');
+      }
+    }
+    // 1. Sky fountain at (16, 12, 16) with strength 3 still falls as 1-3-1 (+) cross & compact splash!
+    sim.setBlock(16, 12, 16, 'water');
+    sim.fountainStrengths.set('16,12,16', 3);
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+
+    // Mid-air cross exists at y=8
+    expect(sim.getBlock(16, 8, 16)).toBe('water_flow');
+    expect(sim.getBlock(17, 8, 16)).toBe('water_flow');
+    expect(sim.getBlock(15, 8, 16)).toBe('water_flow');
+    expect(sim.getBlock(16, 8, 17)).toBe('water_flow');
+    expect(sim.getBlock(16, 8, 15)).toBe('water_flow');
+    // No diagonal/outer mid-air spread
+    expect(sim.getBlock(17, 8, 17)).toBe('air');
+    expect(sim.getBlock(18, 8, 16)).toBe('air');
+    // Compact splash pool on y=4: no spread beyond Manhattan distance 1 from (16, 16)
+    expect(sim.getBlock(18, 4, 16)).toBe('air');
+    expect(sim.getBlock(16, 4, 18)).toBe('air');
+
+    // 2. Ground fountain at (26, 4, 26) with strength 1 caps level 4 strictly at <= 8 cells
+    sim.setBlock(26, 4, 26, 'water');
+    sim.fountainStrengths.set('26,4,26', 1);
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    let level4Count = 0;
+    for (let x = 20; x <= 32; x++) {
+      for (let z = 20; z <= 32; z++) {
+        if (sim.getBlock(x, 4, z) === 'water_flow') level4Count++;
+      }
+    }
+    expect(level4Count).toBeGreaterThan(0);
+    expect(level4Count).toBeLessThanOrEqual(FOUNTAIN_STRENGTH_BUDGETS[1]);
+  });
+
+  it('supports active diving only on explicit downward input in >=2 deep water and exits cleanly at surface', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    for (let x = 14; x <= 18; x++) {
+      for (let z = 14; z <= 18; z++) {
+        const wall = x === 14 || x === 18 || z === 14 || z === 18;
+        for (let y = 2; y <= 6; y++) {
+          sim.setBlock(x, y, z, y === 2 || wall ? 'stone' : 'air');
+        }
+      }
+    }
+    sim.setBlock(16, 5, 16, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+
+    // Floating at surface never auto-dives
+    p.x = 16.5;
+    p.y = 5.0;
+    p.z = 16.5;
+    p.diving = false;
+    p.onGround = true;
+    for (let i = 0; i < 10; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.inWater).toBe(true);
+    expect(Boolean(p.diving)).toBe(false);
+    expect(p.submerged).toBe(false);
+
+    // Explicit downward input enters diving mode and descends smoothly
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: -1, dz: 0 });
+    for (let i = 0; i < 12; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.diving).toBe(true);
+    expect(p.y).toBeLessThan(4.6);
+
+    // Ascending back to the top surface exits diving cleanly
+    sim.enqueueCommand(p.id, { type: 'move3d', dx: 0, dy: 1, dz: 0 });
+    for (let i = 0; i < 25; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.diving).toBe(false);
+    expect(p.submerged).toBe(false);
+    expect(p.y).toBeGreaterThanOrEqual(4.9);
   });
 });

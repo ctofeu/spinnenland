@@ -167,6 +167,10 @@ const sk: TranslationDict = {
     settingsCatAudio: "Zvuk",
     lureSpiderBtn: "Prilákať pavúka ({item})",
     collectedRowTooltip: "Nazbierané (klikni na kvet pre vôňu)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Potopiť sa",
+    diveUpTooltip: "Hore",
+    diveDownTooltip: "Dole",
   },
 };
 

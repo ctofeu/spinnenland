@@ -167,6 +167,10 @@ const da: TranslationDict = {
     settingsCatAudio: "Lyd",
     lureSpiderBtn: "Lok edderkop ({item})",
     collectedRowTooltip: "Indsamlet (klik på blomster for at dufte)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Dyk",
+    diveUpTooltip: "Op",
+    diveDownTooltip: "Ned",
   },
 };
 

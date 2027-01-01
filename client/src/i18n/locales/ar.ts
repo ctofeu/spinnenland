@@ -167,6 +167,10 @@ const ar: TranslationDict = {
     settingsCatAudio: "صوت",
     lureSpiderBtn: "اجذب العنكبوت ({item})",
     collectedRowTooltip: "المجموعات (انقر على الزهرة لشمّها)",
+    settingsCatDemo: "عرض",
+    diveBtnTooltip: "غوص",
+    diveUpTooltip: "صعود",
+    diveDownTooltip: "نزول",
   },
 };
 

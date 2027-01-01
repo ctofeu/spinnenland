@@ -167,6 +167,10 @@ const hr: TranslationDict = {
     settingsCatAudio: "Zvuk",
     lureSpiderBtn: "Namami pauka ({item})",
     collectedRowTooltip: "Sakupljeno (klikni cvijet za miris)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Zaroni",
+    diveUpTooltip: "Gore",
+    diveDownTooltip: "Dolje",
   },
 };
 

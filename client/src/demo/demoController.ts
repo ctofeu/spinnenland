@@ -3,6 +3,7 @@ import {
   DAY_PHASE_DUSK_START,
 } from '@shared/constants';
 import type { PlayerState, WorldSnapshot } from '@shared/types';
+import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from '../config/clientConfig';
 import { DemoContext, MAJOR_DEMO_IDEAS } from './demoContext';
 import { DaySpiderStory, VaseCallStory } from './stories/daySpiderStory';
 import { HouseStory } from './stories/houseStory';
@@ -331,6 +332,31 @@ export class DemoController {
     return this.pickDayStory(snap, me);
   }
 
+  private getConfig(): ClientConfig {
+    return this.deps.getConfig?.() ?? DEFAULT_CLIENT_CONFIG;
+  }
+
+  private pickWeighted<T>(
+    entries: { weight: number; make: () => T }[],
+    seed: number,
+    dayCount: number,
+    cursor: number
+  ): T | null {
+    const active = entries.filter((e) => e.weight > 0);
+    if (active.length === 0) return null;
+    if (active.length === 1) return active[0].make();
+    const total = active.reduce((sum, e) => sum + e.weight, 0);
+    // Deterministic hash in [0, total) so sessions are varied yet tests stay reproducible
+    const h = Math.sin(seed * 12.9898 + dayCount * 78.233 + cursor * 37.719) * 43758.5453;
+    const roll = (h - Math.floor(h)) * total;
+    let acc = 0;
+    for (const entry of active) {
+      acc += entry.weight;
+      if (roll < acc) return entry.make();
+    }
+    return active[active.length - 1].make();
+  }
+
   /** Strictly ONE chosen option per night. Returns null once tonight's option has already run. */
   private pickNightStory(snap: WorldSnapshot, me: PlayerState): DemoStory | null {
     const dayCount = snap.dayCount ?? 1;
@@ -338,60 +364,60 @@ export class DemoController {
       return null;
     }
     this.memory.nightDecisionDay = dayCount;
+    const cfg = this.getConfig();
 
-    const options: DemoStory[] = [];
+    const entries: { weight: number; make: () => DemoStory }[] = [];
     const hasHouseBed = Boolean(this.memory.currentHouse?.bedSpot);
     if ((me.inventory.sleeping_bag ?? 0) >= 1 || hasHouseBed) {
-      options.push(new NightSleepStory());
+      entries.push({ weight: cfg.demoWeightNightSleep, make: () => new NightSleepStory() });
     }
 
     const glowAvailable = snap.worldSpiders.some((ws) => ws.nocturnal);
     if (glowAvailable || me.personalSpiderId) {
       const hasLamp = (me.inventory.firefly_lamp ?? 0) >= 1;
-      if (!hasLamp && glowAvailable) {
-        // Prioritize Glow Spider lamp acquisition early!
+      if (!hasLamp && glowAvailable && cfg.demoWeightNightGlow > 0) {
+        // Prioritize Glow Spider lamp acquisition early (unless disabled via weight 0)!
         return new NightGlowSpiderStory();
       }
       if (glowAvailable) {
-        options.push(new NightGlowSpiderStory());
+        entries.push({ weight: cfg.demoWeightNightGlow, make: () => new NightGlowSpiderStory() });
       }
     }
 
     if ((me.inventory.firefly_lamp ?? 0) >= 1) {
-      options.push(new TunnelStory());
+      entries.push({ weight: cfg.demoWeightNightTunnel, make: () => new TunnelStory() });
     }
 
-    options.push(new NightStrollStory());
+    entries.push({ weight: cfg.demoWeightNightStroll, make: () => new NightStrollStory() });
 
-    const chosen = options[this.memory.nightOptionCursor % options.length];
-    this.memory.nightOptionCursor++;
-    return chosen;
+    const cursor = this.memory.nightOptionCursor++;
+    return this.pickWeighted(entries, snap.seed, dayCount, cursor) ?? new NightStrollStory();
   }
 
-  /** Curated, calm, inventory-aware Daytime schedule (no global cleanup story!). */
+  /** Curated, calm, inventory-aware Daytime schedule driven by configurable story weights. */
   private pickDayStory(snap: WorldSnapshot, me: PlayerState): DemoStory {
     const dayCount = snap.dayCount ?? 1;
+    const cfg = this.getConfig();
 
-    // If player carries a flower_vase gift, place it & call spiders around it!
-    if ((me.inventory.flower_vase ?? 0) >= 1) {
+    // If player carries a flower_vase gift and vase story is enabled, place it & call spiders around it!
+    if ((me.inventory.flower_vase ?? 0) >= 1 && cfg.demoWeightVase > 0) {
       return new VaseCallStory();
     }
 
-    // Ensure every daytime includes a calm spider friendship
-    if (this.memory.lastDaySpiderDay !== dayCount) {
+    // Ensure every daytime includes a calm spider friendship (unless disabled via weight 0)
+    if (this.memory.lastDaySpiderDay !== dayCount && cfg.demoWeightSpider > 0) {
       return new DaySpiderStory();
     }
 
-    const cycle: (() => DemoStory)[] = [
-      () => new HouseStory(),
-      () => new DaySpiderStory(),
-      () => new FountainStory(),
-      () => new TrampolineStory(),
-      () => new BalloonCloudStory(),
+    const entries: { weight: number; make: () => DemoStory }[] = [
+      { weight: cfg.demoWeightHouse, make: () => new HouseStory() },
+      { weight: cfg.demoWeightSpider, make: () => new DaySpiderStory() },
+      { weight: cfg.demoWeightFountain, make: () => new FountainStory() },
+      { weight: cfg.demoWeightTrampoline, make: () => new TrampolineStory() },
+      { weight: cfg.demoWeightBalloon, make: () => new BalloonCloudStory() },
     ];
 
-    const idx = this.memory.dayActivityCursor % cycle.length;
-    this.memory.dayActivityCursor++;
-    return cycle[idx]();
+    const cursor = this.memory.dayActivityCursor++;
+    return this.pickWeighted(entries, snap.seed, dayCount, cursor) ?? new DaySpiderStory();
   }
 }

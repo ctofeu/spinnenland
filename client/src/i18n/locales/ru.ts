@@ -167,6 +167,10 @@ const ru: TranslationDict = {
     settingsCatAudio: "Звук",
     lureSpiderBtn: "Приманить паука ({item})",
     collectedRowTooltip: "Собрано (нажми на цветок, чтобы понюхать)",
+    settingsCatDemo: "Демо",
+    diveBtnTooltip: "Нырять",
+    diveUpTooltip: "Вверх",
+    diveDownTooltip: "Вниз",
   },
 };
 

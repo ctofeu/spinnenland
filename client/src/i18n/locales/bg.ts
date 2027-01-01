@@ -167,6 +167,10 @@ const bg: TranslationDict = {
     settingsCatAudio: "Аудио",
     lureSpiderBtn: "Примами паяк ({item})",
     collectedRowTooltip: "Събрани (кликни цвете за мирис)",
+    settingsCatDemo: "Демо",
+    diveBtnTooltip: "Гмуркане",
+    diveUpTooltip: "Нагоре",
+    diveDownTooltip: "Надолу",
   },
 };
 

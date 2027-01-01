@@ -167,6 +167,10 @@ const el: TranslationDict = {
     settingsCatAudio: "Ήχος",
     lureSpiderBtn: "Προσέλκυσε αράχνη ({item})",
     collectedRowTooltip: "Συλλογή (κλικ σε λουλούδι για άρωμα)",
+    settingsCatDemo: "Ντέμο",
+    diveBtnTooltip: "Κατάδυση",
+    diveUpTooltip: "Πάνω",
+    diveDownTooltip: "Κάτω",
   },
 };
 

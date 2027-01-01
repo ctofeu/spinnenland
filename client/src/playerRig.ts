@@ -28,6 +28,7 @@ export interface PlayerRig {
   currentOpacity: number;
   kneelBlend: number;
   waveUntilSec?: number;
+  mineSwingUntilSec?: number;
   lastTrickSeq?: number;
   trickStartSec?: number;
   lastLureStage?: string;

@@ -167,6 +167,10 @@ const lv: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Pievilināt zirnekli ({item})",
     collectedRowTooltip: "Savākts (noklikšķini ziedu pasmaržot)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Nirt",
+    diveUpTooltip: "Augšup",
+    diveDownTooltip: "Lejup",
   },
 };
 

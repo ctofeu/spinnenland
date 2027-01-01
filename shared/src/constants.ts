@@ -62,10 +62,21 @@ export const GLOW_MUSHROOM_DURATION_MS = 25000;
 export const MAX_WILD_GLOW_MUSHROOMS = 8;
 
 export type FountainStrength = 1 | 2 | 3;
-export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
+export const FOUNTAIN_LEVEL_CAPS: Record<FountainStrength, number> = {
   1: 8,
-  2: 20,
-  3: 36,
+  2: 18,
+  3: 32,
+};
+export const FOUNTAIN_BASE_RADIUS: Record<FountainStrength, number> = {
+  1: 2,
+  2: 3,
+  3: 5,
+};
+export const FOUNTAIN_MAX_TOTAL_GROUND_CELLS = 64;
+export const FOUNTAIN_STRENGTH_BUDGETS: Record<FountainStrength, number> = {
+  1: FOUNTAIN_LEVEL_CAPS[1],
+  2: FOUNTAIN_LEVEL_CAPS[2],
+  3: FOUNTAIN_LEVEL_CAPS[3],
 };
 export const DEFAULT_FOUNTAIN_STRENGTH: FountainStrength = 2;
 

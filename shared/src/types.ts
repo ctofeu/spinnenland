@@ -188,6 +188,7 @@ export interface PlayerState {
   onLadder: boolean;
   inWater: boolean;
   submerged: boolean;
+  diving?: boolean;
   atChasmEdge: boolean;
   sleeping?: boolean;
   onTrampolineJump?: boolean;

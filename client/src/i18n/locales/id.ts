@@ -167,6 +167,10 @@ const id: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Pikat laba-laba ({item})",
     collectedRowTooltip: "Terkumpul (klik bunga untuk mencium)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Menyelam",
+    diveUpTooltip: "Naik",
+    diveDownTooltip: "Turun",
   },
 };
 

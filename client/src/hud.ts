@@ -30,6 +30,7 @@ import { DayNightDialWidget } from './hud/dayNightDial';
 import { InfoModalController } from './hud/infoModal';
 import { QrModalController, type HudDomHelpers } from './hud/qrModal';
 import { SettingsModalController } from './hud/settingsModal';
+import { VirtualJoystick } from './hud/virtualJoystick';
 
 function recipeTooltip(recipeId: RecipeId, ready: boolean): string {
   const dict = getDict();
@@ -99,6 +100,7 @@ export interface HudCallbacks {
   onResetClientConfig?(): void;
   onMove3d(dx: number, dy: number, dz: number, step?: boolean): void;
   onDismountBalloon(): void;
+  onDiveStart(): void;
   onPerformAirTrick(trick: 'frontflip' | 'spin' | 'star' | 'exit'): void;
 }
 
@@ -150,6 +152,11 @@ export interface HudRenderState {
   onTrampolineJump?: boolean;
   activeTrampolineTricks?: ('frontflip' | 'spin' | 'star')[];
   nearbyLurableSpider?: { spiderId: string; color: SpiderColor; flower: ItemType } | null;
+  isFlying?: boolean;
+  isDiving?: boolean;
+  isSubmerged?: boolean;
+  canDive?: boolean;
+  hasHardwareKeyboard?: boolean;
 }
 
 /**
@@ -183,6 +190,14 @@ export class HudUI {
   private invCategoryRows = new Map<'blocks' | 'woodwork' | 'toys' | 'nature', { row: HTMLDivElement; items: ItemType[] }>();
   private lureSpiderBtn!: HTMLButtonElement;
   private lureSpiderTarget: { spiderId: string; flower: ItemType } | null = null;
+  private underwaterVeil!: HTMLDivElement;
+  private joystick!: VirtualJoystick;
+  private vertPad!: HTMLDivElement;
+  private vertUpBtn!: HTMLButtonElement;
+  private vertDownBtn!: HTMLButtonElement;
+  private vertDismountBtn!: HTMLButtonElement;
+  private vertPadDy = 0;
+  private diveBtn!: HTMLButtonElement;
   private inventoryModal!: HTMLDivElement;
   private bagBtn!: HTMLButtonElement;
   private bagBadge!: HTMLSpanElement;
@@ -237,8 +252,6 @@ export class HudUI {
   private spiderLoopCurrent = false;
   private spiderModeCurrent: SpiderMode = 'follow';
   private activeArrowHeldCount = 0;
-  private arrowScreenX: number | null = null;
-  private arrowScreenY: number | null = null;
 
   private qrModal!: QrModalController;
   private infoModal!: InfoModalController;
@@ -681,6 +694,60 @@ export class HudUI {
     );
     this.root.append(topRow, this.chasmChip, this.lureSpiderBtn, bottomRow);
 
+    // Subtle translucent underwater screen tint while submerged
+    this.underwaterVeil = document.createElement('div');
+    this.underwaterVeil.className = 'underwater-veil hidden';
+    this.root.appendChild(this.underwaterVeil);
+
+    // Bottom-left analog virtual joystick (balloon flight, diving, & touch-only walk/swim)
+    this.joystick = new VirtualJoystick(this.root, {
+      onLockedAttempt: () => this.pulseSpiderHint(),
+    });
+
+    // Bottom-right vertical action pad (Up / Down / Dismount) for balloon flight & diving
+    this.vertPad = document.createElement('div');
+    this.vertPad.className = 'vjoy-vert-pad hidden';
+    const makeVertBtn = (svg: string, dy: number): HTMLButtonElement => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'icon-btn';
+      b.innerHTML = svg;
+      let held = false;
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        b.setPointerCapture?.(e.pointerId);
+        held = true;
+        this.vertPadDy = dy;
+      });
+      const release = (e: PointerEvent) => {
+        e.stopPropagation();
+        if (held) {
+          held = false;
+          if (this.vertPadDy === dy) this.vertPadDy = 0;
+        }
+      };
+      b.addEventListener('pointerup', release);
+      b.addEventListener('pointercancel', release);
+      return b;
+    };
+    this.vertUpBtn = makeVertBtn(ICONS.arrowUp, 1);
+    this.bindTooltip(this.vertUpBtn, () => t('diveUpTooltip'));
+    this.vertDownBtn = makeVertBtn(ICONS.arrowDown, -1);
+    this.bindTooltip(this.vertDownBtn, () => t('diveDownTooltip'));
+    this.vertDismountBtn = this.makeBtn(ICONS.close, () => this.cb.onDismountBalloon(), '');
+    this.bindTooltip(this.vertDismountBtn, () => t('dismountBalloon'));
+    this.vertPad.append(this.vertUpBtn, this.vertDownBtn, this.vertDismountBtn);
+    this.root.appendChild(this.vertPad);
+
+    // Floating touch Dive button shown in deep water (>= 2 blocks deep) before diving
+    this.diveBtn = this.makeBtn(
+      `<svg viewBox="0 0 32 32"><path d="M5 11c2.5-2 5-2 7.5 0s5 2 7.5 0 5-2 7 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M16 14v11M11 20l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      () => this.cb.onDiveStart(),
+      'dive-btn hidden'
+    );
+    this.bindTooltip(this.diveBtn, () => t('diveBtnTooltip'));
+    this.root.appendChild(this.diveBtn);
+
     // Fullscreen semi-opaque Luanti-style Inventory & Crafting Overlay
     this.inventoryModal = document.createElement('div');
     this.inventoryModal.className = 'inventory-modal hidden';
@@ -1113,27 +1180,21 @@ export class HudUI {
     this.inventoryModal.classList.toggle('hidden');
   }
 
-  setFigureArrows(visible: boolean, screenX: number, screenY: number, isFlying: boolean): void {
-    this.figureArrows.classList.toggle('hidden', !visible);
-    if (!visible) {
-      this.arrowScreenX = null;
-      this.arrowScreenY = null;
-      return;
-    }
-    const halfW = Math.min(176, window.innerWidth * 0.46);
-    const targetX = Math.max(halfW, Math.min(window.innerWidth - halfW, screenX));
-    const targetY = Math.max(115, Math.min(window.innerHeight - 145, screenY));
-    if (this.arrowScreenX === null || this.arrowScreenY === null) {
-      this.arrowScreenX = targetX;
-      this.arrowScreenY = targetY;
-    } else if (this.activeArrowHeldCount === 0) {
-      // Gently smooth when idle; freeze completely while holding an arrow so clicks never jitter!
-      this.arrowScreenX += (targetX - this.arrowScreenX) * 0.18;
-      this.arrowScreenY += (targetY - this.arrowScreenY) * 0.18;
-    }
-    this.figureArrows.style.left = `${this.arrowScreenX}px`;
-    this.figureArrows.style.top = `${this.arrowScreenY}px`;
-    this.landBtn.classList.toggle('hidden', !isFlying);
+  getJoystickValue(): { x: number; y: number } {
+    return this.joystick.getValue();
+  }
+
+  isJoystickActive(): boolean {
+    return this.joystick.isActive();
+  }
+
+  getVerticalPadDy(): number {
+    return this.vertPadDy;
+  }
+
+  setFigureArrows(_visible: boolean, _screenX: number, _screenY: number, _isFlying: boolean): void {
+    // Replaced by corner virtual joystick + vertical action pad so the figure stays fully visible!
+    this.figureArrows.classList.add('hidden');
   }
 
   toggleSpiderPopover(): void {
@@ -1554,6 +1615,11 @@ export class HudUI {
       this.lureSpiderTarget = null;
       this.figureArrows.classList.add('hidden');
       this.crosshairEl.classList.add('hidden');
+      this.underwaterVeil.classList.add('hidden');
+      this.joystick.setVisible(false);
+      this.vertPad.classList.add('hidden');
+      this.diveBtn.classList.add('hidden');
+      this.vertPadDy = 0;
       if (state.roomCode) {
         this.qrModal.update(
           state.qrSvg,
@@ -1565,6 +1631,29 @@ export class HudUI {
       }
       return;
     }
+
+    // Underwater translucent veil while submerged
+    this.underwaterVeil.classList.toggle('hidden', !state.isSubmerged);
+
+    // Virtual joystick + vertical action pad visibility rules
+    const flying = Boolean(state.isFlying);
+    const diving = Boolean(state.isDiving);
+    const bouncing = Boolean(state.onTrampolineJump);
+    const showWalkJoystick =
+      state.isTouchDevice && !state.hasHardwareKeyboard && !bouncing && !flying && !diving;
+    this.joystick.setVisible(flying || diving || showWalkJoystick);
+    this.joystick.setLocked(flying && !state.hasSilkFan);
+
+    const showVertPad = flying || diving;
+    this.vertPad.classList.toggle('hidden', !showVertPad);
+    if (!showVertPad) this.vertPadDy = 0;
+    this.vertDismountBtn.classList.toggle('hidden', !flying);
+    this.setTooltip(this.vertUpBtn, flying ? t('flyUp') : t('diveUpTooltip'));
+    this.setTooltip(this.vertDownBtn, flying ? t('flyDown') : t('diveDownTooltip'));
+
+    const showDiveBtn =
+      state.isTouchDevice && Boolean(state.canDive) && !diving && !flying && !bouncing;
+    this.diveBtn.classList.toggle('hidden', !showDiveBtn);
 
     // Chasm edge indicator
     this.chasmChip.classList.toggle('hidden', !state.atChasmEdge);
@@ -1592,7 +1681,6 @@ export class HudUI {
     }
 
     // Swap bottom bar between Trampoline Jump Tricks, Contextual Paint Mode, and normal Hotbar
-    const bouncing = Boolean(state.onTrampolineJump);
     const activeTricks = new Set(state.activeTrampolineTricks ?? []);
     for (const [trick, btn] of this.trickBtns.entries()) {
       btn.classList.toggle('active', activeTricks.has(trick));

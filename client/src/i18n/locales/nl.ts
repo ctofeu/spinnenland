@@ -167,6 +167,10 @@ const nl: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Spin lokken ({item})",
     collectedRowTooltip: "Verzameld (klik bloemen om te ruiken)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Duiken",
+    diveUpTooltip: "Omhoog",
+    diveDownTooltip: "Omlaag",
   },
 };
 

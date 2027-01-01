@@ -167,6 +167,10 @@ const de: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Spinne anlocken ({item})",
     collectedRowTooltip: "Gesammelt (Blumen anklicken zum Riechen)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Tauchen",
+    diveUpTooltip: "Auftauchen",
+    diveDownTooltip: "Abtauchen",
   },
 };
 

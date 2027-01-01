@@ -35,6 +35,7 @@ const CATEGORY_ORDER: { id: ConfigCategory; labelKey: keyof TranslationUi }[] = 
   { id: 'physics', labelKey: 'settingsCatPhysics' },
   { id: 'camera', labelKey: 'settingsCatCamera' },
   { id: 'audio', labelKey: 'settingsCatAudio' },
+  { id: 'demo', labelKey: 'settingsCatDemo' },
 ];
 
 function formatValue(spec: ConfigFieldSpec, val: number): string {

@@ -167,6 +167,10 @@ const ga: TranslationDict = {
     settingsCatAudio: "Fuaim",
     lureSpiderBtn: "Meall damhán alla ({item})",
     collectedRowTooltip: "Bailithe (cliceáil bláth le boladh a fháil)",
+    settingsCatDemo: "Taispeántas",
+    diveBtnTooltip: "Tum",
+    diveUpTooltip: "Suas",
+    diveDownTooltip: "Síos",
   },
 };
 

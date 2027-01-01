@@ -167,6 +167,10 @@ const fr: TranslationDict = {
     settingsCatAudio: "Audio",
     lureSpiderBtn: "Attirer une araignée ({item})",
     collectedRowTooltip: "Collecté (cliquer une fleur pour sentir)",
+    settingsCatDemo: "Démo",
+    diveBtnTooltip: "Plonger",
+    diveUpTooltip: "Monter",
+    diveDownTooltip: "Descendre",
   },
 };
 

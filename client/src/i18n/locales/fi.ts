@@ -167,6 +167,10 @@ const fi: TranslationDict = {
     settingsCatAudio: "Ääni",
     lureSpiderBtn: "Houkuttele hämähäkki ({item})",
     collectedRowTooltip: "Kerätty (klikkaa kukkaa tuoksuttaaksesi)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Sukella",
+    diveUpTooltip: "Ylös",
+    diveDownTooltip: "Alas",
   },
 };
 

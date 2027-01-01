@@ -167,6 +167,10 @@ const vi: TranslationDict = {
     settingsCatAudio: "Âm thanh",
     lureSpiderBtn: "Dụ nhện ({item})",
     collectedRowTooltip: "Đã nhặt (bấm hoa để ngửi)",
+    settingsCatDemo: "Demo",
+    diveBtnTooltip: "Lặn",
+    diveUpTooltip: "Lên",
+    diveDownTooltip: "Xuống",
   },
 };
 
