@@ -5,7 +5,11 @@ import {
   mergeWorldConfig,
   sanitizeWorldConfigPatch,
 } from '@shared/config/worldConfig';
-import { WorldSimulation } from '@shared/simulation';
+import { WorldSimulation, isDualActionTarget } from '@shared/simulation';
+import {
+  clearWildGlowMushrooms,
+  hasDirectSunlightAt,
+} from '@shared/systems/dayNightSystem';
 import type { BlockType } from '@shared/types';
 import {
   CLIENT_CONFIG_SPECS,
@@ -153,5 +157,65 @@ describe('Central Config Architecture & 6-Direction Camera Occlusion', () => {
     );
     expect(d1).toBeLessThan(d2);
     expect(d2).toBe(3.0);
+  });
+
+  it('supports glow_mushroom pickup, melts sunlit mushrooms, and preserves underground ones', () => {
+    expect(isDualActionTarget('glow_mushroom')).toBe(true);
+    const sim = new WorldSimulation(777, { sizeChunks: 3, nightMode: true });
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const gy = sim.findSurfaceY(sx, sz);
+
+    // Sunlit surface glow mushroom
+    sim.setBlock(sx + 1, gy, sz, 'glow_mushroom');
+    // Underground roofed glow mushroom (solid stone ceiling directly above)
+    sim.setBlock(sx + 2, gy, sz, 'glow_mushroom');
+    sim.setBlock(sx + 2, gy + 2, sz, 'stone');
+
+    const ctx = {
+      getBlock: (x: number, y: number, z: number) => sim.getBlock(x, y, z),
+      setBlock: (x: number, y: number, z: number, b: BlockType) => sim.setBlock(x, y, z, b),
+      worldWidthX: sim.worldWidthX,
+      worldWidthZ: sim.worldWidthZ,
+    };
+    expect(hasDirectSunlightAt(ctx, sx + 1, gy, sz)).toBe(true);
+    expect(hasDirectSunlightAt(ctx, sx + 2, gy, sz)).toBe(false);
+
+    clearWildGlowMushrooms(ctx as unknown as Parameters<typeof clearWildGlowMushrooms>[0]);
+    expect(sim.getBlock(sx + 1, gy, sz)).toBe('air');
+    expect(sim.getBlock(sx + 2, gy, sz)).toBe('glow_mushroom');
+  });
+
+  it('avoids spider silk zip-pull on open meadow at medium distance (10 blocks)', () => {
+    const sim = new WorldSimulation(888, { sizeChunks: 5, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+    p.x = sx + 0.5;
+    p.y = sy;
+    p.z = sz + 0.5;
+    p.personalSpiderId = 'sp-test';
+    sim.personalSpiders.set('sp-test', {
+      id: 'sp-test',
+      ownerId: p.id,
+      x: sx + 10.5,
+      y: sim.findSurfaceY(sx + 10, sz),
+      z: sz + 0.5,
+      yaw: 0,
+      color: '#ef5350',
+      spiderColor: 'red',
+      role: 'rope',
+      hat: 'cap',
+      level: 0,
+      xp: 0,
+      happyTimerMs: 0,
+      mode: 'follow',
+      locomotion: 'walk',
+    });
+    sim.tick(66);
+    const sp = sim.personalSpiders.get('sp-test')!;
+    expect(sp.locomotion).not.toBe('tethered');
+    expect(Boolean(sp.tethered)).toBe(false);
   });
 });

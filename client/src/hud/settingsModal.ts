@@ -59,6 +59,7 @@ export class SettingsModalController {
   private activeCategory: ConfigCategory = 'dayNight';
   private lastSignature = '';
   private lastState: SettingsModalState | null = null;
+  private lastEditedAt = new Map<string, number>();
 
   constructor(root: HTMLElement, h: HudDomHelpers, cb: SettingsModalCallbacks) {
     this.cb = cb;
@@ -81,6 +82,9 @@ export class SettingsModalController {
     h.bindText(resetBtn, () => t('settingsResetAll'));
     resetBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      const now = Date.now();
+      for (const s of WORLD_CONFIG_SPECS) this.lastEditedAt.set(s.key, now);
+      for (const s of CLIENT_CONFIG_SPECS) this.lastEditedAt.set(s.key, now);
       this.cb.onUpdateWorldConfig({ ...DEFAULT_WORLD_CONFIG });
       this.cb.onResetAllClientConfig();
     });
@@ -180,6 +184,7 @@ export class SettingsModalController {
         itemReset.title = `${formatValue(spec, spec.defaultValue)}`;
         itemReset.addEventListener('click', (e) => {
           e.stopPropagation();
+          this.lastEditedAt.set(spec.key, Date.now());
           slider.value = `${spec.defaultValue}`;
           valueEl.textContent = formatValue(spec, spec.defaultValue);
           if (spec.scope === 'world') {
@@ -191,20 +196,27 @@ export class SettingsModalController {
 
         top.append(label, valueEl, itemReset);
 
+        const isToggle = spec.min === 0 && spec.max === 1 && spec.step === 1;
         const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.className = 'volume-slider settings-slider';
-        slider.min = `${spec.min}`;
-        slider.max = `${spec.max}`;
-        slider.step = `${spec.step}`;
-        slider.value = `${currentVal}`;
+        slider.type = isToggle ? 'checkbox' : 'range';
+        slider.className = isToggle ? 'settings-toggle' : 'volume-slider settings-slider';
+        if (isToggle) {
+          slider.checked = currentVal >= 0.5;
+          valueEl.textContent = currentVal >= 0.5 ? 'ON' : 'OFF';
+        } else {
+          slider.min = `${spec.min}`;
+          slider.max = `${spec.max}`;
+          slider.step = `${spec.step}`;
+          slider.value = `${currentVal}`;
+        }
         slider.dataset.cfgKey = spec.key;
         slider.addEventListener('pointerdown', (e) => e.stopPropagation());
         slider.addEventListener('keydown', (e) => e.stopPropagation());
-        slider.addEventListener('input', (e) => {
+        slider.addEventListener(isToggle ? 'change' : 'input', (e) => {
           e.stopPropagation();
-          const v = Number(slider.value);
-          valueEl.textContent = formatValue(spec, v);
+          this.lastEditedAt.set(spec.key, Date.now());
+          const v = isToggle ? (slider.checked ? 1 : 0) : Number(slider.value);
+          valueEl.textContent = isToggle ? (v >= 0.5 ? 'ON' : 'OFF') : formatValue(spec, v);
           if (spec.scope === 'world') {
             this.cb.onUpdateWorldConfig({ [spec.key]: v } as Partial<WorldConfig>);
           } else {
@@ -218,18 +230,30 @@ export class SettingsModalController {
       return;
     }
 
-    // Keep live slider values synchronized when values change externally without rebuilding DOM
+    // Keep live slider values synchronized when values change externally without snapping back active edits
+    const now = Date.now();
     const inputs = this.bodyEl.querySelectorAll<HTMLInputElement>('input[data-cfg-key]');
     for (const input of inputs) {
       if (document.activeElement === input) continue;
       const key = input.dataset.cfgKey;
+      if (!key) continue;
+      const editedAt = this.lastEditedAt.get(key) ?? 0;
+      if (now - editedAt < 700) continue;
       const spec = specs.find((s) => s.key === key);
       if (!spec) continue;
       const nextVal =
         spec.scope === 'world'
           ? state.worldConfig[spec.key as keyof WorldConfig]
           : state.clientConfig[spec.key as keyof ClientConfig];
-      if (Number(input.value) !== nextVal) {
+      const isToggle = input.type === 'checkbox';
+      if (isToggle) {
+        const want = nextVal >= 0.5;
+        if (input.checked !== want) {
+          input.checked = want;
+          const valEl = input.parentElement?.querySelector('.settings-val');
+          if (valEl) valEl.textContent = want ? 'ON' : 'OFF';
+        }
+      } else if (Number(input.value) !== nextVal) {
         input.value = `${nextVal}`;
         const valEl = input.parentElement?.querySelector('.settings-val');
         if (valEl) valEl.textContent = formatValue(spec, nextVal);

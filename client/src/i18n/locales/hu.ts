@@ -68,8 +68,6 @@ const hu: TranslationDict = {
     recipeNeeds: 'Kell: {needs} → {out}',
     mouseLookStartTooltip: 'Nézelődő mód (egér forgatja a kamerát, WASD sétál)',
     mouseLookActiveTooltip: 'Nézelődő mód (egér) aktív — Esc a kilépéshez',
-    camFollowTooltip: 'Kamera követi a figurát (szabadhoz kattints)',
-    camFreeTooltip: 'Szabad kamera (követéshez kattints)',
     camResetTooltip: 'Kamera visszaállítása a figura mögé',
     customizeTooltip: 'Figura testreszabása (színek, sapka, arc)',
     callSpiderNone: 'Nincs pók — kattints egyre a hozzá illő virággal!',

@@ -68,8 +68,6 @@ const fr: TranslationDict = {
     recipeNeeds: 'Il faut {needs} → {out}',
     mouseLookStartTooltip: 'Mode regard (la souris tourne la caméra, WASD avance)',
     mouseLookActiveTooltip: 'Mode regard (souris) actif — Échap pour quitter',
-    camFollowTooltip: 'Caméra suit le personnage (cliquer pour caméra libre)',
-    camFreeTooltip: 'Caméra libre (cliquer pour suivre)',
     camResetTooltip: 'Recentrer la caméra derrière le personnage',
     customizeTooltip: 'Personnaliser (couleurs, chapeau, visage)',
     callSpiderNone: 'Pas d’araignée — clique sur une araignée sauvage avec sa fleur !',

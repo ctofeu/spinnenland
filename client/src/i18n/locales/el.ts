@@ -68,8 +68,6 @@ const el: TranslationDict = {
     recipeNeeds: 'Χρειάζεται {needs} → {out}',
     mouseLookStartTooltip: 'Λειτουργία ματιάς (ποντίκι στρίβει, WASD περπατά)',
     mouseLookActiveTooltip: 'Λειτουργία ματιάς ενεργή — Esc για έξοδο',
-    camFollowTooltip: 'Η κάμερα ακολουθεί (κλικ για ελεύθερη)',
-    camFreeTooltip: 'Ελεύθερη κάμερα (κλικ για παρακολούθηση)',
     camResetTooltip: 'Επαναφορά κάμερας πίσω από τον χαρακτήρα',
     customizeTooltip: 'Προσαρμογή χαρακτήρα (χρώματα, καπέλο, πρόσωπο)',
     callSpiderNone: 'Καμία αράχνη — κάνε κλικ σε μια με το σωστό λουλούδι!',

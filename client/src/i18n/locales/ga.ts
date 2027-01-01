@@ -68,8 +68,6 @@ const ga: TranslationDict = {
     recipeNeeds: 'Teastaíonn {needs} → {out}',
     mouseLookStartTooltip: 'Mód féachana (bogann luch an ceamara, siúlann WASD)',
     mouseLookActiveTooltip: 'Mód féachana (luch) gníomhach — Esc chun éalú',
-    camFollowTooltip: 'Leanann an ceamara (clic do cheamara saor)',
-    camFreeTooltip: 'Ceamara saor (clic chun leanúint)',
     camResetTooltip: 'Athshocraigh an ceamara taobh thiar díot',
     customizeTooltip: 'Saincheap an figiúr (dathanna, hata, aghaidh)',
     callSpiderNone: 'Gan damhán alla — clic ar cheann leis an mbláth ceart!',

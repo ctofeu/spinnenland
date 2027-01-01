@@ -292,7 +292,11 @@ export class GameScene {
   }
 
   setCameraConfig(cfg: ClientConfig): void {
+    const defaultDistChanged = Math.abs(cfg.camDefaultDist - this.camCfg.camDefaultDist) > 0.01;
     this.camCfg = cfg;
+    if (defaultDistChanged) {
+      this.distance = cfg.camDefaultDist;
+    }
     this.distance = Math.max(cfg.camMinDist, Math.min(cfg.camMaxDist, this.distance));
   }
 
@@ -659,32 +663,40 @@ export class GameScene {
     playerPos: { x: number; y: number; z: number } | null,
     playerHasGlowLight: boolean,
     lampPositions: { x: number; y: number; z: number }[],
-    timeSec: number
+    timeSec: number,
+    phases?: { duskStart: number; nightStart: number; dawnStart: number }
   ): void {
+    const duskStart = phases?.duskStart ?? 0.625;
+    const nightStart = phases?.nightStart ?? 0.6875;
+    const dawnStart = phases?.dawnStart ?? 0.9375;
+    const duskSpan = Math.max(0.01, nightStart - duskStart);
+    const dawnSpan = Math.max(0.01, 1 - dawnStart);
+
     // 0 = bright day, 1 = moonlit cozy deep blue night; separate sunrise vs sunset factors
     let nightFactor = 0;
     let duskFactor = 0;
     let dawnFactor = 0;
     if (nightMode) {
-      if (dayTime >= 0.625 && dayTime < 0.6875) {
-        const t = (dayTime - 0.625) / 0.0625;
+      if (dayTime >= duskStart && dayTime < nightStart) {
+        const t = (dayTime - duskStart) / duskSpan;
         nightFactor = t;
         duskFactor = Math.sin(t * Math.PI);
-      } else if (dayTime >= 0.6875 && dayTime < 0.9375) {
+      } else if (dayTime >= nightStart && dayTime < dawnStart) {
         nightFactor = 1;
-      } else if (dayTime >= 0.9375) {
-        const t = (dayTime - 0.9375) / 0.0625;
+      } else if (dayTime >= dawnStart) {
+        const t = (dayTime - dawnStart) / dawnSpan;
         nightFactor = 1 - t;
         dawnFactor = Math.sin(t * Math.PI);
       }
     }
     const twilightFactor = Math.max(duskFactor, dawnFactor);
 
-    // Celestial Sun arc (continuous cycle aligned to Dawn 0.9375 and Dusk 0.6875)
+    // Celestial Sun arc (continuous cycle aligned to Dawn and Dusk)
     if (nightMode) {
-      if (dayTime >= 0.9375 || dayTime <= 0.6875) {
-        const wrapped = dayTime >= 0.9375 ? dayTime - 1 : dayTime; // -0.0625..0.6875
-        const sunPhase = (wrapped + 0.0625) / 0.75; // 0..1
+      if (dayTime >= dawnStart || dayTime <= nightStart) {
+        const wrapped = dayTime >= dawnStart ? dayTime - 1 : dayTime;
+        const sunSpan = Math.max(0.1, nightStart + dawnSpan);
+        const sunPhase = (wrapped + dawnSpan) / sunSpan; // 0..1
         const az = Math.PI * 0.14 + sunPhase * Math.PI * 0.72; // East -> South -> West
         const elev = Math.sin(sunPhase * Math.PI) * 0.62 - 0.05;
         this.tmpSunDir.set(
@@ -693,8 +705,8 @@ export class GameScene {
           -Math.cos(elev) * Math.sin(az)
         ).normalize();
       } else {
-        // Deep night (0.6875 < dayTime < 0.9375): smooth underground return back to dawn horizon
-        const nightU = (dayTime - 0.6875) / 0.25;
+        const nightSpan = Math.max(0.05, dawnStart - nightStart);
+        const nightU = (dayTime - nightStart) / nightSpan;
         const az = Math.PI * 0.86 + nightU * Math.PI * 1.28;
         const elev = -0.05 - Math.sin(nightU * Math.PI) * 0.45;
         this.tmpSunDir.set(
@@ -715,8 +727,8 @@ export class GameScene {
     }
 
     // Moon arc (rises smoothly during dusk and sets smoothly at dawn)
-    const moonSpanStart = 0.630;
-    const moonSpanLen = 0.365;
+    const moonSpanStart = duskStart + 0.005;
+    const moonSpanLen = Math.max(0.1, 0.995 - moonSpanStart);
     const moonPhase = Math.max(0, Math.min(1, (dayTime - moonSpanStart) / moonSpanLen));
     const moonAz = Math.PI * 0.16 + moonPhase * Math.PI * 0.68;
     const moonElev = Math.sin(moonPhase * Math.PI) * 0.56 - 0.04;

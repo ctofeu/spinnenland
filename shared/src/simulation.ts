@@ -168,7 +168,7 @@ export class WorldSimulation {
   private autoOpenedDoorsByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
   private moveOptsByPlayer = new Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>();
   private chasmConfirmByPlayer = new Map<string, { x: number; y: number; z: number; atMs: number; count: number }>();
-  private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>();
+  private move3dByPlayer = new Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null; facingYaw?: number }>();
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
   private spiderNavStates = new Map<string, SpiderNavState>();
@@ -780,17 +780,28 @@ export class WorldSimulation {
 
       case 'move3d': {
         if (Math.abs(command.dx) < 0.01 && Math.abs(command.dy) < 0.01 && Math.abs(command.dz) < 0.01) {
-          this.move3dByPlayer.delete(playerId);
+          if (command.facingYaw !== undefined && player.ridingBalloonId) {
+            this.move3dByPlayer.set(playerId, {
+              dx: 0,
+              dy: 0,
+              dz: 0,
+              expiresAtMs: this.simTimeMs + 250,
+              facingYaw: command.facingYaw,
+            });
+          } else {
+            this.move3dByPlayer.delete(playerId);
+          }
           return;
         }
         player.moveTarget = null;
         this.movePathByPlayer.delete(playerId);
-    this.autoOpenedDoorsByPlayer.delete(playerId);
+        this.autoOpenedDoorsByPlayer.delete(playerId);
         this.move3dByPlayer.set(playerId, {
           dx: command.dx,
           dy: command.dy,
           dz: command.dz,
           expiresAtMs: command.step ? this.simTimeMs + 280 : null,
+          facingYaw: command.facingYaw,
         });
         return;
       }
@@ -1035,6 +1046,9 @@ export class WorldSimulation {
           }
         }
         this.addInventory(player, command.item, -placedCount);
+        if (block === 'glow_mushroom' && player.glowMushroomExpiresAt && player.glowMushroomExpiresAt.length > 0) {
+          player.glowMushroomExpiresAt.shift();
+        }
 
         if (check.pillarLift) {
           player.y = iy + 1;

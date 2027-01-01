@@ -68,8 +68,6 @@ const ko: TranslationDict = {
     recipeNeeds: '필요: {needs} → {out}',
     mouseLookStartTooltip: '둘러보기 모드 (마우스 회전, WASD 이동)',
     mouseLookActiveTooltip: '둘러보기 모드 켜짐 — Esc로 종료',
-    camFollowTooltip: '카메라 따라가기 (자유 카메라로)',
-    camFreeTooltip: '자유 카메라 (따라가기로)',
     camResetTooltip: '카메라를 뒤로 맞추기',
     customizeTooltip: '캐릭터 꾸미기 (색, 모자, 얼굴)',
     callSpiderNone: '거미가 없어요 — 맞는 꽃으로 클릭해 보세요!',

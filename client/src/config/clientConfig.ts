@@ -30,6 +30,8 @@ export interface ClientConfig {
   camOccludeBottomMargin: number;
   camMinHeightAboveFloor: number;
   camMaxDropBelowTarget: number;
+  // Controls
+  keepSelectionOnAction: number;
   // Audio
   musicBpm: number;
   spiderHearingRange: number;
@@ -259,6 +261,17 @@ export const CLIENT_CONFIG_SPECS: readonly ConfigFieldSpec<ClientConfigKey>[] = 
     unit: 'b',
     editableInInfo: false,
     label: { de: 'Kamera-Max-Absenkung', en: 'Max camera drop below target' },
+  },
+  {
+    key: 'keepSelectionOnAction',
+    category: 'camera',
+    scope: 'client',
+    defaultValue: 0,
+    min: 0,
+    max: 1,
+    step: 1,
+    editableInInfo: true,
+    label: { de: 'Auswahl nach Abbauen/Gehen behalten', en: 'Keep selected item after mine/walk' },
   },
   // Audio
   {

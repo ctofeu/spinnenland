@@ -68,8 +68,6 @@ const zhTW: TranslationDict = {
     recipeNeeds: '需要 {needs} → {out}',
     mouseLookStartTooltip: '視角模式（滑鼠轉鏡頭，WASD行走）',
     mouseLookActiveTooltip: '視角模式（滑鼠）已開啟 — 按 Esc 結束',
-    camFollowTooltip: '鏡頭跟隨角色（點擊切換自由鏡頭）',
-    camFreeTooltip: '自由鏡頭（點擊切換跟隨）',
     camResetTooltip: '將鏡頭重設到角色後方',
     customizeTooltip: '裝扮角色（顏色、帽子、表情）',
     callSpiderNone: '還沒有蜘蛛 — 拿著對應的花點擊野生蜘蛛！',

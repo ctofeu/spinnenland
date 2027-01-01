@@ -68,8 +68,6 @@ const nb: TranslationDict = {
     recipeNeeds: 'Trenger {needs} → {out}',
     mouseLookStartTooltip: 'Tittemodus (mus snur kamera, WASD går)',
     mouseLookActiveTooltip: 'Tittemodus (mus) aktiv — Esc for å avslutte',
-    camFollowTooltip: 'Kamera følger figuren (klikk for fritt)',
-    camFreeTooltip: 'Fritt kamera (klikk for å følge)',
     camResetTooltip: 'Tilbakestill kamera bak figuren',
     customizeTooltip: 'Tilpass figur (farger, hatt, ansikt)',
     callSpiderNone: 'Ingen edderkopp — klikk en med riktig blomst!',

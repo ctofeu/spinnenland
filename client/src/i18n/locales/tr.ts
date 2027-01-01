@@ -68,8 +68,6 @@ const tr: TranslationDict = {
     recipeNeeds: 'Gerekli: {needs} → {out}',
     mouseLookStartTooltip: 'Bakış modu (fare kamerayı çevirir, WASD yürür)',
     mouseLookActiveTooltip: 'Bakış modu (fare) açık — çıkmak için Esc',
-    camFollowTooltip: 'Kamera karakteri izler (serbest için tıkla)',
-    camFreeTooltip: 'Serbest kamera (izlemek için tıkla)',
     camResetTooltip: 'Kamerayı arkaya sıfırla',
     customizeTooltip: 'Karakteri düzenle (renk, şapka, yüz)',
     callSpiderNone: 'Örümcek yok — uygun çiçekle yabani birine tıkla!',

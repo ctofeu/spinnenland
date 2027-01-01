@@ -68,8 +68,6 @@ const en: TranslationDict = {
     recipeNeeds: 'Needs {needs} → {out}',
     mouseLookStartTooltip: 'Look mode (mouse turns camera, WASD walks where you look)',
     mouseLookActiveTooltip: 'Look mode (mouse) active — Esc to exit',
-    camFollowTooltip: 'Camera follows figure (click for free camera)',
-    camFreeTooltip: 'Free camera (click to follow)',
     camResetTooltip: 'Reset camera behind figure',
     customizeTooltip: 'Customize figure (colors, hat, face)',
     callSpiderNone: 'No spider — click a wild spider with its matching flower!',

@@ -68,8 +68,6 @@ const it: TranslationDict = {
     recipeNeeds: 'Serve {needs} → {out}',
     mouseLookStartTooltip: 'Modalità visuale (mouse gira camera, WASD cammina)',
     mouseLookActiveTooltip: 'Modalità visuale (mouse) attiva — Esc per uscire',
-    camFollowTooltip: 'Camera segue la figura (clic per camera libera)',
-    camFreeTooltip: 'Camera libera (clic per seguire)',
     camResetTooltip: 'Reimposta camera dietro la figura',
     customizeTooltip: 'Personalizza figura (colori, cappello, viso)',
     callSpiderNone: 'Nessun ragno — clicca su uno con il suo fiore!',

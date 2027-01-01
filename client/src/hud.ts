@@ -157,7 +157,6 @@ export class HudUI {
   private cb: HudCallbacks;
 
   private modeBtn!: HTMLButtonElement;
-  private camBtn!: HTMLButtonElement;
   private colorBtn!: HTMLButtonElement;
   private spiderBtn!: HTMLButtonElement;
   private spiderBadge!: HTMLSpanElement;
@@ -348,8 +347,6 @@ export class HudUI {
 
     this.modeBtn = this.makeBtn(ICONS.oneBtn, () => this.cb.onToggleControlMode(), '');
     this.bindTooltip(this.modeBtn, () => t('mouseLookStartTooltip'));
-    this.camBtn = this.makeBtn(ICONS.camFollow, () => this.cb.onToggleCameraMode(), '');
-    this.bindTooltip(this.camBtn, () => t('camFollowTooltip'));
     const resetBtn = this.makeBtn(ICONS.camReset, () => this.cb.onResetCamera(), '');
     this.bindTooltip(resetBtn, () => t('camResetTooltip'));
     this.colorBtn = this.makeBtn(
@@ -377,7 +374,7 @@ export class HudUI {
     this.spiderBadge.textContent = '0/1';
     this.spiderBtn.appendChild(this.spiderBadge);
 
-    topLeft.append(this.modeBtn, this.camBtn, resetBtn, this.colorBtn, this.spiderBtn);
+    topLeft.append(this.modeBtn, resetBtn, this.colorBtn, this.spiderBtn);
 
     const topRight = document.createElement('div');
     topRight.className = 'hud-group';
@@ -1147,11 +1144,10 @@ export class HudUI {
     }
 
     // Camera mode
-    this.camBtn.innerHTML = state.cameraMode === 'follow' ? ICONS.camFollow : ICONS.camFree;
-    this.camBtn.classList.toggle('active', state.cameraMode === 'free');
-    this.setTooltip(
-      this.camBtn,
-      state.cameraMode === 'follow' ? t('camFollowTooltip') : t('camFreeTooltip')
+    this.dayNightDial.setPhases(
+      state.worldConfig?.duskStart ?? 0.625,
+      state.worldConfig?.nightStart ?? 0.6875,
+      state.worldConfig?.dawnStart ?? 0.9375
     );
 
     // Live miniature figure button + speaking category icons in customizer

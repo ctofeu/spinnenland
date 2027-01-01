@@ -48,7 +48,7 @@ import {
 } from './placementHelper';
 import { GameScene, type RayHitResult } from './scene';
 import { ClientConfigStore } from './config/clientConfig';
-import { createVoxelMaterials, setCutawayOpacity } from './textures';
+import { createVoxelMaterials, setCutawayOpacity, setFlowerEmissiveForNight } from './textures';
 import { ScreenWakeLockManager } from './wakeLock';
 
 async function bootstrap(): Promise<void> {
@@ -481,7 +481,9 @@ async function bootstrap(): Promise<void> {
       const rightZ = fwd.x;
       const worldX = rightX * dx - fwd.x * dz;
       const worldZ = rightZ * dx - fwd.z * dz;
-      adapter.sendCommand({ type: 'move3d', dx: worldX, dy, dz: worldZ, step });
+      const me = getLocalPlayer();
+      const facingYaw = me?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
+      adapter.sendCommand({ type: 'move3d', dx: worldX, dy, dz: worldZ, step, facingYaw });
     },
     onDismountBalloon() {
       sound.unlock();
@@ -754,7 +756,8 @@ async function bootstrap(): Promise<void> {
     lastWorldSeed = snapshot.seed;
     lastSnapshotTick = snapshot.tick;
     latestSnapshot = snapshot;
-    if (dirtyChunks === 'all') {
+    const nightChanged = mesher.setNightMode(Boolean(snapshot.nightMode ?? true));
+    if (dirtyChunks === 'all' || nightChanged) {
       mesher.rebuildAll(snapshot.worldChunksX, snapshot.worldChunksZ);
       refreshFountains();
       refreshCloudVisibility();
@@ -1142,8 +1145,10 @@ async function bootstrap(): Promise<void> {
         checkPlacementPreview(p, target.x, target.y, target.z, selectedItem);
 
       if (!previewOk || !target) {
-        selectedItem = null;
-        syncHud();
+        if (clientConfigStore.get().keepSelectionOnAction < 0.5) {
+          selectedItem = null;
+          syncHud();
+        }
         // Fall through cleanly to normal click-to-move / interact
       } else {
         if (isBalloon) {
@@ -1384,11 +1389,15 @@ async function bootstrap(): Promise<void> {
       if (keysHeld.has('KeyQ') || keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight')) vert -= 1;
       if (vert !== lastSentKeyVert) {
         lastSentKeyVert = vert;
-        adapter.sendCommand({ type: 'move3d', dx: 0, dy: vert, dz: 0 });
+        const pNow = getLocalPlayer();
+        const facingYaw = pNow?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: vert, dz: 0, facingYaw });
       }
     } else if (lastSentKeyVert !== 0) {
       lastSentKeyVert = 0;
-      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0 });
+      const pNow = getLocalPlayer();
+      const facingYaw = pNow?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0, facingYaw });
     }
   };
 
@@ -1511,7 +1520,7 @@ async function bootstrap(): Promise<void> {
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
         hud.setMineProgress(downX, downY, null);
-        if (selectedItem !== null || paintModeActive) {
+        if (clientConfigStore.get().keepSelectionOnAction < 0.5 && (selectedItem !== null || paintModeActive)) {
           selectedItem = null;
           exitPaintMode();
           syncHud();
@@ -1533,7 +1542,7 @@ async function bootstrap(): Promise<void> {
       const elapsed = now - downTime;
       if (elapsed >= HOLD_MINE_DURATION_MS) {
         holdTriggered = true;
-        if (selectedItem !== null || paintModeActive) {
+        if (clientConfigStore.get().keepSelectionOnAction < 0.5 && (selectedItem !== null || paintModeActive)) {
           selectedItem = null;
           exitPaintMode();
           syncHud();
@@ -1701,13 +1710,29 @@ async function bootstrap(): Promise<void> {
         latestSnapshot.tick,
         isOnline
       );
+      const wc = latestSnapshot.worldConfig;
+      const phases = wc
+        ? { duskStart: wc.duskStart, nightStart: wc.nightStart, dawnStart: wc.dawnStart }
+        : undefined;
+      const dtNow = latestSnapshot.dayTime ?? 0.15;
+      const dStart = phases?.duskStart ?? 0.625;
+      const nStart = phases?.nightStart ?? 0.6875;
+      const dwStart = phases?.dawnStart ?? 0.9375;
+      let fNight = 0;
+      if (latestSnapshot.nightMode) {
+        if (dtNow >= nStart && dtNow < dwStart) fNight = 1;
+        else if (dtNow >= dStart && dtNow < nStart) fNight = (dtNow - dStart) / Math.max(0.01, nStart - dStart);
+        else if (dtNow >= dwStart) fNight = 1 - (dtNow - dwStart) / Math.max(0.01, 1 - dwStart);
+      }
+      setFlowerEmissiveForNight(materials, fNight);
       gameScene.updateAtmosphere(
         Boolean(latestSnapshot.nightMode),
-        latestSnapshot.dayTime ?? 0.15,
+        dtNow,
         me ? { x: me.x, y: me.y, z: me.z } : null,
         Boolean(me?.hasGlowLight),
         lampPositions,
-        timeSec
+        timeSec,
+        phases
       );
       entities.update(
         latestSnapshot.players,

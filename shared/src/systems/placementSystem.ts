@@ -23,6 +23,7 @@ export function isDualActionTarget(block: BlockType): boolean {
     block === 'sleeping_bag' ||
     block === 'wood_door' ||
     block === 'flower_vase' ||
+    block === 'glow_mushroom' ||
     isFlowerBlock(block)
   );
 }

@@ -68,8 +68,6 @@ const nl: TranslationDict = {
     recipeNeeds: 'Nodig: {needs} → {out}',
     mouseLookStartTooltip: 'Kijkmodus (muis draait camera, WASD loopt)',
     mouseLookActiveTooltip: 'Kijkmodus (muis) actief — Esc om te stoppen',
-    camFollowTooltip: 'Camera volgt figuur (klik voor vrij)',
-    camFreeTooltip: 'Vrije camera (klik voor volgen)',
     camResetTooltip: 'Camera achter figuur zetten',
     customizeTooltip: 'Figuur aanpassen (kleuren, hoed, gezicht)',
     callSpiderNone: 'Geen spin — klik op een spin met de juiste bloem!',

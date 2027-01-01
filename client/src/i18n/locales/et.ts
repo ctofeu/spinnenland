@@ -68,8 +68,6 @@ const et: TranslationDict = {
     recipeNeeds: 'Vaja: {needs} → {out}',
     mouseLookStartTooltip: 'Vaaterežiim (hiir pöörab kaamerat, WASD kõnnib)',
     mouseLookActiveTooltip: 'Vaaterežiim (hiir) aktiivne — Esc väljumiseks',
-    camFollowTooltip: 'Kaamera järgib (klõpsa vabaks kaameraks)',
-    camFreeTooltip: 'Vaba kaamera (klõpsa järgimiseks)',
     camResetTooltip: 'Lähtesta kaamera tegelase taha',
     customizeTooltip: 'Kohanda tegelast (värvid, müts, nägu)',
     callSpiderNone: 'Ämblikku pole — klõpsa metsikul õige lillega!',

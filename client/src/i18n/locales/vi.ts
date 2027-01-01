@@ -68,8 +68,6 @@ const vi: TranslationDict = {
     recipeNeeds: 'Cần {needs} → {out}',
     mouseLookStartTooltip: 'Chế độ nhìn (chuột xoay camera, WASD đi)',
     mouseLookActiveTooltip: 'Chế độ nhìn (chuột) bật — Esc để thoát',
-    camFollowTooltip: 'Camera đi theo (nhấn cho camera tự do)',
-    camFreeTooltip: 'Camera tự do (nhấn để đi theo)',
     camResetTooltip: 'Đặt lại camera sau lưng',
     customizeTooltip: 'Tùy chỉnh nhân vật (màu, mũ, mặt)',
     callSpiderNone: 'Chưa có nhện — nhấn vào nhện với đúng hoa!',

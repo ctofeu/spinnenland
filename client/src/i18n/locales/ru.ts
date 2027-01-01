@@ -68,8 +68,6 @@ const ru: TranslationDict = {
     recipeNeeds: 'Нужно {needs} → {out}',
     mouseLookStartTooltip: 'Режим обзора (мышь поворачивает, WASD ходит)',
     mouseLookActiveTooltip: 'Режим обзора (мышь) активен — Esc для выхода',
-    camFollowTooltip: 'Камера следует (клик для свободной)',
-    camFreeTooltip: 'Свободная камера (клик для следования)',
     camResetTooltip: 'Сбросить камеру за спину',
     customizeTooltip: 'Настроить героя (цвета, шапка, лицо)',
     callSpiderNone: 'Нет паука — нажми на дикого с нужным цветком!',

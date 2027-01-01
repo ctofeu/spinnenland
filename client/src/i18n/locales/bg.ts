@@ -68,8 +68,6 @@ const bg: TranslationDict = {
     recipeNeeds: 'Трябва {needs} → {out}',
     mouseLookStartTooltip: 'Режим поглед (мишката върти, WASD ходи)',
     mouseLookActiveTooltip: 'Режим поглед активен — Esc за изход',
-    camFollowTooltip: 'Камерата следва (кликни за свободна)',
-    camFreeTooltip: 'Свободна камера (кликни за следване)',
     camResetTooltip: 'Върни камерата зад героя',
     customizeTooltip: 'Настрой героя (цветове, шапка, лице)',
     callSpiderNone: 'Нямаш паяк — кликни върху див с неговото цвете!',

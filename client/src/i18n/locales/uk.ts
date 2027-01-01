@@ -68,8 +68,6 @@ const uk: TranslationDict = {
     recipeNeeds: 'Потрібно {needs} → {out}',
     mouseLookStartTooltip: 'Режим огляду (миша крутить камеру, WASD ходить)',
     mouseLookActiveTooltip: 'Режим огляду (миша) активний — Esc для виходу',
-    camFollowTooltip: 'Камера слідує (клік для вільної)',
-    camFreeTooltip: 'Вільна камера (клік для слідування)',
     camResetTooltip: 'Скинути камеру за спину',
     customizeTooltip: 'Налаштувати героя (кольори, шапка, обличчя)',
     callSpiderNone: 'Немає павука — натисни на дикого з потрібною квіткою!',

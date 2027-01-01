@@ -196,6 +196,13 @@ export class ChunkMesher {
   private isDoorOpen: (x: number, y: number, z: number) => boolean;
   private getBlockRotation: (x: number, y: number, z: number) => BlockRotation;
   private occludingVoxels = new Set<string>();
+  private nightMode = true;
+
+  setNightMode(enabled: boolean): boolean {
+    if (this.nightMode === enabled) return false;
+    this.nightMode = enabled;
+    return true;
+  }
 
   constructor(
     scene: THREE.Scene,
@@ -342,8 +349,8 @@ export class ChunkMesher {
       if (px >= 0 && px < padW && pz >= 0 && pz < padW) {
         roof = firstRoofY[pz * padW + px];
       }
-      // Strictly under a solid opaque roof/ceiling (tunnel or enclosed house) = dim shade!
-      let lf = roof > wy ? 0.28 : 1.0;
+      // Strictly under a solid opaque roof/ceiling (tunnel or enclosed house) = dim shade in nightMode, bright playable shade otherwise!
+      let lf = roof > wy ? (this.nightMode ? 0.28 : 0.78) : 1.0;
       let warm = 0;
       for (let i = 0; i < localLights.length; i++) {
         const lt = localLights[i];

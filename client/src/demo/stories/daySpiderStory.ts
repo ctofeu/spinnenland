@@ -1,5 +1,4 @@
 import {
-  MINE_RADIUS,
   SPIDER_WORK_SPECS,
   isFlowerBlock,
 } from '@shared/constants';
@@ -202,7 +201,7 @@ export class DaySpiderStory implements DemoStory {
         return ctx.calmCam();
       }
       const d = Math.hypot(fl.x + 0.5 - me.x, fl.z + 0.5 - me.z);
-      if (d <= MINE_RADIUS - 0.4) {
+      if (d <= 1.35) {
         ctx.sendStop(me);
         const item = ctx.deps.getBlock(fl.x, fl.y, fl.z) as ItemType;
         this.pickedFlower = item;
@@ -211,7 +210,7 @@ export class DaySpiderStory implements DemoStory {
         this.phaseTime = 0;
         return ctx.calmCam(0, 0.22, 5.0);
       }
-      const w = ctx.tickWalk(snap, me, dtSec, 2.0);
+      const w = ctx.tickWalk(snap, me, dtSec, 1.15);
       if (w === 'stuck' || this.phaseTime > 12) {
         this.phase = 'stroll_pause';
         this.phaseTime = 1.5;

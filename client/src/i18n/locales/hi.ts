@@ -68,8 +68,6 @@ const hi: TranslationDict = {
     recipeNeeds: 'चाहिए {needs} → {out}',
     mouseLookStartTooltip: 'लुक मोड (माउस से देखें, WASD से चलें)',
     mouseLookActiveTooltip: 'लुक मोड चालू — बाहर निकलने के लिए Esc',
-    camFollowTooltip: 'कैमरा साथ चलता है (मुक्त के लिए क्लिक करें)',
-    camFreeTooltip: 'मुक्त कैमरा (साथ चलने के लिए क्लिक करें)',
     camResetTooltip: 'कैमरा पीछे रीसेट करें',
     customizeTooltip: 'किरदार सजाएँ (रंग, टोपी, चेहरा)',
     callSpiderNone: 'कोई मकड़ी नहीं — सही फूल के साथ क्लिक करें!',

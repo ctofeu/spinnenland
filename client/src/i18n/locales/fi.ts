@@ -68,8 +68,6 @@ const fi: TranslationDict = {
     recipeNeeds: 'Tarvitsee {needs} → {out}',
     mouseLookStartTooltip: 'Katsetila (hiiri kääntää kameraa, WASD kävelee)',
     mouseLookActiveTooltip: 'Katsetila (hiiri) päällä — Esc lopettaa',
-    camFollowTooltip: 'Kamera seuraa (klikkaa vapaalle)',
-    camFreeTooltip: 'Vapaa kamera (klikkaa seurannalle)',
     camResetTooltip: 'Palauta kamera hahmon taakse',
     customizeTooltip: 'Muokkaa hahmoa (värit, hattu, kasvot)',
     callSpiderNone: 'Ei hämähäkkiä — klikkaa villiä oikealla kukalla!',

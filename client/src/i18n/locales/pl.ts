@@ -68,8 +68,6 @@ const pl: TranslationDict = {
     recipeNeeds: 'Potrzeba {needs} → {out}',
     mouseLookStartTooltip: 'Tryb rozglądania (mysz obraca kamerę, WASD chodzi)',
     mouseLookActiveTooltip: 'Tryb rozglądania (mysz) aktywny — Esc aby wyjść',
-    camFollowTooltip: 'Kamera podąża za postacią (kliknij dla wolnej)',
-    camFreeTooltip: 'Wolna kamera (kliknij aby śledzić)',
     camResetTooltip: 'Ustaw kamerę za postacią',
     customizeTooltip: 'Dostosuj postać (kolory, czapka, twarz)',
     callSpiderNone: 'Brak pająka — kliknij dzikiego z odpowiednim kwiatkiem!',

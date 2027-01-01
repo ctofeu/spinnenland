@@ -64,7 +64,13 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
         isOptFiniteNum(o.turn)
       );
     case 'move3d':
-      return isFiniteNum(o.dx) && isFiniteNum(o.dy) && isFiniteNum(o.dz) && isOptBool(o.step);
+      return (
+        isFiniteNum(o.dx) &&
+        isFiniteNum(o.dy) &&
+        isFiniteNum(o.dz) &&
+        isOptBool(o.step) &&
+        isOptFiniteNum(o.facingYaw)
+      );
     case 'doubleClickJump':
       return isOptFiniteNum(o.dirX) && isOptFiniteNum(o.dirZ);
     case 'performAirTrick':

@@ -68,8 +68,6 @@ const ja: TranslationDict = {
     recipeNeeds: 'ひつよう：{needs} → {out}',
     mouseLookStartTooltip: 'みわたすモード（マウスで回転、WASDで移動）',
     mouseLookActiveTooltip: 'みわたすモード中 — Escで終了',
-    camFollowTooltip: 'カメラ追従（クリックで自由カメラ）',
-    camFreeTooltip: '自由カメラ（クリックで追従）',
     camResetTooltip: 'カメラをうしろにもどす',
     customizeTooltip: 'キャラを変える（色・ぼうし・かお）',
     callSpiderNone: 'クモがいないよ — あう花を持ってクリックしよう！',

@@ -68,8 +68,6 @@ const id: TranslationDict = {
     recipeNeeds: 'Butuh {needs} → {out}',
     mouseLookStartTooltip: 'Mode lihat (mouse putar kamera, WASD jalan)',
     mouseLookActiveTooltip: 'Mode lihat (mouse) aktif — Esc untuk keluar',
-    camFollowTooltip: 'Kamera mengikuti (klik untuk kamera bebas)',
-    camFreeTooltip: 'Kamera bebas (klik untuk mengikuti)',
     camResetTooltip: 'Atur ulang kamera di belakang',
     customizeTooltip: 'Atur karakter (warna, topi, wajah)',
     callSpiderNone: 'Belum ada laba-laba — klik dengan bunga yang cocok!',

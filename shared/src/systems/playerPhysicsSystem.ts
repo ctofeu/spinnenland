@@ -38,7 +38,7 @@ export interface PlayerPhysicsContext {
   moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }>;
   movePathByPlayer: Map<string, { x: number; y: number; z: number }[]>;
   moveOptsByPlayer: Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>;
-  move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null }>;
+  move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null; facingYaw?: number }>;
   flightVelByPlayer: Map<string, { vx: number; vy: number; vz: number }>;
   jumpDirByPlayer: Map<string, { x: number; z: number }>;
   lastNoFanAlertMs: Map<string, number>;
@@ -111,13 +111,21 @@ export function updatePlayerPhysics(
       let dx = 0;
       let dy = 0;
       let dz = 0;
+      let flightFacingYaw: number | undefined;
       const m3 = ctx.move3dByPlayer.get(player.id);
       if (m3 && (m3.expiresAtMs === null || ctx.simTimeMs < m3.expiresAtMs)) {
         dx = m3.dx;
         dy = m3.dy;
         dz = m3.dz;
+        flightFacingYaw = m3.facingYaw;
       } else if (m3 && m3.expiresAtMs !== null && ctx.simTimeMs >= m3.expiresAtMs) {
         ctx.move3dByPlayer.delete(player.id);
+      }
+      if (flightFacingYaw !== undefined) {
+        let yawDiff = flightFacingYaw - player.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        player.yaw += yawDiff * Math.min(1, dtSec * 8.0);
       }
 
       // Combine horizontal WASD/moveDir simultaneously with vertical move3d!
@@ -156,7 +164,7 @@ export function updatePlayerPhysics(
         const len = Math.hypot(dx, dz);
         dx /= len;
         dz /= len;
-        // Body orientation (player.yaw) stays fixed during balloon flight
+        // Align flight facing smoothly with camera direction when moving horizontally
         const flightSpeed = ctx.config?.balloonFlightSpeed ?? spec.flightSpeed;
         targetVx = dx * flightSpeed;
         targetVz = dz * flightSpeed;

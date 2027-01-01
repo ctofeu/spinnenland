@@ -713,7 +713,7 @@ export function updatePersonalSpider(
         }
       } else {
         const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.2, dtMs, dtSec);
-        if (dist > 8.5 || ((navRes.blocked || navRes.stuck) && dist > 2.2)) {
+        if (dist > 18 || (navRes.stuck && dist > 3.2)) {
           stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
         } else if (
           (navRes.stuck && dist <= 6.0) ||
@@ -845,7 +845,7 @@ export function updatePersonalSpider(
       stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
     } else {
       const navRes = stepSpiderSmart(ctx, spider, owner.x, owner.z, 4.6, dtMs, dtSec);
-      if (dist > 8.5 || ((navRes.blocked || navRes.stuck) && dist > 2.2)) {
+      if (dist > 18 || (navRes.stuck && dist > 3.2)) {
         stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
       } else if (
         (navRes.stuck && dist <= 6.0) ||
@@ -942,7 +942,7 @@ export function updatePersonalSpider(
   const targetZ = owner.z - Math.cos(owner.yaw) * 1.1;
   const dist = Math.hypot(targetX - spider.x, targetZ - spider.z);
   if (dist > 0.6 || spider.locomotion === 'climb_up' || spider.locomotion === 'rappel_down') {
-    if (dist > 8.5) {
+    if (dist > 18) {
       stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
       return;
     }
@@ -955,7 +955,7 @@ export function updatePersonalSpider(
       dtMs,
       dtSec
     );
-    if ((navRes.blocked || navRes.stuck) && dist > 2.2) {
+    if (navRes.stuck && dist > 3.2) {
       stepSpiderZipPullToOwner(ctx, spider, owner, dtSec);
     }
   }

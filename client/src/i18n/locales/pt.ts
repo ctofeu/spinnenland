@@ -68,8 +68,6 @@ const pt: TranslationDict = {
     recipeNeeds: 'Precisa de {needs} → {out}',
     mouseLookStartTooltip: 'Modo olhar (rato roda câmara, WASD anda)',
     mouseLookActiveTooltip: 'Modo olhar (rato) ativo — Esc para sair',
-    camFollowTooltip: 'Câmara segue a figura (clicar para livre)',
-    camFreeTooltip: 'Câmara livre (clicar para seguir)',
     camResetTooltip: 'Repor câmara atrás da figura',
     customizeTooltip: 'Personalizar figura (cores, chapéu, cara)',
     callSpiderNone: 'Sem aranha — clica numa com a flor certa!',

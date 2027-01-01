@@ -68,8 +68,6 @@ const mt: TranslationDict = {
     recipeNeeds: 'Jeħtieġ {needs} → {out}',
     mouseLookStartTooltip: 'Mod ħarsa (il-maws idur, WASD jimxi)',
     mouseLookActiveTooltip: 'Mod ħarsa (maws) attiv — Esc biex toħroġ',
-    camFollowTooltip: 'Il-kamera ssegwi (klikk għal ħielsa)',
-    camFreeTooltip: 'Kamera ħielsa (klikk biex ssegwi)',
     camResetTooltip: 'Irrisettja l-kamera warajk',
     customizeTooltip: 'Ippersonalizza l-figura (kuluri, kappell, wiċċ)',
     callSpiderNone: 'L-ebda brimba — ikklikkja waħda bil-fjura t-tajba!',

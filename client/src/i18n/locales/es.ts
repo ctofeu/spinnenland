@@ -68,8 +68,6 @@ const es: TranslationDict = {
     recipeNeeds: 'Necesita {needs} → {out}',
     mouseLookStartTooltip: 'Modo vista (ratón gira cámara, WASD camina)',
     mouseLookActiveTooltip: 'Modo vista (ratón) activo — Esc para salir',
-    camFollowTooltip: 'La cámara sigue (clic para cámara libre)',
-    camFreeTooltip: 'Cámara libre (clic para seguir)',
     camResetTooltip: 'Centrar cámara detrás del personaje',
     customizeTooltip: 'Personalizar figura (colores, sombrero, cara)',
     callSpiderNone: 'Sin araña — ¡haz clic en una con su flor favorita!',

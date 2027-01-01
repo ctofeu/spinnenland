@@ -191,7 +191,7 @@ export class SpiderBefriendTask {
       }
 
       const d = Math.hypot(this.targetFlowerPos.x + 0.5 - me.x, this.targetFlowerPos.z + 0.5 - me.z);
-      if (d <= MINE_RADIUS - 0.3) {
+      if (d <= 1.35) {
         ctx.sendStop(me);
         ctx.deps.sendCommand({
           type: 'interact',
@@ -204,7 +204,7 @@ export class SpiderBefriendTask {
         return ctx.calmCam(0, 0.28, 5.8);
       }
 
-      const w = ctx.tickWalk(snap, me, dtSec, 2.2);
+      const w = ctx.tickWalk(snap, me, dtSec, 1.15);
       if (w === 'stuck' || this.phaseTime > 28) {
         this.phase = 'done';
         return 'done';

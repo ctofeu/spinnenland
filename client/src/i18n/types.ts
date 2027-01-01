@@ -93,8 +93,6 @@ export interface TranslationUi {
   recipeNeeds: string;
   mouseLookStartTooltip: string;
   mouseLookActiveTooltip: string;
-  camFollowTooltip: string;
-  camFreeTooltip: string;
   camResetTooltip: string;
   customizeTooltip: string;
   callSpiderNone: string;

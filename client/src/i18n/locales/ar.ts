@@ -68,8 +68,6 @@ const ar: TranslationDict = {
     recipeNeeds: 'يحتاج {needs} ← {out}',
     mouseLookStartTooltip: 'وضع النظر (الفأرة تدير الكاميرا، WASD للمشي)',
     mouseLookActiveTooltip: 'وضع النظر (الفأرة) نشط — Esc للخروج',
-    camFollowTooltip: 'الكاميرا تتبع الشخصية (انقر للحرة)',
-    camFreeTooltip: 'كاميرا حرة (انقر للمتابعة)',
     camResetTooltip: 'إعادة الكاميرا خلف الشخصية',
     customizeTooltip: 'تخصيص الشخصية (الألوان، القبعة، الوجه)',
     callSpiderNone: 'لا يوجد عنكبوت — انقر على عنكبوت بري بزهرته المناسبة!',

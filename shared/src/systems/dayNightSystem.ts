@@ -220,11 +220,36 @@ export function spawnWildGlowMushroom(
   return false;
 }
 
+export function hasDirectSunlightAt(
+  ctx: Pick<DayNightContext, 'getBlock'>,
+  x: number,
+  y: number,
+  z: number
+): boolean {
+  for (let ay = y + 1; ay < WORLD_HEIGHT; ay++) {
+    const b = ctx.getBlock(x, ay, z);
+    if (
+      isSolidBlock(b) &&
+      b !== 'leaves' &&
+      b !== 'wood_window' &&
+      b !== 'cloud' &&
+      b !== 'sapling' &&
+      b !== 'flower_vase' &&
+      b !== 'glow_mushroom' &&
+      b !== 'firefly_lamp'
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Removes only sunlit glow mushrooms at dawn; underground cave mushrooms stay lit! */
 export function clearWildGlowMushrooms(ctx: DayNightContext): void {
   for (let y = 1; y < WORLD_HEIGHT; y++) {
     for (let z = 0; z < ctx.worldWidthZ; z++) {
       for (let x = 0; x < ctx.worldWidthX; x++) {
-        if (ctx.getBlock(x, y, z) === 'glow_mushroom') {
+        if (ctx.getBlock(x, y, z) === 'glow_mushroom' && hasDirectSunlightAt(ctx, x, y, z)) {
           ctx.setBlock(x, y, z, 'air');
         }
       }
@@ -297,6 +322,10 @@ export function advanceDayNightCycle(ctx: DayNightContext, dtMs: number): void {
   }
   if (crossedDawn) {
     ctx.onDawnEntered();
+  }
+  // During bright daytime, periodically melt any glow mushroom newly exposed to direct sunlight
+  if (next < cfg.duskStart && ctx.tickCount % 30 === 0) {
+    clearWildGlowMushrooms(ctx);
   }
   if (prev >= cfg.duskStart && rawNext >= 1 && next >= cfg.duskStart) {
     ctx.onDuskEntered();

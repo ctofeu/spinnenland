@@ -68,8 +68,6 @@ const lt: TranslationDict = {
     recipeNeeds: 'Reikia {needs} → {out}',
     mouseLookStartTooltip: 'Žvalgymosi režimas (pelė suka kamerą, WASD eina)',
     mouseLookActiveTooltip: 'Žvalgymosi režimas (pelė) aktyvus — Esc išeiti',
-    camFollowTooltip: 'Kamera seka (spausk laisvai kamerai)',
-    camFreeTooltip: 'Laisva kamera (spausk sekti)',
     camResetTooltip: 'Atstatyti kamerą už veikėjo',
     customizeTooltip: 'Keisti veikėją (spalvos, kepurė, veidas)',
     callSpiderNone: 'Nėra voro — paspausk laukinį su tinkama gėle!',

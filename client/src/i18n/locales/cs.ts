@@ -68,8 +68,6 @@ const cs: TranslationDict = {
     recipeNeeds: 'Potřebuje {needs} → {out}',
     mouseLookStartTooltip: 'Režim rozhlížení (myš otáčí kameru, WASD chodí)',
     mouseLookActiveTooltip: 'Režim rozhlížení (myš) aktivní — Esc pro konec',
-    camFollowTooltip: 'Kamera sleduje postavu (klikni pro volnou)',
-    camFreeTooltip: 'Volná kamera (klikni pro sledování)',
     camResetTooltip: 'Vrátit kameru za postavu',
     customizeTooltip: 'Upravit postavu (barvy, čepice, obličej)',
     callSpiderNone: 'Žádný pavouk — klikni na něj se správnou květinou!',

@@ -68,8 +68,6 @@ const de: TranslationDict = {
     recipeNeeds: 'Braucht {needs} → {out}',
     mouseLookStartTooltip: 'Blick-Modus starten (Maus dreht Kamera, WASD läuft in Blickrichtung)',
     mouseLookActiveTooltip: 'Blick-Modus (Maus) aktiv — Esc zum Beenden',
-    camFollowTooltip: 'Kamera folgt Figur (klicken für freie Kamera)',
-    camFreeTooltip: 'Freie Kamera (klicken für Folgen)',
     camResetTooltip: 'Kamera hinter Figur zurücksetzen',
     customizeTooltip: 'Figur anpassen (Farben, Hut, Gesicht)',
     callSpiderNone: 'Keine Spinne — mit passender Blume anklicken!',

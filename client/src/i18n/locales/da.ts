@@ -68,8 +68,6 @@ const da: TranslationDict = {
     recipeNeeds: 'Kræver {needs} → {out}',
     mouseLookStartTooltip: 'Kig-tilstand (mus drejer kamera, WASD går)',
     mouseLookActiveTooltip: 'Kig-tilstand (mus) aktiv — Esc for at afslutte',
-    camFollowTooltip: 'Kamera følger figuren (klik for frit)',
-    camFreeTooltip: 'Frit kamera (klik for at følge)',
     camResetTooltip: 'Nulstil kamera bag figuren',
     customizeTooltip: 'Tilpas figur (farver, hat, ansigt)',
     callSpiderNone: 'Ingen edderkop — klik på en med den rigtige blomst!',

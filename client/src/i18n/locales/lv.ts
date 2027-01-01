@@ -68,8 +68,6 @@ const lv: TranslationDict = {
     recipeNeeds: 'Vajag {needs} → {out}',
     mouseLookStartTooltip: 'Skata režīms (pele griež kameru, WASD iet)',
     mouseLookActiveTooltip: 'Skata režīms (pele) aktīvs — Esc, lai izietu',
-    camFollowTooltip: 'Kamera seko (klikšķini brīvai kamerai)',
-    camFreeTooltip: 'Brīva kamera (klikšķini sekošanai)',
     camResetTooltip: 'Atiestatīt kameru aiz tēla',
     customizeTooltip: 'Pielāgot tēlu (krāsas, cepure, seja)',
     callSpiderNone: 'Nav zirnekļa — klikšķini savvaļas ar īsto puķi!',

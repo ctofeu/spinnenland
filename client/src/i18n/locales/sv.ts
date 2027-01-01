@@ -68,8 +68,6 @@ const sv: TranslationDict = {
     recipeNeeds: 'Behöver {needs} → {out}',
     mouseLookStartTooltip: 'Tittläge (musen vrider kameran, WASD går)',
     mouseLookActiveTooltip: 'Tittläge (mus) aktivt — Esc för att avsluta',
-    camFollowTooltip: 'Kameran följer figuren (klicka för fri)',
-    camFreeTooltip: 'Fri kamera (klicka för att följa)',
     camResetTooltip: 'Återställ kameran bakom figuren',
     customizeTooltip: 'Anpassa figur (färger, hatt, ansikte)',
     callSpiderNone: 'Ingen spindel — klicka på en med rätt blomma!',

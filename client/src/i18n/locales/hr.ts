@@ -68,8 +68,6 @@ const hr: TranslationDict = {
     recipeNeeds: 'Treba {needs} → {out}',
     mouseLookStartTooltip: 'Način pogleda (miš okreće kameru, WASD hoda)',
     mouseLookActiveTooltip: 'Način pogleda (miš) aktivan — Esc za izlaz',
-    camFollowTooltip: 'Kamera prati lik (klik za slobodnu)',
-    camFreeTooltip: 'Slobodna kamera (klik za praćenje)',
     camResetTooltip: 'Vrati kameru iza lika',
     customizeTooltip: 'Prilagodi lik (boje, kapa, lice)',
     callSpiderNone: 'Nema pauka — klikni na divljeg s pravim cvijetom!',
