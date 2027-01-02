@@ -429,7 +429,11 @@ export class BalloonCloudStory implements DemoStory {
         return ctx.calmCam();
       }
       if (!this.befriend) {
-        this.befriend = new SpiderBefriendTask({ role: 'balloon', orderWork: true });
+        this.befriend = new SpiderBefriendTask({
+          role: 'flier',
+          task: 'silk_balloon',
+          orderWork: true,
+        });
       }
       const res = this.befriend.step(ctx, snap, me, dtSec);
       if (res === 'done') {
@@ -448,7 +452,11 @@ export class BalloonCloudStory implements DemoStory {
         return ctx.calmCam();
       }
       if (!this.befriend) {
-        this.befriend = new SpiderBefriendTask({ role: 'fan', orderWork: true });
+        this.befriend = new SpiderBefriendTask({
+          role: 'flier',
+          task: 'silk_fan',
+          orderWork: true,
+        });
       }
       const res = this.befriend.step(ctx, snap, me, dtSec);
       if (res === 'done') {

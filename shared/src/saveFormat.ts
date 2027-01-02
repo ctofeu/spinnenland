@@ -6,8 +6,11 @@ import {
 import {
   BLOCK_PALETTE,
   CHUNK_SIZE,
+  DAY_INSECT_TYPES,
+  DAY_SPIDER_ROLES,
   SAVE_FORMAT_ID,
   SAVE_VERSION,
+  SPIDER_ROLE_HATS,
   WORLD_CHUNKS_X,
   WORLD_CHUNKS_Z,
   WORLD_HEIGHT,
@@ -18,15 +21,139 @@ import type {
   BlockRotation,
   BlockType,
   ChunkData,
+  DayInsectType,
   GlowCocoonState,
+  ItemType,
   NightBalloonState,
   PersonalSpider,
   PlayerState,
   SerializedChunk,
+  SpiderRole,
   SpinnenlandSaveFile,
   WorldSpider,
 } from './types';
 import { chunkIndex } from './worldGen';
+
+const LEGACY_PAINT_COLORS: readonly ItemType[] = [
+  'paint_red',
+  'paint_yellow',
+  'paint_blue',
+  'paint_purple',
+];
+
+function migrateLegacyInventory(
+  rawInv: Partial<Record<ItemType, number>>,
+  seedBase: number
+): Partial<Record<ItemType, number>> {
+  const inv = { ...rawInv } as Record<string, number | undefined>;
+  if (inv.ladder && inv.ladder > 0) {
+    inv.rope = (inv.rope ?? 0) + inv.ladder;
+    delete inv.ladder;
+  }
+  const paintBaseCount = inv.paint_base ?? 0;
+  if (paintBaseCount > 0) {
+    let s = (Math.imul(seedBase ^ 0x9e3779b9, 2246822519) >>> 0) || 1;
+    for (let k = 0; k < paintBaseCount; k++) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      const paintItem = LEGACY_PAINT_COLORS[s % LEGACY_PAINT_COLORS.length];
+      inv[paintItem] = (inv[paintItem] ?? 0) + 3;
+    }
+    delete inv.paint_base;
+  } else if ('paint_base' in inv) {
+    delete inv.paint_base;
+  }
+  return inv as Partial<Record<ItemType, number>>;
+}
+
+function mapLegacySpiderRole(rawRole?: string): SpiderRole {
+  switch (rawRole) {
+    case 'woodcutter':
+    case 'sleeping_bag':
+      return 'woodcutter';
+    case 'flier':
+    case 'rope':
+    case 'balloon':
+    case 'fan':
+      return 'flier';
+    case 'play':
+    case 'trampoline':
+    case 'fountain':
+      return 'play';
+    case 'artist':
+    case 'paint_base':
+      return 'artist';
+    case 'firefly_lamp':
+      return 'firefly_lamp';
+    default:
+      return 'play';
+  }
+}
+
+function rebalanceDaySpiders(
+  worldSpiders: WorldSpider[],
+  personalSpiders: PersonalSpider[],
+  seed: number
+): void {
+  const dayWild = worldSpiders.filter((s) => !s.nocturnal && s.spiderColor !== 'glow');
+  const dayPersonal = personalSpiders.filter((s) => s.spiderColor !== 'glow');
+
+  // Rebalance roles toward exact 2× of each of the 4 daytime roles
+  const roleCounts: Record<SpiderRole, number> = {
+    woodcutter: 0,
+    flier: 0,
+    play: 0,
+    artist: 0,
+    firefly_lamp: 0,
+  };
+  for (const s of [...dayPersonal, ...dayWild]) {
+    if (s.role && s.role in roleCounts) roleCounts[s.role]++;
+  }
+  for (const targetRole of DAY_SPIDER_ROLES) {
+    while (roleCounts[targetRole] < 2) {
+      const donor = dayWild.find((s) => s.role && roleCounts[s.role] > 2);
+      if (!donor || !donor.role) break;
+      roleCounts[donor.role]--;
+      donor.role = targetRole;
+      donor.hat = SPIDER_ROLE_HATS[targetRole];
+      roleCounts[targetRole]++;
+    }
+  }
+
+  // Assign deterministic balanced insectType (2× of each of the 4 DAY_INSECT_TYPES) where missing
+  const insectCounts: Record<DayInsectType, number> = {
+    ladybug: 0,
+    butterfly: 0,
+    dragonfly: 0,
+    bumblebee: 0,
+  };
+  const validInsect = new Set<string>(DAY_INSECT_TYPES);
+  for (const s of [...dayPersonal, ...dayWild]) {
+    if (s.insectType && validInsect.has(s.insectType)) {
+      insectCounts[s.insectType]++;
+    }
+  }
+  const missingInsects: DayInsectType[] = [];
+  for (const kind of DAY_INSECT_TYPES) {
+    for (let k = insectCounts[kind]; k < 2; k++) {
+      missingInsects.push(kind);
+    }
+  }
+  let rng = (Math.imul(seed ^ 0x517cc1b7, 2654435761) >>> 0) || 1;
+  for (let i = missingInsects.length - 1; i > 0; i--) {
+    rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+    const j = rng % (i + 1);
+    const tmp = missingInsects[i];
+    missingInsects[i] = missingInsects[j];
+    missingInsects[j] = tmp;
+  }
+  let pickIdx = 0;
+  for (const s of [...dayPersonal, ...dayWild]) {
+    if (!s.insectType || !validInsect.has(s.insectType)) {
+      s.insectType = missingInsects[pickIdx % missingInsects.length] ?? DAY_INSECT_TYPES[pickIdx % DAY_INSECT_TYPES.length];
+      pickIdx++;
+    }
+  }
+}
 
 export interface SaveableWorldState {
   seed: number;
@@ -109,17 +236,10 @@ export function serializeSave(state: SaveableWorldState): SpinnenlandSaveFile {
     worldHeight: WORLD_HEIGHT,
     palette: [...BLOCK_PALETTE],
     chunks: serializeChunks(state.chunks),
-    players: state.players.map((p) => ({
+    players: state.players.map((p, idx) => ({
       ...p,
       look: { ...p.look },
-      inventory: (() => {
-        const inv = { ...p.inventory };
-        if (inv.ladder && inv.ladder > 0) {
-          inv.rope = (inv.rope ?? 0) + inv.ladder;
-          delete inv.ladder;
-        }
-        return inv;
-      })(),
+      inventory: migrateLegacyInventory(p.inventory, state.seed + idx),
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
     })),
     personalSpiders: state.personalSpiders.map((s) => ({ ...s })),
@@ -210,6 +330,27 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     });
   }
 
+  const personalSpiders: PersonalSpider[] = parsed.personalSpiders.map((s) => {
+    const role = mapLegacySpiderRole(s.role as string | undefined);
+    return {
+      ...s,
+      role,
+      hat: SPIDER_ROLE_HATS[role],
+      level: s.level ?? 0,
+      xp: s.xp ?? 0,
+      mode: (s.mode as string) === 'stay' ? 'stay' : 'follow',
+    };
+  });
+  const worldSpiders: WorldSpider[] = parsed.worldSpiders.map((s) => {
+    const role = mapLegacySpiderRole(s.role as string | undefined);
+    return {
+      ...s,
+      role,
+      hat: SPIDER_ROLE_HATS[role],
+    };
+  });
+  rebalanceDaySpiders(worldSpiders, personalSpiders, parsed.seed);
+
   return {
     seed: parsed.seed,
     chunkSize: parsed.chunkSize,
@@ -218,7 +359,7 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
     worldHeight: parsed.worldHeight,
     palette: [...BLOCK_PALETTE],
     chunks,
-    players: parsed.players.map((p) => ({
+    players: parsed.players.map((p, idx) => ({
       ...p,
       look: {
         skinColor: '#ffdcb8',
@@ -226,27 +367,16 @@ export function deserializeSave(input: string | unknown): DeserializedWorldState
         faceStyle: 'smile',
         ...p.look,
       },
-      inventory: (() => {
-        const inv = { ...p.inventory };
-        if (inv.ladder && inv.ladder > 0) {
-          inv.rope = (inv.rope ?? 0) + inv.ladder;
-          delete inv.ladder;
-        }
-        return inv;
-      })(),
+      inventory: migrateLegacyInventory(p.inventory, parsed.seed + idx),
       moveTarget: p.moveTarget ? { ...p.moveTarget } : null,
       inWater: Boolean(p.inWater),
       submerged: Boolean(p.submerged),
+      gliding: Boolean(p.gliding),
       connected: false,
       frozen: true,
     })),
-    personalSpiders: parsed.personalSpiders.map((s) => ({
-      ...s,
-      level: s.level ?? 0,
-      xp: s.xp ?? 0,
-      mode: (s.mode as string) === 'stay' ? 'stay' : 'follow',
-    })),
-    worldSpiders: parsed.worldSpiders.map((s) => ({ ...s })),
+    personalSpiders,
+    worldSpiders,
     balloons: parsed.balloons.map((b) => ({ ...b })),
     waterLevels: parsed.waterLevels ? { ...parsed.waterLevels } : {},
     fountainStrengths: parsed.fountainStrengths ? { ...parsed.fountainStrengths } : {},

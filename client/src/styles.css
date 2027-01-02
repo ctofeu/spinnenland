@@ -1641,3 +1641,34 @@ body {
   color: #5d4c3e;
   line-height: 1;
 }
+
+.spider-tasks-row {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 248px;
+}
+
+.spider-task-btn {
+  position: relative;
+}
+
+.spider-task-btn.loop-active {
+  box-shadow: 0 0 0 2.5px #7e57c2, 0 3px 10px rgba(126, 87, 194, 0.35);
+}
+
+.task-loop-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #7e57c2;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}

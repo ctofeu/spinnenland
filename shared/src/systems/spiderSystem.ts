@@ -1,24 +1,31 @@
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
+  DAY_INSECT_TYPES,
   DAY_PHASE_DAWN_START,
   DAY_PHASE_DUSK_START,
+  DAY_SPIDER_ROLES,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
   SPIDER_BRIEF_DURATION_MS,
   SPIDER_COLOR_FLOWER,
   SPIDER_COLOR_HEX,
   SPIDER_ROLE_HATS,
-  SPIDER_WORK_SPECS,
+  SPIDER_ROLE_TASKS,
+  SPIDER_TASK_SPECS,
   WORLD_HEIGHT,
+  isSpiderTaskAvailable,
   isWaterBlock,
 } from '../constants';
 import type {
   BlockType,
+  DayInsectType,
   Firefly,
   ItemType,
   NightBalloonState,
   PersonalSpider,
   PlayerState,
   SimEvent,
+  SpiderRole,
+  SpiderTaskId,
   WorldSpider,
 } from '../types';
 
@@ -39,6 +46,7 @@ export {
 };
 
 export interface SpiderSystemContext {
+  seed: number;
   worldWidthX: number;
   worldWidthZ: number;
   simTimeMs: number;
@@ -66,6 +74,7 @@ export interface SpiderSystemContext {
   scheduleUnsupportedLeaves: (cx: number, cy: number, cz: number) => number;
   clearCleanupBlock: (owner: PlayerState | null, x: number, y: number, z: number) => void;
   regrowFlowerElsewhere: (flowerBlock: BlockType, avoidX: number, avoidZ: number) => void;
+  onSpiderAdopted?: (player: PlayerState, spiderId: string) => void;
 }
 
 export function isDaytimeSpiderSleepTime(ctx: SpiderSystemContext): boolean {
@@ -220,15 +229,33 @@ function assignWoodcutterChopBase(ctx: SpiderSystemContext, sp: PersonalSpider, 
   }
 }
 
+const RANDOM_PAINT_ITEMS: readonly ItemType[] = [
+  'paint_red',
+  'paint_yellow',
+  'paint_blue',
+  'paint_purple',
+];
+
 export function startSpiderWork(
   ctx: SpiderSystemContext,
   player: PlayerState,
-  sp: PersonalSpider
+  sp: PersonalSpider,
+  requestedTask?: SpiderTaskId,
+  explicitLoop?: boolean
 ): boolean {
-  const role = sp.role ?? 'trampoline';
-  const spec = SPIDER_WORK_SPECS[role];
-  if (role === 'fan' && (player.inventory.silk_fan ?? 0) >= 1) {
+  const role: SpiderRole = sp.role ?? 'play';
+  const allowed = SPIDER_ROLE_TASKS[role];
+  const task: SpiderTaskId =
+    requestedTask && allowed.includes(requestedTask)
+      ? requestedTask
+      : sp.activeTask && allowed.includes(sp.activeTask)
+        ? sp.activeTask
+        : allowed[0];
+  const spec = SPIDER_TASK_SPECS[task];
+
+  if (!isSpiderTaskAvailable(task, player.inventory)) {
     sp.loopWork = false;
+    sp.loopCooldownMs = 0;
     ctx.pendingEvents.push({
       type: 'rejected',
       playerId: player.id,
@@ -237,12 +264,43 @@ export function startSpiderWork(
     });
     return false;
   }
+
+  // Consecutive same-task selection automatically activates loop mode!
+  if (explicitLoop !== undefined) {
+    sp.loopWork = explicitLoop;
+    sp.lastOrderedTask = task;
+  } else if (sp.lastOrderedTask === task) {
+    sp.loopWork = true;
+    if (
+      sp.workState &&
+      sp.workState !== 'idle' &&
+      sp.workState !== 'bouquet_gathering' &&
+      sp.activeTask === task
+    ) {
+      sp.happyTimerMs = 800;
+      return true;
+    }
+  } else {
+    sp.loopWork = false;
+    sp.lastOrderedTask = task;
+  }
+
+  const resolvedOutput: ItemType = spec.randomPaint
+    ? RANDOM_PAINT_ITEMS[
+        (Math.imul(ctx.seed ^ (ctx.tickCount + Math.floor(ctx.simTimeMs / 100)), 2654435761) >>> 0) %
+          RANDOM_PAINT_ITEMS.length
+      ]
+    : spec.outputItem;
+
+  sp.activeTask = task;
+  sp.resolvedOutputItem = resolvedOutput;
+
   ctx.navStates.delete(sp.id);
   let spot = findNearbyMaterialSpot(ctx, sp.x, sp.z, spec.preferredBlocks);
   sp.chopBase = null;
   sp.targetFireflyId = null;
   sp.catchThreadTarget = null;
-  if (role === 'firefly_lamp') {
+  if (task === 'firefly_lamp') {
     let bestFf: Firefly | null = null;
     let bestDist = Infinity;
     for (const ff of ctx.fireflies.values()) {
@@ -264,7 +322,7 @@ export function startSpiderWork(
     sp.targetFireflyId = bestFf.id;
     spot = { x: bestFf.x, y: bestFf.y, z: bestFf.z };
   }
-  if (role === 'woodcutter') {
+  if (task === 'wood') {
     assignWoodcutterChopBase(ctx, sp, spot);
   }
   player.yaw = Math.atan2(sp.x - player.x, sp.z - player.z);
@@ -283,7 +341,7 @@ export function startSpiderWork(
     type: 'spiderOrdered',
     playerId: player.id,
     spiderId: sp.id,
-    item: spec.outputItem,
+    item: resolvedOutput,
   });
   return true;
 }
@@ -296,7 +354,7 @@ export function releasePersonalSpiderToWild(ctx: SpiderSystemContext, player: Pl
   ctx.navStates.delete(ps.id);
   ctx.personalSpiders.delete(ps.id);
   const spiderColor = ps.spiderColor ?? 'purple';
-  const role = ps.role ?? 'trampoline';
+  const role = ps.role ?? 'play';
   const groundY = ctx.getSpiderSupportY(ps.x, ps.y, ps.z);
   const ws: WorldSpider = {
     id: ps.id,
@@ -310,6 +368,7 @@ export function releasePersonalSpiderToWild(ctx: SpiderSystemContext, player: Pl
     spiderColor,
     role,
     hat: ps.hat ?? SPIDER_ROLE_HATS[role],
+    insectType: ps.insectType,
     color: SPIDER_COLOR_HEX[spiderColor],
     nocturnal: ps.spiderColor === 'glow',
     locomotion: 'walk',
@@ -407,7 +466,7 @@ export function updatePlayerLure(
     // Complete adoption warmly!
     player.lure = null;
     ctx.worldSpiders.delete(ws.id);
-    const role = ws.role ?? 'trampoline';
+    const role = ws.role ?? 'play';
     const ps: PersonalSpider = {
       id: ws.id,
       ownerId: player.id,
@@ -419,6 +478,7 @@ export function updatePlayerLure(
       spiderColor: lure.flowerColor,
       role,
       hat: ws.hat ?? SPIDER_ROLE_HATS[role],
+      insectType: ws.insectType,
       locomotion: 'walk',
       rappelAnchor: null,
       happyTimerMs: 2400,
@@ -430,9 +490,13 @@ export function updatePlayerLure(
       idleSinceMs: ctx.simTimeMs,
       bouquetStage: null,
       loopWork: false,
+      activeTask: null,
+      lastOrderedTask: null,
+      resolvedOutputItem: null,
     };
     ctx.personalSpiders.set(ps.id, ps);
     player.personalSpiderId = ps.id;
+    ctx.onSpiderAdopted?.(player, ps.id);
     ctx.pendingEvents.push({
       type: 'spiderAdopted',
       playerId: player.id,
@@ -471,8 +535,13 @@ export function updatePersonalSpider(
   }
 
   const workState = spider.workState ?? 'idle';
-  const role = spider.role ?? 'trampoline';
-  const spec = SPIDER_WORK_SPECS[role];
+  const role: SpiderRole = spider.role ?? 'play';
+  const task: SpiderTaskId =
+    spider.activeTask && SPIDER_ROLE_TASKS[role].includes(spider.activeTask)
+      ? spider.activeTask
+      : SPIDER_ROLE_TASKS[role][0];
+  const spec = SPIDER_TASK_SPECS[task];
+  const outItem: ItemType = spider.resolvedOutputItem ?? spec.outputItem;
 
   // Loving briefing pause before walking off to craft
   if (workState === 'briefing') {
@@ -489,7 +558,7 @@ export function updatePersonalSpider(
   // Visible crafting state machine: walk/detour/climb/rappel to material (or throw silk thread at firefly!) -> work -> deliver!
   if (workState === 'going_to_work' && spider.workTarget && !owner.ridingBalloonId) {
     spider.tethered = false;
-    if (role === 'firefly_lamp' && spider.targetFireflyId) {
+    if (task === 'firefly_lamp' && spider.targetFireflyId) {
       const ff = ctx.fireflies.get(spider.targetFireflyId);
       if (ff) {
         spider.workTarget = { x: ff.x, y: ff.y, z: ff.z };
@@ -508,9 +577,9 @@ export function updatePersonalSpider(
       }
     }
     const dist = Math.hypot(spider.workTarget.x - spider.x, spider.workTarget.z - spider.z);
-    const catchRadius = role === 'firefly_lamp' ? 5.5 : 0.65;
+    const catchRadius = task === 'firefly_lamp' ? 5.5 : 0.65;
     if (dist <= catchRadius && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') {
-      if (role === 'firefly_lamp' && spider.targetFireflyId) {
+      if (task === 'firefly_lamp' && spider.targetFireflyId) {
         const ff = ctx.fireflies.get(spider.targetFireflyId);
         if (ff) {
           ff.caughtBySpiderId = spider.id;
@@ -524,7 +593,7 @@ export function updatePersonalSpider(
     } else {
       const navRes = stepSpiderSmart(ctx, spider, spider.workTarget.x, spider.workTarget.z, 3.2, dtMs, dtSec);
       if (navRes.stuck) {
-        if (role === 'firefly_lamp' && spider.targetFireflyId) {
+        if (task === 'firefly_lamp' && spider.targetFireflyId) {
           const ff = ctx.fireflies.get(spider.targetFireflyId);
           if (ff && Math.hypot(ff.x - spider.x, ff.z - spider.z) <= 8.0) {
             spider.yaw = Math.atan2(ff.x - spider.x, ff.z - spider.z);
@@ -561,7 +630,7 @@ export function updatePersonalSpider(
         } else {
           const altSpot = findNearbyMaterialSpot(ctx, spider.x, spider.z, spec.preferredBlocks, nav.failedTargets);
           spider.workTarget = altSpot;
-          if (role === 'woodcutter') assignWoodcutterChopBase(ctx, spider, altSpot);
+          if (task === 'wood') assignWoodcutterChopBase(ctx, spider, altSpot);
         }
       }
     }
@@ -580,7 +649,7 @@ export function updatePersonalSpider(
     spider.y = ctx.getSpiderSupportY(spider.x, spider.y, spider.z);
 
     // Woodcutter spider: chop trunk (0..0.64), pause respectfully (0.64..0.82), then gently plant a sapling (0.82..1.0)!
-    if (role === 'woodcutter' && spider.chopBase) {
+    if (task === 'wood' && spider.chopBase) {
       const cb = spider.chopBase;
       spider.yaw = Math.atan2(cb.x + 0.5 - spider.x, cb.z + 0.5 - spider.z);
       if (nextProgress < 0.64) {
@@ -640,7 +709,7 @@ export function updatePersonalSpider(
       }
     }
 
-    if (role === 'firefly_lamp' && spider.targetFireflyId) {
+    if (task === 'firefly_lamp' && spider.targetFireflyId) {
       const ff = ctx.fireflies.get(spider.targetFireflyId);
       if (ff && nextProgress < 0.55) {
         spider.catchThreadTarget = { x: ff.x, y: ff.y, z: ff.z };
@@ -652,14 +721,14 @@ export function updatePersonalSpider(
     }
 
     if (nextProgress >= 1) {
-      if (role === 'firefly_lamp' && spider.targetFireflyId) {
+      if (task === 'firefly_lamp' && spider.targetFireflyId) {
         ctx.fireflies.delete(spider.targetFireflyId);
         spider.targetFireflyId = null;
       }
       spider.catchThreadTarget = null;
       spider.plantingPhase = null;
       spider.workState = 'delivering';
-      spider.carryingItem = spec.outputItem;
+      spider.carryingItem = outItem;
       spider.happyTimerMs = 1000;
     }
     return;
@@ -819,13 +888,14 @@ export function updatePersonalSpider(
       (dist <= 1.25 && spider.locomotion !== 'climb_up' && spider.locomotion !== 'rappel_down') ||
       owner.ridingBalloonId
     ) {
-      ctx.addInventory(owner, spec.outputItem, spec.outputCount);
+      ctx.addInventory(owner, outItem, spec.outputCount);
       owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
       spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
       spider.workState = 'idle';
       spider.workTarget = null;
       spider.workProgress = 0;
       spider.carryingItem = null;
+      spider.resolvedOutputItem = null;
       spider.chopBase = null;
       spider.locomotion = 'walk';
       spider.rappelAnchor = null;
@@ -838,7 +908,7 @@ export function updatePersonalSpider(
         type: 'spiderWorkDone',
         playerId: owner.id,
         spiderId: spider.id,
-        item: spec.outputItem,
+        item: outItem,
         count: spec.outputCount,
       });
     } else if (spider.locomotion === 'tethered') {
@@ -851,13 +921,14 @@ export function updatePersonalSpider(
         (navRes.stuck && dist <= 6.0) ||
         (owner.inWater && (navRes.blocked || navRes.stuck) && dist <= 6.0)
       ) {
-        ctx.addInventory(owner, spec.outputItem, spec.outputCount);
+        ctx.addInventory(owner, outItem, spec.outputCount);
         owner.yaw = Math.atan2(spider.x - owner.x, spider.z - owner.z);
-        spider.yaw = Math.atan2(owner.x - spider.x, spider.z - spider.z);
+        spider.yaw = Math.atan2(owner.x - spider.x, owner.z - spider.z);
         spider.workState = 'idle';
         spider.workTarget = null;
         spider.workProgress = 0;
         spider.carryingItem = null;
+        spider.resolvedOutputItem = null;
         spider.catchThreadTarget = null;
         spider.chopBase = null;
         spider.locomotion = 'walk';
@@ -872,7 +943,7 @@ export function updatePersonalSpider(
           type: 'spiderWorkDone',
           playerId: owner.id,
           spiderId: spider.id,
-          item: spec.outputItem,
+          item: outItem,
           count: spec.outputCount,
         });
       }
@@ -880,11 +951,16 @@ export function updatePersonalSpider(
     return;
   }
 
-  // Looped task auto-restart after short happy pause
+  // Looped task auto-restart after short happy pause (stops cleanly if one-time task like silk_fan is now owned)
   if (spider.loopWork && (spider.loopCooldownMs ?? 0) > 0 && !owner.ridingBalloonId) {
     spider.loopCooldownMs = Math.max(0, (spider.loopCooldownMs ?? 0) - dtMs);
     if (spider.loopCooldownMs <= 0) {
-      startSpiderWork(ctx, owner, spider);
+      if (!isSpiderTaskAvailable(task, owner.inventory)) {
+        spider.loopWork = false;
+        spider.loopCooldownMs = 0;
+        return;
+      }
+      startSpiderWork(ctx, owner, spider, task, true);
       return;
     }
   }
@@ -1179,8 +1255,8 @@ export function updateWorldSpider(
 }
 
 /**
- * Repairs legacy saves where independent RNG left one or more daytime spider colors missing
- * (e.g. zero purple spiders) by reassigning wild duplicates while keeping every spider & role intact.
+ * Repairs legacy saves where independent RNG left daytime spider colors, roles, or insect types missing
+ * by reassigning wild duplicates while keeping every spider intact.
  */
 export function ensureAllDaySpiderColorsPresent(
   worldSpiders: Map<string, WorldSpider>,
@@ -1220,5 +1296,53 @@ export function ensureAllDaySpiderColorsPresent(
     donor.color = SPIDER_COLOR_HEX[missing];
     counts[donorColor]--;
     counts[missing]++;
+  }
+
+  // Ensure all 4 daytime roles exist
+  const roleCounts: Record<SpiderRole, number> = {
+    woodcutter: 0,
+    flier: 0,
+    play: 0,
+    artist: 0,
+    firefly_lamp: 0,
+  };
+  for (const sp of worldSpiders.values()) {
+    if (!sp.nocturnal && sp.role) roleCounts[sp.role]++;
+  }
+  for (const sp of personalSpiders.values()) {
+    if (sp.spiderColor !== 'glow' && sp.role) roleCounts[sp.role]++;
+  }
+  for (const missing of DAY_SPIDER_ROLES) {
+    if (roleCounts[missing] > 0) continue;
+    const donor = wildList.find((sp) => sp.role && roleCounts[sp.role] > 1);
+    if (!donor || !donor.role) break;
+    roleCounts[donor.role]--;
+    donor.role = missing;
+    donor.hat = SPIDER_ROLE_HATS[missing];
+    roleCounts[missing]++;
+  }
+
+  // Ensure all daytime spiders have a valid balanced insectType
+  const insectCounts: Record<DayInsectType, number> = {
+    ladybug: 0,
+    butterfly: 0,
+    dragonfly: 0,
+    bumblebee: 0,
+  };
+  for (const sp of worldSpiders.values()) {
+    if (!sp.nocturnal && sp.insectType) insectCounts[sp.insectType]++;
+  }
+  for (const sp of personalSpiders.values()) {
+    if (sp.spiderColor !== 'glow' && sp.insectType) insectCounts[sp.insectType]++;
+  }
+  for (const sp of wildList) {
+    if (!sp.insectType) {
+      let best: DayInsectType = DAY_INSECT_TYPES[0];
+      for (const k of DAY_INSECT_TYPES) {
+        if (insectCounts[k] < insectCounts[best]) best = k;
+      }
+      sp.insectType = best;
+      insectCounts[best]++;
+    }
   }
 }

@@ -43,7 +43,6 @@ export type ItemType =
   | 'rope'
   | 'web_trampoline'
   | 'sleeping_bag'
-  | 'paint_base'
   | 'paint_red'
   | 'paint_yellow'
   | 'paint_blue'
@@ -78,16 +77,43 @@ export type SpiderWorkState =
   | 'delivering'
   | 'bouquet_gathering';
 export type SpiderRole =
-  | 'trampoline'
-  | 'paint_base'
-  | 'rope'
-  | 'fan'
-  | 'sleeping_bag'
-  | 'balloon'
-  | 'fountain'
   | 'woodcutter'
+  | 'flier'
+  | 'play'
+  | 'artist'
   | 'firefly_lamp';
-export type SpiderHat = 'none' | 'beret' | 'cap' | 'bow' | 'nightcap' | 'goggles' | 'droplet' | 'hardhat' | 'glow_halo';
+export type SpiderTaskId =
+  | 'wood'
+  | 'sleeping_bag'
+  | 'rope'
+  | 'silk_balloon'
+  | 'silk_fan'
+  | 'web_trampoline'
+  | 'water'
+  | 'paint_red'
+  | 'paint_yellow'
+  | 'paint_blue'
+  | 'paint_purple'
+  | 'paint_random'
+  | 'firefly_lamp';
+export type SpiderHat = 'none' | 'lumberjack' | 'goggles' | 'pointed' | 'beret' | 'glow_halo';
+export type DayInsectType = 'ladybug' | 'butterfly' | 'dragonfly' | 'bumblebee';
+
+export interface DayInsect {
+  id: string;
+  kind: DayInsectType;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  homeX: number;
+  homeY: number;
+  homeZ: number;
+  holderKind: 'wild' | 'spider' | 'player';
+  holderId?: string | null;
+  releaseAtMs?: number;
+  phase?: number;
+}
 
 export interface NightBalloonState {
   id: string;
@@ -146,11 +172,7 @@ export type RecipeId =
   | 'wood_window'
   | 'wood_door'
   | 'wood_stairs'
-  | 'boomerang'
-  | 'paint_red'
-  | 'paint_yellow'
-  | 'paint_blue'
-  | 'paint_purple';
+  | 'boomerang';
 export type HatStyle = 'cap' | 'crown' | 'beanie' | 'ears' | 'none';
 export type FaceStyle = 'smile' | 'glasses' | 'blush' | 'star';
 export type SpiderMode = 'follow' | 'stay';
@@ -189,6 +211,7 @@ export interface PlayerState {
   inWater: boolean;
   submerged: boolean;
   diving?: boolean;
+  gliding?: boolean;
   atChasmEdge: boolean;
   sleeping?: boolean;
   onTrampolineJump?: boolean;
@@ -222,6 +245,7 @@ export interface SpiderBase {
   spiderColor?: SpiderColor;
   role?: SpiderRole;
   hat?: SpiderHat;
+  insectType?: DayInsectType;
   locomotion?: SpiderLocomotion;
   rappelAnchor?: { x: number; y: number; z: number } | null;
   climbTargetY?: number;
@@ -242,6 +266,9 @@ export interface PersonalSpider extends SpiderBase {
   workProgress?: number;
   briefTimerMs?: number;
   carryingItem?: ItemType | null;
+  activeTask?: SpiderTaskId | null;
+  lastOrderedTask?: SpiderTaskId | null;
+  resolvedOutputItem?: ItemType | null;
   loopWork?: boolean;
   loopCooldownMs?: number;
   petCount?: number;
@@ -410,7 +437,7 @@ export type ClientCommand =
   | { type: 'callSpider' }
   | { type: 'petSpider' }
   | { type: 'setSpiderMode'; mode: SpiderMode }
-  | { type: 'commandSpiderWork'; loop?: boolean }
+  | { type: 'commandSpiderWork'; task?: SpiderTaskId; loop?: boolean }
   | { type: 'setSpiderLoop'; loop: boolean }
   | { type: 'feedSpider'; spiderId: string; flower: ItemType }
   | { type: 'smellFlower'; flower: ItemType }
@@ -477,6 +504,7 @@ export interface WorldSnapshot {
   nightBalloon?: NightBalloonState | null;
   glowCocoon?: GlowCocoonState | null;
   fireflies?: Firefly[];
+  dayInsects?: DayInsect[];
   bedtime?: { dusksRemaining: number; triggered: boolean } | null;
   worldConfig?: WorldConfig;
   worldRevision?: number;

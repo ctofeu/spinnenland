@@ -207,6 +207,7 @@ export class NightGlowSpiderStory implements DemoStory {
         this.befriend = new SpiderBefriendTask({
           nocturnal: true,
           role: 'firefly_lamp',
+          task: 'firefly_lamp',
           orderWork: (me.inventory.firefly_lamp ?? 0) < 1,
           loopWork: false,
         });

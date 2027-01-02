@@ -142,7 +142,7 @@ export class FountainStory implements DemoStory {
         return ctx.calmCam();
       }
       if (!this.befriend) {
-        this.befriend = new SpiderBefriendTask({ role: 'fountain', orderWork: true });
+        this.befriend = new SpiderBefriendTask({ role: 'play', task: 'water', orderWork: true });
       }
       const res = this.befriend.step(ctx, snap, me, dtSec);
       if (res === 'done') {

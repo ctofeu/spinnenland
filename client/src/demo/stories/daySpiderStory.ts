@@ -1,24 +1,51 @@
 import {
-  SPIDER_WORK_SPECS,
   isFlowerBlock,
 } from '@shared/constants';
-import type { IntVec3, ItemType, PlayerState, SpiderRole, WorldSnapshot } from '@shared/types';
+import type {
+  IntVec3,
+  ItemType,
+  PlayerState,
+  SpiderRole,
+  SpiderTaskId,
+  WorldSnapshot,
+} from '@shared/types';
 import type { DemoIdeaKind } from '../../thoughtBubbles';
 import { SpiderBefriendTask } from '../tasks';
 import type { DemoContextLike, DemoFrameResult, DemoStory } from '../types';
 
-const SINGLE_OWN_ROLES: readonly SpiderRole[] = [
-  'sleeping_bag',
-  'fan',
-  'balloon',
-  'fountain',
-  'trampoline',
-];
+function pickMissingTaskForRole(role: SpiderRole, me: PlayerState): { task: SpiderTaskId; shouldOrder: boolean } | null {
+  const inv = me.inventory;
+  if (role === 'woodcutter') {
+    if ((inv.sleeping_bag ?? 0) < 1) return { task: 'sleeping_bag', shouldOrder: true };
+    if ((inv.wood ?? 0) < 18) return { task: 'wood', shouldOrder: true };
+    return { task: 'wood', shouldOrder: false };
+  }
+  if (role === 'flier') {
+    if ((inv.silk_fan ?? 0) < 1) return { task: 'silk_fan', shouldOrder: true };
+    if ((inv.silk_balloon ?? 0) < 1) return { task: 'silk_balloon', shouldOrder: true };
+    if ((inv.rope ?? 0) < 4) return { task: 'rope', shouldOrder: true };
+    return { task: 'rope', shouldOrder: false };
+  }
+  if (role === 'play') {
+    if ((inv.web_trampoline ?? 0) < 1) return { task: 'web_trampoline', shouldOrder: true };
+    if ((inv.water ?? 0) < 1) return { task: 'water', shouldOrder: true };
+    return { task: 'web_trampoline', shouldOrder: false };
+  }
+  if (role === 'artist') {
+    const totalPaint =
+      (inv.paint_red ?? 0) +
+      (inv.paint_yellow ?? 0) +
+      (inv.paint_blue ?? 0) +
+      (inv.paint_purple ?? 0);
+    return { task: 'paint_random', shouldOrder: totalPaint < 6 };
+  }
+  return null;
+}
 
 function chooseUsefulDaySpider(
   snap: WorldSnapshot,
   me: PlayerState
-): { role: SpiderRole; shouldOrder: boolean } | null {
+): { role: SpiderRole; task?: SpiderTaskId; shouldOrder: boolean } | null {
   const nb = snap.nightBalloon;
   const dayCount = snap.dayCount ?? 1;
   const available = snap.worldSpiders.filter((ws) => {
@@ -28,50 +55,47 @@ function chooseUsefulDaySpider(
     return true;
   });
 
-  // Also allow staying with current personal daytime spider if it's helpful
+  // Allow staying with current personal daytime spider if it's helpful
   const myPet = me.personalSpiderId
     ? snap.personalSpiders.find((s) => s.id === me.personalSpiderId && s.spiderColor !== 'glow')
     : null;
   if (myPet?.role) {
-    const outItem = SPIDER_WORK_SPECS[myPet.role].outputItem;
-    const isSingle = SINGLE_OWN_ROLES.includes(myPet.role);
-    const needItem = isSingle
-      ? (me.inventory[outItem] ?? 0) < 1
-      : myPet.role === 'woodcutter'
-        ? (me.inventory.wood ?? 0) < 18
-        : myPet.role === 'paint_base'
-          ? (me.inventory.paint_base ?? 0) < 2
-          : (me.inventory.rope ?? 0) < 4;
-    if (needItem || Math.random() < 0.45) {
-      return { role: myPet.role, shouldOrder: needItem };
+    const picked = pickMissingTaskForRole(myPet.role, me);
+    if (picked && (picked.shouldOrder || Math.random() < 0.45)) {
+      return { role: myPet.role, task: picked.task, shouldOrder: picked.shouldOrder };
     }
   }
 
-  // 1. Prioritize any missing 1× reusable tool (never re-order already-owned 1× tools!)
-  for (const role of SINGLE_OWN_ROLES) {
-    const outItem = SPIDER_WORK_SPECS[role].outputItem;
-    if ((me.inventory[outItem] ?? 0) >= 1) continue;
-    if (available.some((ws) => ws.role === role)) {
-      return { role, shouldOrder: true };
-    }
-  }
-
-  // 2. Otherwise pick helpful multi-use roles when stock is low
-  const multiNeeds: { role: SpiderRole; want: boolean }[] = [
-    { role: 'woodcutter', want: (me.inventory.wood ?? 0) < 18 },
-    { role: 'paint_base', want: (me.inventory.paint_base ?? 0) < 2 },
-    { role: 'rope', want: (me.inventory.rope ?? 0) < 4 },
+  // 1. Prioritize any missing reusable tool across the 4 combined roles
+  const priorityChecks: { role: SpiderRole; task: SpiderTaskId; need: boolean }[] = [
+    { role: 'woodcutter', task: 'sleeping_bag', need: (me.inventory.sleeping_bag ?? 0) < 1 },
+    { role: 'flier', task: 'silk_fan', need: (me.inventory.silk_fan ?? 0) < 1 },
+    { role: 'flier', task: 'silk_balloon', need: (me.inventory.silk_balloon ?? 0) < 1 },
+    { role: 'play', task: 'water', need: (me.inventory.water ?? 0) < 1 },
+    { role: 'play', task: 'web_trampoline', need: (me.inventory.web_trampoline ?? 0) < 1 },
+    { role: 'woodcutter', task: 'wood', need: (me.inventory.wood ?? 0) < 18 },
+    { role: 'flier', task: 'rope', need: (me.inventory.rope ?? 0) < 4 },
+    {
+      role: 'artist',
+      task: 'paint_random',
+      need:
+        (me.inventory.paint_red ?? 0) +
+          (me.inventory.paint_yellow ?? 0) +
+          (me.inventory.paint_blue ?? 0) +
+          (me.inventory.paint_purple ?? 0) <
+        6,
+    },
   ];
-  for (const m of multiNeeds) {
-    if (m.want && available.some((ws) => ws.role === m.role)) {
-      return { role: m.role, shouldOrder: true };
+  for (const c of priorityChecks) {
+    if (c.need && available.some((ws) => ws.role === c.role)) {
+      return { role: c.role, task: c.task, shouldOrder: true };
     }
   }
 
-  // 3. Otherwise just befriend any available wild daytime spider for calm companionship (no forced order!)
+  // 2. Otherwise just befriend any available wild daytime spider for calm companionship
   if (available.length > 0) {
     const pick = available[Math.floor(Math.random() * available.length)];
-    return { role: pick.role ?? 'trampoline', shouldOrder: false };
+    return { role: pick.role ?? 'play', shouldOrder: false };
   }
 
   if (myPet?.role) {
@@ -119,6 +143,7 @@ export class DaySpiderStory implements DemoStory {
         if (!choice) return 'done';
         this.befriend = new SpiderBefriendTask({
           role: choice.role,
+          task: choice.task,
           nocturnal: false,
           orderWork: choice.shouldOrder,
           loopWork: false,

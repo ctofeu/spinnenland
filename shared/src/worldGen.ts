@@ -3,6 +3,8 @@ import {
   BLOCK_TO_ID,
   CHUNK_SIZE,
   CHUNK_VOLUME,
+  DAY_INSECT_TYPES,
+  DAY_SPIDER_ROLES,
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
   SPIDER_ROLE_HATS,
@@ -456,19 +458,22 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     [6, 7],
     [-9, -3],
   ];
-  // Balanced shuffled color deck: exact 2 of each daytime color (red, yellow, blue, purple) across 8 roles
-  const colorDeck = [
-    ...SPIDER_COLORS,
-    ...SPIDER_COLORS,
-  ];
-  for (let i = colorDeck.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    const tmp = colorDeck[i];
-    colorDeck[i] = colorDeck[j];
-    colorDeck[j] = tmp;
-  }
+  const shuffleDeck = <T,>(items: readonly T[]): T[] => {
+    const deck = [...items, ...items];
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    return deck;
+  };
+  // Three independent shuffled 8-element decks: exact 2× of each color, role, and insect type
+  const colorDeck = shuffleDeck(SPIDER_COLORS);
+  const roleDeck = shuffleDeck(DAY_SPIDER_ROLES);
+  const insectDeck = shuffleDeck(DAY_INSECT_TYPES);
 
-  const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((role, idx) => {
+  const worldSpiders: WorldSpider[] = SPIDER_ROLE_ORDER.map((_unused, idx) => {
     const [slx, slz] = spiderSpots[idx % spiderSpots.length];
     const [sx, sz] = toWorld(isCompact ? Math.round(slx * 0.6) : slx, isCompact ? Math.round(slz * 0.6) : slz);
     const clampedX = Math.max(2, Math.min(worldWidthX - 3, sx));
@@ -476,6 +481,8 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
     const groundY = findSurfaceY(clampedX, clampedZ);
     const wy = groundY + 1;
     const spiderColor = colorDeck[idx % colorDeck.length];
+    const role = roleDeck[idx % roleDeck.length];
+    const insectType = insectDeck[idx % insectDeck.length];
     return {
       id: `world-spider-${idx + 1}`,
       x: clampedX + 0.5,
@@ -488,6 +495,7 @@ export function generateStarterWorld(seed: number, options: WorldGenOptions = {}
       spiderColor,
       role,
       hat: SPIDER_ROLE_HATS[role],
+      insectType,
       color: SPIDER_COLOR_HEX[spiderColor],
       wanderTarget: null,
       wanderPauseMs: 800 + idx * 350,

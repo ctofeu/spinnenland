@@ -21,6 +21,21 @@ function isOptBool(v: unknown): boolean {
 
 const VALID_COLORS = new Set(['red', 'yellow', 'blue', 'purple', 'glow']);
 const VALID_SPIDER_MODES = new Set(['follow', 'stay']);
+const VALID_SPIDER_TASKS = new Set([
+  'wood',
+  'sleeping_bag',
+  'rope',
+  'silk_balloon',
+  'silk_fan',
+  'web_trampoline',
+  'water',
+  'paint_red',
+  'paint_yellow',
+  'paint_blue',
+  'paint_purple',
+  'paint_random',
+  'firefly_lamp',
+]);
 const VALID_TRICKS = new Set(['frontflip', 'spin', 'star', 'exit']);
 const VALID_HATS = new Set(['cap', 'crown', 'beanie', 'ears', 'none']);
 const VALID_FACES = new Set(['smile', 'glasses', 'blush', 'star']);
@@ -127,7 +142,10 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
     case 'setSpiderMode':
       return typeof o.mode === 'string' && VALID_SPIDER_MODES.has(o.mode);
     case 'commandSpiderWork':
-      return isOptBool(o.loop);
+      return (
+        isOptBool(o.loop) &&
+        (o.task === undefined || (typeof o.task === 'string' && VALID_SPIDER_TASKS.has(o.task)))
+      );
     case 'setSpiderLoop':
       return typeof o.loop === 'boolean';
     case 'feedSpider':

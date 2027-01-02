@@ -45,7 +45,7 @@ export class TrampolineStory implements DemoStory {
         return ctx.calmCam();
       }
       if (!this.befriend) {
-        this.befriend = new SpiderBefriendTask({ role: 'trampoline', orderWork: true });
+        this.befriend = new SpiderBefriendTask({ role: 'play', task: 'web_trampoline', orderWork: true });
       }
       const res = this.befriend.step(ctx, snap, me, dtSec);
       if (res === 'done') {

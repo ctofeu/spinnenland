@@ -19,13 +19,6 @@ const COLOR_TO_PAINT: Record<SpiderColor, ItemType> = {
   glow: 'paint_yellow',
 };
 
-const COLOR_TO_FLOWER: Record<'red' | 'yellow' | 'blue' | 'purple', ItemType> = {
-  red: 'flower_red',
-  yellow: 'flower_yellow',
-  blue: 'flower_blue',
-  purple: 'flower_purple',
-};
-
 /**
  * Near full-day flagship house-building story:
  * 1. If a previous house exists, dismantles it cleanly first (top-to-bottom, reclaiming bed + blocks).
@@ -537,18 +530,10 @@ export class HouseStory implements DemoStory {
     );
   }
 
-  private pickAvailablePaint(ctx: DemoContextLike, me: PlayerState): SpiderColor | null {
+  private pickAvailablePaint(_ctx: DemoContextLike, me: PlayerState): SpiderColor | null {
     const colors: ('red' | 'yellow' | 'blue' | 'purple')[] = ['red', 'yellow', 'blue', 'purple'];
     for (const c of colors) {
       if ((me.inventory[COLOR_TO_PAINT[c]] ?? 0) >= 1) return c;
-    }
-    if ((me.inventory.paint_base ?? 0) >= 1) {
-      for (const c of colors) {
-        if ((me.inventory[COLOR_TO_FLOWER[c]] ?? 0) >= 1) {
-          ctx.deps.sendCommand({ type: 'craft', recipeId: `paint_${c}` as RecipeId });
-          return c;
-        }
-      }
     }
     return null;
   }

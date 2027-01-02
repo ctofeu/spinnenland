@@ -1,6 +1,7 @@
 import type {
   BalloonKind,
   BlockType,
+  DayInsectType,
   DaySpiderColor,
   FaceStyle,
   HatStyle,
@@ -11,6 +12,7 @@ import type {
   SpiderColor,
   SpiderHat,
   SpiderRole,
+  SpiderTaskId,
 } from './types';
 
 export const SAVE_FORMAT_ID = 'spinnenland-save' as const;
@@ -144,51 +146,62 @@ export const SPIDER_COLOR_FLOWER: Record<SpiderColor, ItemType> = {
   purple: 'flower_purple',
   glow: 'glow_mushroom',
 };
+export const DAY_INSECT_TYPES: DayInsectType[] = ['ladybug', 'butterfly', 'dragonfly', 'bumblebee'];
+export const MAX_PLAYER_INSECTS = 3;
+export const SPIDER_INSECT_HOLD_MS = 75000;
+export const PLAYER_INSECT_HOLD_MS = 105000;
+
+export const DAY_SPIDER_ROLES: SpiderRole[] = ['woodcutter', 'flier', 'play', 'artist'];
 export const SPIDER_ROLE_ORDER: SpiderRole[] = [
-  'trampoline',
-  'paint_base',
-  'rope',
-  'fan',
-  'sleeping_bag',
-  'balloon',
-  'fountain',
   'woodcutter',
+  'woodcutter',
+  'flier',
+  'flier',
+  'play',
+  'play',
+  'artist',
+  'artist',
 ];
 export const SPIDER_ROLE_HATS: Record<SpiderRole, SpiderHat> = {
-  trampoline: 'none',
-  paint_base: 'beret',
-  rope: 'cap',
-  fan: 'bow',
-  sleeping_bag: 'nightcap',
-  balloon: 'goggles',
-  fountain: 'droplet',
-  woodcutter: 'hardhat',
+  woodcutter: 'lumberjack',
+  flier: 'goggles',
+  play: 'pointed',
+  artist: 'beret',
   firefly_lamp: 'glow_halo',
 };
 
-export const SPIDER_WORK_SPECS: Record<
-  SpiderRole,
-  {
-    durationMs: number;
-    outputItem: ItemType;
-    outputCount: number;
-    preferredBlocks: BlockType[];
-    label: string;
-  }
-> = {
-  trampoline: {
-    durationMs: 3500,
-    outputItem: 'web_trampoline',
-    outputCount: 1,
-    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
-    label: 'Hüpf-Netz weben',
+export const SPIDER_ROLE_TASKS: Record<SpiderRole, readonly SpiderTaskId[]> = {
+  woodcutter: ['wood', 'sleeping_bag'],
+  flier: ['rope', 'silk_balloon', 'silk_fan'],
+  play: ['web_trampoline', 'water'],
+  artist: ['paint_red', 'paint_yellow', 'paint_blue', 'paint_purple', 'paint_random'],
+  firefly_lamp: ['firefly_lamp'],
+};
+
+export interface SpiderTaskSpec {
+  durationMs: number;
+  outputItem: ItemType;
+  outputCount: number;
+  preferredBlocks: BlockType[];
+  label: string;
+  oneTime?: boolean;
+  randomPaint?: boolean;
+}
+
+export const SPIDER_TASK_SPECS: Record<SpiderTaskId, SpiderTaskSpec> = {
+  wood: {
+    durationMs: 7000,
+    outputItem: 'wood',
+    outputCount: 3,
+    preferredBlocks: ['tree_trunk'],
+    label: 'Holz sammeln',
   },
-  paint_base: {
-    durationMs: 4500,
-    outputItem: 'paint_base',
-    outputCount: 2,
-    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'water'],
-    label: 'Farbbasis anrühren',
+  sleeping_bag: {
+    durationMs: 7500,
+    outputItem: 'sleeping_bag',
+    outputCount: 1,
+    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'grass'],
+    label: 'Schlafsack weben',
   },
   rope: {
     durationMs: 5000,
@@ -197,40 +210,70 @@ export const SPIDER_WORK_SPECS: Record<
     preferredBlocks: ['tree_trunk', 'wood'],
     label: 'Seile weben',
   },
-  fan: {
-    durationMs: 6500,
-    outputItem: 'silk_fan',
-    outputCount: 1,
-    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
-    label: 'Seiden-Fächer weben',
-  },
-  sleeping_bag: {
-    durationMs: 8000,
-    outputItem: 'sleeping_bag',
-    outputCount: 1,
-    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'grass'],
-    label: 'Schlafsack weben',
-  },
-  balloon: {
-    durationMs: 9500,
+  silk_balloon: {
+    durationMs: 9000,
     outputItem: 'silk_balloon',
     outputCount: 1,
     preferredBlocks: ['tree_trunk', 'wood', 'grass'],
     label: 'Ballon bauen',
   },
-  fountain: {
-    durationMs: 11000,
+  silk_fan: {
+    durationMs: 6500,
+    outputItem: 'silk_fan',
+    outputCount: 1,
+    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
+    label: 'Seiden-Fächer weben',
+    oneTime: true,
+  },
+  web_trampoline: {
+    durationMs: 4000,
+    outputItem: 'web_trampoline',
+    outputCount: 1,
+    preferredBlocks: ['tree_trunk', 'wood', 'grass'],
+    label: 'Hüpf-Netz weben',
+  },
+  water: {
+    durationMs: 10000,
     outputItem: 'water',
     outputCount: 1,
     preferredBlocks: ['stone', 'sand'],
     label: 'Sprudelquelle formen',
   },
-  woodcutter: {
-    durationMs: 7000,
-    outputItem: 'wood',
+  paint_red: {
+    durationMs: 4500,
+    outputItem: 'paint_red',
     outputCount: 3,
-    preferredBlocks: ['tree_trunk'],
-    label: 'Holz sammeln',
+    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'water'],
+    label: 'Rote Farbe anrühren',
+  },
+  paint_yellow: {
+    durationMs: 4500,
+    outputItem: 'paint_yellow',
+    outputCount: 3,
+    preferredBlocks: ['flower_yellow', 'flower_red', 'flower_blue', 'flower_purple', 'water'],
+    label: 'Gelbe Farbe anrühren',
+  },
+  paint_blue: {
+    durationMs: 4500,
+    outputItem: 'paint_blue',
+    outputCount: 3,
+    preferredBlocks: ['flower_blue', 'flower_red', 'flower_yellow', 'flower_purple', 'water'],
+    label: 'Blaue Farbe anrühren',
+  },
+  paint_purple: {
+    durationMs: 4500,
+    outputItem: 'paint_purple',
+    outputCount: 3,
+    preferredBlocks: ['flower_purple', 'flower_red', 'flower_yellow', 'flower_blue', 'water'],
+    label: 'Lila Farbe anrühren',
+  },
+  paint_random: {
+    durationMs: 4500,
+    outputItem: 'paint_red',
+    outputCount: 3,
+    preferredBlocks: ['flower_red', 'flower_yellow', 'flower_blue', 'flower_purple', 'water'],
+    label: 'Zufallsfarbe anrühren',
+    randomPaint: true,
   },
   firefly_lamp: {
     durationMs: 6500,
@@ -240,6 +283,22 @@ export const SPIDER_WORK_SPECS: Record<
     label: 'Glühwürmchenlampe bauen',
   },
 };
+
+export const SPIDER_WORK_SPECS: Record<SpiderRole, SpiderTaskSpec> = {
+  woodcutter: SPIDER_TASK_SPECS.wood,
+  flier: SPIDER_TASK_SPECS.rope,
+  play: SPIDER_TASK_SPECS.web_trampoline,
+  artist: SPIDER_TASK_SPECS.paint_red,
+  firefly_lamp: SPIDER_TASK_SPECS.firefly_lamp,
+};
+
+export function isSpiderTaskAvailable(
+  task: SpiderTaskId,
+  inventory: Partial<Record<ItemType, number>>
+): boolean {
+  if (task === 'silk_fan' && (inventory.silk_fan ?? 0) >= 1) return false;
+  return true;
+}
 
 export const BLOCK_PALETTE: BlockType[] = [
   'air',
@@ -352,26 +411,6 @@ export const CRAFTING_RECIPES: Record<RecipeId, RecipeDefinition> = {
     inputs: { wood: 2 },
     output: { item: 'boomerang', count: 1 },
   },
-  paint_red: {
-    id: 'paint_red',
-    inputs: { paint_base: 1, flower_red: 1 },
-    output: { item: 'paint_red', count: 3 },
-  },
-  paint_yellow: {
-    id: 'paint_yellow',
-    inputs: { paint_base: 1, flower_yellow: 1 },
-    output: { item: 'paint_yellow', count: 3 },
-  },
-  paint_blue: {
-    id: 'paint_blue',
-    inputs: { paint_base: 1, flower_blue: 1 },
-    output: { item: 'paint_blue', count: 3 },
-  },
-  paint_purple: {
-    id: 'paint_purple',
-    inputs: { paint_base: 1, flower_purple: 1 },
-    output: { item: 'paint_purple', count: 3 },
-  },
 };
 
 export const RECIPE_ORDER: RecipeId[] = [
@@ -380,10 +419,6 @@ export const RECIPE_ORDER: RecipeId[] = [
   'wood_door',
   'wood_stairs',
   'boomerang',
-  'paint_red',
-  'paint_yellow',
-  'paint_blue',
-  'paint_purple',
 ];
 
 export const HOTBAR_SLOT_COUNT = 8;
@@ -404,7 +439,6 @@ export const PASSIVE_INVENTORY_ITEMS: ReadonlySet<ItemType> = new Set<ItemType>(
   'flower_yellow',
   'flower_blue',
   'flower_purple',
-  'paint_base',
   'silk_fan',
 ]);
 
@@ -425,7 +459,6 @@ export const INVENTORY_CATEGORIES: {
       'flower_purple',
       'flower_vase',
       'glow_mushroom',
-      'paint_base',
       'paint_red',
       'paint_yellow',
       'paint_blue',

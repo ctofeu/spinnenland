@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { BALLOON_ROPE_DROP, PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
+import { BALLOON_ROPE_DROP, PLAYER_HEIGHT, SPIDER_COLOR_HEX, SPIDER_ROLE_TASKS } from '@shared/constants';
 import type {
   Balloon,
   BlockRotation,
   BlockType,
   BoomerangProjectile,
+  DayInsect,
+  DayInsectType,
   Firefly,
   GlowCocoonState,
   HatStyle,
@@ -16,11 +18,13 @@ import type {
   SpiderColor,
   SpiderHat,
   SpiderRole,
+  SpiderTaskId,
   WorldSpider,
 } from '@shared/types';
 import {
   animateWorkStageProp,
   createBouquetBundleMesh,
+  createDayInsectMesh,
   createMiniItemMesh,
   createWoodStackMesh,
   createWorkStageProp,
@@ -76,6 +80,16 @@ export class EntitiesRenderer {
   private fireflyMeshes = new Map<string, THREE.Group>();
   private fireflyCoreGeo = new THREE.SphereGeometry(0.07, 8, 6);
   private fireflyHaloGeo = new THREE.SphereGeometry(0.18, 8, 6);
+  private insectMeshes = new Map<
+    string,
+    { group: THREE.Group; wings: THREE.Object3D[]; thread: THREE.Mesh; kind: DayInsectType }
+  >();
+  private insectThreadGeo = new THREE.CylinderGeometry(0.011, 0.011, 1, 5);
+  private insectThreadMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.62,
+  });
   private glowCocoonWasOnGround = false;
   private glowCocoonLandedAtSec = -10;
   private glowCocoonInit = false;
@@ -632,7 +646,8 @@ export class EntitiesRenderer {
     boomerangs: BoomerangProjectile[] = [],
     nightBalloon: NightBalloonState | null = null,
     glowCocoon: GlowCocoonState | null = null,
-    fireflies: Firefly[] = []
+    fireflies: Firefly[] = [],
+    dayInsects: DayInsect[] = []
   ): void {
     this.lastTimeSec = timeSec;
     // 1. Sync players + LOS semi-transparent fade when blocked
@@ -929,6 +944,12 @@ export class EntitiesRenderer {
           // Warm friendly wave toward spider during feed/order/deliver/release!
           rig.rightArm.rotation.x = -1.6 + Math.sin(timeSec * 14) * 0.25;
           rig.rightArm.rotation.z = -0.35 + Math.cos(timeSec * 14) * 0.2;
+        } else if (p.gliding) {
+          // Playful soaring/gliding pose while tethered to daytime insect helpers!
+          rig.leftArm.rotation.x = -0.65 + Math.sin(timeSec * 5) * 0.08;
+          rig.leftArm.rotation.z = -0.82;
+          rig.rightArm.rotation.x = -0.65 + Math.sin(timeSec * 5 + 0.5) * 0.08;
+          rig.rightArm.rotation.z = 0.82;
         } else {
           rig.rightArm.rotation.x = swing * 0.7;
           rig.rightArm.rotation.z = 0;
@@ -1275,7 +1296,11 @@ export class EntitiesRenderer {
       const isDelivering = ps?.workState === 'delivering' || (ps?.workState === 'bouquet_gathering' && ps?.bouquetStage === 'deliver');
       const isGathering = ps?.workState === 'bouquet_gathering';
       const isGlowSpider = sp.spiderColor === 'glow';
-      const role: SpiderRole = sp.role ?? 'trampoline';
+      const role: SpiderRole = sp.role ?? 'play';
+      const activeTask: SpiderTaskId =
+        ps?.activeTask && SPIDER_ROLE_TASKS[role].includes(ps.activeTask)
+          ? ps.activeTask
+          : SPIDER_ROLE_TASKS[role][0];
       rig.bodyMat.color.set(hex);
       if (isGlowSpider) {
         rig.bodyMat.emissive.set('#4db6ac');
@@ -1287,29 +1312,29 @@ export class EntitiesRenderer {
         rig.bodyMat.emissiveIntensity = isWorking ? 0.35 : isGathering ? 0.22 : ps && ps.happyTimerMs > 0 ? 0.25 : 0;
       }
 
-      // Expressive role-specific body & front-leg motions while actively working
+      // Expressive task-specific body & front-leg motions while actively working
       if (isWorking && !isNightCocoon) {
-        if (role === 'woodcutter' && plantingPhase !== 'pause' && plantingPhase !== 'plant') {
+        if (activeTask === 'wood' && plantingPhase !== 'pause' && plantingPhase !== 'plant') {
           rig.group.rotation.x = 0.2 + Math.abs(Math.sin(timeSec * 14)) * 0.2;
           rig.legs[6].rotation.z = -0.3 + Math.sin(timeSec * 22) * 0.45;
           rig.legs[7].rotation.z = 0.3 - Math.cos(timeSec * 22) * 0.45;
-        } else if (role === 'paint_base') {
+        } else if (activeTask.startsWith('paint_')) {
           rig.group.rotation.x = 0.14 + Math.sin(timeSec * 5.5) * 0.06;
           rig.group.rotation.z = Math.cos(timeSec * 5.5) * 0.1;
           rig.legs[6].rotation.z = -0.35 + Math.sin(timeSec * 11) * 0.38;
           rig.legs[7].rotation.z = 0.35 + Math.cos(timeSec * 11) * 0.38;
-        } else if (role === 'balloon') {
+        } else if (activeTask === 'silk_balloon') {
           const puff = 1 + Math.sin(timeSec * 7.5) * 0.06;
           rig.group.position.y += Math.max(0, Math.sin(timeSec * 7.5)) * 0.06;
           rig.group.rotation.x = -0.1 + (puff - 1) * 1.4;
-        } else if (role === 'firefly_lamp') {
+        } else if (activeTask === 'firefly_lamp') {
           rig.group.rotation.x = -0.18 + Math.sin(timeSec * 4) * 0.08;
-        } else if (role === 'fountain') {
+        } else if (activeTask === 'water') {
           rig.group.rotation.x = 0.12;
           rig.legs[6].rotation.z = -0.3 + Math.abs(Math.sin(timeSec * 16)) * 0.36;
           rig.legs[7].rotation.z = 0.3 - Math.abs(Math.cos(timeSec * 16)) * 0.36;
         } else {
-          // Weaving roles: fan, trampoline, rope, sleeping_bag
+          // Weaving tasks: silk_fan, web_trampoline, rope, sleeping_bag
           rig.group.rotation.z = Math.sin(timeSec * 6.5) * 0.09;
           rig.group.position.y += Math.abs(Math.sin(timeSec * 6.5)) * 0.035;
           rig.legs[6].rotation.z = -0.3 + Math.sin(timeSec * 16) * 0.42;
@@ -1349,7 +1374,7 @@ export class EntitiesRenderer {
             const cnt = countMap[ps.bouquetStage ?? 'flower_red'] ?? 0;
             if (cnt > 0) desiredCarriedKey = `bouquet:${cnt}`;
           }
-        } else if (ps.workState === 'working' && role === 'woodcutter' && ps.chopBase) {
+        } else if (ps.workState === 'working' && activeTask === 'wood' && ps.chopBase) {
           const collected = Math.max(
             0,
             Math.min(4, (ps.chopBase.initialCount ?? 3) - ps.chopBase.remaining)
@@ -1388,22 +1413,28 @@ export class EntitiesRenderer {
         rig.carriedKey = undefined;
       }
 
-      // Role-specific progressive 3D crafting station right in front of the working spider
+      // Task-specific progressive 3D crafting station right in front of the working spider
       if (isWorking && !isNightCocoon) {
-        if (!rig.workPropGroup || rig.workPropRole !== role) {
+        const paintItemKey = ps?.resolvedOutputItem ?? undefined;
+        if (
+          !rig.workPropGroup ||
+          rig.workPropTask !== activeTask ||
+          rig.workPropPaintItem !== paintItemKey
+        ) {
           if (rig.workPropGroup) {
             rig.group.remove(rig.workPropGroup);
             disposeObjectTree(rig.workPropGroup);
           }
-          rig.workPropGroup = createWorkStageProp(role);
-          rig.workPropRole = role;
+          rig.workPropGroup = createWorkStageProp(activeTask, paintItemKey);
+          rig.workPropTask = activeTask;
+          rig.workPropPaintItem = paintItemKey;
           rig.workPropGroup.position.set(0, 0, 0.64);
           rig.group.add(rig.workPropGroup);
         }
         rig.workPropGroup.visible = true;
         animateWorkStageProp(
           rig.workPropGroup,
-          role,
+          activeTask,
           ps?.workProgress ?? 0,
           timeSec,
           ps?.plantingPhase ?? null
@@ -1412,7 +1443,8 @@ export class EntitiesRenderer {
         rig.group.remove(rig.workPropGroup);
         disposeObjectTree(rig.workPropGroup);
         rig.workPropGroup = undefined;
-        rig.workPropRole = undefined;
+        rig.workPropTask = undefined;
+        rig.workPropPaintItem = undefined;
       }
 
       // Floating comic thought bubble showing the spider's wanted flower upright in world space
@@ -1785,6 +1817,81 @@ export class EntitiesRenderer {
           }
         });
         this.fireflyMeshes.delete(id);
+      }
+    }
+
+    // 11. Daytime insects (ladybug, butterfly, dragonfly, bumblebee) + delicate silk threads when held!
+    const seenInsects = new Set<string>();
+    for (const ins of dayInsects) {
+      seenInsects.add(ins.id);
+      let entry = this.insectMeshes.get(ins.id);
+      if (!entry || entry.kind !== ins.kind) {
+        if (entry) {
+          this.scene.remove(entry.group);
+          this.scene.remove(entry.thread);
+          disposeObjectTree(entry.group);
+        }
+        const built = createDayInsectMesh(ins.kind);
+        built.group.position.set(ins.x, ins.y, ins.z);
+        const thread = new THREE.Mesh(this.insectThreadGeo, this.insectThreadMat);
+        thread.visible = false;
+        this.scene.add(built.group, thread);
+        entry = { group: built.group, wings: built.wings, thread, kind: ins.kind };
+        this.insectMeshes.set(ins.id, entry);
+      } else {
+        const alpha = Math.min(1, dtSec * 12);
+        entry.group.position.x += (ins.x - entry.group.position.x) * alpha;
+        entry.group.position.y += (ins.y - entry.group.position.y) * alpha;
+        entry.group.position.z += (ins.z - entry.group.position.z) * alpha;
+      }
+      entry.group.rotation.y = ins.yaw;
+
+      const flapSpeed = ins.kind === 'butterfly' ? 14 : ins.kind === 'dragonfly' ? 30 : 26;
+      const flapAmp = ins.kind === 'butterfly' ? 0.85 : 0.42;
+      const flap = Math.sin(timeSec * flapSpeed + (ins.phase ?? 0)) * flapAmp;
+      for (let i = 0; i < entry.wings.length; i++) {
+        const side = i === 0 ? -1 : 1;
+        entry.wings[i].rotation.z = side * flap;
+      }
+
+      // Draw fine silk tether when caught by a spider or accompanying a player!
+      let anchorValid = false;
+      if (ins.holderKind === 'spider' && ins.holderId) {
+        const spRig = this.spiders.get(ins.holderId);
+        if (spRig && spRig.group.visible) {
+          this.tmpThreadStart.set(spRig.group.position.x, spRig.group.position.y + 0.34, spRig.group.position.z);
+          anchorValid = true;
+        }
+      } else if (ins.holderKind === 'player' && ins.holderId) {
+        const plRig = this.players.get(ins.holderId);
+        if (plRig && plRig.group.visible) {
+          this.tmpThreadStart.set(plRig.group.position.x, plRig.group.position.y + 0.92, plRig.group.position.z);
+          anchorValid = true;
+        }
+      }
+      if (anchorValid) {
+        this.tmpThreadEnd.copy(entry.group.position);
+        this.tmpThreadDelta.subVectors(this.tmpThreadEnd, this.tmpThreadStart);
+        const len = this.tmpThreadDelta.length();
+        if (len > 0.08) {
+          entry.thread.visible = true;
+          entry.thread.position.addVectors(this.tmpThreadStart, this.tmpThreadEnd).multiplyScalar(0.5);
+          entry.thread.scale.set(1, len, 1);
+          this.tmpThreadDelta.divideScalar(len);
+          entry.thread.quaternion.setFromUnitVectors(this.upVec, this.tmpThreadDelta);
+        } else {
+          entry.thread.visible = false;
+        }
+      } else {
+        entry.thread.visible = false;
+      }
+    }
+    for (const [id, entry] of this.insectMeshes.entries()) {
+      if (!seenInsects.has(id)) {
+        this.scene.remove(entry.group);
+        this.scene.remove(entry.thread);
+        disposeObjectTree(entry.group);
+        this.insectMeshes.delete(id);
       }
     }
   }

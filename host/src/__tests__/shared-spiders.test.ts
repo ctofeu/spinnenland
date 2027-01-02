@@ -3,14 +3,20 @@ import {
   BOUQUET_IDLE_DELAY_MS,
   BALLOON_ROPE_DROP,
   BALLOON_SPECS,
+  DAY_INSECT_TYPES,
   DAY_NIGHT_CYCLE_MS,
   DAY_PHASE_DUSK_START,
+  DAY_SPIDER_ROLES,
   MAX_PERSONAL_SPIDERS_PER_PLAYER,
+  MAX_PLAYER_INSECTS,
+  PLAYER_INSECT_HOLD_MS,
   SPIDER_COLOR_FLOWER,
+  SPIDER_INSECT_HOLD_MS,
   SPIDER_LOOP_COOLDOWN_MS,
   SPIDER_ROLE_ORDER,
-  SPIDER_WORK_SPECS,
+  SPIDER_TASK_SPECS,
   TICK_INTERVAL_MS,
+  isSpiderTaskAvailable,
 } from '@shared/constants';
 import { WorldSimulation } from '@shared/simulation';
 
@@ -23,15 +29,27 @@ function tickLureComplete(sim: WorldSimulation) {
 }
 
 describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
-  it('spawns 7 free-roaming spiders with unique hats/roles, enforces flower feeding, max 1 pet, and releasing', () => {
-    const sim = new WorldSimulation(42);
-    const roles = Array.from(sim.worldSpiders.values()).map((s) => s.role);
-    expect(sim.worldSpiders.size).toBe(SPIDER_ROLE_ORDER.length);
-    expect(new Set(roles).size).toBe(SPIDER_ROLE_ORDER.length);
+  it('spawns 8 free-roaming daytime spiders with 2x each color, role & insectType, enforces flower feeding, max 1 pet, and releasing', () => {
+    const sim = new WorldSimulation(42, { nightMode: false });
+    const daySpiders = Array.from(sim.worldSpiders.values()).filter((s) => !s.nocturnal);
+    expect(daySpiders.length).toBe(SPIDER_ROLE_ORDER.length);
+    expect(daySpiders.length).toBe(8);
+
+    const roleCounts = new Map<string, number>();
+    const colorCounts = new Map<string, number>();
+    const insectCounts = new Map<string, number>();
+    for (const s of daySpiders) {
+      roleCounts.set(s.role!, (roleCounts.get(s.role!) ?? 0) + 1);
+      colorCounts.set(s.spiderColor!, (colorCounts.get(s.spiderColor!) ?? 0) + 1);
+      insectCounts.set(s.insectType!, (insectCounts.get(s.insectType!) ?? 0) + 1);
+    }
+    for (const r of DAY_SPIDER_ROLES) expect(roleCounts.get(r)).toBe(2);
+    for (const c of ['red', 'yellow', 'blue', 'purple']) expect(colorCounts.get(c)).toBe(2);
+    for (const ins of DAY_INSECT_TYPES) expect(insectCounts.get(ins)).toBe(2);
 
     const p = sim.connectPlayer('p1');
-    const sp1 = Array.from(sim.worldSpiders.values())[0];
-    const sp2 = Array.from(sim.worldSpiders.values())[1];
+    const sp1 = daySpiders[0];
+    const sp2 = daySpiders[1];
     const rightFlower = SPIDER_COLOR_FLOWER[sp1.spiderColor!];
     const wrongFlower = rightFlower === 'flower_red' ? 'flower_blue' : 'flower_red';
 
@@ -94,22 +112,22 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
   });
 
   it('runs visible spider work lifecycle at material locations with role-specific durations', () => {
-    expect(SPIDER_WORK_SPECS.trampoline.durationMs).toBeLessThan(SPIDER_WORK_SPECS.sleeping_bag.durationMs);
-    expect(SPIDER_WORK_SPECS.sleeping_bag.durationMs).toBeLessThan(SPIDER_WORK_SPECS.fountain.durationMs);
+    expect(SPIDER_TASK_SPECS.web_trampoline.durationMs).toBeLessThan(SPIDER_TASK_SPECS.sleeping_bag.durationMs);
+    expect(SPIDER_TASK_SPECS.sleeping_bag.durationMs).toBeLessThan(SPIDER_TASK_SPECS.water.durationMs);
 
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
-    const trampolineSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'trampoline')!;
-    const flower = SPIDER_COLOR_FLOWER[trampolineSp.spiderColor!];
-    p.x = trampolineSp.x;
-    p.y = trampolineSp.y;
-    p.z = trampolineSp.z;
+    const playSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'play')!;
+    const flower = SPIDER_COLOR_FLOWER[playSp.spiderColor!];
+    p.x = playSp.x;
+    p.y = playSp.y;
+    p.z = playSp.z;
     p.inventory[flower] = 1;
-    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: trampolineSp.id, flower });
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: playSp.id, flower });
     tickLureComplete(sim);
 
     const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
-    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'web_trampoline' });
     const orderEv = sim.tick(TICK_INTERVAL_MS);
     expect(orderEv.some((e) => e.type === 'spiderOrdered')).toBe(true);
     expect(pet.workState).toBe('briefing');
@@ -211,7 +229,7 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     sim.tick(TICK_INTERVAL_MS);
     expect(p.inventory.silk_balloon).toBe(1);
     expect(sim.balloons.size).toBe(0);
-    const fanSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'fan')!;
+    const fanSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'flier')!;
     const fanFlower = SPIDER_COLOR_FLOWER[fanSp.spiderColor!];
     p.inventory[fanFlower] = 1;
     p.x = fanSp.x;
@@ -219,7 +237,7 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     p.z = fanSp.z;
     sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: fanSp.id, flower: fanFlower });
     tickLureComplete(sim);
-    sim.enqueueCommand(p.id, { type: 'commandSpiderWork' });
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'silk_fan' });
     for (let i = 0; i < 160; i++) {
       sim.tick(100);
       if ((p.inventory.silk_fan ?? 0) >= 1) break;
@@ -644,7 +662,7 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     const p = sim.connectPlayer('p1');
     const woodSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'woodcutter')!;
     expect(woodSp).toBeDefined();
-    expect(woodSp.hat).toBe('hardhat');
+    expect(woodSp.hat).toBe('lumberjack');
 
     // 1. Kneeling lure sequence progresses approach -> sniff -> eat -> joy -> adopted
     const flower = SPIDER_COLOR_FLOWER[woodSp.spiderColor!];
@@ -685,7 +703,7 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     let sawPlant = false;
     let sawSaplingEvent = false;
     let sawWoodDelivery = false;
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 180; i++) {
       const ev = sim.tick(100);
       if (pet.plantingPhase === 'pause') sawPause = true;
       if (pet.plantingPhase === 'plant') sawPlant = true;
@@ -1046,8 +1064,8 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
       yaw: 0,
       color: '#ef5350',
       spiderColor: 'red',
-      role: 'trampoline',
-      hat: 'none',
+      role: 'play',
+      hat: 'pointed',
       locomotion: 'walk',
       rappelAnchor: null,
       happyTimerMs: 0,
@@ -1072,6 +1090,159 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(Math.hypot(finalSp.x - p.x, finalSp.z - p.z)).toBeLessThan(2.5);
     expect(finalSp.tethered).toBe(false);
     expect(finalSp.locomotion).toBe('walk');
+  });
+
+  it('supports combined multi-task orders, one-time silk_fan hiding, and 2x consecutive auto-loop', () => {
+    const sim = new WorldSimulation(77, { nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const flierSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'flier')!;
+    const flower = SPIDER_COLOR_FLOWER[flierSp.spiderColor!];
+    p.x = flierSp.x;
+    p.y = flierSp.y;
+    p.z = flierSp.z;
+    p.inventory[flower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: flierSp.id, flower });
+    tickLureComplete(sim);
+    const pet = sim.personalSpiders.get(p.personalSpiderId!)!;
+
+    // 1st click on 'rope' -> single run (no loop yet)
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'rope' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(pet.activeTask).toBe('rope');
+    expect(pet.lastOrderedTask).toBe('rope');
+    expect(pet.loopWork).toBe(false);
+
+    // 2nd consecutive click on 'rope' -> activates auto-loop immediately while keeping progress!
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'rope' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(pet.loopWork).toBe(true);
+
+    // Ordering a different task ('silk_balloon') resets loopWork to false
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'silk_balloon' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(pet.activeTask).toBe('silk_balloon');
+    expect(pet.lastOrderedTask).toBe('silk_balloon');
+    expect(pet.loopWork).toBe(false);
+
+    // One-time silk_fan: unavailable once owned & rejected by simulation
+    expect(isSpiderTaskAvailable('silk_fan', p.inventory)).toBe(true);
+    p.inventory.silk_fan = 1;
+    expect(isSpiderTaskAvailable('silk_fan', p.inventory)).toBe(false);
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'silk_fan' });
+    const rej = sim.tick(TICK_INTERVAL_MS);
+    expect(rej.some((e) => e.type === 'rejected' && e.action === 'commandSpiderWork')).toBe(true);
+
+    // Release and test artist spider direct color + random paint
+    sim.enqueueCommand(p.id, { type: 'releaseSpider' });
+    sim.tick(TICK_INTERVAL_MS);
+    const artistSp = Array.from(sim.worldSpiders.values()).find((s) => s.role === 'artist')!;
+    const aFlower = SPIDER_COLOR_FLOWER[artistSp.spiderColor!];
+    p.x = artistSp.x;
+    p.y = artistSp.y;
+    p.z = artistSp.z;
+    p.inventory[aFlower] = 1;
+    sim.enqueueCommand(p.id, { type: 'feedSpider', spiderId: artistSp.id, flower: aFlower });
+    tickLureComplete(sim);
+    const artistPet = sim.personalSpiders.get(p.personalSpiderId!)!;
+
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'paint_blue' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(artistPet.resolvedOutputItem).toBe('paint_blue');
+
+    sim.enqueueCommand(p.id, { type: 'commandSpiderWork', task: 'paint_random' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(['paint_red', 'paint_yellow', 'paint_blue', 'paint_purple']).toContain(
+      artistPet.resolvedOutputItem
+    );
+  });
+
+  it('organically catches/releases daytime insects and softens falling into gentle gliding with 1..3 helpers', () => {
+    const sim = new WorldSimulation(99, { nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const sx = Math.floor(sim.spawnPoint.x);
+    const sz = Math.floor(sim.spawnPoint.z);
+    const sy = sim.findSurfaceY(sx, sz);
+
+    // Guarantee daytime insects spawned cleanly
+    expect(sim.dayInsects.size).toBeGreaterThanOrEqual(8);
+
+    // Place a matching insect right beside a wild spider -> catches at most 1 and later releases it
+    const ws = Array.from(sim.worldSpiders.values()).find((s) => !s.nocturnal)!;
+    for (const ins of sim.dayInsects.values()) {
+      if (ins.holderKind === 'spider' && ins.holderId === ws.id) {
+        ins.holderKind = 'wild';
+        ins.holderId = null;
+        ins.releaseAtMs = undefined;
+      }
+    }
+    const matchIns = Array.from(sim.dayInsects.values()).find(
+      (i) => i.holderKind === 'wild' && i.kind === ws.insectType
+    )!;
+    matchIns.x = ws.x + 0.5;
+    matchIns.z = ws.z + 0.5;
+    matchIns.y = ws.y + 0.5;
+    matchIns.homeX = ws.x + 0.5;
+    matchIns.homeZ = ws.z + 0.5;
+    matchIns.homeY = ws.y + 0.5;
+    sim.tick(100);
+    expect(matchIns.holderKind).toBe('spider');
+    expect(matchIns.holderId).toBe(ws.id);
+
+    // After hold duration elapses, spider releases insect gently back to wild
+    matchIns.releaseAtMs = 1;
+    sim.tick(100);
+    expect(matchIns.holderKind).toBe('wild');
+    expect(matchIns.holderId).toBeNull();
+
+    // Gentle gliding: compare free-fall speed with 0 vs 1 vs 3 player-held insects
+    const allInsects = Array.from(sim.dayInsects.values());
+    const measureFallVy = (helperCount: number): number => {
+      for (const ins of allInsects) {
+        ins.holderKind = 'wild';
+        ins.holderId = null;
+        ins.releaseAtMs = undefined;
+      }
+      for (let i = 0; i < Math.min(MAX_PLAYER_INSECTS, helperCount); i++) {
+        allInsects[i].holderKind = 'player';
+        allInsects[i].holderId = p.id;
+        allInsects[i].releaseAtMs = Number.MAX_SAFE_INTEGER;
+      }
+      p.x = sx + 0.5;
+      p.z = sz + 0.5;
+      p.y = sy + 10;
+      p.vy = -0.5;
+      p.onGround = false;
+      p.onTrampolineJump = false;
+      p.ridingBalloonId = null;
+      for (let i = 0; i < 15; i++) sim.tick(50);
+      return p.vy;
+    };
+
+    const vy0 = measureFallVy(0);
+    expect(p.gliding).toBe(false);
+    const vy1 = measureFallVy(1);
+    expect(p.gliding).toBe(true);
+    const vy3 = measureFallVy(3);
+    expect(p.gliding).toBe(true);
+    // More helpers -> slower, gentler downward descent!
+    expect(vy1).toBeGreaterThan(vy0);
+    expect(vy3).toBeGreaterThan(vy1);
+
+    // Trampoline bounce stays unaffected (gliding === false)
+    p.y = sy + 6;
+    p.vy = -2;
+    p.onTrampolineJump = true;
+    sim.tick(50);
+    expect(p.gliding).toBe(false);
+
+    // Player-held insects release back to wild after PLAYER_INSECT_HOLD_MS expires
+    allInsects[0].holderKind = 'player';
+    allInsects[0].holderId = p.id;
+    allInsects[0].releaseAtMs = 1;
+    expect(SPIDER_INSECT_HOLD_MS).toBeGreaterThan(0);
+    expect(PLAYER_INSECT_HOLD_MS).toBeGreaterThan(SPIDER_INSECT_HOLD_MS);
+    sim.tick(100);
+    expect(allInsects[0].holderKind).toBe('wild');
   });
 
   it('escapes a trapped wild spider via silk-cocoon swirl to open surface grass', () => {

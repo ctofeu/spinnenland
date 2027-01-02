@@ -364,14 +364,9 @@ async function bootstrap(): Promise<void> {
       adapter.sendCommand({ type: 'setSpiderMode', mode });
       sound.playSpider();
     },
-    onCommandSpiderWork() {
+    onCommandSpiderWork(task) {
       sound.unlock();
-      adapter.sendCommand({ type: 'commandSpiderWork' });
-      sound.playSpider();
-    },
-    onSetSpiderLoop(loop) {
-      sound.unlock();
-      adapter.sendCommand({ type: 'setSpiderLoop', loop });
+      adapter.sendCommand({ type: 'commandSpiderWork', task });
       sound.playSpider();
     },
     onReleaseSpider() {
@@ -655,6 +650,8 @@ async function bootstrap(): Promise<void> {
       spiderWorkState: mySpider?.workState,
       spiderWorkProgress: mySpider?.workProgress,
       spiderLoopWork: Boolean(mySpider?.loopWork),
+      spiderActiveTask: mySpider?.activeTask ?? null,
+      spiderLastOrderedTask: mySpider?.lastOrderedTask ?? null,
       hasSilkFan: (inv.silk_fan ?? 0) >= 1,
       muted: sound.muted,
       isFullscreen: isFullscreenActive(),
@@ -2005,7 +2002,8 @@ async function bootstrap(): Promise<void> {
         latestSnapshot.boomerangs ?? [],
         latestSnapshot.nightBalloon ?? null,
         latestSnapshot.glowCocoon ?? null,
-        latestSnapshot.fireflies ?? []
+        latestSnapshot.fireflies ?? [],
+        latestSnapshot.dayInsects ?? []
       );
     }
 

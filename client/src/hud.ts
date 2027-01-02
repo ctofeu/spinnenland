@@ -12,8 +12,11 @@ import {
   SKIN_TONES,
   SPIDER_COLORS,
   SPIDER_COLOR_HEX,
+  SPIDER_ROLE_TASKS,
+  SPIDER_TASK_SPECS,
   SPIDER_WORK_SPECS,
   isFlowerBlock,
+  isSpiderTaskAvailable,
 } from '@shared/constants';
 
 import {
@@ -52,11 +55,19 @@ import type {
   SpiderColor,
   SpiderMode,
   SpiderRole,
+  SpiderTaskId,
   SpiderWorkState,
 } from '@shared/types';
 import type { AudioChannel, VolumeSettings } from './audio';
 
-import { ICONS, faceIconSvg, hatIconSvg, itemSvg, renderMiniAvatarSvg } from './hudIcons';
+import {
+  ICONS,
+  faceIconSvg,
+  hatIconSvg,
+  itemSvg,
+  paintRandomSvg,
+  renderMiniAvatarSvg,
+} from './hudIcons';
 
 export interface HudCallbacks {
   onSelectItem(item: ItemType | null): void;
@@ -72,8 +83,7 @@ export interface HudCallbacks {
   onCallSpider(): void;
   onPetSpider(): void;
   onSetSpiderMode(mode: SpiderMode): void;
-  onCommandSpiderWork(): void;
-  onSetSpiderLoop(loop: boolean): void;
+  onCommandSpiderWork(task: SpiderTaskId): void;
   onReleaseSpider(): void;
   onToggleMute(): void;
   onToggleFullscreen(): void;
@@ -124,6 +134,8 @@ export interface HudRenderState {
   spiderWorkState?: SpiderWorkState;
   spiderWorkProgress?: number;
   spiderLoopWork?: boolean;
+  spiderActiveTask?: SpiderTaskId | null;
+  spiderLastOrderedTask?: SpiderTaskId | null;
   hasSilkFan: boolean;
   muted: boolean;
   isFullscreen: boolean;
@@ -249,9 +261,9 @@ export class HudUI {
   private hatBtns = new Map<HatStyle, HTMLButtonElement>();
   private faceBtns = new Map<FaceStyle, HTMLButtonElement>();
   private spiderModeToggleBtn!: HTMLButtonElement;
-  private spiderWorkBtn!: HTMLButtonElement;
-  private spiderLoopBtn!: HTMLButtonElement;
-  private spiderLoopCurrent = false;
+  private spiderTasksRow!: HTMLDivElement;
+  private spiderTaskKey = '';
+  private spiderTaskBtns = new Map<SpiderTaskId, HTMLButtonElement>();
   private spiderModeCurrent: SpiderMode = 'follow';
   private activeArrowHeldCount = 0;
 
@@ -1100,26 +1112,11 @@ export class HudUI {
       ''
     );
     this.bindTooltip(releaseBtn, () => t('releaseSpider'));
-    this.spiderWorkBtn = this.makeBtn(
-      itemSvg('web_trampoline'),
-      () => {
-        this.cb.onCommandSpiderWork();
-        this.spiderPopover.classList.add('hidden');
-      },
-      'craft-ready'
-    );
-    this.spiderLoopBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><path d="M9 12a7 7 0 0 1 12-4l2 2M23 20a7 7 0 0 1-12 4l-2-2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M23 6v4h-4M9 26v-4h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => {
-        this.cb.onSetSpiderLoop(!this.spiderLoopCurrent);
-        this.spiderPopover.classList.add('hidden');
-      },
-      ''
-    );
-    this.bindTooltip(this.spiderLoopBtn, () => t('spiderLoopOff'));
-    actionRow.append(this.spiderWorkBtn, this.spiderLoopBtn, petBtn, this.spiderModeToggleBtn, releaseBtn);
+    this.spiderTasksRow = document.createElement('div');
+    this.spiderTasksRow.className = 'popover-row spider-tasks-row';
+    actionRow.append(petBtn, this.spiderModeToggleBtn, releaseBtn);
 
-    this.spiderPopover.append(this.spiderRoleBadge, actionRow);
+    this.spiderPopover.append(this.spiderRoleBadge, this.spiderTasksRow, actionRow);
     this.root.appendChild(this.spiderPopover);
 
     // Floating mouse-over tooltip element (rendered outside scroll containers)
@@ -1339,7 +1336,7 @@ export class HudUI {
       state.spiderMode === 'follow' ? t('spiderFollow') : t('spiderStay')
     );
 
-    const role: SpiderRole = state.spiderRole ?? 'trampoline';
+    const role: SpiderRole = state.spiderRole ?? 'play';
     const workSpec = SPIDER_WORK_SPECS[role];
     const roleLabel = dict.spiderRoles[role];
     const workState: SpiderWorkState = state.spiderWorkState ?? 'idle';
@@ -1348,28 +1345,70 @@ export class HudUI {
     this.spiderRoleBadge.innerHTML = `<span class="evo-dot unlocked" style="background:${dotHex}"></span><span class="cat-icon">${itemSvg(workSpec.outputItem)}</span>`;
     this.setTooltip(this.spiderRoleBadge, t('spiderTalent', { role: roleLabel }));
 
-    this.spiderWorkBtn.innerHTML = itemSvg(workState === 'bouquet_gathering' ? 'flower_vase' : workSpec.outputItem);
-    this.spiderWorkBtn.classList.toggle('craft-ready', !isBusy);
-    this.spiderWorkBtn.classList.toggle('active', isBusy);
-    this.spiderLoopCurrent = Boolean(state.spiderLoopWork);
-    this.spiderLoopBtn.classList.toggle('active', this.spiderLoopCurrent);
-    this.setTooltip(
-      this.spiderLoopBtn,
-      this.spiderLoopCurrent ? t('spiderLoopOn') : t('spiderLoopOff')
+    // Show ONLY currently buildable tasks for this spider role (consecutive click 2x starts auto-loop!)
+    const availableTasks = SPIDER_ROLE_TASKS[role].filter((task) =>
+      isSpiderTaskAvailable(task, state.inventory)
     );
-    const secs = Math.round(workSpec.durationMs / 1000);
-    this.setTooltip(
-      this.spiderWorkBtn,
-      workState === 'briefing'
-        ? t('spiderBriefing', { role: roleLabel })
-        : workState === 'going_to_work'
-        ? t('spiderGoingToWork', { role: roleLabel })
-        : workState === 'working'
-        ? t('spiderWorking', { pct: Math.round((state.spiderWorkProgress ?? 0) * 100) })
-        : workState === 'delivering' || workState === 'bouquet_gathering'
-        ? t('spiderDelivering')
-        : t('spiderWorkOrder', { role: roleLabel, secs })
-    );
+    const nextTaskKey = `${role}:${availableTasks.join(',')}`;
+    if (nextTaskKey !== this.spiderTaskKey) {
+      this.spiderTaskKey = nextTaskKey;
+      this.spiderTasksRow.innerHTML = '';
+      this.spiderTaskBtns.clear();
+      for (const task of availableTasks) {
+        const iconHtml =
+          task === 'paint_random'
+            ? paintRandomSvg()
+            : itemSvg(SPIDER_TASK_SPECS[task].outputItem);
+        const btn = this.makeBtn(
+          iconHtml,
+          () => {
+            this.cb.onCommandSpiderWork(task);
+            this.spiderPopover.classList.add('hidden');
+          },
+          'spider-task-btn'
+        );
+        const badge = document.createElement('span');
+        badge.className = 'task-loop-badge hidden';
+        badge.textContent = '↻';
+        btn.appendChild(badge);
+        this.spiderTasksRow.appendChild(btn);
+        this.spiderTaskBtns.set(task, btn);
+      }
+    }
+
+    for (const [task, btn] of this.spiderTaskBtns.entries()) {
+      const tSpec = SPIDER_TASK_SPECS[task];
+      const taskLabel =
+        task === 'paint_random' ? t('spiderTaskRandomPaint') : dict.items[tSpec.outputItem];
+      const isActiveTask = isBusy && state.spiderActiveTask === task;
+      const isLoopingTask = Boolean(state.spiderLoopWork && state.spiderActiveTask === task);
+      const isReadyToLoop = !isLoopingTask && state.spiderLastOrderedTask === task;
+      btn.classList.toggle('active', isActiveTask || isLoopingTask);
+      btn.classList.toggle('loop-active', isLoopingTask);
+      btn.classList.toggle('craft-ready', !isActiveTask && !isLoopingTask);
+      const loopBadge = btn.querySelector('.task-loop-badge');
+      if (loopBadge) loopBadge.classList.toggle('hidden', !isLoopingTask);
+
+      const secs = Math.round(tSpec.durationMs / 1000);
+      if (isLoopingTask) {
+        this.setTooltip(btn, t('spiderLoopActiveTooltip', { role: taskLabel }));
+      } else if (isActiveTask) {
+        this.setTooltip(
+          btn,
+          workState === 'briefing'
+            ? t('spiderBriefing', { role: taskLabel })
+            : workState === 'going_to_work'
+            ? t('spiderGoingToWork', { role: taskLabel })
+            : workState === 'working'
+            ? t('spiderWorking', { pct: Math.round((state.spiderWorkProgress ?? 0) * 100) })
+            : t('spiderDelivering')
+        );
+      } else if (isReadyToLoop) {
+        this.setTooltip(btn, t('spiderOrderLoopHint', { role: taskLabel, secs }));
+      } else {
+        this.setTooltip(btn, t('spiderWorkOrder', { role: taskLabel, secs }));
+      }
+    }
 
     for (const entry of this.horizArrowBtns) {
       entry.btn.classList.toggle('arrow-locked', !state.hasSilkFan);
@@ -1462,7 +1501,6 @@ export class HudUI {
       state.selectedItem !== null &&
       state.selectedItem !== 'silk_balloon' &&
       state.selectedItem !== 'silk_fan' &&
-      state.selectedItem !== 'paint_base' &&
       state.selectedItem !== 'boomerang';
     this.buildDownBtn.classList.toggle('hidden', !showBuildDown);
     this.buildDownBtn.classList.toggle('active', state.buildDownMode);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SPIDER_COLOR_HEX } from '@shared/constants';
-import type { ItemType, SpiderColor, SpiderHat, SpiderRole } from '@shared/types';
+import type { DayInsectType, ItemType, SpiderColor, SpiderHat, SpiderTaskId } from '@shared/types';
 
 export function disposeObjectTree(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -22,7 +22,49 @@ export function disposeObjectTree(root: THREE.Object3D): void {
 export function createSpiderHatMesh(hat: SpiderHat): THREE.Group {
   const g = new THREE.Group();
 
-  if (hat === 'beret') {
+  if (hat === 'lumberjack') {
+    // Checkered red-and-black flannel lumberjack shirt wrapped around torso with crisp collar & buttons!
+    let shirtMat: THREE.MeshLambertMaterial;
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const c = canvas.getContext('2d');
+      if (c) {
+        c.fillStyle = '#c62828';
+        c.fillRect(0, 0, 64, 64);
+        c.fillStyle = '#261313';
+        for (let i = 0; i < 64; i += 16) {
+          c.fillRect(i, 0, 8, 64);
+          c.fillRect(0, i, 64, 8);
+        }
+        c.fillStyle = 'rgba(239,83,80,0.5)';
+        for (let i = 0; i < 64; i += 16) {
+          c.fillRect(i + 8, 0, 8, 64);
+        }
+      }
+      const plaidTex = new THREE.CanvasTexture(canvas);
+      plaidTex.colorSpace = THREE.SRGBColorSpace;
+      shirtMat = new THREE.MeshLambertMaterial({ map: plaidTex });
+    } else {
+      shirtMat = new THREE.MeshLambertMaterial({ color: 0xc62828 });
+    }
+    const collarMat = new THREE.MeshLambertMaterial({ color: 0xf5f5f5 });
+    const btnMat = new THREE.MeshLambertMaterial({ color: 0xd7a86e });
+
+    const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.325, 0.315, 0.25, 14), shirtMat);
+    vest.scale.set(1.06, 1, 1.18);
+    vest.position.set(0, 0.27, 0.02);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.036, 6, 14), collarMat);
+    collar.rotation.x = Math.PI / 2 - 0.32;
+    collar.position.set(0, 0.39, 0.2);
+    for (let i = 0; i < 2; i++) {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), btnMat);
+      btn.position.set(0, 0.35 - i * 0.08, 0.39);
+      g.add(btn);
+    }
+    g.add(vest, collar);
+  } else if (hat === 'beret') {
     // Painter's tilted wine-red beret + diagonal brush with bright cyan bristles
     const beretMat = new THREE.MeshLambertMaterial({ color: 0xc62828 });
     const bandMat = new THREE.MeshLambertMaterial({ color: 0x7f1d1d });
@@ -56,44 +98,6 @@ export function createSpiderHatMesh(hat: SpiderHat): THREE.Group {
     bristles.position.y = 0.24;
     brushGroup.add(handle, ferrule, bristles);
     g.add(dome, band, stem, brushGroup);
-  } else if (hat === 'cap') {
-    // Wide-brimmed explorer/climber hat with braided hemp rope band
-    const hatMat = new THREE.MeshLambertMaterial({ color: 0xc59b6d });
-    const ropeMat = new THREE.MeshLambertMaterial({ color: 0xf5e6ca });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.37, 0.04, 14), hatMat);
-    brim.position.set(0, 0.41, 0.17);
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.18, 12), hatMat);
-    crown.position.set(0, 0.5, 0.17);
-    const ropeBand = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.032, 6, 16), ropeMat);
-    ropeBand.rotation.x = Math.PI / 2;
-    ropeBand.position.set(0, 0.44, 0.17);
-    g.add(brim, crown, ropeBand);
-  } else if (hat === 'hardhat') {
-    // Bold safety-yellow construction helmet with glowing front headlamp
-    const mat = new THREE.MeshLambertMaterial({ color: 0xffca28 });
-    const ridgeMat = new THREE.MeshLambertMaterial({ color: 0xffa000 });
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      mat
-    );
-    dome.position.set(0, 0.42, 0.16);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.042, 12), ridgeMat);
-    brim.position.set(0, 0.42, 0.18);
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.08, 0.34), ridgeMat);
-    ridge.position.set(0, 0.62, 0.16);
-    // Front headlamp housing + bright glowing lens
-    const lampBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.13, 0.1, 0.09),
-      new THREE.MeshLambertMaterial({ color: 0x37474f })
-    );
-    lampBody.position.set(0, 0.52, 0.37);
-    const lampLens = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.044, 0.044, 0.03, 10),
-      new THREE.MeshBasicMaterial({ color: 0xfff9c4 })
-    );
-    lampLens.rotation.x = Math.PI / 2;
-    lampLens.position.set(0, 0.52, 0.415);
-    g.add(dome, brim, ridge, lampBody, lampLens);
   } else if (hat === 'goggles') {
     // Brown leather aviator cap with earflaps, gold cyan-lens goggles, & colorful top mini-propeller
     const leatherMat = new THREE.MeshLambertMaterial({ color: 0x6d4c41 });
@@ -128,11 +132,7 @@ export function createSpiderHatMesh(hat: SpiderHat): THREE.Group {
       lens.position.set(sx, 0.47, 0.365);
       g.add(rim, lens);
     }
-    // Colorful top mini-propeller so the balloon aviator is unmistakable from every angle
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.022, 0.1, 6),
-      rimMat
-    );
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.1, 6), rimMat);
     mast.position.set(0, 0.65, 0.17);
     const propBlade = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, 0.025, 0.075),
@@ -143,64 +143,24 @@ export function createSpiderHatMesh(hat: SpiderHat): THREE.Group {
     const hub = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), rimMat);
     hub.position.set(0, 0.715, 0.17);
     g.add(capDome, band, mast, propBlade, hub);
-  } else if (hat === 'bow') {
-    // Fuller vibrant magenta-pink ribbon bow with trailing tails
-    const bowMat = new THREE.MeshLambertMaterial({ color: 0xff4081 });
-    const knotMat = new THREE.MeshLambertMaterial({ color: 0xf48fb1 });
-    const lLoop = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.13, 0.09), bowMat);
-    lLoop.position.set(-0.13, 0.5, 0.16);
-    lLoop.rotation.z = 0.28;
-    const rLoop = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.13, 0.09), bowMat);
-    rLoop.position.set(0.13, 0.5, 0.16);
-    rLoop.rotation.z = -0.28;
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), knotMat);
-    knot.position.set(0, 0.5, 0.19);
-    const lTail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.17, 0.04), bowMat);
-    lTail.position.set(-0.08, 0.4, 0.11);
-    lTail.rotation.z = 0.35;
-    const rTail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.17, 0.04), bowMat);
-    rTail.position.set(0.08, 0.4, 0.11);
-    rTail.rotation.z = -0.35;
-    g.add(lLoop, rLoop, knot, lTail, rTail);
-  } else if (hat === 'nightcap') {
-    // Tall indigo curved sleeping cap with fluffy white cuff & larger pom-pom
-    const mat = new THREE.MeshLambertMaterial({ color: 0x5c6bc0 });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.048, 8, 16), whiteMat);
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(0, 0.43, 0.15);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 10), mat);
-    cone.position.set(0, 0.6, 0.08);
-    cone.rotation.x = -0.48;
-    const pom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), whiteMat);
-    pom.position.set(0, 0.75, -0.1);
-    g.add(cuff, cone, pom);
-  } else if (hat === 'droplet') {
-    // Wide, low stone fountain basin with cyan water pool & 3 arched spraying water jets (distinct from tall nightcap!)
-    const basinMat = new THREE.MeshLambertMaterial({ color: 0x90a4ae });
-    const waterMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6 });
-    const sprayMat = new THREE.MeshBasicMaterial({ color: 0x80deea });
-    const foamMat = new THREE.MeshBasicMaterial({ color: 0xe0f7fa });
-    const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.08, 12), basinMat);
-    basin.position.set(0, 0.43, 0.17);
-    const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 12), waterMat);
-    pool.position.set(0, 0.47, 0.17);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 6, 14), basinMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.set(0, 0.47, 0.17);
-    g.add(basin, pool, rim);
-    for (let i = 0; i < 3; i++) {
-      const a = (i * Math.PI * 2) / 3 + 0.3;
-      const jetGroup = new THREE.Group();
-      jetGroup.position.set(0, 0.48, 0.17);
-      jetGroup.rotation.y = a;
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.02, 6, 12, Math.PI), sprayMat);
-      arc.position.set(0.11, 0.01, 0);
-      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.038, 7, 6), foamMat);
-      drop.position.set(0.22, 0.01, 0);
-      jetGroup.add(arc, drop);
-      g.add(jetGroup);
-    }
+  } else if (hat === 'pointed') {
+    // Cheerful bright teal pointed play/party hat with ruffled brim & golden star pom-pom!
+    const hatMat = new THREE.MeshLambertMaterial({ color: 0x26c6da });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0xffd54f });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.33, 0.045, 14), hatMat);
+    brim.position.set(0, 0.42, 0.16);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 6, 14), trimMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.set(0, 0.45, 0.16);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.48, 12), hatMat);
+    cone.position.set(0, 0.67, 0.14);
+    cone.rotation.x = -0.14;
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.075, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffe082 })
+    );
+    star.position.set(0, 0.92, 0.1);
+    g.add(brim, band, cone, star);
   } else if (hat === 'glow_halo') {
     // Soft glowing teal firefly halo with golden star
     const haloMat = new THREE.MeshBasicMaterial({ color: 0xa7ffeb, transparent: true, opacity: 0.9 });
@@ -394,15 +354,12 @@ export function createMiniItemMesh(item: ItemType): THREE.Group {
       return g;
     }
 
-    case 'paint_base':
     case 'paint_red':
     case 'paint_yellow':
     case 'paint_blue':
     case 'paint_purple': {
       const paintHex =
-        item === 'paint_base'
-          ? 0xfaf6ee
-          : item === 'paint_red'
+        item === 'paint_red'
           ? 0xef5350
           : item === 'paint_yellow'
           ? 0xffca28
@@ -619,10 +576,10 @@ export function createMiniItemMesh(item: ItemType): THREE.Group {
  * Progressive role-specific 3D crafting station placed right in front of the working spider
  * so children immediately see WHAT each spider is building.
  */
-export function createWorkStageProp(role: SpiderRole): THREE.Group {
+export function createWorkStageProp(task: SpiderTaskId, paintItem?: ItemType): THREE.Group {
   const g = new THREE.Group();
 
-  if (role === 'woodcutter') {
+  if (task === 'wood') {
     // Wood chips + planting sapling
     const chipMat = new THREE.MeshLambertMaterial({ color: 0xd7a86e });
     const chips = new THREE.Group();
@@ -635,7 +592,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     sapling.name = 'sapling';
     sapling.visible = false;
     g.add(chips, sapling);
-  } else if (role === 'trampoline') {
+  } else if (task === 'web_trampoline') {
     const frame = new THREE.Mesh(
       new THREE.TorusGeometry(0.28, 0.032, 6, 16),
       new THREE.MeshLambertMaterial({ color: 0x8d5b32 })
@@ -659,7 +616,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     shuttle.name = 'shuttle';
     shuttle.position.set(0.2, 0.18, 0);
     g.add(shuttle);
-  } else if (role === 'rope') {
+  } else if (task === 'rope') {
     const ropeMat = new THREE.MeshLambertMaterial({ color: 0xd7b377 });
     for (let i = 0; i < 3; i++) {
       const coil = new THREE.Mesh(new THREE.TorusGeometry(0.16 - i * 0.02, 0.038, 6, 14), ropeMat);
@@ -676,7 +633,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     strand.name = 'strand';
     strand.position.y = 0.28;
     g.add(strand);
-  } else if (role === 'fan') {
+  } else if (task === 'silk_fan') {
     const handle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.028, 0.035, 0.16, 6),
       new THREE.MeshLambertMaterial({ color: 0x8d5b32 })
@@ -694,7 +651,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
       blade.visible = false;
       g.add(blade);
     }
-  } else if (role === 'sleeping_bag') {
+  } else if (task === 'sleeping_bag') {
     const roll = new THREE.Group();
     roll.name = 'roll';
     const body = new THREE.Mesh(
@@ -713,7 +670,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     cuff.visible = false;
     roll.add(body, cuff);
     g.add(roll);
-  } else if (role === 'balloon') {
+  } else if (task === 'silk_balloon') {
     const orbMat = new THREE.MeshLambertMaterial({
       color: 0xba68c8,
       emissive: 0x4a148c,
@@ -730,7 +687,16 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     basket.position.y = 0.05;
     basket.visible = false;
     g.add(orb, basket);
-  } else if (role === 'paint_base') {
+  } else if (task.startsWith('paint_')) {
+    const pItem = paintItem ?? (task === 'paint_random' ? 'paint_red' : task);
+    const hex =
+      pItem === 'paint_red'
+        ? 0xef5350
+        : pItem === 'paint_yellow'
+          ? 0xffca28
+          : pItem === 'paint_blue'
+            ? 0x42a5f5
+            : 0xab47bc;
     const bucket = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.15, 0.25, 12),
       new THREE.MeshLambertMaterial({ color: 0xcfd8dc })
@@ -738,7 +704,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     bucket.position.y = 0.125;
     const liquid = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16, 0.16, 0.03, 12),
-      new THREE.MeshBasicMaterial({ color: 0xfaf6ee })
+      new THREE.MeshBasicMaterial({ color: hex })
     );
     liquid.position.y = 0.245;
     const stick = new THREE.Mesh(
@@ -750,13 +716,13 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
     stick.rotation.z = -0.22;
     const bubbles = new THREE.Group();
     bubbles.name = 'bubbles';
-    const bMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+    const bMat = new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.9 });
     for (let i = 0; i < 3; i++) {
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.036, 7, 6), bMat);
       bubbles.add(b);
     }
     g.add(bucket, liquid, stick, bubbles);
-  } else if (role === 'fountain') {
+  } else if (task === 'water') {
     const bowl = new THREE.Mesh(
       new THREE.CylinderGeometry(0.22, 0.17, 0.14, 12),
       new THREE.MeshLambertMaterial({ color: 0x90a4ae })
@@ -775,7 +741,7 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
       drops.add(d);
     }
     g.add(bowl, pool, drops);
-  } else if (role === 'firefly_lamp') {
+  } else if (task === 'firefly_lamp') {
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x5d4037 });
     const glassMat = new THREE.MeshBasicMaterial({
       color: 0xfff59d,
@@ -804,14 +770,14 @@ export function createWorkStageProp(role: SpiderRole): THREE.Group {
 /** Animates the progressive 3D crafting station in front of the working spider every frame. */
 export function animateWorkStageProp(
   group: THREE.Group,
-  role: SpiderRole,
+  task: SpiderTaskId,
   progress: number,
   timeSec: number,
   plantingPhase: 'pause' | 'plant' | null
 ): void {
   const p = Math.max(0, Math.min(1, progress));
 
-  if (role === 'woodcutter') {
+  if (task === 'wood') {
     const chips = group.getObjectByName('chips');
     const sapling = group.getObjectByName('sapling');
     if (plantingPhase === 'plant') {
@@ -843,7 +809,7 @@ export function animateWorkStageProp(
         }
       }
     }
-  } else if (role === 'trampoline') {
+  } else if (task === 'web_trampoline') {
     for (let i = 0; i < 4; i++) {
       const strand = group.getObjectByName(`strand_${i}`);
       if (strand) strand.visible = p >= (i + 1) * 0.22;
@@ -853,7 +819,7 @@ export function animateWorkStageProp(
       const a = timeSec * 5.2;
       shuttle.position.set(Math.cos(a) * 0.22, 0.16 + Math.abs(Math.sin(a * 2)) * 0.08, Math.sin(a) * 0.22);
     }
-  } else if (role === 'rope') {
+  } else if (task === 'rope') {
     for (let i = 0; i < 3; i++) {
       const coil = group.getObjectByName(`coil_${i}`);
       if (coil) coil.visible = p >= i * 0.32;
@@ -863,13 +829,13 @@ export function animateWorkStageProp(
       strand.rotation.y = timeSec * 6;
       strand.position.y = 0.24 + Math.sin(timeSec * 8) * 0.04;
     }
-  } else if (role === 'fan') {
+  } else if (task === 'silk_fan') {
     for (let i = 0; i < 5; i++) {
       const blade = group.getObjectByName(`blade_${i}`);
       if (blade) blade.visible = p >= i * 0.18;
     }
     group.rotation.z = Math.sin(timeSec * 5.5) * 0.14;
-  } else if (role === 'sleeping_bag') {
+  } else if (task === 'sleeping_bag') {
     const roll = group.getObjectByName('roll');
     const cuff = group.getObjectByName('cuff');
     if (roll) {
@@ -878,7 +844,7 @@ export function animateWorkStageProp(
       roll.rotation.x = Math.sin(timeSec * 3.5) * 0.08;
     }
     if (cuff) cuff.visible = p >= 0.45;
-  } else if (role === 'balloon') {
+  } else if (task === 'silk_balloon') {
     const orb = group.getObjectByName('orb');
     const basket = group.getObjectByName('basket');
     if (orb) {
@@ -888,7 +854,7 @@ export function animateWorkStageProp(
       orb.position.y = 0.18 + s * 0.24;
     }
     if (basket) basket.visible = p >= 0.55;
-  } else if (role === 'paint_base') {
+  } else if (task.startsWith('paint_')) {
     const stick = group.getObjectByName('stick');
     const bubbles = group.getObjectByName('bubbles');
     if (stick) {
@@ -905,7 +871,7 @@ export function animateWorkStageProp(
         b.scale.setScalar((1 - t * 0.5) * (0.6 + p * 0.5));
       }
     }
-  } else if (role === 'fountain') {
+  } else if (task === 'water') {
     const drops = group.getObjectByName('drops');
     if (drops) {
       const height = 0.14 + p * 0.32;
@@ -921,7 +887,7 @@ export function animateWorkStageProp(
         d.scale.setScalar(0.85 - t * 0.3);
       }
     }
-  } else if (role === 'firefly_lamp') {
+  } else if (task === 'firefly_lamp') {
     const glass = group.getObjectByName('glass') as THREE.Mesh | undefined;
     const firefly = group.getObjectByName('firefly');
     if (glass && glass.material instanceof THREE.MeshBasicMaterial) {
@@ -933,4 +899,131 @@ export function animateWorkStageProp(
       firefly.position.set(Math.cos(a) * r, 0.16 + Math.sin(a * 1.5) * 0.08 + (1 - p) * 0.16, Math.sin(a) * r);
     }
   }
+}
+
+/** Cute articulated 3D daytime insects (`ladybug`, `butterfly`, `dragonfly`, `bumblebee`) with flapping wings. */
+export function createDayInsectMesh(kind: DayInsectType): {
+  group: THREE.Group;
+  wings: THREE.Object3D[];
+} {
+  const group = new THREE.Group();
+  const wings: THREE.Object3D[] = [];
+
+  if (kind === 'ladybug') {
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65),
+      new THREE.MeshLambertMaterial({ color: 0xe53935 })
+    );
+    shell.scale.set(1.05, 0.85, 1.25);
+    const belly = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10),
+      new THREE.MeshLambertMaterial({ color: 0x212121 })
+    );
+    belly.position.y = -0.01;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 8, 6),
+      new THREE.MeshLambertMaterial({ color: 0x212121 })
+    );
+    head.position.set(0, 0.01, 0.14);
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+    for (const [sx, sy, sz] of [
+      [-0.05, 0.075, 0.02],
+      [0.05, 0.075, 0.02],
+      [-0.04, 0.065, -0.06],
+      [0.04, 0.065, -0.06],
+    ]) {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), spotMat);
+      sp.position.set(sx, sy, sz);
+      group.add(sp);
+    }
+    group.add(shell, belly, head);
+  } else if (kind === 'butterfly') {
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.02, 0.22, 6),
+      new THREE.MeshLambertMaterial({ color: 0x3e2723 })
+    );
+    body.rotation.x = Math.PI / 2;
+    group.add(body);
+    const wingMatA = new THREE.MeshBasicMaterial({ color: 0x64b5f6, side: THREE.DoubleSide });
+    const wingMatB = new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      const upper = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10), wingMatA);
+      upper.rotation.x = -Math.PI / 2;
+      upper.scale.set(1.15, 0.9, 1);
+      upper.position.set(side * 0.12, 0.01, 0.04);
+      const lower = new THREE.Mesh(new THREE.CircleGeometry(0.09, 10), wingMatB);
+      lower.rotation.x = -Math.PI / 2;
+      lower.position.set(side * 0.09, 0.008, -0.07);
+      pivot.add(upper, lower);
+      group.add(pivot);
+      wings.push(pivot);
+    }
+  } else if (kind === 'dragonfly') {
+    const tail = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.028, 0.34, 6),
+      new THREE.MeshLambertMaterial({ color: 0x26c6da, emissive: 0x00838f, emissiveIntensity: 0.25 })
+    );
+    tail.rotation.x = Math.PI / 2;
+    tail.position.z = -0.08;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 8, 6),
+      new THREE.MeshLambertMaterial({ color: 0x00acc1 })
+    );
+    head.position.z = 0.11;
+    group.add(tail, head);
+    const wMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f7fa,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      const wFront = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.008, 0.065), wMat);
+      wFront.position.set(side * 0.13, 0.03, 0.04);
+      const wBack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.008, 0.055), wMat);
+      wBack.position.set(side * 0.11, 0.025, -0.04);
+      pivot.add(wFront, wBack);
+      group.add(pivot);
+      wings.push(pivot);
+    }
+  } else {
+    // fluffy bumblebee
+    const thorax = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      new THREE.MeshLambertMaterial({ color: 0xffca28 })
+    );
+    thorax.scale.set(0.95, 0.9, 1.35);
+    const stripeMat = new THREE.MeshLambertMaterial({ color: 0x262626 });
+    for (const sz of [-0.07, 0.04]) {
+      const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.026, 6, 12), stripeMat);
+      stripe.position.z = sz;
+      group.add(stripe);
+    }
+    const face = new THREE.Mesh(
+      new THREE.SphereGeometry(0.05, 8, 6),
+      new THREE.MeshLambertMaterial({ color: 0x212121 })
+    );
+    face.position.z = 0.135;
+    group.add(thorax, face);
+    const wMat = new THREE.MeshBasicMaterial({
+      color: 0xfafafa,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+    });
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      const wing = new THREE.Mesh(new THREE.CircleGeometry(0.085, 8), wMat);
+      wing.rotation.x = -Math.PI / 2;
+      wing.scale.set(1.25, 0.85, 1);
+      wing.position.set(side * 0.09, 0.08, 0.02);
+      pivot.add(wing);
+      group.add(pivot);
+      wings.push(pivot);
+    }
+  }
+
+  return { group, wings };
 }

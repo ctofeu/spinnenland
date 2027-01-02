@@ -157,8 +157,6 @@ export interface TranslationUi {
   trickSpin: string;
   trickStar: string;
   trampolineExit: string;
-  spiderLoopOn: string;
-  spiderLoopOff: string;
   nightModeLabel: string;
   bedtimeLabel: string;
   bedtimeOff: string;
@@ -196,6 +194,9 @@ export interface TranslationUi {
   diveBtnTooltip: string;
   diveUpTooltip: string;
   diveDownTooltip: string;
+  spiderTaskRandomPaint: string;
+  spiderOrderLoopHint: string;
+  spiderLoopActiveTooltip: string;
 }
 
 export interface TranslationDict {

@@ -8,6 +8,7 @@ import type {
   ItemType,
   PlayerState,
   SpiderRole,
+  SpiderTaskId,
   WorldSnapshot,
   WorldSpider,
 } from '@shared/types';
@@ -15,6 +16,7 @@ import type { DemoContextLike, DemoFrameResult } from './types';
 
 export interface SpiderBefriendOptions {
   role?: SpiderRole;
+  task?: SpiderTaskId;
   spiderId?: string;
   nocturnal?: boolean;
   orderWork?: boolean;
@@ -290,7 +292,11 @@ export class SpiderBefriendTask {
       }
       ctx.faceToward(me, myPet.x, myPet.z, dtSec);
       if (this.phaseTime >= 0.4) {
-        ctx.deps.sendCommand({ type: 'commandSpiderWork', loop: Boolean(this.opts.loopWork) });
+        ctx.deps.sendCommand({
+          type: 'commandSpiderWork',
+          task: this.opts.task,
+          loop: Boolean(this.opts.loopWork),
+        });
         this.phase = 'wait_work';
         this.phaseTime = 0;
         this.workElapsed = 0;

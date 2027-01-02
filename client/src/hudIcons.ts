@@ -85,8 +85,6 @@ export function itemSvg(item: ItemType): string {
       return `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="17" rx="12" ry="7" fill="rgba(255,255,255,0.85)" stroke="#7e57c2" stroke-width="2.2"/><path d="M16 10v14M4 17h24M8 12l16 10M24 12L8 22" stroke="#b39ddb" stroke-width="1.5"/></svg>`;
     case 'sleeping_bag':
       return `<svg viewBox="0 0 32 32"><rect x="4" y="11" width="24" height="14" rx="5" fill="#5c6bc0"/><rect x="6" y="13" width="7" height="10" rx="2.5" fill="#fff9c4"/><path d="M13 13h11v10H13z" fill="#7986cb" opacity="0.7"/></svg>`;
-    case 'paint_base':
-      return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#eceff1" stroke="#607d8b" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#ffffff"/><path d="M10 10h12" stroke="#607d8b" stroke-width="2.5" stroke-linecap="round"/></svg>`;
     case 'paint_red':
       return `<svg viewBox="0 0 32 32"><rect x="7" y="12" width="18" height="15" rx="3" fill="#ef5350" stroke="#b71c1c" stroke-width="2"/><path d="M7 13h18v4c-3 2-5-2-9 0s-6 2-9 0z" fill="#ffcdd2"/><path d="M10 10h12" stroke="#b71c1c" stroke-width="2.5" stroke-linecap="round"/></svg>`;
     case 'paint_yellow':
@@ -116,6 +114,10 @@ export function itemSvg(item: ItemType): string {
     case 'firefly_lamp':
       return `<svg viewBox="0 0 32 32"><rect x="8" y="9" width="16" height="15" rx="3" fill="#fff59d" stroke="#5d4037" stroke-width="2.2"/><path d="M12 9V6h8v3" fill="none" stroke="#5d4037" stroke-width="2.2"/><rect x="6" y="24" width="20" height="3.5" rx="1.5" fill="#5d4037"/><circle cx="14" cy="15" r="1.8" fill="#ffee58"/><circle cx="19" cy="18" r="1.5" fill="#ffb300"/></svg>`;
   }
+}
+
+export function paintRandomSvg(): string {
+  return `<svg viewBox="0 0 32 32"><clipPath id="prClip"><rect x="7" y="12" width="18" height="15" rx="3"/></clipPath><g clip-path="url(#prClip)"><rect x="7" y="12" width="4.5" height="15" fill="#ef5350"/><rect x="11.5" y="12" width="4.5" height="15" fill="#ffca28"/><rect x="16" y="12" width="4.5" height="15" fill="#42a5f5"/><rect x="20.5" y="12" width="4.5" height="15" fill="#ab47bc"/></g><rect x="7" y="12" width="18" height="15" rx="3" fill="none" stroke="#455a64" stroke-width="2"/><path d="M10 10h12" stroke="#455a64" stroke-width="2.5" stroke-linecap="round"/></svg>`;
 }
 
 export const ICONS = {

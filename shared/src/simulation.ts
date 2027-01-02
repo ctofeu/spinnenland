@@ -74,9 +74,17 @@ export {
   isRotatableBlock,
 };
 import {
+  getPlayerInsectCount as countPlayerInsects,
+  maintainDayInsects as syncDayInsects,
+  transferSpiderInsectOnAdoption as tryTransferInsectOnAdoption,
+  updateDayInsects as advanceDayInsects,
+  type InsectSystemContext,
+} from './systems/insectSystem';
+import {
   CLEANUP_ALLOWED_BLOCKS,
   adoptWorldSpider as startAdoptWorldSpider,
   ensureAllDaySpiderColorsPresent as repairDaySpiderColors,
+  isDaytimeSpiderSleepTime as checkDaytimeSpiderSleepTime,
   releasePersonalSpiderToWild as releaseSpiderToWild,
   startSpiderWork as beginSpiderWork,
   updatePersonalSpider as advancePersonalSpider,
@@ -94,10 +102,12 @@ import type {
   BoomerangProjectile,
   ChunkData,
   ClientCommand,
+  DayInsect,
   Firefly,
   GlowCocoonState,
   ItemType,
   NightBalloonState,
+  SpiderTaskId,
   PersonalSpider,
   PlacementCheckResult,
   PlayerLook,
@@ -141,6 +151,7 @@ export class WorldSimulation {
   balloons = new Map<string, Balloon>();
   boomerangs = new Map<string, BoomerangProjectile>();
   fireflies = new Map<string, Firefly>();
+  dayInsects = new Map<string, DayInsect>();
   waterLevels = new Map<number, number>();
   fountainStrengths = new Map<string, FountainStrength>();
   blockColors = new Map<string, string>();
@@ -173,6 +184,7 @@ export class WorldSimulation {
   private flightVelByPlayer = new Map<string, { vx: number; vy: number; vz: number }>();
   private lastNoFanAlertMs = new Map<string, number>();
   private spiderNavStates = new Map<string, SpiderNavState>();
+  private insectCatchCooldownBySpider = new Map<string, number>();
   private cloudDriftTimerMs = 0;
   private glowMushroomSpawnTimerMs = 0;
 
@@ -194,6 +206,7 @@ export class WorldSimulation {
     if (this.nightMode) {
       this.ensureGlowSpiderAndCocoon();
     }
+    syncDayInsects(this.createInsectContext());
     this.initWaterLevels();
     this.stepWaterPhysics();
   }
@@ -680,6 +693,9 @@ export class WorldSimulation {
     for (const spider of this.worldSpiders.values()) {
       this.updateWorldSpider(spider, dtMs, dtSec);
     }
+
+    // 4b. Step daytime insects (wild flight, spider catching, player silk-tethered gliding helpers)
+    advanceDayInsects(this.createInsectContext(), dtMs, dtSec);
 
     // 5. Step balloons (smooth lift/bobbing according to BalloonKind specs)
     for (const balloon of this.balloons.values()) {
@@ -1471,7 +1487,7 @@ export class WorldSimulation {
         if (!ps) return;
         this.personalSpiders.delete(ps.id);
         const spiderColor = ps.spiderColor ?? 'purple';
-        const role = ps.role ?? 'trampoline';
+        const role = ps.role ?? 'play';
         const groundY = this.getSpiderSupportY(ps.x, ps.y, ps.z);
         // Face each other warmly during the farewell pause
         player.yaw = Math.atan2(ps.x - player.x, ps.z - player.z);
@@ -1488,7 +1504,9 @@ export class WorldSimulation {
           spiderColor,
           role,
           hat: ps.hat ?? SPIDER_ROLE_HATS[role],
+          insectType: ps.insectType,
           color: SPIDER_COLOR_HEX[spiderColor],
+          nocturnal: ps.spiderColor === 'glow',
           locomotion: 'walk',
           rappelAnchor: null,
           wanderTarget: null,
@@ -1502,11 +1520,7 @@ export class WorldSimulation {
       case 'commandSpiderWork': {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
-        if (command.loop !== undefined) {
-          sp.loopWork = command.loop;
-        }
-        if (sp.workState && sp.workState !== 'idle' && sp.workState !== 'bouquet_gathering') return;
-        this.startSpiderWork(player, sp);
+        this.startSpiderWork(player, sp, command.task, command.loop);
         return;
       }
 
@@ -1517,7 +1531,7 @@ export class WorldSimulation {
         if (!command.loop) {
           sp.loopCooldownMs = 0;
         } else if (!sp.workState || sp.workState === 'idle') {
-          this.startSpiderWork(player, sp);
+          this.startSpiderWork(player, sp, sp.activeTask ?? undefined, true);
         }
         return;
       }
@@ -1571,6 +1585,10 @@ export class WorldSimulation {
         const sp = player.personalSpiderId ? this.personalSpiders.get(player.personalSpiderId) : null;
         if (!sp) return;
         sp.mode = command.mode;
+        if (command.mode === 'stay') {
+          sp.loopWork = false;
+          sp.loopCooldownMs = 0;
+        }
         sp.happyTimerMs = 900;
         return;
       }
@@ -2186,9 +2204,36 @@ export class WorldSimulation {
     };
   }
 
+  private createInsectContext(): InsectSystemContext {
+    const sim = this;
+    return {
+      seed: this.seed,
+      tickCount: this.tickCount,
+      simTimeMs: this.simTimeMs,
+      worldChunksX: this.worldChunksX,
+      worldWidthX: this.worldWidthX,
+      worldWidthZ: this.worldWidthZ,
+      nightMode: this.nightMode,
+      dayTime: this.dayTime,
+      get nightBalloon() {
+        return sim.nightBalloon;
+      },
+      dayInsects: this.dayInsects,
+      players: this.players,
+      worldSpiders: this.worldSpiders,
+      personalSpiders: this.personalSpiders,
+      insectCatchCooldownBySpider: this.insectCatchCooldownBySpider,
+      nextId: (prefix) => this.nextId(prefix),
+      getBlock: (x, y, z) => this.getBlock(x, y, z),
+      findSurfaceY: (x, z) => this.findSurfaceY(x, z),
+      isDaytimeSleepTime: () => checkDaytimeSpiderSleepTime(this.createSpiderContext()),
+    };
+  }
+
   private createSpiderContext(): SpiderSystemContext {
     const sim = this;
     return {
+      seed: this.seed,
       worldWidthX: this.worldWidthX,
       worldWidthZ: this.worldWidthZ,
       simTimeMs: this.simTimeMs,
@@ -2213,6 +2258,9 @@ export class WorldSimulation {
       findFloorBelow: (x, z, maxY, incLeaves) => this.findFloorBelow(x, z, maxY, incLeaves),
       getSpiderSupportY: (x, y, z) => this.getSpiderSupportY(x, y, z),
       getPersonalSpiderCount: (pid) => this.getPersonalSpiderCount(pid),
+      onSpiderAdopted: (player, spiderId) => {
+        tryTransferInsectOnAdoption(this.createInsectContext(), player, spiderId);
+      },
       addInventory: (p, item, d) => this.addInventory(p, item, d),
       showWorldSpiderWantedFlower: (p, ws) => this.showWorldSpiderWantedFlower(p, ws),
       scheduleUnsupportedLeaves: (cx, cy, cz) => this.scheduleUnsupportedLeaves(cx, cy, cz),
@@ -2300,6 +2348,7 @@ export class WorldSimulation {
       isLadderAt: (x, y, z) => this.isLadderAt(x, y, z),
       isWaterAt: (x, y, z) => this.isWaterAt(x, y, z),
       getTopWaterSurfaceY: (x, startY, z) => this.getTopWaterSurfaceY(x, startY, z),
+      getPlayerInsectCount: (pid) => countPlayerInsects(this.createInsectContext(), pid),
     };
   }
 
@@ -2344,8 +2393,13 @@ export class WorldSimulation {
     advancePlayerPhysics(this.createPlayerPhysicsContext(), player, dtSec);
   }
 
-  private startSpiderWork(player: PlayerState, sp: PersonalSpider): boolean {
-    return beginSpiderWork(this.createSpiderContext(), player, sp);
+  private startSpiderWork(
+    player: PlayerState,
+    sp: PersonalSpider,
+    task?: SpiderTaskId,
+    loop?: boolean
+  ): boolean {
+    return beginSpiderWork(this.createSpiderContext(), player, sp, task, loop);
   }
 
   private addGlowMushroom(player: PlayerState): void {
@@ -2682,6 +2736,7 @@ export class WorldSimulation {
       nightBalloon: this.nightBalloon ? { ...this.nightBalloon, spiderIds: [...this.nightBalloon.spiderIds] } : null,
       glowCocoon: this.glowCocoon ? { ...this.glowCocoon } : null,
       fireflies: Array.from(this.fireflies.values()).map((f) => ({ ...f })),
+      dayInsects: Array.from(this.dayInsects.values()).map((i) => ({ ...i })),
       bedtime: this.bedtime ? { ...this.bedtime } : null,
       worldConfig: { ...this.config },
       worldRevision: this.worldRevision,
@@ -2814,8 +2869,11 @@ export class WorldSimulation {
     this.commandQueue = [];
     this.pendingEvents = [];
     this.pendingChunkUpdates = [];
+    this.dayInsects.clear();
+    this.insectCatchCooldownBySpider.clear();
     this.scanSaplingsAndDirt();
     this.ensureAllDaySpiderColorsPresent();
+    syncDayInsects(this.createInsectContext());
     for (const key of this.chunks.keys()) {
       this.dirtyChunks.add(key);
     }

@@ -224,18 +224,13 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(p.sleeping).toBe(false);
   });
 
-  it('mixes paint base + flower into 3 paint pots, paints blocks & balloons, persists colors, and clears on mine', () => {
+  it('paints blocks & balloons directly, persists colors, clears on mine, and migrates legacy paint_base & spider roles', () => {
     const sim = new WorldSimulation(42);
     const p = sim.connectPlayer('p1');
-    p.inventory.paint_base = 1;
-    p.inventory.flower_blue = 1;
+    p.inventory.paint_blue = 3;
 
-    // Mix paint_base + flower_blue -> 3x paint_blue
-    expect(sim.getAvailableRecipes(p.id)).toContain('paint_blue');
-    sim.enqueueCommand(p.id, { type: 'craft', recipeId: 'paint_blue' });
-    const evCraft = sim.tick(TICK_INTERVAL_MS);
-    expect(evCraft.some((e) => e.type === 'crafted' && e.item === 'paint_blue' && e.count === 3)).toBe(true);
-    expect(p.inventory.paint_blue).toBe(3);
+    // Paint crafting recipes were removed (artist spider brews paint colors directly)
+    expect(sim.getAvailableRecipes(p.id)).not.toContain('paint_blue');
 
     // Paint a stone block blue
     const bx = Math.floor(p.x) + 1;
@@ -254,6 +249,51 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(evPaint.some((e) => e.type === 'painted' && e.color === 'blue')).toBe(true);
     expect(sim.blockColors.get(`${bx},${by},${bz}`)).toBe('#42a5f5');
     expect(p.inventory.paint_blue).toBe(2);
+
+    // Save migration: legacy paint_base -> 3× random paint_* per unit, legacy 8 spider roles -> 2× each of 4 combined roles
+    const legacySave = sim.exportSave();
+    (legacySave.players[0].inventory as Record<string, number>).paint_base = 2;
+    delete legacySave.players[0].inventory.paint_red;
+    delete legacySave.players[0].inventory.paint_yellow;
+    delete legacySave.players[0].inventory.paint_blue;
+    delete legacySave.players[0].inventory.paint_purple;
+    const legacyRoles = [
+      'trampoline',
+      'paint_base',
+      'rope',
+      'fan',
+      'sleeping_bag',
+      'balloon',
+      'fountain',
+      'woodcutter',
+    ];
+    const dayWs = legacySave.worldSpiders.filter((s) => !s.nocturnal);
+    dayWs.forEach((s, i) => {
+      (s as unknown as { role: string }).role = legacyRoles[i];
+      delete s.insectType;
+    });
+
+    const simMig = new WorldSimulation(1);
+    simMig.loadSave(legacySave);
+    const loadedPlayer = simMig.players.get('p1')!;
+    expect((loadedPlayer.inventory as Record<string, number | undefined>).paint_base).toBeUndefined();
+    const totalMigratedPaint =
+      (loadedPlayer.inventory.paint_red ?? 0) +
+      (loadedPlayer.inventory.paint_yellow ?? 0) +
+      (loadedPlayer.inventory.paint_blue ?? 0) +
+      (loadedPlayer.inventory.paint_purple ?? 0);
+    expect(totalMigratedPaint).toBe(6);
+
+    const loadedDay = Array.from(simMig.worldSpiders.values()).filter((s) => !s.nocturnal);
+    const roleCounts = new Map<string, number>();
+    for (const s of loadedDay) {
+      roleCounts.set(s.role!, (roleCounts.get(s.role!) ?? 0) + 1);
+      expect(s.insectType).toBeDefined();
+    }
+    expect(roleCounts.get('woodcutter')).toBe(2);
+    expect(roleCounts.get('flier')).toBe(2);
+    expect(roleCounts.get('play')).toBe(2);
+    expect(roleCounts.get('artist')).toBe(2);
 
     // Place and paint a balloon blue
     p.inventory.silk_balloon = 1;

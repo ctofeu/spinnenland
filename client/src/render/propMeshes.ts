@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALLOON_ROPE_DROP } from '@shared/constants';
-import type { Balloon, SpiderColor, SpiderHat, SpiderRole } from '@shared/types';
+import type { Balloon, SpiderColor, SpiderHat, SpiderTaskId } from '@shared/types';
 import { createSpiderHatMesh } from '../itemMeshes';
 
 export interface SpiderRig {
@@ -14,7 +14,8 @@ export interface SpiderRig {
   carriedGroup?: THREE.Group;
   carriedKey?: string;
   workPropGroup?: THREE.Group;
-  workPropRole?: SpiderRole;
+  workPropTask?: SpiderTaskId;
+  workPropPaintItem?: string;
   cocoonShell?: THREE.Mesh;
   escapeSwirl?: THREE.Mesh;
   threadMesh?: THREE.Mesh;

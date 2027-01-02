@@ -48,12 +48,10 @@ type MusicalStyle = 'drone' | 'rhythmic' | 'melodic';
 
 function roleStyleFor(role?: SpiderRole): MusicalStyle {
   switch (role) {
-    case 'sleeping_bag':
-    case 'balloon':
+    case 'flier':
       return 'drone';
     case 'woodcutter':
-    case 'rope':
-    case 'trampoline':
+    case 'play':
       return 'rhythmic';
     default:
       return 'melodic';

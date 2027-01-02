@@ -4,6 +4,7 @@ import {
   BALLOON_SPECS,
   CLIMB_SPEED,
   JUMP_HORIZONTAL_SPEED,
+  MAX_PLAYER_INSECTS,
   PLAYER_HEIGHT,
   PLAYER_TURN_SPEED,
   WADE_SPEED,
@@ -57,6 +58,7 @@ export interface PlayerPhysicsContext {
   isLadderAt: (x: number, y: number, z: number) => boolean;
   isWaterAt: (x: number, y: number, z: number) => boolean;
   getTopWaterSurfaceY: (x: number, startY: number, z: number) => number;
+  getPlayerInsectCount: (playerId: string) => number;
 }
 
 export function getTrampolineCenter(
@@ -111,6 +113,7 @@ export function updatePlayerPhysics(
 ): void {
   // Riding a balloon: silky-smooth velocity-lerped 3D steering (no damage ever)
   if (player.ridingBalloonId) {
+    player.gliding = false;
     const balloon = ctx.balloons.get(player.ridingBalloonId);
     if (!balloon) {
       player.ridingBalloonId = null;
@@ -301,6 +304,7 @@ export function updatePlayerPhysics(
   }
 
   if (player.diving) {
+    player.gliding = false;
     if (!feetWater && !headWater && !waterBelow) {
       player.diving = false;
       player.submerged = false;
@@ -497,8 +501,14 @@ export function updatePlayerPhysics(
     player.onGround && ctx.hasSolidFloorAt(player.x, player.y, player.z) && !wantClimbUp;
   const touchingLadder = !standingAtBottom && (onClimbableNow || wantDescendFromTop);
 
-  // Airborne jump physics (ignore click-to-move while in air!)
+  // Airborne jump / fall physics (with gentle insect-assisted gliding when carrying 1..3 daytime insects!)
   if (!player.onGround && !touchingLadder) {
+    const insectCount = player.onTrampolineJump
+      ? 0
+      : Math.min(MAX_PLAYER_INSECTS, ctx.getPlayerInsectCount(player.id));
+    const isGlidingNow = insectCount > 0 && player.vy < 0;
+    player.gliding = isGlidingNow;
+
     const jumpDir = ctx.jumpDirByPlayer.get(player.id);
     if (jumpDir) {
       const nx = player.x + jumpDir.x * JUMP_HORIZONTAL_SPEED * dtSec;
@@ -511,12 +521,44 @@ export function updatePlayerPhysics(
         player.z = Math.max(0.4, Math.min(ctx.worldWidthZ - 0.4, nz));
         player.y = Math.floor(player.y) + 1;
       }
+    } else if (isGlidingNow) {
+      const heldGlide = ctx.moveDirByPlayer.get(player.id);
+      if (heldGlide) {
+        let gdx = 0;
+        let gdz = 0;
+        if (heldGlide.forward !== undefined || heldGlide.turn !== undefined) {
+          if (heldGlide.turn) player.yaw += heldGlide.turn * PLAYER_TURN_SPEED * dtSec;
+          const fwd = heldGlide.forward ?? 0;
+          if (Math.abs(fwd) > 0.01) {
+            gdx = Math.sin(player.yaw) * Math.sign(fwd);
+            gdz = Math.cos(player.yaw) * Math.sign(fwd);
+          }
+        } else if (Math.hypot(heldGlide.dx, heldGlide.dz) > 0.01) {
+          gdx = heldGlide.dx;
+          gdz = heldGlide.dz;
+        }
+        if (Math.hypot(gdx, gdz) > 0.01) {
+          const gLen = Math.hypot(gdx, gdz);
+          const nx = player.x + (gdx / gLen) * 2.6 * dtSec;
+          const nz = player.z + (gdz / gLen) * 2.6 * dtSec;
+          if (!ctx.isColumnBlocked(nx, player.y, nz)) {
+            player.x = Math.max(0.4, Math.min(ctx.worldWidthX - 0.4, nx));
+            player.z = Math.max(0.4, Math.min(ctx.worldWidthZ - 0.4, nz));
+          }
+        }
+      }
     }
 
     const prevVy = player.vy;
     const grav = ctx.config?.gravity ?? DEFAULT_WORLD_CONFIG.gravity;
-    const effectiveGravity = player.onTrampolineJump ? grav * 0.62 : grav;
-    player.vy -= effectiveGravity * dtSec;
+    if (isGlidingNow) {
+      const gravScale = insectCount === 1 ? 0.45 : insectCount === 2 ? 0.32 : 0.22;
+      const terminalVy = insectCount === 1 ? -3.0 : insectCount === 2 ? -2.1 : -1.45;
+      player.vy = Math.max(terminalVy, player.vy - grav * gravScale * dtSec);
+    } else {
+      const effectiveGravity = player.onTrampolineJump ? grav * 0.62 : grav;
+      player.vy -= effectiveGravity * dtSec;
+    }
     if (player.onTrampolineJump && player.pendingAirTrick && prevVy > 0 && player.vy <= 1.0) {
       const first = player.pendingAirTrick;
       const second = player.pendingAirTrick2;
@@ -536,6 +578,7 @@ export function updatePlayerPhysics(
       player.y = Math.max(1, supportY);
       player.vy = 0;
       player.onGround = true;
+      player.gliding = false;
       player.atChasmEdge = false;
       player.onTrampolineJump = false;
       player.airTrick = null;
@@ -551,12 +594,15 @@ export function updatePlayerPhysics(
       player.y = ctx.findSurfaceY(player.x, player.z);
       player.vy = 0;
       player.onGround = true;
+      player.gliding = false;
       ctx.jumpDirByPlayer.delete(player.id);
     }
 
     player.moving = true;
     return;
   }
+
+  player.gliding = false;
 
   // Ladder / hanging rope climbing
   if (touchingLadder) {

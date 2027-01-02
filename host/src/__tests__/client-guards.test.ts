@@ -187,9 +187,9 @@ describe('Client resilience & HUD asset guards', () => {
 
   it('computes identical deterministic spider songs across clients and uses minor key when grumpy', () => {
     const cases = [
-      { spiderId: 'sp-y', color: 'yellow' as const, role: 'fountain' as const },
-      { spiderId: 'sp-r', color: 'red' as const, role: 'balloon' as const },
-      { spiderId: 'sp-b', color: 'blue' as const, role: 'trampoline' as const },
+      { spiderId: 'sp-y', color: 'yellow' as const, role: 'play' as const },
+      { spiderId: 'sp-r', color: 'red' as const, role: 'flier' as const },
+      { spiderId: 'sp-b', color: 'blue' as const, role: 'play' as const },
       { spiderId: 'sp-p', color: 'purple' as const, role: 'woodcutter' as const },
       { spiderId: 'sp-g', color: 'glow' as const, role: 'firefly_lamp' as const },
     ];
@@ -227,7 +227,7 @@ describe('Client resilience & HUD asset guards', () => {
           spiderId: `grumpy-${color}`,
           stepIdx,
           color,
-          role: 'fountain',
+          role: 'play',
           ensemble: true,
           grumpy: true,
         });
@@ -246,7 +246,7 @@ describe('Client resilience & HUD asset guards', () => {
         spiderId: 'sp-1',
         stepIdx,
         color: 'yellow',
-        role: 'fountain',
+        role: 'play',
         ensemble: true,
         grumpy: false,
       })
@@ -257,7 +257,7 @@ describe('Client resilience & HUD asset guards', () => {
         spiderId: 'sp-1',
         stepIdx,
         color: 'yellow',
-        role: 'fountain',
+        role: 'play',
         ensemble: true,
         grumpy: false,
       })
