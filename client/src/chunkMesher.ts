@@ -546,27 +546,49 @@ export class ChunkMesher {
               1,
               tint
             );
-            // Visible top wall-mount knot + short horizontal tie bar when rope attaches to a wall!
+            // Delicate spider-silk web mount at the top of a hanging rope (walls & ceilings)
             const isTopRope = this.getBlock(x, y + 1, z) !== 'rope';
             if (isTopRope) {
               const bN = isSolidBlock(this.getBlock(x, y, z - 1));
               const bE = isSolidBlock(this.getBlock(x + 1, y, z));
               const bS = isSolidBlock(this.getBlock(x, y, z + 1));
               const bW = isSolidBlock(this.getBlock(x - 1, y, z));
-              if (bN || bE || bS || bW) {
-                const tieMat = getBucket('woodBlock');
-                const tx0 = bW ? 0.0 : bE ? 0.44 : 0.44;
-                const tx1 = bE ? 1.0 : bW ? 0.56 : 0.56;
-                const tz0 = bN ? 0.0 : bS ? 0.44 : 0.44;
-                const tz1 = bS ? 1.0 : bN ? 0.56 : 0.56;
-                const ty0 = 0.78;
-                const ty1 = 0.92;
-                pushQuad(tieMat, x, y, z, [[tx0, ty1, tz1], [tx1, ty1, tz1], [tx1, ty1, tz0], [tx0, ty1, tz0]], [0, 1, 0], 1, '#f3e5f5');
-                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz0], [tx1, ty0, tz0], [tx1, ty0, tz1], [tx0, ty0, tz1]], [0, -1, 0], 1, '#f3e5f5');
-                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz1], [tx1, ty0, tz1], [tx1, ty1, tz1], [tx0, ty1, tz1]], [0, 0, 1], 1, '#f3e5f5');
-                pushQuad(tieMat, x, y, z, [[tx1, ty0, tz0], [tx0, ty0, tz0], [tx0, ty1, tz0], [tx1, ty1, tz0]], [0, 0, -1], 1, '#f3e5f5');
-                pushQuad(tieMat, x, y, z, [[tx1, ty0, tz1], [tx1, ty0, tz0], [tx1, ty1, tz0], [tx1, ty1, tz1]], [1, 0, 0], 1, '#f3e5f5');
-                pushQuad(tieMat, x, y, z, [[tx0, ty0, tz0], [tx0, ty0, tz1], [tx0, ty1, tz1], [tx0, ty1, tz0]], [-1, 0, 0], 1, '#f3e5f5');
+              const bUp = isSolidBlock(this.getBlock(x, y + 1, z));
+              const webBkt = getBucket('web');
+              if (bUp) {
+                pushQuad(
+                  webBkt,
+                  x,
+                  y,
+                  z,
+                  [
+                    [0.16, 0.98, 0.16],
+                    [0.84, 0.98, 0.16],
+                    [0.84, 0.98, 0.84],
+                    [0.16, 0.98, 0.84],
+                  ],
+                  [0, -1, 0]
+                );
+              }
+              if (bN) {
+                pushQuad(webBkt, x, y, z, [[0.2, 0.88, 0.02], [0.8, 0.88, 0.02], [0.68, 0.88, 0.5], [0.32, 0.88, 0.5]], [0, 1, 0]);
+                pushQuad(webBkt, x, y, z, [[0.5, 0.62, 0.02], [0.5, 0.96, 0.02], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [1, 0, 0]);
+                pushQuad(webBkt, x, y, z, [[0.2, 0.62, 0.02], [0.8, 0.62, 0.02], [0.8, 0.98, 0.02], [0.2, 0.98, 0.02]], [0, 0, 1]);
+              }
+              if (bS) {
+                pushQuad(webBkt, x, y, z, [[0.2, 0.88, 0.98], [0.8, 0.88, 0.98], [0.68, 0.88, 0.5], [0.32, 0.88, 0.5]], [0, 1, 0]);
+                pushQuad(webBkt, x, y, z, [[0.5, 0.62, 0.98], [0.5, 0.96, 0.98], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [1, 0, 0]);
+                pushQuad(webBkt, x, y, z, [[0.8, 0.62, 0.98], [0.2, 0.62, 0.98], [0.2, 0.98, 0.98], [0.8, 0.98, 0.98]], [0, 0, -1]);
+              }
+              if (bW) {
+                pushQuad(webBkt, x, y, z, [[0.02, 0.88, 0.2], [0.02, 0.88, 0.8], [0.5, 0.88, 0.68], [0.5, 0.88, 0.32]], [0, 1, 0]);
+                pushQuad(webBkt, x, y, z, [[0.02, 0.62, 0.5], [0.02, 0.96, 0.5], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [0, 0, 1]);
+                pushQuad(webBkt, x, y, z, [[0.02, 0.62, 0.8], [0.02, 0.62, 0.2], [0.02, 0.98, 0.2], [0.02, 0.98, 0.8]], [1, 0, 0]);
+              }
+              if (bE) {
+                pushQuad(webBkt, x, y, z, [[0.98, 0.88, 0.2], [0.98, 0.88, 0.8], [0.5, 0.88, 0.68], [0.5, 0.88, 0.32]], [0, 1, 0]);
+                pushQuad(webBkt, x, y, z, [[0.98, 0.62, 0.5], [0.98, 0.96, 0.5], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [0, 0, 1]);
+                pushQuad(webBkt, x, y, z, [[0.98, 0.62, 0.2], [0.98, 0.62, 0.8], [0.98, 0.98, 0.8], [0.98, 0.98, 0.2]], [-1, 0, 0]);
               }
             }
             continue;
