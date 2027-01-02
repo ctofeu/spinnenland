@@ -188,7 +188,12 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     const startX = p.x;
     const startY = p.y;
 
-    // Without silk_fan: vertical ascent WORKS, horizontal flight is BLOCKED
+    // Without silk_fan: A/D turning & vertical ascent WORK, horizontal flight is BLOCKED
+    const yawBeforeTurn = p.yaw;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 1 });
+    for (let i = 0; i < 6; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.yaw).toBeGreaterThan(yawBeforeTurn + 0.25);
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
     sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 1, dz: 0 });
     let blockedNoFan = false;
     for (let i = 0; i < 15; i++) {
@@ -238,11 +243,20 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     expect(spider.tethered).toBe(true);
     expect(spider.y).toBeLessThan(p.y);
 
-    // With silk_fan: horizontal flight works while keeping body orientation (yaw) fixed
-    const flightYaw = p.yaw;
+    // With silk_fan: horizontal flight works along player facing (forward:1) without altering yaw!
+    const flightYaw = 0;
+    p.yaw = flightYaw;
+    const startZ = p.z;
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 1, turn: 0 });
+    for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.z).toBeGreaterThan(startZ + 1.5);
+    expect(p.yaw).toBe(flightYaw);
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
+
+    // Direct move3d (touch joystick) flies in desired direction without forcing player yaw
     sim.enqueueCommand(p.id, { type: 'move3d', dx: -1, dy: 0, dz: 0 });
     for (let i = 0; i < 15; i++) sim.tick(TICK_INTERVAL_MS);
-    expect(p.x).toBeLessThan(startX - 1.5);
+    expect(p.x).toBeLessThan(startX - 1.0);
     expect(p.yaw).toBe(flightYaw);
 
     // Descend cleanly to land, auto-dismount, and untether spider

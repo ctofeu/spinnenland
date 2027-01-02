@@ -174,8 +174,6 @@ async function bootstrap(): Promise<void> {
   let holdTriggered = false;
 
   const keysHeld = new Set<string>();
-  let lastSentKeyVecX = 0;
-  let lastSentKeyVecZ = 0;
   let lastSentFwd = 0;
   let lastSentTurn = 0;
   let lastSentWasFlying = false;
@@ -510,9 +508,7 @@ async function bootstrap(): Promise<void> {
       const rightZ = fwd.x;
       const worldX = rightX * dx - fwd.x * dz;
       const worldZ = rightZ * dx - fwd.z * dz;
-      const me = getLocalPlayer();
-      const facingYaw = me?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
-      adapter.sendCommand({ type: 'move3d', dx: worldX, dy, dz: worldZ, step, facingYaw });
+      adapter.sendCommand({ type: 'move3d', dx: worldX, dy, dz: worldZ, step });
     },
     onDismountBalloon() {
       sound.unlock();
@@ -1482,68 +1478,36 @@ async function bootstrap(): Promise<void> {
     }
 
     const p = getLocalPlayer();
-    const isFlying = Boolean(p?.ridingBalloonId);
-
-    if (!isFlying) {
-      if (fwdInput === 0 && turnInput === 0) {
-        if (lastSentFwd !== 0 || lastSentTurn !== 0 || lastSentWasFlying) {
-          lastSentFwd = 0;
-          lastSentTurn = 0;
-          lastSentKeyVecX = 0;
-          lastSentKeyVecZ = 0;
-          lastSentWasFlying = false;
-          adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
-        }
-      } else {
-        // Strict movement: A/D ONLY turn in place, W/S move forward/back; combine for curves!
-        const effectiveForward = fwdInput;
-        const fpFacingYaw = firstPersonActive && turnInput === 0 ? gameScene.getCameraYaw() + Math.PI : undefined;
-        if (
-          effectiveForward !== lastSentFwd ||
-          turnInput !== lastSentTurn ||
-          isFlying !== lastSentWasFlying ||
-          fpFacingYaw !== undefined
-        ) {
-          lastSentFwd = effectiveForward;
-          lastSentTurn = turnInput;
-          lastSentWasFlying = false;
-          adapter.sendCommand({
-            type: 'moveDir',
-            dx: 0,
-            dz: 0,
-            forward: effectiveForward,
-            turn: turnInput,
-            facingYaw: fpFacingYaw,
-          });
-        }
+    void p;
+    // Unified player-facing movement on ground, water, and balloon:
+    // A/D strictly turn the figure in place; W/S move forward/backward along figure facing; combine for curves!
+    if (fwdInput === 0 && turnInput === 0) {
+      if (lastSentFwd !== 0 || lastSentTurn !== 0 || lastSentWasFlying) {
+        lastSentFwd = 0;
+        lastSentTurn = 0;
+        lastSentWasFlying = false;
+        adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
       }
     } else {
-      if (fwdInput === 0 && rightInput === 0) {
-        if (lastSentKeyVecX !== 0 || lastSentKeyVecZ !== 0 || !lastSentWasFlying) {
-          lastSentKeyVecX = 0;
-          lastSentKeyVecZ = 0;
-          lastSentFwd = 0;
-          lastSentTurn = 0;
-          lastSentWasFlying = true;
-          adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, preserveYaw: true });
-        }
-      } else {
-        const fwd = gameScene.getCameraForwardFlat();
-        const rightX = -fwd.z;
-        const rightZ = fwd.x;
-        const wx = fwd.x * fwdInput + rightX * rightInput;
-        const wz = fwd.z * fwdInput + rightZ * rightInput;
-        const len = Math.hypot(wx, wz) || 1;
-        const nx = wx / len;
-        const nz = wz / len;
-        if (Math.hypot(nx - lastSentKeyVecX, nz - lastSentKeyVecZ) > 0.02 || !lastSentWasFlying) {
-          lastSentKeyVecX = nx;
-          lastSentKeyVecZ = nz;
-          lastSentFwd = 0;
-          lastSentTurn = 0;
-          lastSentWasFlying = true;
-          adapter.sendCommand({ type: 'moveDir', dx: nx, dz: nz, preserveYaw: true });
-        }
+      const effectiveForward = fwdInput;
+      const fpFacingYaw = firstPersonActive && turnInput === 0 ? gameScene.getCameraYaw() + Math.PI : undefined;
+      if (
+        effectiveForward !== lastSentFwd ||
+        turnInput !== lastSentTurn ||
+        lastSentWasFlying ||
+        fpFacingYaw !== undefined
+      ) {
+        lastSentFwd = effectiveForward;
+        lastSentTurn = turnInput;
+        lastSentWasFlying = false;
+        adapter.sendCommand({
+          type: 'moveDir',
+          dx: 0,
+          dz: 0,
+          forward: effectiveForward,
+          turn: turnInput,
+          facingYaw: fpFacingYaw,
+        });
       }
     }
 
@@ -1573,15 +1537,11 @@ async function bootstrap(): Promise<void> {
       if (diveDownHeld) vert -= 1;
       if (vert !== lastSentKeyVert) {
         lastSentKeyVert = vert;
-        const pNow = getLocalPlayer();
-        const facingYaw = pNow?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
-        adapter.sendCommand({ type: 'move3d', dx: 0, dy: vert, dz: 0, facingYaw });
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: vert, dz: 0 });
       }
     } else if (lastSentKeyVert !== 0) {
       lastSentKeyVert = 0;
-      const pNow = getLocalPlayer();
-      const facingYaw = pNow?.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
-      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0, facingYaw });
+      adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0 });
     }
   };
 
@@ -1761,8 +1721,8 @@ async function bootstrap(): Promise<void> {
       const wx = fwd.x * jv.y + rightX * jv.x;
       const wz = fwd.z * jv.y + rightZ * jv.x;
       if (pNow && (pNow.ridingBalloonId || pNow.diving)) {
-        const facingYaw = pNow.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
-        adapter.sendCommand({ type: 'move3d', dx: wx, dy: vDy, dz: wz, facingYaw });
+        // Touch joystick flies/dives in desired direction WITHOUT rotating figure or camera
+        adapter.sendCommand({ type: 'move3d', dx: wx, dy: vDy, dz: wz });
       } else if (Math.abs(jv.x) > 0.01 || Math.abs(jv.y) > 0.01) {
         const len = Math.hypot(wx, wz) || 1;
         adapter.sendCommand({ type: 'moveDir', dx: wx / len, dz: wz / len, preserveYaw: false });
@@ -1771,8 +1731,7 @@ async function bootstrap(): Promise<void> {
       lastJoyActive = false;
       const pNow = getLocalPlayer();
       if (pNow && (pNow.ridingBalloonId || pNow.diving)) {
-        const facingYaw = pNow.ridingBalloonId ? gameScene.getCameraYaw() + Math.PI : undefined;
-        adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0, facingYaw });
+        adapter.sendCommand({ type: 'move3d', dx: 0, dy: 0, dz: 0 });
       } else {
         adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, preserveYaw: false });
       }
@@ -1842,8 +1801,7 @@ async function bootstrap(): Promise<void> {
         const smoothed = entities.getSmoothedPlayerPos(me.id) ?? { x: me.x, y: me.y, z: me.z };
         const backOrStrafe =
           keysHeld.has('KeyS') ||
-          keysHeld.has('ArrowDown') ||
-          Boolean(me.ridingBalloonId);
+          keysHeld.has('ArrowDown');
         if (me.onTrampolineJump) {
           if (trampolineAnchorY === null) trampolineAnchorY = me.y;
         } else {

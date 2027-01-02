@@ -865,6 +865,12 @@ export class WorldSimulation {
           player.moveTarget = null;
           if (!player.ridingBalloonId) {
             this.move3dByPlayer.delete(playerId);
+          } else if (Math.abs(fwd) > 0.01) {
+            const m3 = this.move3dByPlayer.get(playerId);
+            if (m3) {
+              m3.dx = 0;
+              m3.dz = 0;
+            }
           }
           return;
         }

@@ -98,6 +98,8 @@ export function dismountBalloon(ctx: PlayerPhysicsContext, player: PlayerState):
       kind: balloon.kind,
     });
   }
+  ctx.move3dByPlayer.delete(player.id);
+  ctx.flightVelByPlayer.delete(player.id);
   player.ridingBalloonId = null;
   player.vy = 0;
 }
@@ -138,9 +140,21 @@ export function updatePlayerPhysics(
       // Combine horizontal WASD/moveDir simultaneously with vertical move3d!
       const hd = ctx.moveDirByPlayer.get(player.id);
       if (hd) {
+        if (hd.facingYaw !== undefined) {
+          player.yaw = hd.facingYaw;
+        }
+        // Turning with A/D works freely inside the balloon even without a Silk Fan!
+        if (hd.turn) {
+          player.yaw += hd.turn * PLAYER_TURN_SPEED * dtSec;
+        }
         if (Math.abs(dx) < 0.01 && Math.abs(dz) < 0.01) {
-          dx = hd.dx;
-          dz = hd.dz;
+          if (hd.forward !== undefined && Math.abs(hd.forward) > 0.01) {
+            dx = Math.sin(player.yaw) * hd.forward;
+            dz = Math.cos(player.yaw) * hd.forward;
+          } else if (Math.abs(hd.dx) > 0.01 || Math.abs(hd.dz) > 0.01) {
+            dx = hd.dx;
+            dz = hd.dz;
+          }
         }
       }
 

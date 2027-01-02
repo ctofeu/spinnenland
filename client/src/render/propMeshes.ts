@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BALLOON_ROPE_DROP } from '@shared/constants';
 import type { Balloon, SpiderColor, SpiderHat, SpiderRole } from '@shared/types';
 import { createSpiderHatMesh } from '../itemMeshes';
 
@@ -107,36 +108,51 @@ export function createBalloonMesh(b: Balloon): THREE.Group {
   band.rotation.x = Math.PI / 2;
   group.add(band);
 
+  const knotY = -radius * 1.15;
   const knot = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.12, 8), trimMat);
-  knot.position.y = -radius * 1.15;
+  knot.position.y = knotY;
   group.add(knot);
 
-  // Clean vertical rope down to a wooden handlebar grip (Seil-Griffstange, no brown basket!)
-  const ropeLen = 0.62;
-  const ropeTopY = -radius * 1.15 - 0.04;
-  const stringGeo = new THREE.CylinderGeometry(0.018, 0.018, ropeLen, 6);
-  const stringMat = new THREE.MeshBasicMaterial({ color: 0xf5f5f5 });
-  const string = new THREE.Mesh(stringGeo, stringMat);
-  string.position.y = ropeTopY - ropeLen * 0.5;
-  group.add(string);
+  // Cozy wooden standing platform (Podest) suspended from the knot by 4 slim silk ropes
+  const podestGroup = new THREE.Group();
+  podestGroup.name = 'podestGroup';
+  podestGroup.position.y = knotY;
+  const podLocalY = -BALLOON_ROPE_DROP - knotY;
 
-  const gripY = ropeTopY - ropeLen - 0.02;
-  // Two short diagonal V-ropes spreading out to the handlebar ends
-  const vGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.34, 6);
-  for (const side of [-1, 1]) {
-    const vRope = new THREE.Mesh(vGeo, stringMat);
-    vRope.position.set(side * 0.12, gripY + 0.12, 0);
-    vRope.rotation.z = side * 0.72;
-    group.add(vRope);
-  }
-
-  const grip = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.032, 0.032, 0.66, 8),
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.08, 0.84),
     new THREE.MeshLambertMaterial({ color: 0xc69766 })
   );
-  grip.rotation.z = Math.PI / 2;
-  grip.position.y = gripY;
-  group.add(grip);
+  deck.position.y = podLocalY - 0.04;
+  deck.castShadow = true;
+  podestGroup.add(deck);
+
+  const rim = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.05, 0.92),
+    new THREE.MeshLambertMaterial({ color: 0x8d5b32 })
+  );
+  rim.position.y = podLocalY - 0.055;
+  podestGroup.add(rim);
+
+  const ropeMat = new THREE.MeshBasicMaterial({ color: 0xf5f5f5 });
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const corners: [number, number][] = [
+    [-0.36, -0.36],
+    [0.36, -0.36],
+    [-0.36, 0.36],
+    [0.36, 0.36],
+  ];
+  for (const [cx, cz] of corners) {
+    const start = new THREE.Vector3(cx, podLocalY, cz);
+    const end = new THREE.Vector3(0, 0, 0);
+    const delta = new THREE.Vector3().subVectors(end, start);
+    const len = delta.length();
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, len, 6), ropeMat);
+    rope.position.copy(start).addScaledVector(delta, 0.5);
+    rope.quaternion.setFromUnitVectors(upVec, delta.normalize());
+    podestGroup.add(rope);
+  }
+  group.add(podestGroup);
 
   return group;
 }

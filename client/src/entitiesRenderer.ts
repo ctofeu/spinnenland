@@ -805,23 +805,23 @@ export class EntitiesRenderer {
       rig.rightLeg.scale.y = 1;
 
       if (p.ridingBalloonId) {
-        // Legs gently trail; left hand holds the overhead handlebar grip, right holds Silk Fan or grip!
-        rig.leftLeg.rotation.x = 0.22;
-        rig.rightLeg.rotation.x = 0.16;
-        rig.leftLeg.rotation.z = -0.05;
-        rig.rightLeg.rotation.z = 0.05;
+        // Stand naturally on the wooden platform (Podest); fan air with Silk Fan when moving!
+        rig.leftLeg.rotation.x = 0.05;
+        rig.rightLeg.rotation.x = 0.05;
+        rig.leftLeg.rotation.z = -0.04;
+        rig.rightLeg.rotation.z = 0.04;
         const hasFan = (p.inventory.silk_fan ?? 0) >= 1;
         rig.silkFan.visible = hasFan;
         rig.heldLamp.visible = false;
         rig.heldMushroom.visible = false;
-        rig.leftArm.rotation.x = -2.65;
-        rig.leftArm.rotation.z = 0.18;
+        rig.leftArm.rotation.x = -0.18 + Math.sin(timeSec * 2.2) * 0.06;
+        rig.leftArm.rotation.z = 0.14;
         if (hasFan && p.moving) {
-          rig.rightArm.rotation.x = -1.15 + Math.sin(timeSec * 16) * 0.5;
+          rig.rightArm.rotation.x = -1.1 + Math.sin(timeSec * 16) * 0.5;
           rig.rightArm.rotation.z = -0.28 + Math.cos(timeSec * 16) * 0.22;
         } else {
-          rig.rightArm.rotation.x = -2.65;
-          rig.rightArm.rotation.z = -0.18;
+          rig.rightArm.rotation.x = -0.18 - Math.sin(timeSec * 2.2) * 0.06;
+          rig.rightArm.rotation.z = -0.14;
         }
       } else if (trickT >= 0 && trickT < 1 && hasStar) {
         rig.leftArm.rotation.x = 0;
@@ -1524,6 +1524,17 @@ export class EntitiesRenderer {
         grp.position.x += (b.x - grp.position.x) * alpha;
         grp.position.y += (bobY - grp.position.y) * alpha;
         grp.position.z += (b.z - grp.position.z) * alpha;
+      }
+      // Gently swing the suspended platform & 4 ropes together with the rider's horizontal drag!
+      const podestGroup = grp.getObjectByName('podestGroup');
+      if (podestGroup) {
+        const riderRig = b.riderId ? this.players.get(b.riderId) : undefined;
+        const vx = riderRig?.flightVelX ?? 0;
+        const vz = riderRig?.flightVelZ ?? 0;
+        const tX = Math.max(-0.18, Math.min(0.18, -vz * 0.04));
+        const tZ = Math.max(-0.18, Math.min(0.18, vx * 0.04));
+        podestGroup.rotation.x += (tX - podestGroup.rotation.x) * Math.min(1, dtSec * 6);
+        podestGroup.rotation.z += (tZ - podestGroup.rotation.z) * Math.min(1, dtSec * 6);
       }
     }
     for (const [id, grp] of this.balloons.entries()) {
