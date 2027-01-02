@@ -546,7 +546,7 @@ export class ChunkMesher {
               1,
               tint
             );
-            // Delicate spider-silk web mount at the top of a hanging rope (walls & ceilings)
+            // Curved braided rope knot at the top of a hanging rope (catenary wall arc & ceiling loop)
             const isTopRope = this.getBlock(x, y + 1, z) !== 'rope';
             if (isTopRope) {
               const bN = isSolidBlock(this.getBlock(x, y, z - 1));
@@ -554,41 +554,75 @@ export class ChunkMesher {
               const bS = isSolidBlock(this.getBlock(x, y, z + 1));
               const bW = isSolidBlock(this.getBlock(x - 1, y, z));
               const bUp = isSolidBlock(this.getBlock(x, y + 1, z));
-              const webBkt = getBucket('web');
-              if (bUp) {
-                pushQuad(
-                  webBkt,
-                  x,
-                  y,
-                  z,
-                  [
-                    [0.16, 0.98, 0.16],
-                    [0.84, 0.98, 0.16],
-                    [0.84, 0.98, 0.84],
-                    [0.16, 0.98, 0.84],
-                  ],
-                  [0, -1, 0]
-                );
-              }
-              if (bN) {
-                pushQuad(webBkt, x, y, z, [[0.2, 0.88, 0.02], [0.8, 0.88, 0.02], [0.68, 0.88, 0.5], [0.32, 0.88, 0.5]], [0, 1, 0]);
-                pushQuad(webBkt, x, y, z, [[0.5, 0.62, 0.02], [0.5, 0.96, 0.02], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [1, 0, 0]);
-                pushQuad(webBkt, x, y, z, [[0.2, 0.62, 0.02], [0.8, 0.62, 0.02], [0.8, 0.98, 0.02], [0.2, 0.98, 0.02]], [0, 0, 1]);
-              }
-              if (bS) {
-                pushQuad(webBkt, x, y, z, [[0.2, 0.88, 0.98], [0.8, 0.88, 0.98], [0.68, 0.88, 0.5], [0.32, 0.88, 0.5]], [0, 1, 0]);
-                pushQuad(webBkt, x, y, z, [[0.5, 0.62, 0.98], [0.5, 0.96, 0.98], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [1, 0, 0]);
-                pushQuad(webBkt, x, y, z, [[0.8, 0.62, 0.98], [0.2, 0.62, 0.98], [0.2, 0.98, 0.98], [0.8, 0.98, 0.98]], [0, 0, -1]);
-              }
-              if (bW) {
-                pushQuad(webBkt, x, y, z, [[0.02, 0.88, 0.2], [0.02, 0.88, 0.8], [0.5, 0.88, 0.68], [0.5, 0.88, 0.32]], [0, 1, 0]);
-                pushQuad(webBkt, x, y, z, [[0.02, 0.62, 0.5], [0.02, 0.96, 0.5], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [0, 0, 1]);
-                pushQuad(webBkt, x, y, z, [[0.02, 0.62, 0.8], [0.02, 0.62, 0.2], [0.02, 0.98, 0.2], [0.02, 0.98, 0.8]], [1, 0, 0]);
-              }
-              if (bE) {
-                pushQuad(webBkt, x, y, z, [[0.98, 0.88, 0.2], [0.98, 0.88, 0.8], [0.5, 0.88, 0.68], [0.5, 0.88, 0.32]], [0, 1, 0]);
-                pushQuad(webBkt, x, y, z, [[0.98, 0.62, 0.5], [0.98, 0.96, 0.5], [0.5, 0.92, 0.5], [0.5, 0.68, 0.5]], [0, 0, 1]);
-                pushQuad(webBkt, x, y, z, [[0.98, 0.62, 0.2], [0.98, 0.62, 0.8], [0.98, 0.98, 0.8], [0.98, 0.98, 0.2]], [-1, 0, 0]);
+              if (bN || bE || bS || bW || bUp) {
+                const ropeBkt = getBucket('cloud');
+                const pushMiniBox = (
+                  x0: number,
+                  y0: number,
+                  z0: number,
+                  x1: number,
+                  y1: number,
+                  z1: number,
+                  hex: string
+                ) => {
+                  pushQuad(ropeBkt, x, y, z, [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], 1, hex);
+                  pushQuad(ropeBkt, x, y, z, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], 1, hex);
+                  pushQuad(ropeBkt, x, y, z, [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], 1, hex);
+                  pushQuad(ropeBkt, x, y, z, [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], 1, hex);
+                  pushQuad(ropeBkt, x, y, z, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], 1, hex);
+                  pushQuad(ropeBkt, x, y, z, [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], 1, hex);
+                };
+
+                // Central braided knot bulge + crossed wrap + tiny curling tail
+                pushMiniBox(0.43, 0.80, 0.43, 0.57, 0.89, 0.57, '#c89d54');
+                pushMiniBox(0.41, 0.83, 0.44, 0.59, 0.87, 0.56, '#9f7438');
+                pushMiniBox(0.44, 0.86, 0.41, 0.56, 0.91, 0.59, '#b48742');
+                pushMiniBox(0.55, 0.74, 0.48, 0.61, 0.81, 0.54, '#c89d54');
+                pushMiniBox(0.58, 0.69, 0.49, 0.63, 0.75, 0.54, '#9f7438');
+
+                const addWallArc = (dx: number, dz: number) => {
+                  // 5-segment curved sagging rope arc from wall knot (0.91) dipping to 0.82 then up to center knot (0.86)
+                  const ys = [0.91, 0.87, 0.83, 0.835, 0.86];
+                  const segs = 5;
+                  for (let i = 0; i < segs; i++) {
+                    const t = (i + 0.5) / segs;
+                    const pos = 0.5 + (0.5 - t) * 0.46; // 0.96 -> 0.50 toward wall
+                    const cx = dx === 0 ? 0.5 : dx < 0 ? 1 - pos : pos;
+                    const cz = dz === 0 ? 0.5 : dz < 0 ? 1 - pos : pos;
+                    const cy = ys[i];
+                    const hw = 0.04;
+                    const hh = 0.036;
+                    const hl = 0.056;
+                    const col = i % 2 === 0 ? '#c89d54' : '#b48742';
+                    pushMiniBox(
+                      cx - (dx !== 0 ? hl : hw),
+                      cy - hh,
+                      cz - (dz !== 0 ? hl : hw),
+                      cx + (dx !== 0 ? hl : hw),
+                      cy + hh,
+                      cz + (dz !== 0 ? hl : hw),
+                      col
+                    );
+                  }
+                  // Compact wall-knot wrap + tiny upper loop crest flush at wall
+                  const ax = dx === 0 ? 0.5 : dx < 0 ? 0.045 : 0.955;
+                  const az = dz === 0 ? 0.5 : dz < 0 ? 0.045 : 0.955;
+                  pushMiniBox(ax - 0.05, 0.86, az - 0.05, ax + 0.05, 0.95, az + 0.05, '#9f7438');
+                  pushMiniBox(ax - 0.035, 0.94, az - 0.035, ax + 0.035, 0.985, az + 0.035, '#c89d54');
+                };
+
+                if (bN) addWallArc(0, -1);
+                if (bS) addWallArc(0, 1);
+                if (bW) addWallArc(-1, 0);
+                if (bE) addWallArc(1, 0);
+
+                // Curved ceiling knot loop & collar when rope hangs from a solid block above
+                if (bUp) {
+                  pushMiniBox(0.43, 0.89, 0.43, 0.57, 0.94, 0.57, '#9f7438');
+                  pushMiniBox(0.39, 0.94, 0.46, 0.45, 0.995, 0.54, '#c89d54');
+                  pushMiniBox(0.55, 0.94, 0.46, 0.61, 0.995, 0.54, '#c89d54');
+                  pushMiniBox(0.44, 0.96, 0.46, 0.56, 1.0, 0.54, '#b48742');
+                }
               }
             }
             continue;
