@@ -1030,7 +1030,7 @@ async function bootstrap(): Promise<void> {
   });
 
   canvas.addEventListener('pointermove', (e) => {
-    if (mouseLookActive) {
+    if (mouseLookActive || (firstPersonActive && e.pointerType === 'mouse')) {
       gameScene.applyMouseLook(e.movementX, e.movementY);
       hoverClientX = window.innerWidth / 2;
       hoverClientY = window.innerHeight / 2;
@@ -1490,22 +1490,24 @@ async function bootstrap(): Promise<void> {
       }
     } else {
       const effectiveForward = fwdInput;
-      const fpFacingYaw = firstPersonActive && turnInput === 0 ? gameScene.getCameraYaw() + Math.PI : undefined;
+      // In Mode 3 (Y / First-Person), camera yaw is sole truth — turn is driven directly on camera yaw!
+      const effectiveTurn = firstPersonActive ? 0 : turnInput;
+      const fpFacingYaw = firstPersonActive ? gameScene.getCameraYaw() + Math.PI : undefined;
       if (
         effectiveForward !== lastSentFwd ||
-        turnInput !== lastSentTurn ||
+        effectiveTurn !== lastSentTurn ||
         lastSentWasFlying ||
         fpFacingYaw !== undefined
       ) {
         lastSentFwd = effectiveForward;
-        lastSentTurn = turnInput;
+        lastSentTurn = effectiveTurn;
         lastSentWasFlying = false;
         adapter.sendCommand({
           type: 'moveDir',
           dx: 0,
           dz: 0,
           forward: effectiveForward,
-          turn: turnInput,
+          turn: effectiveTurn,
           facingYaw: fpFacingYaw,
         });
       }
@@ -1695,12 +1697,22 @@ async function bootstrap(): Promise<void> {
     lastFrame = now;
     const timeSec = now / 1000;
 
+    // In Y-mode (First-Person), A/D directly turn camera yaw so mouse & keys never fight each other!
+    if (firstPersonActive) {
+      let fpTurn = 0;
+      if (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft')) fpTurn += 1;
+      if (keysHeld.has('KeyD') || keysHeld.has('ArrowRight')) fpTurn -= 1;
+      if (fpTurn !== 0) {
+        gameScene.turnFirstPerson(fpTurn, dtSec);
+      }
+    }
+
     // Continuously update facing-aligned WASD vector whenever keys are held
     if (keysHeld.size > 0) {
       sendFacingAlignedKeyMove();
-    } else if (firstPersonActive && now - lastFpYawSendMs >= 80) {
+    } else if (firstPersonActive && now - lastFpYawSendMs >= 50) {
       const fpYaw = gameScene.getCameraYaw() + Math.PI;
-      if (Math.abs(fpYaw - lastFpSentYaw) > 0.03) {
+      if (Math.abs(fpYaw - lastFpSentYaw) > 0.015) {
         lastFpYawSendMs = now;
         lastFpSentYaw = fpYaw;
         adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0, facingYaw: fpYaw });

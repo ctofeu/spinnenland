@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
+import { BALLOON_ROPE_DROP, PLAYER_HEIGHT, SPIDER_COLOR_HEX } from '@shared/constants';
 import type {
   Balloon,
   BlockRotation,
@@ -681,18 +681,24 @@ export class EntitiesRenderer {
         : null;
       const sharedBobY = ridingBalloon ? Math.sin(timeSec * 2 + ridingBalloon.anchorX) * 0.09 : 0;
 
-      // Subtle trailing drag offset while flying under the balloon (camera uses baseX/Y/Z -> rock-steady!)
+      // Unified world pendulum tilt so round platform, center rope, AND standing player always agree!
       let dragOffX = 0;
       let dragOffZ = 0;
       if (ridingBalloon) {
         const vx = rig.flightVelX ?? 0;
         const vz = rig.flightVelZ ?? 0;
-        const speed = Math.hypot(vx, vz);
-        const dragAmt = Math.min(0.18, speed * 0.036);
-        if (speed > 0.05) {
-          dragOffX = -(vx / speed) * dragAmt;
-          dragOffZ = -(vz / speed) * dragAmt;
-        }
+        // Flying +Z drags hanging bottom toward -Z (+X rot); flying +X drags bottom toward -X (-Z rot)
+        const pendX = Math.max(-0.22, Math.min(0.22, vz * 0.048));
+        const pendZ = Math.max(-0.22, Math.min(0.22, -vx * 0.048));
+        const blend = Math.min(1, dtSec * 6);
+        rig.flightTiltX = (rig.flightTiltX ?? 0) + (pendX - (rig.flightTiltX ?? 0)) * blend;
+        rig.flightTiltZ = (rig.flightTiltZ ?? 0) + (pendZ - (rig.flightTiltZ ?? 0)) * blend;
+        const ropeL = BALLOON_ROPE_DROP - 0.6;
+        dragOffX = Math.sin(rig.flightTiltZ) * ropeL;
+        dragOffZ = -Math.sin(rig.flightTiltX) * ropeL;
+      } else {
+        rig.flightTiltX = (rig.flightTiltX ?? 0) * Math.max(0, 1 - dtSec * 8);
+        rig.flightTiltZ = (rig.flightTiltZ ?? 0) * Math.max(0, 1 - dtSec * 8);
       }
       rig.group.position.set(
         (rig.baseX ?? p.x) + dragOffX,
@@ -746,23 +752,22 @@ export class EntitiesRenderer {
           0
         );
       } else if (ridingBalloon) {
-        // Gentle pendulum tilt trailing opposite to balloon horizontal velocity!
-        const vx = rig.flightVelX ?? 0;
-        const vz = rig.flightVelZ ?? 0;
+        // Transform EXACT same world pendulum angles (wx, wz) into player's local rotated frame!
+        const wx = rig.flightTiltX ?? 0;
+        const wz = rig.flightTiltZ ?? 0;
         const ry = rig.group.rotation.y;
-        const localFwd = vx * Math.sin(ry) + vz * Math.cos(ry);
-        const localRight = vx * Math.cos(ry) - vz * Math.sin(ry);
-        const targetTiltX = Math.max(-0.26, Math.min(0.26, localFwd * 0.055));
-        const targetTiltZ = Math.max(-0.24, Math.min(0.24, localRight * 0.052));
-        rig.flightTiltX = (rig.flightTiltX ?? 0) + (targetTiltX - (rig.flightTiltX ?? 0)) * Math.min(1, dtSec * 6);
-        rig.flightTiltZ = (rig.flightTiltZ ?? 0) + (targetTiltZ - (rig.flightTiltZ ?? 0)) * Math.min(1, dtSec * 6);
-        rig.bodyPivot.rotation.set(rig.flightTiltX, 0, rig.flightTiltZ);
+        const localTiltX = wx * Math.cos(ry) - wz * Math.sin(ry);
+        const localTiltZ = wx * Math.sin(ry) + wz * Math.cos(ry);
+        rig.bodyPivot.rotation.set(localTiltX, 0, localTiltZ);
         rig.group.rotation.x = 0;
         rig.group.rotation.z = 0;
       } else {
-        rig.flightTiltX = (rig.flightTiltX ?? 0) * Math.max(0, 1 - dtSec * 8);
-        rig.flightTiltZ = (rig.flightTiltZ ?? 0) * Math.max(0, 1 - dtSec * 8);
-        rig.bodyPivot.rotation.set(rig.flightTiltX, 0, rig.flightTiltZ);
+        const wx = rig.flightTiltX ?? 0;
+        const wz = rig.flightTiltZ ?? 0;
+        const ry = rig.group.rotation.y;
+        const localTiltX = wx * Math.cos(ry) - wz * Math.sin(ry);
+        const localTiltZ = wx * Math.sin(ry) + wz * Math.cos(ry);
+        rig.bodyPivot.rotation.set(localTiltX, 0, localTiltZ);
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
         rig.group.rotation.z = 0;
       }
@@ -1525,16 +1530,12 @@ export class EntitiesRenderer {
         grp.position.y += (bobY - grp.position.y) * alpha;
         grp.position.z += (b.z - grp.position.z) * alpha;
       }
-      // Gently swing the suspended platform & 4 ropes together with the rider's horizontal drag!
+      // Apply exact same world pendulum angles to the suspended round platform & single center rope!
       const podestGroup = grp.getObjectByName('podestGroup');
       if (podestGroup) {
         const riderRig = b.riderId ? this.players.get(b.riderId) : undefined;
-        const vx = riderRig?.flightVelX ?? 0;
-        const vz = riderRig?.flightVelZ ?? 0;
-        const tX = Math.max(-0.18, Math.min(0.18, -vz * 0.04));
-        const tZ = Math.max(-0.18, Math.min(0.18, vx * 0.04));
-        podestGroup.rotation.x += (tX - podestGroup.rotation.x) * Math.min(1, dtSec * 6);
-        podestGroup.rotation.z += (tZ - podestGroup.rotation.z) * Math.min(1, dtSec * 6);
+        podestGroup.rotation.x = riderRig?.flightTiltX ?? 0;
+        podestGroup.rotation.z = riderRig?.flightTiltZ ?? 0;
       }
     }
     for (const [id, grp] of this.balloons.entries()) {

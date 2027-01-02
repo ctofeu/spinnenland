@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_WIDTH_X, WORLD_WIDTH_Z } from '@shared/constants';
+import { PLAYER_TURN_SPEED, WORLD_WIDTH_X, WORLD_WIDTH_Z } from '@shared/constants';
 import type { BlockType, CameraMode } from '@shared/types';
 import { DEFAULT_CLIENT_CONFIG, type ClientConfig } from './config/clientConfig';
 import {
@@ -27,7 +27,6 @@ export class GameScene {
   cameraMode: CameraMode = 'smart';
   private cameraBehavior: 'smart' | 'relative' | 'first_person' = 'smart';
   private relativeYawOffset = Math.PI;
-  private lastFirstPersonPlayerYaw: number | null = null;
   private yaw = Math.PI;
   private pitch = 0.44;
   private static readonly MIN_PITCH = -Math.PI / 2 + 0.04;
@@ -321,21 +320,22 @@ export class GameScene {
     if (mode === 'smart') {
       this.relativeYawOffset = Math.PI;
       this.manualOrbitCooldownSec = 0;
-      this.lastFirstPersonPlayerYaw = null;
     } else if (mode === 'relative') {
       if (playerYaw !== undefined) {
         this.relativeYawOffset = GameScene.normalizeAngle(this.yaw - playerYaw);
       }
-      this.lastFirstPersonPlayerYaw = null;
     } else if (mode === 'first_person') {
       if (playerYaw !== undefined) {
         this.yaw = playerYaw + Math.PI;
-        this.lastFirstPersonPlayerYaw = playerYaw;
-      } else {
-        this.lastFirstPersonPlayerYaw = null;
       }
       this.pitch = Math.max(-1.25, Math.min(1.25, 0.08));
       this.manualOrbitCooldownSec = 0;
+    }
+  }
+
+  turnFirstPerson(turnDir: number, dtSec: number): void {
+    if (this.cameraBehavior === 'first_person' && turnDir !== 0) {
+      this.yaw += turnDir * PLAYER_TURN_SPEED * dtSec;
     }
   }
 
@@ -349,7 +349,6 @@ export class GameScene {
     this.cameraBehavior = 'smart';
     this.cameraMode = 'smart';
     this.relativeYawOffset = Math.PI;
-    this.lastFirstPersonPlayerYaw = null;
     this.demoAvoidYaw = null;
     this.demoAvoidCooldown = 0;
     this.manualOrbitCooldownSec = 0;
@@ -535,15 +534,8 @@ export class GameScene {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
-    // Mode 3: First-Person (eye-level view, A/D and mouse/touch share yaw seamlessly)
+    // Mode 3: First-Person (eye-level view; this.yaw is sole source of truth — zero feedback drift!)
     if (!demoMode && this.cameraBehavior === 'first_person') {
-      if (focusPos.yaw !== undefined && this.lastFirstPersonPlayerYaw !== null) {
-        const pyDelta = GameScene.normalizeAngle(focusPos.yaw - this.lastFirstPersonPlayerYaw);
-        if (Math.abs(pyDelta) > 0.0001) {
-          this.yaw += pyDelta;
-        }
-      }
-      this.lastFirstPersonPlayerYaw = focusPos.yaw ?? this.lastFirstPersonPlayerYaw;
       const eyeX = focusPos.x;
       const eyeY = focusPos.y + 1.04;
       const eyeZ = focusPos.z;
@@ -608,35 +600,39 @@ export class GameScene {
       this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : this.camCfg.camFollowSmooth)));
     }
 
-    // Option B: Full ±90° pitch with smooth floor auto-zoom (never pierces solid ground;
-    // flying/diving/cliff edges keep full distance strictly from underneath!).
+    // Option B + Tight-Room Close-Up Side Mode:
+    // 1. Run spring-arm FIRST so walls pull the camera smoothly into a close side view inside rooms.
+    // 2. Measure floor UNDER the pulled-in camera position (below any room ceiling!).
+    // 3. Only zoom in near floor when looking steeply upward over solid ground.
     const idealHoriz = Math.cos(this.pitch) * this.renderDistance;
     const idealCamX = this.target.x + Math.sin(this.yaw) * idealHoriz;
     const idealRawY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
     const idealCamZ = this.target.z + Math.cos(this.yaw) * idealHoriz;
-    const floorUnderCam = this.findSolidFloorUnder(idealCamX, this.target.y + 0.5, idealCamZ, getBlock);
-    const minCamY = floorUnderCam + 0.32;
 
-    let targetSpringDist = this.renderDistance;
-    if (idealRawY < minCamY && Math.sin(this.pitch) < -0.04) {
-      const floorSafeDist = Math.max(0.55, (minCamY - this.target.y) / Math.sin(this.pitch));
-      targetSpringDist = Math.min(targetSpringDist, floorSafeDist);
-    }
-
+    let wallDist = this.renderDistance;
     if (getBlock) {
-      const probeHoriz = Math.cos(this.pitch) * targetSpringDist;
-      const probeX = this.target.x + Math.sin(this.yaw) * probeHoriz;
-      const probeY = Math.max(minCamY, this.target.y + Math.sin(this.pitch) * targetSpringDist);
-      const probeZ = this.target.z + Math.cos(this.yaw) * probeHoriz;
-      const wallDist = computeSpringArmDistance(
-        { x: this.target.x, y: this.target.y + 0.25, z: this.target.z },
-        { x: probeX, y: probeY, z: probeZ },
-        targetSpringDist,
+      const minRoomDist = this.cameraBehavior === 'relative' ? 0.72 : Math.min(this.camCfg.camSpringArmMinDist, 1.05);
+      wallDist = computeSpringArmDistance(
+        { x: this.target.x, y: this.target.y + 0.15, z: this.target.z },
+        { x: idealCamX, y: idealRawY, z: idealCamZ },
+        this.renderDistance,
         getBlock,
-        this.cameraBehavior === 'relative' ? 0.65 : this.camCfg.camSpringArmMinDist,
+        minRoomDist,
         this.camCfg.camSpringArmBackoff
       );
-      targetSpringDist = Math.min(targetSpringDist, wallDist);
+    }
+
+    const candHoriz = Math.cos(this.pitch) * wallDist;
+    const candX = this.target.x + Math.sin(this.yaw) * candHoriz;
+    const candRawY = this.target.y + Math.sin(this.pitch) * wallDist;
+    const candZ = this.target.z + Math.cos(this.yaw) * candHoriz;
+    const floorUnderCam = this.findSolidFloorUnder(candX, this.target.y + 0.2, candZ, getBlock);
+    const minCamY = floorUnderCam + 0.32;
+
+    let targetSpringDist = wallDist;
+    if (candRawY < minCamY && Math.sin(this.pitch) < -0.04) {
+      const floorSafeDist = Math.max(0.55, (minCamY - this.target.y) / Math.sin(this.pitch));
+      targetSpringDist = Math.min(targetSpringDist, floorSafeDist);
     }
     const springSpeed = targetSpringDist < this.springDistance ? 14 : 4.2;
     this.springDistance += (targetSpringDist - this.springDistance) * Math.min(1, dtSec * springSpeed);
