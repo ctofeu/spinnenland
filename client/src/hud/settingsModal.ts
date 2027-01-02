@@ -24,6 +24,8 @@ export interface SettingsModalState {
   visible: boolean;
   /** True only for local LAN host running on the computer; web hosts see curated `editableInInfo` fields. */
   showAllSettings: boolean;
+  /** True for host/singleplayer; false for P2P/LAN guests (who may still adjust client/demo settings). */
+  canEditWorld?: boolean;
   worldConfig: WorldConfig;
   clientConfig: ClientConfig;
 }
@@ -84,9 +86,12 @@ export class SettingsModalController {
     resetBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const now = Date.now();
-      for (const s of WORLD_CONFIG_SPECS) this.lastEditedAt.set(s.key, now);
+      const allowWorld = this.lastState?.canEditWorld !== false;
+      if (allowWorld) {
+        for (const s of WORLD_CONFIG_SPECS) this.lastEditedAt.set(s.key, now);
+        this.cb.onUpdateWorldConfig({ ...DEFAULT_WORLD_CONFIG });
+      }
       for (const s of CLIENT_CONFIG_SPECS) this.lastEditedAt.set(s.key, now);
-      this.cb.onUpdateWorldConfig({ ...DEFAULT_WORLD_CONFIG });
       this.cb.onResetAllClientConfig();
     });
     const closeBtn = h.makeBtn(ICONS.close, () => this.close(), '');
@@ -104,7 +109,10 @@ export class SettingsModalController {
     root.appendChild(this.element);
   }
 
-  open(): void {
+  open(initialCategory?: ConfigCategory): void {
+    if (initialCategory) {
+      this.activeCategory = initialCategory;
+    }
     this.element.classList.remove('hidden');
     if (this.lastState) this.render(this.lastState, true);
   }
@@ -128,20 +136,23 @@ export class SettingsModalController {
     }
   }
 
-  private getSpecsFor(showAll: boolean): ConfigFieldSpec[] {
-    const all: ConfigFieldSpec[] = [...WORLD_CONFIG_SPECS, ...CLIENT_CONFIG_SPECS];
+  private getSpecsFor(showAll: boolean, canEditWorld: boolean): ConfigFieldSpec[] {
+    const all: ConfigFieldSpec[] = canEditWorld
+      ? [...WORLD_CONFIG_SPECS, ...CLIENT_CONFIG_SPECS]
+      : [...CLIENT_CONFIG_SPECS];
     return showAll ? all : all.filter((s) => s.editableInInfo);
   }
 
   private render(state: SettingsModalState, force: boolean): void {
     const lang = getLocale() === 'de' ? 'de' : 'en';
-    const specs = this.getSpecsFor(state.showAllSettings);
+    const canEditWorld = state.canEditWorld !== false;
+    const specs = this.getSpecsFor(state.showAllSettings, canEditWorld);
     const availableCats = CATEGORY_ORDER.filter((c) => specs.some((s) => s.category === c.id));
     if (!availableCats.some((c) => c.id === this.activeCategory) && availableCats.length > 0) {
       this.activeCategory = availableCats[0].id;
     }
 
-    const sig = `${lang}|${state.showAllSettings}|${this.activeCategory}|${specs.length}`;
+    const sig = `${lang}|${state.showAllSettings}|${canEditWorld}|${this.activeCategory}|${specs.length}`;
     if (force || sig !== this.lastSignature) {
       this.lastSignature = sig;
       this.tabsEl.innerHTML = '';

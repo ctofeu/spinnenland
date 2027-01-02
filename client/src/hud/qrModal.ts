@@ -10,6 +10,7 @@ export interface HudDomHelpers {
 export interface QrModalCallbacks {
   onStartDemo(): void;
   onExitDemo(): void;
+  onOpenDemoSettings?(): void;
 }
 
 /** Self-contained QR invite modal (used for both LAN host and Browser-P2P rooms) + compact corner badge for Demo Mode. */
@@ -85,6 +86,19 @@ export class QrModalController {
       cb?.onStartDemo();
     });
 
+    const demoActionRow = document.createElement('div');
+    demoActionRow.className = 'demo-action-row';
+    const demoSettingsBtn = h.makeBtn(
+      `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="M19.4 13.5a7.5 7.5 0 0 0 0-3l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.6a7.4 7.4 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.5a7.5 7.5 0 0 0 0 3l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+      () => {
+        this.close();
+        cb?.onOpenDemoSettings?.();
+      },
+      'demo-settings-btn'
+    );
+    h.bindTooltip(demoSettingsBtn, () => t('settingsCatDemo'));
+    demoActionRow.append(demoBtn, demoSettingsBtn);
+
     const qrPrivacyLink = document.createElement('a');
     qrPrivacyLink.href = './datenschutz.html';
     qrPrivacyLink.target = '_blank';
@@ -100,7 +114,7 @@ export class QrModalController {
       roomMetaRow,
       this.hostStatusPill,
       this.qrLink,
-      demoBtn,
+      demoActionRow,
       qrPrivacyLink,
       closeBtn
     );

@@ -950,6 +950,7 @@ export class HudUI {
     this.qrModal = new QrModalController(this.root, domHelpers, {
       onStartDemo: () => this.cb.onStartDemo(),
       onExitDemo: () => this.cb.onExitDemo(),
+      onOpenDemoSettings: () => this.settingsModal.open('demo'),
     });
     this.infoModal = new InfoModalController(this.root, domHelpers, {
       onNewWorld: (opts) => this.cb.onNewWorld(opts),
@@ -1594,7 +1595,7 @@ export class HudUI {
     this.qrModal.setDemoAllowed(true);
     this.infoModal.update({
       canGenerateWorld,
-      canOpenSettings: canGenerateWorld,
+      canOpenSettings: true,
       canLeaveP2p: state.sessionMode === 'p2p-client',
       worldSeed: state.worldSeed,
       worldSizeChunks: state.worldSizeChunks,
@@ -1603,8 +1604,9 @@ export class HudUI {
       bedtime: state.bedtime ?? null,
     });
     this.settingsModal.update({
-      visible: canGenerateWorld && !state.demoMode,
+      visible: !state.demoMode,
       showAllSettings: state.sessionMode === 'lan' && state.isHostAdmin === true,
+      canEditWorld: canGenerateWorld,
       worldConfig: state.worldConfig ?? DEFAULT_WORLD_CONFIG,
       clientConfig: state.clientConfig ?? DEFAULT_CLIENT_CONFIG,
     });

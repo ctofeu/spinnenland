@@ -1355,6 +1355,21 @@ body {
   gap: 10px;
 }
 
+.demo-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.demo-settings-btn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  color: #5e35b1;
+}
+
 .settings-header {
   display: flex;
   align-items: center;
