@@ -409,8 +409,8 @@ export function updatePlayerPhysics(
     player.onTrampolineJump = true;
     player.airTrick = null;
     player.airTrick2 = null;
-    player.pendingAirTrick = null;
-    player.pendingAirTrick2 = null;
+    // Preserve pendingAirTrick/pendingAirTrick2 across bounces so tricks queued while descending
+    // fire cleanly at the upcoming apex!
     const cfg = ctx.config ?? DEFAULT_WORLD_CONFIG;
     const launchVy = cfg.jumpVelocity * 1.1;
     const airtime = (2 * launchVy) / (cfg.gravity * 0.62);

@@ -219,7 +219,9 @@ export class HudUI {
   private modeGroupEl!: HTMLDivElement;
   private hotbarGroupEl!: HTMLDivElement;
   private trampolineBar!: HTMLDivElement;
-  private trickBtns = new Map<'frontflip' | 'spin' | 'star', HTMLButtonElement>();
+  private trickBtns = new Map<'frontflip' | 'spin' | 'star', { btn: HTMLButtonElement; badge: HTMLSpanElement }>();
+  private trickComboPill!: HTMLDivElement;
+  private trickComboSlots: HTMLSpanElement[] = [];
 
   private mineRing!: SVGSVGElement;
   private mineCircle!: SVGCircleElement;
@@ -651,36 +653,47 @@ export class HudUI {
     hotbarGroup.appendChild(this.bagBtn);
 
     // Trampoline jump-trick selection bar (replaces inventory bar while bouncing!)
+    // Clean neutral buttons (no permanent green glow) + numbered slot badges + visual 2-slot combo pill!
+    const trickSvgs: Record<'frontflip' | 'spin' | 'star', string> = {
+      frontflip: `<svg viewBox="0 0 32 32"><path d="M9 21a8 8 0 1 1 13 3" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round"/><path d="M19 25l4-1-1-4" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      spin: `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" fill="none" stroke="#42a5f5" stroke-width="3"/><path d="M23 11l3 4-5 1" fill="none" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      star: `<svg viewBox="0 0 32 32"><path d="M16 5l3.2 6.8 7.3 1-5.3 5.1 1.3 7.2L16 21.6 9.5 25.1l1.3-7.2-5.3-5.1 7.3-1z" fill="#ffca28" stroke="#f57f17" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    };
+    const makeTrickBtn = (trick: 'frontflip' | 'spin' | 'star', labelKey: 'trickFrontflip' | 'trickSpin' | 'trickStar') => {
+      const btn = this.makeBtn(trickSvgs[trick], () => this.cb.onPerformAirTrick(trick), '');
+      this.bindTooltip(btn, () => t(labelKey));
+      const badge = document.createElement('span');
+      badge.className = 'count-badge trick-slot-badge hidden';
+      btn.appendChild(badge);
+      this.trickBtns.set(trick, { btn, badge });
+      return btn;
+    };
     this.trampolineBar = document.createElement('div');
     this.trampolineBar.className = 'hud-group trampoline-bar hidden';
-    const flipBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><path d="M9 21a8 8 0 1 1 13 3" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round"/><path d="M19 25l4-1-1-4" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onPerformAirTrick('frontflip'),
-      'craft-ready'
-    );
-    this.bindTooltip(flipBtn, () => t('trickFrontflip'));
-    const spinBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" fill="none" stroke="#42a5f5" stroke-width="3"/><path d="M23 11l3 4-5 1" fill="none" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onPerformAirTrick('spin'),
-      'craft-ready'
-    );
-    this.bindTooltip(spinBtn, () => t('trickSpin'));
-    const starBtn = this.makeBtn(
-      `<svg viewBox="0 0 32 32"><path d="M16 5l3.2 6.8 7.3 1-5.3 5.1 1.3 7.2L16 21.6 9.5 25.1l1.3-7.2-5.3-5.1 7.3-1z" fill="#ffca28" stroke="#f57f17" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
-      () => this.cb.onPerformAirTrick('star'),
-      'craft-ready'
-    );
-    this.bindTooltip(starBtn, () => t('trickStar'));
+    const flipBtn = makeTrickBtn('frontflip', 'trickFrontflip');
+    const spinBtn = makeTrickBtn('spin', 'trickSpin');
+    const starBtn = makeTrickBtn('star', 'trickStar');
+
+    // Visual 2-slot combo indicator: [1] + [2]
+    this.trickComboPill = document.createElement('div');
+    this.trickComboPill.className = 'trampoline-combo-pill';
+    const slot1 = document.createElement('span');
+    slot1.className = 'combo-slot';
+    const plus = document.createElement('span');
+    plus.className = 'combo-plus';
+    plus.textContent = '+';
+    const slot2 = document.createElement('span');
+    slot2.className = 'combo-slot';
+    this.trickComboSlots = [slot1, slot2];
+    this.trickComboPill.append(slot1, plus, slot2);
+
     const exitJumpBtn = this.makeBtn(
       ICONS.arrowRight,
       () => this.cb.onPerformAirTrick('exit'),
       ''
     );
     this.bindTooltip(exitJumpBtn, () => t('trampolineExit'));
-    this.trickBtns.set('frontflip', flipBtn);
-    this.trickBtns.set('spin', spinBtn);
-    this.trickBtns.set('star', starBtn);
-    this.trampolineBar.append(flipBtn, spinBtn, starBtn, exitJumpBtn);
+    this.trampolineBar.append(flipBtn, spinBtn, starBtn, this.trickComboPill, exitJumpBtn);
 
     bottomRow.append(modeGroup, hotbarGroup, this.paintBar, this.trampolineBar);
     this.lureSpiderBtn = this.makeBtn(
@@ -1687,9 +1700,27 @@ export class HudUI {
     }
 
     // Swap bottom bar between Trampoline Jump Tricks, Contextual Paint Mode, and normal Hotbar
-    const activeTricks = new Set(state.activeTrampolineTricks ?? []);
-    for (const [trick, btn] of this.trickBtns.entries()) {
-      btn.classList.toggle('active', activeTricks.has(trick));
+    const orderedTricks = (state.activeTrampolineTricks ?? []).slice(0, 2);
+    const trickIcons: Record<'frontflip' | 'spin' | 'star', string> = {
+      frontflip: `<svg viewBox="0 0 32 32"><path d="M9 21a8 8 0 1 1 13 3" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round"/><path d="M19 25l4-1-1-4" fill="none" stroke="#ff7043" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      spin: `<svg viewBox="0 0 32 32"><ellipse cx="16" cy="16" rx="10" ry="5" fill="none" stroke="#42a5f5" stroke-width="3"/><path d="M23 11l3 4-5 1" fill="none" stroke="#42a5f5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      star: `<svg viewBox="0 0 32 32"><path d="M16 5l3.2 6.8 7.3 1-5.3 5.1 1.3 7.2L16 21.6 9.5 25.1l1.3-7.2-5.3-5.1 7.3-1z" fill="#ffca28" stroke="#f57f17" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    };
+    for (const [trick, { btn, badge }] of this.trickBtns.entries()) {
+      const slotIdx = orderedTricks.indexOf(trick);
+      btn.classList.toggle('active', slotIdx !== -1);
+      badge.classList.toggle('hidden', slotIdx === -1);
+      if (slotIdx !== -1) badge.textContent = `${slotIdx + 1}`;
+    }
+    this.trickComboPill.classList.toggle('combo-full', orderedTricks.length === 2);
+    for (let i = 0; i < 2; i++) {
+      const slot = this.trickComboSlots[i];
+      const tr = orderedTricks[i];
+      slot.classList.toggle('filled', Boolean(tr));
+      if (slot.dataset.trick !== (tr ?? '')) {
+        slot.dataset.trick = tr ?? '';
+        slot.innerHTML = tr ? trickIcons[tr] : '';
+      }
     }
     const painting = !bouncing && state.paintModeActive;
     this.modeGroupEl.classList.toggle('hidden', bouncing || painting || !showBuildDown);

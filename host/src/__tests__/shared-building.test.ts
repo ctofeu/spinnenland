@@ -599,6 +599,30 @@ describe('WorldSimulation Building, Trees & Crafting', () => {
     expect(p1.airTrick).toBe('frontflip');
     expect(p1.airTrick2).toBe('star');
 
+    // Tricks queued while descending survive the trampoline bounce and fire together at the next apex!
+    p1.y = sy + 2.0;
+    p1.vy = -3.5;
+    p1.airTrick = null;
+    p1.airTrick2 = null;
+    sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'spin' });
+    sim.enqueueCommand(p1.id, { type: 'performAirTrick', trick: 'star' });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p1.pendingAirTrick).toBe('spin');
+    expect(p1.pendingAirTrick2).toBe('star');
+    p1.y = sy;
+    p1.vy = -0.5;
+    sim.tick(TICK_INTERVAL_MS); // bounce preserves pending queue
+    expect(p1.pendingAirTrick).toBe('spin');
+    expect(p1.pendingAirTrick2).toBe('star');
+    for (let i = 0; i < 20; i++) {
+      sim.tick(TICK_INTERVAL_MS);
+      if (p1.airTrick && p1.airTrick2) break;
+    }
+    expect(p1.airTrick).toBe('spin');
+    expect(p1.airTrick2).toBe('star');
+    expect(p1.pendingAirTrick).toBeNull();
+    expect(p1.pendingAirTrick2).toBeNull();
+
     // Walking onto edge of 2x2 trampoline gently centers player ON the trampoline instead of flying over it
     p2.x = sx + 0.1;
     p2.y = sy;

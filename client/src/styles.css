@@ -1570,3 +1570,59 @@ body {
   pointer-events: auto;
   box-shadow: 0 6px 18px rgba(2, 119, 189, 0.28);
 }
+
+.trick-slot-badge {
+  background: #7e57c2;
+  color: #fff;
+  font-size: 11px;
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+}
+
+.trampoline-combo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  margin: 0 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 2px solid var(--border-soft);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.trampoline-combo-pill.combo-full {
+  background: rgba(237, 231, 246, 0.92);
+  border-color: #7e57c2;
+  box-shadow: 0 0 0 3px rgba(126, 87, 194, 0.22);
+}
+
+.combo-slot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px dashed rgba(93, 76, 62, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.combo-slot.filled {
+  border-style: solid;
+  border-color: #7e57c2;
+  background: #fff;
+}
+
+.combo-slot svg {
+  width: 20px;
+  height: 20px;
+}
+
+.combo-plus {
+  font-size: 14px;
+  font-weight: 800;
+  color: #5d4c3e;
+  line-height: 1;
+}

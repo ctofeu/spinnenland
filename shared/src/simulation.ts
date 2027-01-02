@@ -952,6 +952,9 @@ export class WorldSimulation {
             player.airTrickSeq = (player.airTrickSeq ?? 0) + 1;
             player.vy = Math.max(player.vy, 0.75);
             this.pendingEvents.push({ type: 'trickPerformed', playerId, trick: command.trick });
+          } else if (player.airTrick !== command.trick && player.airTrick2 && player.airTrick2 !== command.trick) {
+            player.pendingAirTrick = player.airTrick;
+            player.pendingAirTrick2 = command.trick;
           }
         } else {
           if (!player.pendingAirTrick) {
