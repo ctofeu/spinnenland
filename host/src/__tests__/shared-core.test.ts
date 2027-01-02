@@ -793,6 +793,24 @@ describe('WorldSimulation Core & Movement', () => {
     expect(p.flowerEmote).toBeNull();
   });
 
+  it('turns strictly in place on A/D (forward:0, turn:±1) and aligns yaw on facingYaw', () => {
+    const sim = new WorldSimulation(11, { sizeChunks: 3, nightMode: false });
+    const p = sim.connectPlayer('p1');
+    const startX = p.x;
+    const startZ = p.z;
+    const startYaw = p.yaw;
+
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 1 });
+    for (let i = 0; i < 6; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(p.x).toBeCloseTo(startX, 5);
+    expect(p.z).toBeCloseTo(startZ, 5);
+    expect(p.yaw).toBeGreaterThan(startYaw + 0.3);
+
+    sim.enqueueCommand(p.id, { type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0, facingYaw: 1.25 });
+    sim.tick(TICK_INTERVAL_MS);
+    expect(p.yaw).toBeCloseTo(1.25, 4);
+  });
+
   it('deserializeSave handles JSON string cleanly', () => {
     const sim = new WorldSimulation(7);
     const json = JSON.stringify(sim.exportSave());

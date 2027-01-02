@@ -382,13 +382,15 @@ export function createVoxelMaterials(): VoxelMaterialSet {
     // Bright flower center
     fctx.fillStyle = centerHex;
     fctx.fillRect(13, 8, 6, 6);
+    const tex = toTexture(fc);
     return new THREE.MeshLambertMaterial({
-      map: toTexture(fc),
+      map: tex,
       transparent: true,
       alphaTest: 0.3,
       side: THREE.DoubleSide,
-      emissive: new THREE.Color(petalHex),
-      emissiveIntensity: 0.42,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: tex,
+      emissiveIntensity: 0.22,
     });
   };
 
@@ -590,7 +592,7 @@ export function setCutawayOpacity(materials: VoxelMaterialSet, opacity: number):
 
 /** Keeps flower colors bright and translucent from every angle in daylight, dimming gently at night. */
 export function setFlowerEmissiveForNight(materials: VoxelMaterialSet, nightFactor: number): void {
-  const intensity = 0.42 * (1 - Math.max(0, Math.min(1, nightFactor)) * 0.8);
+  const intensity = 0.22 * (1 - Math.max(0, Math.min(1, nightFactor)) * 0.82);
   materials.flowerRed.emissiveIntensity = intensity;
   materials.flowerYellow.emissiveIntensity = intensity;
   materials.flowerBlue.emissiveIntensity = intensity;

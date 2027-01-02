@@ -135,7 +135,8 @@ async function bootstrap(): Promise<void> {
         (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement
     );
   let buildDownMode = false;
-  let cameraMode: CameraMode = 'follow';
+  let cameraMode: CameraMode = 'smart';
+  let firstPersonActive = false;
   const colorIndex = 0;
 
   const isTouchDevice =
@@ -143,6 +144,8 @@ async function bootstrap(): Promise<void> {
     navigator.maxTouchPoints > 0;
   let mouseLookActive = false;
   let hasHardwareKeyboard = false;
+  let lastFpYawSendMs = 0;
+  let lastFpSentYaw = 0;
   let triedAutoFullscreen = false;
   const activeTouchPointers = new Map<number, { x: number; y: number }>();
   let lastPinchDist: number | null = null;
@@ -316,12 +319,10 @@ async function bootstrap(): Promise<void> {
     },
     onToggleControlMode() {
       sound.unlock();
-      if (!isTouchDevice) {
-        if (document.pointerLockElement === canvas) {
-          document.exitPointerLock?.();
-        } else {
-          canvas.requestPointerLock?.();
-        }
+      if (firstPersonActive) {
+        exitFirstPerson();
+      } else {
+        enterFirstPerson();
       }
     },
     onToggleBuildDown() {
@@ -331,13 +332,18 @@ async function bootstrap(): Promise<void> {
     },
     onToggleCameraMode() {
       sound.unlock();
-      cameraMode = cameraMode === 'follow' ? 'free' : 'follow';
-      gameScene.cameraMode = cameraMode;
-      syncHud();
+      if (firstPersonActive) {
+        exitFirstPerson();
+      } else {
+        enterFirstPerson();
+      }
     },
     onResetCamera() {
       sound.unlock();
+      if (firstPersonActive) exitFirstPerson();
       gameScene.resetCamera(getLocalPlayer()?.yaw);
+      cameraMode = 'smart';
+      syncHud();
     },
     onSetLook(patch) {
       sound.unlock();
@@ -892,18 +898,53 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('fullscreenchange', () => syncHud());
   document.addEventListener('webkitfullscreenchange', () => syncHud());
 
+  const enterFirstPerson = (): void => {
+    const p = getLocalPlayer();
+    firstPersonActive = true;
+    cameraMode = 'first_person';
+    gameScene.setCameraBehavior('first_person', p?.yaw);
+    entities.setFirstPersonPlayerId(adapter.playerId);
+    hoverClientX = window.innerWidth / 2;
+    hoverClientY = window.innerHeight / 2;
+    if (!isTouchDevice && document.pointerLockElement !== canvas) {
+      canvas.requestPointerLock?.();
+    }
+    syncHud();
+  };
+
+  const exitFirstPerson = (): void => {
+    const p = getLocalPlayer();
+    firstPersonActive = false;
+    cameraMode = 'smart';
+    gameScene.setCameraBehavior('smart', p?.yaw);
+    entities.setFirstPersonPlayerId(null);
+    if (document.pointerLockElement === canvas) {
+      document.exitPointerLock?.();
+    }
+    syncHud();
+  };
+
   document.addEventListener('pointerlockchange', () => {
     mouseLookActive = document.pointerLockElement === canvas;
     gameScene.setMouseLookActive(mouseLookActive);
     if (mouseLookActive) {
       hoverClientX = window.innerWidth / 2;
       hoverClientY = window.innerHeight / 2;
+      if (!firstPersonActive) {
+        enterFirstPerson();
+        return;
+      }
+    } else if (firstPersonActive && !isTouchDevice) {
+      firstPersonActive = false;
+      cameraMode = 'smart';
+      gameScene.setCameraBehavior('smart', getLocalPlayer()?.yaw);
+      entities.setFirstPersonPlayerId(null);
     }
     syncHud();
   });
 
   const getAimCoords = (e?: { clientX: number; clientY: number }): { x: number; y: number } => {
-    if (mouseLookActive) {
+    if (mouseLookActive || firstPersonActive) {
       return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     }
     return { x: e?.clientX ?? hoverClientX, y: e?.clientY ?? hoverClientY };
@@ -963,16 +1004,24 @@ async function bootstrap(): Promise<void> {
     // Unified click-vs-hold: hold mines/collects within reach; out of range defaults to walking toward it
     if (selectedItem !== 'boomerang') {
       const p = getLocalPlayer();
-      if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
+      const wv = hit.waterVoxel;
+      const isWaterSource = Boolean(wv && adapter.getBlock(wv.x, wv.y, wv.z) === 'water');
+      if (isWaterSource && wv) {
+        if (isVoxelInMineRange(p, wv)) {
+          holdTargetVoxel = wv;
+        } else if (!firstPersonActive) {
+          holdMoveTarget = { x: wv.x + 0.5, y: Math.max(1, wv.y), z: wv.z + 0.5 };
+        }
+      } else if (hit.kind === 'entity' && hit.targetType === 'balloon' && hit.targetId) {
         if (p && Math.hypot(hit.point.x - p.x, hit.point.z - p.z) <= MINE_RADIUS + 1.5) {
           holdBalloonId = hit.targetId;
-        } else {
+        } else if (!firstPersonActive) {
           holdMoveTarget = { x: hit.point.x, y: Math.max(1, hit.point.y), z: hit.point.z };
         }
       } else if (hit.kind === 'terrain' && hit.voxel) {
         if (isVoxelInMineRange(p, hit.voxel)) {
           holdTargetVoxel = hit.voxel;
-        } else {
+        } else if (!firstPersonActive) {
           holdMoveTarget = {
             x: hit.voxel.x + 0.5,
             y: Math.max(1, hit.voxel.y),
@@ -1008,10 +1057,12 @@ async function bootstrap(): Promise<void> {
         const midX = (pts[0].x + pts[1].x) * 0.5;
         const midY = (pts[0].y + pts[1].y) * 0.5;
         if (lastPinchDist !== null) {
-          gameScene.zoom((lastPinchDist - dist) * 2.2);
+          gameScene.zoom((lastPinchDist - dist) * 2.2, getLocalPlayer()?.yaw);
+          cameraMode = gameScene.getCameraBehavior();
         }
         if (lastPinchMidX !== null && lastPinchMidY !== null) {
-          gameScene.orbit(midX - lastPinchMidX, midY - lastPinchMidY);
+          gameScene.orbit(midX - lastPinchMidX, midY - lastPinchMidY, getLocalPlayer()?.yaw);
+          cameraMode = gameScene.getCameraBehavior();
         }
         lastPinchDist = dist;
         lastPinchMidX = midX;
@@ -1033,7 +1084,12 @@ async function bootstrap(): Promise<void> {
         holdBalloonId = null;
         holdMoveTarget = null;
         hud.setMineProgress(e.clientX, e.clientY, null);
-        gameScene.orbit(e.movementX, e.movementY);
+        if (firstPersonActive) {
+          gameScene.applyMouseLook(e.movementX, e.movementY);
+        } else {
+          gameScene.orbit(e.movementX, e.movementY, getLocalPlayer()?.yaw);
+          cameraMode = gameScene.getCameraBehavior();
+        }
       }
       return;
     }
@@ -1090,8 +1146,17 @@ async function bootstrap(): Promise<void> {
     const p = getLocalPlayer();
     if (!p) return;
 
-    // Double-click triggers jump (especially across chasm edges)
+    // Check direct click / double-tap on the player's own figure
+    const clickedSelf =
+      !firstPersonActive &&
+      gameScene.raycastObject(aim.x, aim.y, entities.getLocalPlayerGroup(adapter.playerId));
+
+    // Double-click triggers First-Person (Mode 3) on own figure, or jumps otherwise!
     if (isDoubleClick) {
+      if (clickedSelf && !selectedItem) {
+        enterFirstPerson();
+        return;
+      }
       let dirX = Math.sin(p.yaw);
       let dirZ = Math.cos(p.yaw);
       if (hit.kind === 'terrain') {
@@ -1099,6 +1164,14 @@ async function bootstrap(): Promise<void> {
         dirZ = hit.point.z - p.z;
       }
       adapter.sendCommand({ type: 'doubleClickJump', dirX, dirZ });
+      return;
+    }
+
+    // Single-click on own figure in Mode 2 (relative) switches smoothly back to Mode 1 (smart follow)!
+    if (clickedSelf && !selectedItem && !paintModeActive && gameScene.getCameraBehavior() === 'relative') {
+      gameScene.setCameraBehavior('smart', p.yaw);
+      cameraMode = 'smart';
+      syncHud();
       return;
     }
 
@@ -1270,10 +1343,26 @@ async function bootstrap(): Promise<void> {
       return;
     }
 
+    // Quick click on pure-water fountain source toggles strength 1 -> 2 -> 3
+    if (hit.waterVoxel && adapter.getBlock(hit.waterVoxel.x, hit.waterVoxel.y, hit.waterVoxel.z) === 'water') {
+      const wv = hit.waterVoxel;
+      const dist = Math.hypot(wv.x + 0.5 - p.x, wv.y + 0.5 - (p.y + 0.6), wv.z + 0.5 - p.z);
+      if (dist <= PLACE_RADIUS) {
+        adapter.sendCommand({
+          type: 'interact',
+          x: wv.x + 0.5,
+          y: wv.y,
+          z: wv.z + 0.5,
+          targetType: 'block',
+        });
+        return;
+      }
+    }
+
     if (hit.kind === 'terrain' && hit.voxel) {
       const block = adapter.getBlock(hit.voxel.x, hit.voxel.y, hit.voxel.z);
 
-      // Quick click on dual-capable object (rubber_tree / ladder) within reach -> interact!
+      // Quick click on dual-capable object (door / rope / fountain) within reach -> interact!
       // (Hold mines it!)
       const dist = Math.hypot(
         hit.voxel.x + 0.5 - p.x,
@@ -1304,6 +1393,9 @@ async function bootstrap(): Promise<void> {
         return;
       }
 
+      // In Mode 3 (First-Person), movement is strictly keyboard / virtual joystick (no click-to-move)
+      if (firstPersonActive) return;
+
       // Simple 1-click wading / walking (clicking water surface or terrain sends normal moveTo)
       if (hit.waterPoint) {
         adapter.sendCommand({
@@ -1324,6 +1416,8 @@ async function bootstrap(): Promise<void> {
       });
       return;
     }
+
+    if (firstPersonActive) return;
 
     // Clicked open water surface with no terrain behind it
     if (hit.waterPoint) {
@@ -1363,7 +1457,8 @@ async function bootstrap(): Promise<void> {
     (e) => {
       e.preventDefault();
       // Scroll wheel zooms camera cleanly (hotbar uses 1-9, 0/Esc, [ / ])
-      gameScene.zoom(e.deltaY);
+      gameScene.zoom(e.deltaY, getLocalPlayer()?.yaw);
+      cameraMode = gameScene.getCameraBehavior();
     },
     { passive: false }
   );
@@ -1399,12 +1494,14 @@ async function bootstrap(): Promise<void> {
           adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0 });
         }
       } else {
-        const effectiveForward =
-          fwdInput !== 0 ? (turnInput !== 0 ? fwdInput * 0.9 : fwdInput) : 0.85;
+        // Strict movement: A/D ONLY turn in place, W/S move forward/back; combine for curves!
+        const effectiveForward = fwdInput;
+        const fpFacingYaw = firstPersonActive && turnInput === 0 ? gameScene.getCameraYaw() + Math.PI : undefined;
         if (
           effectiveForward !== lastSentFwd ||
           turnInput !== lastSentTurn ||
-          isFlying !== lastSentWasFlying
+          isFlying !== lastSentWasFlying ||
+          fpFacingYaw !== undefined
         ) {
           lastSentFwd = effectiveForward;
           lastSentTurn = turnInput;
@@ -1415,6 +1512,7 @@ async function bootstrap(): Promise<void> {
             dz: 0,
             forward: effectiveForward,
             turn: turnInput,
+            facingYaw: fpFacingYaw,
           });
         }
       }
@@ -1492,15 +1590,26 @@ async function bootstrap(): Promise<void> {
       syncHud();
     }
     if (stopDemoIfActive()) return;
-    // Escape returns cleanly to pointer, closes modals/popovers, and exits mouse-look
+    // Escape returns cleanly to pointer, closes modals/popovers, and exits First-Person
     if (e.code === 'Escape') {
       selectedItem = null;
       exitPaintMode();
       hud.closeModals();
-      if (document.pointerLockElement === canvas) {
+      if (firstPersonActive) {
+        exitFirstPerson();
+      } else if (document.pointerLockElement === canvas) {
         document.exitPointerLock?.();
       }
       syncHud();
+      return;
+    }
+    // Y toggles Mode 3 (First-Person) — checks e.key so both QWERTY and German QWERTZ work!
+    if (e.key.toLowerCase() === 'y' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (firstPersonActive) {
+        exitFirstPerson();
+      } else {
+        enterFirstPerson();
+      }
       return;
     }
     // Rotate placement ghost preview by 90 deg on desktop with R
@@ -1628,6 +1737,13 @@ async function bootstrap(): Promise<void> {
     // Continuously update facing-aligned WASD vector whenever keys are held
     if (keysHeld.size > 0) {
       sendFacingAlignedKeyMove();
+    } else if (firstPersonActive && now - lastFpYawSendMs >= 80) {
+      const fpYaw = gameScene.getCameraYaw() + Math.PI;
+      if (Math.abs(fpYaw - lastFpSentYaw) > 0.03) {
+        lastFpYawSendMs = now;
+        lastFpSentYaw = fpYaw;
+        adapter.sendCommand({ type: 'moveDir', dx: 0, dz: 0, forward: 0, turn: 0, facingYaw: fpYaw });
+      }
     }
 
     // Virtual joystick & vertical action pad continuous steering (throttled ~15 Hz)

@@ -1246,15 +1246,17 @@ export class HudUI {
     this.lastState = state;
     const dict = getDict();
 
-    // Control mode: desktop Mouse-Look toggle (touch devices rely on 1-click + 2-finger gestures)
-    this.crosshairEl.classList.toggle('hidden', !state.mouseLookActive);
-    this.modeBtn.classList.toggle('hidden', state.isTouchDevice);
-    if (!state.isTouchDevice) {
-      this.modeBtn.innerHTML = state.mouseLookActive ? ICONS.camFree : ICONS.oneBtn;
-      this.modeBtn.classList.toggle('active', state.mouseLookActive);
+    // Control mode: desktop First-Person toggle; touch shows exit button while in First-Person
+    const inFirstPerson = state.cameraMode === 'first_person' || state.mouseLookActive;
+    this.crosshairEl.classList.toggle('hidden', !inFirstPerson);
+    const showModeBtn = !state.isTouchDevice || inFirstPerson;
+    this.modeBtn.classList.toggle('hidden', !showModeBtn);
+    if (showModeBtn) {
+      this.modeBtn.innerHTML = inFirstPerson ? ICONS.camFree : ICONS.oneBtn;
+      this.modeBtn.classList.toggle('active', inFirstPerson);
       this.setTooltip(
         this.modeBtn,
-        state.mouseLookActive ? t('mouseLookActiveTooltip') : t('mouseLookStartTooltip')
+        inFirstPerson ? t('mouseLookActiveTooltip') : t('mouseLookStartTooltip')
       );
     }
 
@@ -1640,7 +1642,11 @@ export class HudUI {
     const diving = Boolean(state.isDiving);
     const bouncing = Boolean(state.onTrampolineJump);
     const showWalkJoystick =
-      state.isTouchDevice && !state.hasHardwareKeyboard && !bouncing && !flying && !diving;
+      state.isTouchDevice &&
+      !bouncing &&
+      !flying &&
+      !diving &&
+      (!state.hasHardwareKeyboard || inFirstPerson);
     this.joystick.setVisible(flying || diving || showWalkJoystick);
     this.joystick.setLocked(flying && !state.hasSilkFan);
 

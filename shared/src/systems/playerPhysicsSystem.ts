@@ -1,5 +1,6 @@
 import { DEFAULT_WORLD_CONFIG, type WorldConfig } from '../config/worldConfig';
 import {
+  BALLOON_ROPE_DROP,
   BALLOON_SPECS,
   CLIMB_SPEED,
   JUMP_HORIZONTAL_SPEED,
@@ -35,7 +36,7 @@ export interface PlayerPhysicsContext {
   balloons: Map<string, Balloon>;
   boomerangs: Map<string, BoomerangProjectile>;
   blockRotations: Map<string, number>;
-  moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }>;
+  moveDirByPlayer: Map<string, { dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number; facingYaw?: number }>;
   movePathByPlayer: Map<string, { x: number; y: number; z: number }[]>;
   moveOptsByPlayer: Map<string, { speedScale: number; avoidChasms: boolean; allowChasmDrop?: boolean }>;
   move3dByPlayer: Map<string, { dx: number; dy: number; dz: number; expiresAtMs: number | null; facingYaw?: number }>;
@@ -191,7 +192,7 @@ export function updatePlayerPhysics(
       if (Math.abs(vel.vx) > 0.01 || Math.abs(vel.vz) > 0.01) {
         const nx = Math.max(0.5, Math.min(ctx.worldWidthX - 0.5, balloon.x + vel.vx * dtSec));
         const nz = Math.max(0.5, Math.min(ctx.worldWidthZ - 0.5, balloon.z + vel.vz * dtSec));
-        const rideFeetY = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
+        const rideFeetY = Math.max(1, balloon.y - BALLOON_ROPE_DROP);
         if (!ctx.isColumnBlocked(nx, rideFeetY, nz)) {
           balloon.x = nx;
           balloon.z = nz;
@@ -217,8 +218,8 @@ export function updatePlayerPhysics(
         Math.floor(balloon.y - PLAYER_HEIGHT),
         false
       );
-      const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.2);
-      const minBalloonY = groundBelow + PLAYER_HEIGHT + 0.4;
+      const maxBalloonY = Math.min(WORLD_HEIGHT - 1.2, groundBelow + spec.maxHeightOffset + 1.9);
+      const minBalloonY = groundBelow + BALLOON_ROPE_DROP;
 
       if (hasManualInput) {
         balloon.active = false;
@@ -243,7 +244,7 @@ export function updatePlayerPhysics(
 
       player.x = balloon.x;
       player.z = balloon.z;
-      player.y = Math.max(1, balloon.y - PLAYER_HEIGHT - 0.4);
+      player.y = Math.max(1, balloon.y - BALLOON_ROPE_DROP);
       player.onGround = false;
       player.moving = hasHoriz || Math.hypot(vel.vx, vel.vz) > 0.2;
       return;
@@ -686,6 +687,9 @@ export function updatePlayerPhysics(
 
   if (heldDir) {
     if (heldDir.forward !== undefined || heldDir.turn !== undefined) {
+      if (heldDir.facingYaw !== undefined) {
+        player.yaw = heldDir.facingYaw;
+      }
       if (heldDir.turn) {
         player.yaw += heldDir.turn * PLAYER_TURN_SPEED * dtSec;
       }

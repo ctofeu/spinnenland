@@ -139,7 +139,7 @@ export interface PlayerFlowerEmote {
 }
 
 export type ControlMode = 'one-button' | 'multi-button';
-export type CameraMode = 'follow' | 'free';
+export type CameraMode = 'smart' | 'relative' | 'first_person' | 'follow' | 'free';
 export type BalloonKind = 'silk';
 export type RecipeId =
   | 'wood_wall'
@@ -372,7 +372,7 @@ export interface PlacementCheckResult {
 export type ClientCommand =
   | { type: 'moveTo'; x: number; y: number; z: number; speedScale?: number; avoidChasms?: boolean }
   | { type: 'stopMove' }
-  | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number }
+  | { type: 'moveDir'; dx: number; dz: number; preserveYaw?: boolean; forward?: number; turn?: number; facingYaw?: number }
   | { type: 'move3d'; dx: number; dy: number; dz: number; step?: boolean; facingYaw?: number }
   | { type: 'dismountBalloon' }
   | { type: 'doubleClickJump'; dirX?: number; dirZ?: number }

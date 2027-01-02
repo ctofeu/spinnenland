@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOUQUET_IDLE_DELAY_MS,
+  BALLOON_ROPE_DROP,
   BALLOON_SPECS,
   DAY_NIGHT_CYCLE_MS,
   DAY_PHASE_DUSK_START,
@@ -226,8 +227,9 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     const balloonObj = sim.balloons.get(p.ridingBalloonId!)!;
     expect(balloonObj.color).toBe(p.look.bodyColor);
     expect(balloonObj.accentColor).toBe(p.look.accentColor);
-    balloonObj.y = startY + 2.8;
-    p.y = startY + 1.5;
+    expect(balloonObj.y - p.y).toBeCloseTo(BALLOON_ROPE_DROP, 2);
+    balloonObj.y = startY + 3.8;
+    p.y = startY + 1.45;
     balloonObj.active = false;
 
     // Spider flies along tethered beneath the rider
@@ -423,13 +425,13 @@ describe('WorldSimulation Spiders, Balloons & Boomerang', () => {
     if (!placed || placed.type !== 'balloonPlaced') return;
     const balloon = sim.balloons.get(placed.balloonId)!;
     balloon.x = bx;
-    balloon.y = p.y + 0.85;
+    balloon.y = p.y + BALLOON_ROPE_DROP;
     balloon.z = bz;
     balloon.riderId = p2.id;
     p2.ridingBalloonId = placed.balloonId;
 
-    // Throw boomerang toward the balloon
-    sim.enqueueCommand(p.id, { type: 'throwBoomerang', dirX: 0, dirY: 0, dirZ: 1 });
+    // Throw boomerang aimed upward toward the raised balloon orb
+    sim.enqueueCommand(p.id, { type: 'throwBoomerang', dirX: 0, dirY: 0.3, dirZ: 1 });
     let threw = false;
     let popped = false;
     let maxZ = p.z;

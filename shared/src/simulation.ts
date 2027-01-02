@@ -4,6 +4,7 @@ import {
   type WorldConfig,
 } from './config/worldConfig';
 import {
+  BALLOON_ROPE_DROP,
   BALLOON_SPECS,
   BLOCK_PALETTE,
   BLOCK_TO_ID,
@@ -162,7 +163,7 @@ export class WorldSimulation {
   private jumpDirByPlayer = new Map<string, { x: number; z: number }>();
   private moveDirByPlayer = new Map<
     string,
-    { dx: number; dz: number; preserveYaw: boolean; forward?: number; turn?: number }
+    { dx: number; dz: number; preserveYaw: boolean; forward?: number; turn?: number; facingYaw?: number }
   >();
   private movePathByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
   private autoOpenedDoorsByPlayer = new Map<string, { x: number; y: number; z: number }[]>();
@@ -840,13 +841,16 @@ export class WorldSimulation {
         }
         player.sleeping = false;
         player.lure = null;
-        if (command.forward !== undefined || command.turn !== undefined) {
+        if (command.forward !== undefined || command.turn !== undefined || command.facingYaw !== undefined) {
           const fwd = command.forward ?? 0;
           const turn = command.turn ?? 0;
+          if (command.facingYaw !== undefined) {
+            player.yaw = command.facingYaw;
+          }
           if (Math.abs(fwd) < 0.01 && Math.abs(turn) < 0.01) {
             this.moveDirByPlayer.delete(playerId);
-    this.movePathByPlayer.delete(playerId);
-    this.autoOpenedDoorsByPlayer.delete(playerId);
+            this.movePathByPlayer.delete(playerId);
+            this.autoOpenedDoorsByPlayer.delete(playerId);
             player.moving = false;
             return;
           }
@@ -856,6 +860,7 @@ export class WorldSimulation {
             preserveYaw: true,
             forward: fwd,
             turn,
+            facingYaw: command.facingYaw,
           });
           player.moveTarget = null;
           if (!player.ridingBalloonId) {
@@ -1123,7 +1128,7 @@ export class WorldSimulation {
           id,
           kind: 'silk',
           x: player.x,
-          y: anchorY + PLAYER_HEIGHT + 0.55,
+          y: anchorY + BALLOON_ROPE_DROP,
           z: player.z,
           anchorX: player.x,
           anchorY,

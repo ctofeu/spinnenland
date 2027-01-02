@@ -24,10 +24,14 @@ export class GameScene {
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
 
-  cameraMode: CameraMode = 'follow';
-  private mouseLookActive = false;
+  cameraMode: CameraMode = 'smart';
+  private cameraBehavior: 'smart' | 'relative' | 'first_person' = 'smart';
+  private relativeYawOffset = Math.PI;
+  private lastFirstPersonPlayerYaw: number | null = null;
   private yaw = Math.PI;
   private pitch = 0.44;
+  private static readonly MIN_PITCH = -Math.PI / 2 + 0.04;
+  private static readonly MAX_PITCH = Math.PI / 2 - 0.04;
   private distance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
   private renderDistance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
   private springDistance = DEFAULT_CLIENT_CONFIG.camDefaultDist;
@@ -300,6 +304,41 @@ export class GameScene {
     this.distance = Math.max(cfg.camMinDist, Math.min(cfg.camMaxDist, this.distance));
   }
 
+  private static normalizeAngle(a: number): number {
+    let r = a;
+    while (r > Math.PI) r -= Math.PI * 2;
+    while (r < -Math.PI) r += Math.PI * 2;
+    return r;
+  }
+
+  getCameraBehavior(): 'smart' | 'relative' | 'first_person' {
+    return this.cameraBehavior;
+  }
+
+  setCameraBehavior(mode: 'smart' | 'relative' | 'first_person', playerYaw?: number): void {
+    this.cameraBehavior = mode;
+    this.cameraMode = mode;
+    if (mode === 'smart') {
+      this.relativeYawOffset = Math.PI;
+      this.manualOrbitCooldownSec = 0;
+      this.lastFirstPersonPlayerYaw = null;
+    } else if (mode === 'relative') {
+      if (playerYaw !== undefined) {
+        this.relativeYawOffset = GameScene.normalizeAngle(this.yaw - playerYaw);
+      }
+      this.lastFirstPersonPlayerYaw = null;
+    } else if (mode === 'first_person') {
+      if (playerYaw !== undefined) {
+        this.yaw = playerYaw + Math.PI;
+        this.lastFirstPersonPlayerYaw = playerYaw;
+      } else {
+        this.lastFirstPersonPlayerYaw = null;
+      }
+      this.pitch = Math.max(-1.25, Math.min(1.25, 0.08));
+      this.manualOrbitCooldownSec = 0;
+    }
+  }
+
   resetCamera(playerYaw?: number): void {
     const def = this.camCfg.camDefaultDist;
     this.yaw = (playerYaw ?? 0) + Math.PI;
@@ -307,6 +346,10 @@ export class GameScene {
     this.distance = def;
     this.renderDistance = def;
     this.springDistance = def;
+    this.cameraBehavior = 'smart';
+    this.cameraMode = 'smart';
+    this.relativeYawOffset = Math.PI;
+    this.lastFirstPersonPlayerYaw = null;
     this.demoAvoidYaw = null;
     this.demoAvoidCooldown = 0;
     this.manualOrbitCooldownSec = 0;
@@ -314,7 +357,6 @@ export class GameScene {
   }
 
   setMouseLookActive(active: boolean): void {
-    this.mouseLookActive = active;
     if (active) this.manualOrbitCooldownSec = 0;
   }
 
@@ -324,13 +366,26 @@ export class GameScene {
 
   applyMouseLook(deltaX: number, deltaY: number): void {
     this.yaw -= deltaX * 0.0038;
-    this.pitch = Math.max(-0.48, Math.min(1.3, this.pitch + deltaY * 0.0035));
+    this.pitch = Math.max(
+      GameScene.MIN_PITCH,
+      Math.min(GameScene.MAX_PITCH, this.pitch + deltaY * 0.0035)
+    );
   }
 
-  orbit(deltaX: number, deltaY: number): void {
+  orbit(deltaX: number, deltaY: number, playerYaw?: number): void {
     this.yaw -= deltaX * 0.008;
-    this.pitch = Math.max(-0.48, Math.min(1.3, this.pitch + deltaY * 0.007));
-    this.manualOrbitCooldownSec = 2.5;
+    this.pitch = Math.max(
+      GameScene.MIN_PITCH,
+      Math.min(GameScene.MAX_PITCH, this.pitch + deltaY * 0.007)
+    );
+    if (this.cameraBehavior !== 'first_person') {
+      this.cameraBehavior = 'relative';
+      this.cameraMode = 'relative';
+      if (playerYaw !== undefined) {
+        this.relativeYawOffset = GameScene.normalizeAngle(this.yaw - playerYaw);
+      }
+      this.manualOrbitCooldownSec = 2.5;
+    }
   }
 
   getSunDirection(): { x: number; y: number; z: number } {
@@ -409,11 +464,56 @@ export class GameScene {
     this.decorativeClouds.visible = visible;
   }
 
-  zoom(delta: number): void {
+  zoom(delta: number, playerYaw?: number): void {
     this.distance = Math.max(
       this.camCfg.camMinDist,
       Math.min(this.camCfg.camMaxDist, this.distance + delta * 0.015)
     );
+    if (this.cameraBehavior === 'smart') {
+      this.cameraBehavior = 'relative';
+      this.cameraMode = 'relative';
+      if (playerYaw !== undefined) {
+        this.relativeYawOffset = GameScene.normalizeAngle(this.yaw - playerYaw);
+      }
+    }
+  }
+
+  private findSolidFloorUnder(
+    x: number,
+    refY: number,
+    z: number,
+    getBlock?: (x: number, y: number, z: number) => BlockType
+  ): number {
+    if (!getBlock) return 0;
+    const ix = Math.floor(x);
+    const iz = Math.floor(z);
+    const startY = Math.max(0, Math.min(23, Math.floor(refY)));
+    for (let y = startY; y >= 0; y--) {
+      const b = getBlock(ix, y, iz);
+      if (
+        b !== 'air' &&
+        b !== 'water' &&
+        b !== 'water_flow' &&
+        b !== 'leaves' &&
+        b !== 'rope' &&
+        b !== 'ladder' &&
+        b !== 'sapling' &&
+        !b.startsWith('flower_') &&
+        b !== 'glow_mushroom' &&
+        b !== 'firefly_lamp'
+      ) {
+        return y + 1;
+      }
+    }
+    return 0;
+  }
+
+  raycastObject(clientX: number, clientY: number, obj: THREE.Object3D | null): boolean {
+    if (!obj || !obj.visible) return false;
+    this.ndc.x = (clientX / window.innerWidth) * 2 - 1;
+    this.ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    return this.raycaster.intersectObject(obj, true).length > 0;
   }
 
   updateCamera(
@@ -435,24 +535,54 @@ export class GameScene {
       this.manualOrbitCooldownSec = Math.max(0, this.manualOrbitCooldownSec - dtSec);
     }
 
+    // Mode 3: First-Person (eye-level view, A/D and mouse/touch share yaw seamlessly)
+    if (!demoMode && this.cameraBehavior === 'first_person') {
+      if (focusPos.yaw !== undefined && this.lastFirstPersonPlayerYaw !== null) {
+        const pyDelta = GameScene.normalizeAngle(focusPos.yaw - this.lastFirstPersonPlayerYaw);
+        if (Math.abs(pyDelta) > 0.0001) {
+          this.yaw += pyDelta;
+        }
+      }
+      this.lastFirstPersonPlayerYaw = focusPos.yaw ?? this.lastFirstPersonPlayerYaw;
+      const eyeX = focusPos.x;
+      const eyeY = focusPos.y + 1.04;
+      const eyeZ = focusPos.z;
+      this.target.set(eyeX, eyeY, eyeZ);
+      this.camera.position.set(eyeX, eyeY, eyeZ);
+      const cp = Math.cos(this.pitch);
+      const lookX = eyeX - Math.sin(this.yaw) * cp * 4;
+      const lookY = eyeY - Math.sin(this.pitch) * 4;
+      const lookZ = eyeZ - Math.cos(this.yaw) * cp * 4;
+      this.camera.lookAt(lookX, lookY, lookZ);
+      this.skyDome.position.copy(this.camera.position);
+      this.sun.target.position.set(this.target.x, 5, this.target.z);
+      this.sun.position.set(
+        this.target.x + this.activeLightDir.x * 62,
+        Math.max(10, 5 + this.activeLightDir.y * 62),
+        this.target.z + this.activeLightDir.z * 62
+      );
+      return;
+    }
+
     const onTrampoline = Boolean(trampolineMode?.active);
 
-    // In default follow mode (not mouse-look, not backpedaling/strafing, not bouncing, not demo), smoothly glide behind player
-    if (
-      !demoMode &&
-      !onTrampoline &&
-      allowAutoYaw &&
-      this.cameraMode === 'follow' &&
-      !this.mouseLookActive &&
-      focusPos.moving &&
-      focusPos.yaw !== undefined &&
-      this.manualOrbitCooldownSec <= 0
-    ) {
-      const targetYaw = focusPos.yaw + Math.PI;
-      let delta = targetYaw - this.yaw;
-      while (delta > Math.PI) delta -= Math.PI * 2;
-      while (delta < -Math.PI) delta += Math.PI * 2;
-      this.yaw += delta * Math.min(1, dtSec * 3.0);
+    if (!demoMode && !onTrampoline) {
+      if (this.cameraBehavior === 'smart') {
+        // Mode 1: Smart Follow — smoothly glides behind player & eases pitch/distance toward ideal view
+        if (allowAutoYaw && focusPos.yaw !== undefined && this.manualOrbitCooldownSec <= 0) {
+          const targetYaw = focusPos.yaw + Math.PI;
+          const delta = GameScene.normalizeAngle(targetYaw - this.yaw);
+          this.yaw += delta * Math.min(1, dtSec * 3.4);
+        }
+        const idealPitch = 0.42;
+        this.pitch += (idealPitch - this.pitch) * Math.min(1, dtSec * 2.2);
+        this.distance += (this.camCfg.camDefaultDist - this.distance) * Math.min(1, dtSec * 1.8);
+      } else if (this.cameraBehavior === 'relative' && focusPos.yaw !== undefined) {
+        // Mode 2: Keep manual angle & distance relative to player's face/look direction!
+        const targetYaw = focusPos.yaw + this.relativeYawOffset;
+        const delta = GameScene.normalizeAngle(targetYaw - this.yaw);
+        this.yaw += delta * Math.min(1, dtSec * 10.0);
+      }
     }
 
     // Calm zoom-out camera during trampoline jumps so the full bounce arc stays in view without bobbing!
@@ -463,7 +593,7 @@ export class GameScene {
     this.renderDistance += (desiredDist - this.renderDistance) * Math.min(1, dtSec * (demoMode ? 1.6 : 4.5));
 
     const desired = new THREE.Vector3(focusPos.x, desiredY, focusPos.z);
-    if (this.cameraMode === 'follow') {
+    if (this.cameraMode === 'follow' || this.cameraBehavior === 'smart' || this.cameraBehavior === 'relative') {
       this.freeOffset.lerp(new THREE.Vector3(0, 0, 0), Math.min(1, dtSec * 4));
     }
     desired.add(this.freeOffset);
@@ -478,41 +608,47 @@ export class GameScene {
       this.target.lerp(desired, Math.min(1, dtSec * (onTrampoline ? 3.2 : this.camCfg.camFollowSmooth)));
     }
 
-    // Gentle spring-arm collision avoids placing the camera inside solid terrain/walls
+    // Option B: Full ±90° pitch with smooth floor auto-zoom (never pierces solid ground;
+    // flying/diving/cliff edges keep full distance strictly from underneath!).
+    const idealHoriz = Math.cos(this.pitch) * this.renderDistance;
+    const idealCamX = this.target.x + Math.sin(this.yaw) * idealHoriz;
+    const idealRawY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
+    const idealCamZ = this.target.z + Math.cos(this.yaw) * idealHoriz;
+    const floorUnderCam = this.findSolidFloorUnder(idealCamX, this.target.y + 0.5, idealCamZ, getBlock);
+    const minCamY = floorUnderCam + 0.32;
+
     let targetSpringDist = this.renderDistance;
+    if (idealRawY < minCamY && Math.sin(this.pitch) < -0.04) {
+      const floorSafeDist = Math.max(0.55, (minCamY - this.target.y) / Math.sin(this.pitch));
+      targetSpringDist = Math.min(targetSpringDist, floorSafeDist);
+    }
+
     if (getBlock) {
-      const idealHoriz = Math.cos(this.pitch) * this.renderDistance;
-      const idealCamX = this.target.x + Math.sin(this.yaw) * idealHoriz;
-      const idealRawY = this.target.y + Math.sin(this.pitch) * this.renderDistance;
-      const idealCamY = Math.max(
-        idealRawY,
-        Math.max(this.camCfg.camMinHeightAboveFloor, this.target.y - this.camCfg.camMaxDropBelowTarget)
-      );
-      const idealCamZ = this.target.z + Math.cos(this.yaw) * idealHoriz;
-      targetSpringDist = computeSpringArmDistance(
+      const probeHoriz = Math.cos(this.pitch) * targetSpringDist;
+      const probeX = this.target.x + Math.sin(this.yaw) * probeHoriz;
+      const probeY = Math.max(minCamY, this.target.y + Math.sin(this.pitch) * targetSpringDist);
+      const probeZ = this.target.z + Math.cos(this.yaw) * probeHoriz;
+      const wallDist = computeSpringArmDistance(
         { x: this.target.x, y: this.target.y + 0.25, z: this.target.z },
-        { x: idealCamX, y: idealCamY, z: idealCamZ },
-        this.renderDistance,
+        { x: probeX, y: probeY, z: probeZ },
+        targetSpringDist,
         getBlock,
-        this.camCfg.camSpringArmMinDist,
+        this.cameraBehavior === 'relative' ? 0.65 : this.camCfg.camSpringArmMinDist,
         this.camCfg.camSpringArmBackoff
       );
+      targetSpringDist = Math.min(targetSpringDist, wallDist);
     }
-    const springSpeed = targetSpringDist < this.springDistance ? 12 : 3.2;
+    const springSpeed = targetSpringDist < this.springDistance ? 14 : 4.2;
     this.springDistance += (targetSpringDist - this.springDistance) * Math.min(1, dtSec * springSpeed);
 
     const horiz = Math.cos(this.pitch) * this.springDistance;
     const camX = this.target.x + Math.sin(this.yaw) * horiz;
     const rawCamY = this.target.y + Math.sin(this.pitch) * this.springDistance;
-    const camY = Math.max(
-      rawCamY,
-      Math.max(this.camCfg.camMinHeightAboveFloor, this.target.y - this.camCfg.camMaxDropBelowTarget)
-    );
+    const camY = Math.max(minCamY, rawCamY);
     const camZ = this.target.z + Math.cos(this.yaw) * horiz;
 
     this.camera.position.set(camX, camY, camZ);
-    const lookUpOffset = camY - rawCamY;
-    this.camera.lookAt(this.target.x, this.target.y + lookUpOffset, this.target.z);
+    this.camera.lookAt(this.target.x, this.target.y, this.target.z);
 
     // Keep sky dome centered on camera so horizon never shifts as the player walks
     this.skyDome.position.copy(this.camera.position);

@@ -62,7 +62,8 @@ export function isValidClientCommand(input: unknown): input is ClientCommand {
         isFiniteNum(o.dz) &&
         isOptBool(o.preserveYaw) &&
         isOptFiniteNum(o.forward) &&
-        isOptFiniteNum(o.turn)
+        isOptFiniteNum(o.turn) &&
+        isOptFiniteNum(o.facingYaw)
       );
     case 'move3d':
       return (

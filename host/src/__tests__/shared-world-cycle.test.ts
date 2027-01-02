@@ -769,4 +769,33 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     expect(p.submerged).toBe(false);
     expect(p.y).toBeGreaterThanOrEqual(4.9);
   });
+
+  it('allows replacing water_flow with blocks while protecting water fountain sources until mined', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    p.inventory.stone = 5;
+    const sx = Math.floor(sim.spawnPoint.x) + 3;
+    const sy = sim.findSurfaceY(sx, Math.floor(sim.spawnPoint.z));
+    const sz = Math.floor(sim.spawnPoint.z);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(sx + dx, sy - 1, sz + dz, 'stone');
+        sim.setBlock(sx + dx, sy, sz + dz, 'air');
+      }
+    }
+    sim.setBlock(sx, sy, sz, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(sx + 1, sy, sz)).toBe('water_flow');
+
+    p.x = sx + 0.5;
+    p.y = sy + 1;
+    p.z = sz + 1.5;
+
+    // Cannot overwrite water source without mining it first
+    const srcCheck = sim.canPlaceBlock(p.id, sx, sy, sz, 'stone');
+    expect(srcCheck.ok).toBe(false);
+    // Flowing water CAN be replaced with stone
+    const flowCheck = sim.canPlaceBlock(p.id, sx + 1, sy, sz, 'stone');
+    expect(flowCheck.ok).toBe(true);
+  });
 });

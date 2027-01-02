@@ -739,24 +739,25 @@ export class ChunkMesher {
             continue;
           }
 
-          if (block === 'water') {
-            // Diveable transparent water source with a compact flat stone ring at the floor
-            pushBox('fountainSide', 0, 0, 0, 1, 0.12, 0.14, tint);
-            pushBox('fountainSide', 0, 0, 0.86, 1, 0.12, 1, tint);
-            pushBox('fountainSide', 0, 0, 0.14, 0.14, 0.12, 0.86, tint);
-            pushBox('fountainSide', 0.86, 0, 0.14, 1, 0.12, 0.86, tint);
-            pushBox('fountainTop', 0.14, 0, 0.14, 0.86, 0.06, 0.86, tint);
-
+          if (block === 'water' || block === 'water_flow') {
+            // Pure transparent water volume (no stone rim/plate on sources!) with tiny inset on solid walls
+            // so basin edges show rich aqua water cleanly without dirt poking through or z-fighting.
             const above = this.getBlock(x, y + 1, z);
             const below = this.getBlock(x, y - 1, z);
             const isWaterAbove = above === 'water' || above === 'water_flow';
-            const topScale = isWaterAbove ? 1.0 : 0.84;
+            const topScale = isWaterAbove ? 1.0 : block === 'water' ? 0.82 : 0.78;
             const bucket = getBucket('waterFlow');
             if (!isWaterAbove) {
               pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, topScale);
             }
-            if (below !== 'water' && below !== 'water_flow' && !isSolidBlock(below)) {
-              pushQuad(bucket, x, y, z, FACES[3].spec.corners, FACES[3].spec.dir, topScale);
+            if (below !== 'water' && below !== 'water_flow') {
+              const insetB = isSolidBlock(below) ? 0.004 : 0;
+              const bc: [number, number, number][] = FACES[3].spec.corners.map(([cx, cy, cz]) => [
+                cx,
+                cy + insetB,
+                cz,
+              ]);
+              pushQuad(bucket, x, y, z, bc, FACES[3].spec.dir, topScale);
             }
             for (const { name, spec } of FACES) {
               if (name === 'py' || name === 'ny') continue;
@@ -764,52 +765,21 @@ export class ChunkMesher {
               const nby = y + spec.dir[1];
               const nbz = z + spec.dir[2];
               const nb = this.getBlock(nbx, nby, nbz);
-              const showSide =
-                nb !== 'water' &&
-                nb !== 'water_flow' &&
-                (!isSolidBlock(nb) ||
-                  nb === 'wood_window' ||
-                  nb === 'wood_wall' ||
-                  nb === 'wood_door' ||
-                  nb === 'wood_stairs' ||
-                  nb === 'leaves');
-              if (showSide) {
-                pushQuad(bucket, x, y, z, spec.corners, spec.dir, topScale);
-              }
-            }
-            continue;
-          }
-
-          if (block === 'water_flow') {
-            const above = this.getBlock(x, y + 1, z);
-            const below = this.getBlock(x, y - 1, z);
-            const isWaterAbove = above === 'water' || above === 'water_flow';
-            const topScale = isWaterAbove ? 1.0 : 0.78;
-            const bucket = getBucket('waterFlow');
-            if (!isWaterAbove) {
-              pushQuad(bucket, x, y, z, FACES[2].spec.corners, FACES[2].spec.dir, topScale);
-            }
-            if (below !== 'water' && below !== 'water_flow' && !isSolidBlock(below)) {
-              pushQuad(bucket, x, y, z, FACES[3].spec.corners, FACES[3].spec.dir, topScale);
-            }
-            for (const { name, spec } of FACES) {
-              if (name === 'py' || name === 'ny') continue;
-              const nbx = x + spec.dir[0];
-              const nby = y + spec.dir[1];
-              const nbz = z + spec.dir[2];
-              const nb = this.getBlock(nbx, nby, nbz);
-              const showSide =
-                nb !== 'water' &&
-                nb !== 'water_flow' &&
-                (!isSolidBlock(nb) ||
-                  nb === 'wood_window' ||
-                  nb === 'wood_wall' ||
-                  nb === 'wood_door' ||
-                  nb === 'wood_stairs' ||
-                  nb === 'leaves');
-              if (showSide) {
-                pushQuad(bucket, x, y, z, spec.corners, spec.dir, topScale);
-              }
+              if (nb === 'water' || nb === 'water_flow') continue;
+              const solidNb =
+                isSolidBlock(nb) &&
+                nb !== 'wood_window' &&
+                nb !== 'wood_wall' &&
+                nb !== 'wood_door' &&
+                nb !== 'wood_stairs' &&
+                nb !== 'leaves';
+              const eps = solidNb ? 0.004 : 0;
+              const sc: [number, number, number][] = spec.corners.map(([cx, cy, cz]) => [
+                cx - spec.dir[0] * eps,
+                cy,
+                cz - spec.dir[2] * eps,
+              ]);
+              pushQuad(bucket, x, y, z, sc, spec.dir, topScale);
             }
             continue;
           }

@@ -39,6 +39,7 @@ export function randomWorldSeed(): number {
 }
 
 export const PLAYER_HEIGHT = 1.2;
+export const BALLOON_ROPE_DROP = 2.35;
 export const PLAYER_RADIUS = 0.32;
 export const PLAYER_SPEED = 4.2;
 export const PLAYER_TURN_SPEED = 2.2;
@@ -529,8 +530,10 @@ export function preservesGrassBelow(block: BlockType): boolean {
 
 export function isBlockReplaceable(block: BlockType, incoming: BlockType): boolean {
   if (block === 'air') return true;
+  // Fountain sources ('water') must be mined/removed first before placing another block in their voxel.
+  if (block === 'water') return false;
   if (incoming === 'water' && block === 'water_flow') return true;
-  if (incoming !== 'ladder' && incoming !== 'water' && incoming !== 'water_flow' && (block === 'water' || block === 'water_flow')) {
+  if (incoming !== 'ladder' && incoming !== 'water' && incoming !== 'water_flow' && block === 'water_flow') {
     return true;
   }
   return false;

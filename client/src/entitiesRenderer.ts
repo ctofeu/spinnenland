@@ -52,6 +52,7 @@ interface InteractionCue {
 interface FountainRig {
   group: THREE.Group;
   jet: THREE.Mesh;
+  whirlpool: THREE.Group;
   strength: 1 | 2 | 3;
   droplets: { mesh: THREE.Mesh; angle: number; radius: number; phaseOffset: number }[];
 }
@@ -59,6 +60,7 @@ interface FountainRig {
 export class EntitiesRenderer {
   private scene: THREE.Scene;
   private players = new Map<string, PlayerRig>();
+  private firstPersonPlayerId: string | null = null;
   private spiders = new Map<string, SpiderRig>();
   private balloons = new Map<string, THREE.Group>();
   private boomerangs = new Map<string, THREE.Group>();
@@ -95,6 +97,16 @@ export class EntitiesRenderer {
   private fountainDropGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
   private fountainDropMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   private fountainDropMatAqua = new THREE.MeshBasicMaterial({ color: 0x80deea, transparent: true, opacity: 0.88 });
+  private whirlRingInnerGeo = new THREE.RingGeometry(0.11, 0.2, 18);
+  private whirlRingOuterGeo = new THREE.RingGeometry(0.27, 0.37, 20);
+  private whirlDotGeo = new THREE.BoxGeometry(0.09, 0.025, 0.09);
+  private whirlMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f7fa,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
   private silkThreadGeo = new THREE.CylinderGeometry(0.018, 0.018, 1, 6);
   private silkThreadMat = new THREE.MeshBasicMaterial({ color: 0xf3e5f5, transparent: true, opacity: 0.9 });
@@ -129,9 +141,24 @@ export class EntitiesRenderer {
     this.scene.add(this.moveMarker);
   }
 
+  setFirstPersonPlayerId(playerId: string | null): void {
+    this.firstPersonPlayerId = playerId;
+    for (const [id, rig] of this.players.entries()) {
+      rig.group.visible = id !== playerId;
+    }
+  }
+
+  getLocalPlayerGroup(playerId: string): THREE.Object3D | null {
+    return this.players.get(playerId)?.group ?? null;
+  }
+
   getSmoothedPlayerPos(playerId: string): { x: number; y: number; z: number } | null {
     const rig = this.players.get(playerId);
     if (!rig) return null;
+    // Return un-bobbed, un-tilted base position so the camera stays rock-steady during balloon flight!
+    if (rig.baseX !== undefined && rig.baseY !== undefined && rig.baseZ !== undefined) {
+      return { x: rig.baseX, y: rig.baseY, z: rig.baseZ };
+    }
     return { x: rig.group.position.x, y: rig.group.position.y, z: rig.group.position.z };
   }
 
@@ -154,7 +181,24 @@ export class EntitiesRenderer {
       }
 
       const group = new THREE.Group();
-      group.position.set(pos.x + 0.5, pos.y + 0.86, pos.z + 0.5);
+      group.position.set(pos.x + 0.5, pos.y + 0.84, pos.z + 0.5);
+
+      // Animated water whirlpool lying flat on the surface (replaces old stone rim/plate)
+      const whirlpool = new THREE.Group();
+      whirlpool.position.y = 0.0;
+      const innerRing = new THREE.Mesh(this.whirlRingInnerGeo, this.whirlMat);
+      innerRing.rotation.x = -Math.PI / 2;
+      const outerRing = new THREE.Mesh(this.whirlRingOuterGeo, this.whirlMat);
+      outerRing.rotation.x = -Math.PI / 2;
+      whirlpool.add(innerRing, outerRing);
+      for (let w = 0; w < 3; w++) {
+        const a = (w / 3) * Math.PI * 2;
+        const dot = new THREE.Mesh(this.whirlDotGeo, this.fountainDropMatWhite);
+        dot.position.set(Math.cos(a) * 0.24, 0.015, Math.sin(a) * 0.24);
+        dot.rotation.y = -a;
+        whirlpool.add(dot);
+      }
+      group.add(whirlpool);
 
       const jet = new THREE.Mesh(this.fountainJetGeo, this.fountainJetMat);
       jet.position.y = 0.3;
@@ -172,7 +216,7 @@ export class EntitiesRenderer {
       }
 
       this.scene.add(group);
-      this.fountains.set(key, { group, jet, strength, droplets });
+      this.fountains.set(key, { group, jet, whirlpool, strength, droplets });
     }
 
     for (const [key, rig] of this.fountains.entries()) {
@@ -601,19 +645,60 @@ export class EntitiesRenderer {
       if (!rig || rig.hatStyle !== desiredHat || rig.faceStyle !== desiredFace) {
         if (rig) this.scene.remove(rig.group);
         rig = createPlayerRig(this.scene, p);
+        rig.baseX = p.x;
+        rig.baseY = p.y;
+        rig.baseZ = p.z;
         rig.group.position.set(p.x, p.y, p.z);
         this.players.set(p.id, rig);
       } else {
-        const distJump = Math.hypot(p.x - rig.group.position.x, p.y - rig.group.position.y, p.z - rig.group.position.z);
+        const prevBX = rig.baseX ?? p.x;
+        const prevBZ = rig.baseZ ?? p.z;
+        const distJump = Math.hypot(p.x - prevBX, p.y - (rig.baseY ?? p.y), p.z - prevBZ);
         if (distJump > 4) {
-          rig.group.position.set(p.x, p.y, p.z);
+          rig.baseX = p.x;
+          rig.baseY = p.y;
+          rig.baseZ = p.z;
+          rig.flightVelX = 0;
+          rig.flightVelZ = 0;
         } else {
           const alpha = Math.min(1, dtSec * 16);
-          rig.group.position.x += (p.x - rig.group.position.x) * alpha;
-          rig.group.position.y += (p.y - rig.group.position.y) * alpha;
-          rig.group.position.z += (p.z - rig.group.position.z) * alpha;
+          const nextBX = prevBX + (p.x - prevBX) * alpha;
+          const nextBY = (rig.baseY ?? p.y) + (p.y - (rig.baseY ?? p.y)) * alpha;
+          const nextBZ = prevBZ + (p.z - prevBZ) * alpha;
+          const instVx = dtSec > 0.001 ? (nextBX - prevBX) / dtSec : 0;
+          const instVz = dtSec > 0.001 ? (nextBZ - prevBZ) / dtSec : 0;
+          rig.flightVelX = (rig.flightVelX ?? 0) + (instVx - (rig.flightVelX ?? 0)) * Math.min(1, dtSec * 8);
+          rig.flightVelZ = (rig.flightVelZ ?? 0) + (instVz - (rig.flightVelZ ?? 0)) * Math.min(1, dtSec * 8);
+          rig.baseX = nextBX;
+          rig.baseY = nextBY;
+          rig.baseZ = nextBZ;
         }
       }
+      rig.group.visible = p.id !== this.firstPersonPlayerId;
+
+      const ridingBalloon = p.ridingBalloonId
+        ? balloons.find((bl) => bl.id === p.ridingBalloonId) ?? null
+        : null;
+      const sharedBobY = ridingBalloon ? Math.sin(timeSec * 2 + ridingBalloon.anchorX) * 0.09 : 0;
+
+      // Subtle trailing drag offset while flying under the balloon (camera uses baseX/Y/Z -> rock-steady!)
+      let dragOffX = 0;
+      let dragOffZ = 0;
+      if (ridingBalloon) {
+        const vx = rig.flightVelX ?? 0;
+        const vz = rig.flightVelZ ?? 0;
+        const speed = Math.hypot(vx, vz);
+        const dragAmt = Math.min(0.18, speed * 0.036);
+        if (speed > 0.05) {
+          dragOffX = -(vx / speed) * dragAmt;
+          dragOffZ = -(vz / speed) * dragAmt;
+        }
+      }
+      rig.group.position.set(
+        (rig.baseX ?? p.x) + dragOffX,
+        (rig.baseY ?? p.y) + sharedBobY,
+        (rig.baseZ ?? p.z) + dragOffZ
+      );
       let yawDelta = p.yaw - rig.group.rotation.y;
       while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
       while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
@@ -654,14 +739,32 @@ export class EntitiesRenderer {
           : -1;
       if (trickT >= 0 && trickT < 1) {
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
+        rig.group.rotation.z = 0;
         rig.bodyPivot.rotation.set(
           hasFlip ? trickT * Math.PI * 2 : 0,
           hasSpin ? trickT * Math.PI * 2 : 0,
           0
         );
+      } else if (ridingBalloon) {
+        // Gentle pendulum tilt trailing opposite to balloon horizontal velocity!
+        const vx = rig.flightVelX ?? 0;
+        const vz = rig.flightVelZ ?? 0;
+        const ry = rig.group.rotation.y;
+        const localFwd = vx * Math.sin(ry) + vz * Math.cos(ry);
+        const localRight = vx * Math.cos(ry) - vz * Math.sin(ry);
+        const targetTiltX = Math.max(-0.26, Math.min(0.26, localFwd * 0.055));
+        const targetTiltZ = Math.max(-0.24, Math.min(0.24, localRight * 0.052));
+        rig.flightTiltX = (rig.flightTiltX ?? 0) + (targetTiltX - (rig.flightTiltX ?? 0)) * Math.min(1, dtSec * 6);
+        rig.flightTiltZ = (rig.flightTiltZ ?? 0) + (targetTiltZ - (rig.flightTiltZ ?? 0)) * Math.min(1, dtSec * 6);
+        rig.bodyPivot.rotation.set(rig.flightTiltX, 0, rig.flightTiltZ);
+        rig.group.rotation.x = 0;
+        rig.group.rotation.z = 0;
       } else {
-        rig.bodyPivot.rotation.set(0, 0, 0);
+        rig.flightTiltX = (rig.flightTiltX ?? 0) * Math.max(0, 1 - dtSec * 8);
+        rig.flightTiltZ = (rig.flightTiltZ ?? 0) * Math.max(0, 1 - dtSec * 8);
+        rig.bodyPivot.rotation.set(rig.flightTiltX, 0, rig.flightTiltZ);
         rig.group.rotation.x = p.sleeping ? -Math.PI / 2 : 0;
+        rig.group.rotation.z = 0;
       }
       if (p.sleeping) {
         rig.group.position.y += Math.sin(timeSec * 2.2) * 0.002;
@@ -702,23 +805,23 @@ export class EntitiesRenderer {
       rig.rightLeg.scale.y = 1;
 
       if (p.ridingBalloonId) {
-        // Calm legs during balloon flight; fan air briskly with arms holding Silk Fan!
-        rig.leftLeg.rotation.x = 0.14;
-        rig.rightLeg.rotation.x = 0.14;
+        // Legs gently trail; left hand holds the overhead handlebar grip, right holds Silk Fan or grip!
+        rig.leftLeg.rotation.x = 0.22;
+        rig.rightLeg.rotation.x = 0.16;
+        rig.leftLeg.rotation.z = -0.05;
+        rig.rightLeg.rotation.z = 0.05;
         const hasFan = (p.inventory.silk_fan ?? 0) >= 1;
         rig.silkFan.visible = hasFan;
         rig.heldLamp.visible = false;
         rig.heldMushroom.visible = false;
-        if (p.moving) {
-          rig.rightArm.rotation.x = -0.95 + Math.sin(timeSec * 16) * 0.55;
-          rig.rightArm.rotation.z = -0.3 + Math.cos(timeSec * 16) * 0.25;
-          rig.leftArm.rotation.x = -0.45 + Math.sin(timeSec * 10) * 0.22;
-          rig.leftArm.rotation.z = 0.22;
+        rig.leftArm.rotation.x = -2.65;
+        rig.leftArm.rotation.z = 0.18;
+        if (hasFan && p.moving) {
+          rig.rightArm.rotation.x = -1.15 + Math.sin(timeSec * 16) * 0.5;
+          rig.rightArm.rotation.z = -0.28 + Math.cos(timeSec * 16) * 0.22;
         } else {
-          rig.rightArm.rotation.x = -0.35 + Math.sin(timeSec * 2.4) * 0.08;
-          rig.rightArm.rotation.z = -0.08;
-          rig.leftArm.rotation.x = -0.25 - Math.sin(timeSec * 2.4) * 0.08;
-          rig.leftArm.rotation.z = 0.08;
+          rig.rightArm.rotation.x = -2.65;
+          rig.rightArm.rotation.z = -0.18;
         }
       } else if (trickT >= 0 && trickT < 1 && hasStar) {
         rig.leftArm.rotation.x = 0;
@@ -1397,17 +1500,22 @@ export class EntitiesRenderer {
         this.scene.add(grp);
         this.balloons.set(b.id, grp);
       } else {
-        // Keep painted balloon color live-synced
+        // Keep painted balloon color & accent band/knot live-synced
         const orb = grp.children[0] as THREE.Mesh | undefined;
-        const knot = grp.children[1] as THREE.Mesh | undefined;
+        const band = grp.children[1] as THREE.Mesh | undefined;
+        const knot = grp.children[2] as THREE.Mesh | undefined;
         if (orb && orb.material instanceof THREE.MeshLambertMaterial) {
           orb.material.color.set(b.color);
         }
+        const trimHex = b.accentColor ?? b.color;
+        if (band && band.material instanceof THREE.MeshLambertMaterial) {
+          band.material.color.set(trimHex);
+        }
         if (knot && knot.material instanceof THREE.MeshLambertMaterial) {
-          knot.material.color.set(b.color);
+          knot.material.color.set(trimHex);
         }
       }
-      const bobY = b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.08;
+      const bobY = b.y + Math.sin(timeSec * 2 + b.anchorX) * 0.09;
       const distB = Math.hypot(b.x - grp.position.x, b.z - grp.position.z);
       if (distB > 4) {
         grp.position.set(b.x, bobY, b.z);
@@ -1451,9 +1559,12 @@ export class EntitiesRenderer {
       }
     }
 
-    // 6. Animate fountain-spring jets & arcing droplets scaled by strength (1..3)
+    // 6. Animate fountain-spring whirlpools, jets & arcing droplets scaled by strength (1..3)
     for (const rig of this.fountains.values()) {
       const sFactor = rig.strength === 1 ? 0.55 : rig.strength === 2 ? 1.0 : 1.45;
+      rig.whirlpool.rotation.y += dtSec * (2.2 + rig.strength * 0.85);
+      const wpScale = 0.92 + Math.sin(timeSec * 4.0 + rig.group.position.x) * 0.08;
+      rig.whirlpool.scale.set(wpScale, 1, wpScale);
       const pulse = (0.82 + Math.sin(timeSec * (7.5 + rig.strength * 1.5) + rig.group.position.x) * 0.18) * sFactor;
       rig.jet.scale.set(0.85 + rig.strength * 0.12, pulse, 0.85 + rig.strength * 0.12);
       rig.jet.position.y = 0.35 * pulse;

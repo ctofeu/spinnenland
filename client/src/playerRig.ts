@@ -29,6 +29,13 @@ export interface PlayerRig {
   kneelBlend: number;
   waveUntilSec?: number;
   mineSwingUntilSec?: number;
+  baseX?: number;
+  baseY?: number;
+  baseZ?: number;
+  flightVelX?: number;
+  flightVelZ?: number;
+  flightTiltX?: number;
+  flightTiltZ?: number;
   lastTrickSeq?: number;
   trickStartSec?: number;
   lastLureStage?: string;
