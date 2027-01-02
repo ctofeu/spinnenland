@@ -30,6 +30,7 @@ import type {
   WorldSnapshot,
 } from '@shared/types';
 import { SoundFX } from './audio';
+import { computeBalloonFacingMoveVec } from './cameraMath';
 import { ChunkMesher } from './chunkMesher';
 import { DemoController } from './demoController';
 import { EntitiesRenderer } from './entitiesRenderer';
@@ -502,6 +503,13 @@ async function bootstrap(): Promise<void> {
     },
     onMove3d(dx, dy, dz, step) {
       sound.unlock();
+      const pNow = getLocalPlayer();
+      if (pNow && pNow.ridingBalloonId) {
+        // Map balloon arrow inputs strictly relative to figure facing (player.yaw)
+        const mv = computeBalloonFacingMoveVec(pNow.yaw, dx, -dz);
+        adapter.sendCommand({ type: 'move3d', dx: mv.dx, dy, dz: mv.dz, step });
+        return;
+      }
       // Map screen-relative horizontal inputs onto camera forward/right vectors
       const fwd = gameScene.getCameraForwardFlat();
       const rightX = -fwd.z;
@@ -1732,8 +1740,12 @@ async function bootstrap(): Promise<void> {
       const rightZ = fwd.x;
       const wx = fwd.x * jv.y + rightX * jv.x;
       const wz = fwd.z * jv.y + rightZ * jv.x;
-      if (pNow && (pNow.ridingBalloonId || pNow.diving)) {
-        // Touch joystick flies/dives in desired direction WITHOUT rotating figure or camera
+      if (pNow && pNow.ridingBalloonId) {
+        // Balloon virtual joystick strictly follows figure facing direction (player.yaw)
+        const mv = computeBalloonFacingMoveVec(pNow.yaw, jv.x, jv.y);
+        adapter.sendCommand({ type: 'move3d', dx: mv.dx, dy: vDy, dz: mv.dz });
+      } else if (pNow && pNow.diving) {
+        // Diving joystick stays camera-relative without rotating figure or camera
         adapter.sendCommand({ type: 'move3d', dx: wx, dy: vDy, dz: wz });
       } else if (Math.abs(jv.x) > 0.01 || Math.abs(jv.y) > 0.01) {
         const len = Math.hypot(wx, wz) || 1;

@@ -282,3 +282,22 @@ export function findClearDemoYaw(
   }
   return { yaw: bestYaw, cleared: false };
 }
+
+/**
+ * Converts analog stick / directional inputs (stickX: right +, stickY: forward +)
+ * strictly relative to the figure's facing direction (playerYaw), independent of camera yaw.
+ */
+export function computeBalloonFacingMoveVec(
+  playerYaw: number,
+  stickX: number,
+  stickY: number
+): { dx: number; dz: number } {
+  const fwdX = Math.sin(playerYaw);
+  const fwdZ = Math.cos(playerYaw);
+  const rightX = -fwdZ;
+  const rightZ = fwdX;
+  return {
+    dx: fwdX * stickY + rightX * stickX,
+    dz: fwdZ * stickY + rightZ * stickX,
+  };
+}

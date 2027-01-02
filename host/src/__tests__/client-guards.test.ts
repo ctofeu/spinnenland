@@ -4,6 +4,7 @@ import { deserializeSave, serializeSave } from '@shared/saveFormat';
 import { WorldSimulation } from '@shared/simulation';
 import { DemoController } from '../../../client/src/demoController';
 import {
+  computeBalloonFacingMoveVec,
   computeOccludingVoxelsCore,
   computeSpringArmDistance,
   findClearDemoYaw,
@@ -1303,5 +1304,201 @@ describe('Client resilience & HUD asset guards', () => {
     fountain.step(ctx, snap, p, 0.1); // refill_old -> relocate_walk
     expect(fAny.phase).toBe('relocate_walk');
     expect(fAny.oldCenter).toEqual({ x: sx, y: sy, z: sz });
+  });
+
+  it('steers balloon joystick strictly along figure facing direction independent of camera angle', () => {
+    // yaw = 0 faces +Z, right is -X
+    const fwd0 = computeBalloonFacingMoveVec(0, 0, 1);
+    expect(fwd0.dx).toBeCloseTo(0, 5);
+    expect(fwd0.dz).toBeCloseTo(1, 5);
+    const back0 = computeBalloonFacingMoveVec(0, 0, -1);
+    expect(back0.dx).toBeCloseTo(0, 5);
+    expect(back0.dz).toBeCloseTo(-1, 5);
+    const right0 = computeBalloonFacingMoveVec(0, 1, 0);
+    expect(right0.dx).toBeCloseTo(-1, 5);
+    expect(right0.dz).toBeCloseTo(0, 5);
+    const left0 = computeBalloonFacingMoveVec(0, -1, 0);
+    expect(left0.dx).toBeCloseTo(1, 5);
+    expect(left0.dz).toBeCloseTo(0, 5);
+
+    // yaw = +PI/2 faces +X, right is +Z
+    const fwd90 = computeBalloonFacingMoveVec(Math.PI / 2, 0, 1);
+    expect(fwd90.dx).toBeCloseTo(1, 5);
+    expect(fwd90.dz).toBeCloseTo(0, 5);
+    const right90 = computeBalloonFacingMoveVec(Math.PI / 2, 1, 0);
+    expect(right90.dx).toBeCloseTo(0, 5);
+    expect(right90.dz).toBeCloseTo(1, 5);
+
+    // yaw = PI faces -Z, right is +X
+    const fwd180 = computeBalloonFacingMoveVec(Math.PI, 0, 1);
+    expect(fwd180.dx).toBeCloseTo(0, 5);
+    expect(fwd180.dz).toBeCloseTo(-1, 5);
+    const right180 = computeBalloonFacingMoveVec(Math.PI, 1, 0);
+    expect(right180.dx).toBeCloseTo(1, 5);
+    expect(right180.dz).toBeCloseTo(0, 5);
+  });
+
+  it('validates anchor-connected cloud blueprints, cluster-center discovery, multi-cloud harvesting, and 20s/5s watches', () => {
+    // 1. Validate all 5 CLOUD_SCULPTURES blueprints
+    const dirs6: [number, number, number][] = [
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+    ];
+    for (const bp of CLOUD_SCULPTURES) {
+      expect(bp.offsets[0]).toEqual({ x: 0, y: 0, z: 1 });
+      const placedSet = new Set<string>(['0,0,0']);
+      for (const off of bp.offsets) {
+        // Never overlap standing player feet (0,1,0) or head (0,2,0)
+        expect(off.z).toBeGreaterThanOrEqual(1);
+        // Always within PLACE_RADIUS (4.5) from player body at (0.5, 1.6, 0.5)
+        const dist = Math.hypot(off.x, off.y + 0.5 - 1.6, off.z);
+        expect(dist).toBeLessThanOrEqual(4.5);
+        // Connected to already-placed structure (or anchor) in build order
+        const hasNeighbor = dirs6.some(([dx, dy, dz]) =>
+          placedSet.has(`${off.x + dx},${off.y + dy},${off.z + dz}`)
+        );
+        expect(hasNeighbor).toBe(true);
+        placedSet.add(`${off.x},${off.y},${off.z}`);
+      }
+      // Every voxel within BFS distance <= 5 of anchor (0,0,0)
+      const distMap = new Map<string, number>([['0,0,0', 0]]);
+      const q: [number, number, number][] = [[0, 0, 0]];
+      let h = 0;
+      while (h < q.length) {
+        const [x, y, z] = q[h++];
+        const d0 = distMap.get(`${x},${y},${z}`)!;
+        for (const [dx, dy, dz] of dirs6) {
+          const nk = `${x + dx},${y + dy},${z + dz}`;
+          if (placedSet.has(nk) && !distMap.has(nk)) {
+            distMap.set(nk, d0 + 1);
+            q.push([x + dx, y + dy, z + dz]);
+          }
+        }
+      }
+      for (const off of bp.offsets) {
+        expect(distMap.get(`${off.x},${off.y},${off.z}`)).toBeLessThanOrEqual(5);
+      }
+    }
+
+    // 2. findCloudIsland picks center top voxel of a 5x5 cloud cluster
+    const sim = new WorldSimulation(844, { sizeChunks: 5, nightMode: false, walkableClouds: false });
+    const p = sim.connectPlayer('p1');
+    for (let x = 2; x < sim.worldWidthX - 2; x++) {
+      for (let z = 2; z < sim.worldWidthZ - 2; z++) {
+        for (let y = 12; y <= 22; y++) sim.setBlock(x, y, z, 'air');
+      }
+    }
+    const cx = 30;
+    const cz = 30;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(cx + dx, 15, cz + dz, 'cloud');
+      }
+    }
+    p.x = cx - 10 + 0.5;
+    p.y = 6;
+    p.z = cz + 0.5;
+    p.inventory.silk_balloon = 1;
+    p.inventory.silk_fan = 1;
+    let snap = sim.getSnapshot(false, []);
+    const sentCmds: any[] = [];
+    const demo = new DemoController({
+      sendCommand: (cmd) => {
+        sentCmds.push(cmd);
+        sim.enqueueCommand(p.id, cmd);
+      },
+      getBlock: (x, y, z) => sim.getBlock(x, y, z),
+      getSnapshot: () => snap,
+      getPlayerId: () => p.id,
+      setPlayerIdea: () => {},
+      getSunDirection: () => ({ x: 1, y: 0.4, z: 0 }),
+      getMoonDirection: () => ({ x: -1, y: 0.35, z: 0 }),
+    });
+    demo.start();
+    const ctx = demo.getContext();
+    const story = new BalloonCloudStory();
+    const sAny = story as any;
+    const picked = sAny.findCloudIsland(ctx, snap, p, 48);
+    expect(picked).toEqual({ x: cx, y: 15, z: cz });
+
+    // 3. Small 4-block cloud: harvests 3 outer blocks leaving anchor, then deploys balloon, mines anchor, and seeks next cloud!
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        sim.setBlock(cx + dx, 15, cz + dz, 'air');
+      }
+    }
+    sim.setBlock(cx, 15, cz, 'cloud');
+    sim.setBlock(cx + 1, 15, cz, 'cloud');
+    sim.setBlock(cx - 1, 15, cz, 'cloud');
+    sim.setBlock(cx, 15, cz + 1, 'cloud');
+    // Second cloud elsewhere to continue to
+    sim.setBlock(cx + 14, 15, cz, 'cloud');
+    sim.setBlock(cx + 15, 15, cz, 'cloud');
+    sim.setBlock(cx + 14, 15, cz + 1, 'cloud');
+    sim.setBlock(cx + 15, 15, cz + 1, 'cloud');
+
+    p.x = cx + 0.5;
+    p.y = 16;
+    p.z = cz + 0.5;
+    p.onGround = true;
+    p.inventory.cloud = 0;
+    sAny.sculptureOffsets = [...CLOUD_SCULPTURES[0].offsets]; // 8 blocks needed
+    sAny.anchorBlock = { x: cx, y: 15, z: cz };
+    sAny.phase = 'mine_clouds';
+    sAny.phaseTime = 0;
+
+    for (let i = 0; i < 60; i++) {
+      snap = sim.getSnapshot(false, []);
+      story.step(ctx, snap, p, 0.1);
+      ctx.tickCooldown(0.1);
+      sim.tick(100);
+      if (sAny.phase === 'mine_anchor_next') break;
+    }
+    expect(sAny.phase).toBe('mine_anchor_next');
+    expect(sim.getBlock(cx, 15, cz)).toBe('cloud');
+    expect(p.inventory.cloud).toBe(3);
+
+    // Continue: deploys balloon, mines anchor block, and switches to seek_cloud for the next cloud
+    for (let i = 0; i < 40; i++) {
+      snap = sim.getSnapshot(false, []);
+      story.step(ctx, snap, p, 0.1);
+      ctx.tickCooldown(0.1);
+      sim.tick(100);
+      if (sAny.phase === 'seek_cloud') break;
+    }
+    expect(sAny.phase).toBe('seek_cloud');
+    expect(sim.getBlock(cx, 15, cz)).toBe('air');
+    expect(p.inventory.cloud).toBe(4);
+    expect(p.ridingBalloonId).not.toBeNull();
+
+    // 4. Aerial 20s watch faces cloud with rotating camera & focus between figure/cloud, then descends & 5s ground watch
+    sentCmds.length = 0;
+    sAny.phase = 'watch_air';
+    sAny.phaseTime = 0;
+    sAny.placedCount = 8;
+    sAny.trackedCloudPos = { x: p.x - 5, y: p.y + 0.5, z: p.z - 6 };
+    sAny.watchOrbitBaseYaw = 0.5;
+    const f1 = story.step(ctx, snap, p, 1.0) as any;
+    expect(f1).not.toBe('done');
+    expect(f1.focusPos).toBeDefined();
+    const f2 = story.step(ctx, snap, p, 5.0) as any;
+    expect(f2.targetYaw).toBeGreaterThan(f1.targetYaw);
+    const yawCmds = sentCmds.filter((c) => c.type === 'move3d' && c.facingYaw !== undefined);
+    expect(yawCmds.length).toBeGreaterThanOrEqual(2);
+    const latestYawCmd = yawCmds[yawCmds.length - 1];
+    const expectedYaw = Math.atan2(sAny.trackedCloudPos.x - p.x, sAny.trackedCloudPos.z - p.z);
+    expect(latestYawCmd.facingYaw).toBeCloseTo(expectedYaw, 1);
+
+    // Still airborne before 20s
+    story.step(ctx, snap, p, 13.0);
+    expect(sAny.phase).toBe('watch_air');
+    // Transitions to descend at >= 20s
+    story.step(ctx, snap, p, 1.5);
+    expect(sAny.phase).toBe('descend');
+
+    // Ground watch lasts 5s then returns 'done'
+    sAny.phase = 'watch_ground';
+    sAny.phaseTime = 0;
+    expect(story.step(ctx, snap, p, 4.5)).not.toBe('done');
+    expect(story.step(ctx, snap, p, 0.6)).toBe('done');
   });
 });
