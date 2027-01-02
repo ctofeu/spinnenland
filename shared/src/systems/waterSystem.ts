@@ -29,12 +29,25 @@ interface QueueEntry {
 }
 
 const MAX_FALL_CELLS_PER_SOURCE = 140;
+const FOUNTAIN_ENCLOSED_LAYER_CAPS: Record<FountainStrength, number> = {
+  1: 12,
+  2: 26,
+  3: 42,
+};
+const FOUNTAIN_ENCLOSED_TOTAL_CAPS: Record<FountainStrength, number> = {
+  1: 96,
+  2: 200,
+  3: 320,
+};
 
 /**
  * Deterministic gravity-first BFS water solver for Sprudelquellen:
- * - Source emits a 1-3-1 (`+`) cross (4 cardinal neighbors + directly below).
- * - Falling water columns drop straight down without mid-air sideways spread.
- * - Free-fall waterfalls (drop >= 2) form a compact 1-3-1 splash pool independent of strength.
+ * - Tightly enclosed basins (solid walls bounding <= 12 / 26 / 42 cells per horizontal layer)
+ *   fill completely across all enclosed layers downward (capped at 96 / 200 / 320 cells total).
+ * - Otherwise, the source emits a 1-3-1 (`+`) cross (4 cardinal neighbors + directly below).
+ * - Falling water columns drop straight down without mid-air sideways spread; if a stream lands
+ *   inside a tightly enclosed lower basin, that basin fills completely downward.
+ * - Free-fall waterfalls (drop >= 2) onto open ground form a compact 1-3-1 splash pool independent of strength.
  * - Ground/terrace spread enforces BOTH a per-level block cap (8 / 18 / 32, never growing
  *   on lower levels) AND a horizontal radius R0 (2 / 3 / 5) expanding +1 per 1-block step down
  *   (capped at R0 + 3, hard total ground cap 64). Dug 1-block-wide canals continue freely up
@@ -92,10 +105,14 @@ export function solveWaterFlow(ctx: WaterSystemContext): boolean {
     const strength = ctx.fountainStrengths.get(`${sx},${sy},${sz}`) ?? DEFAULT_FOUNTAIN_STRENGTH;
     const levelCap = FOUNTAIN_LEVEL_CAPS[strength];
     const baseR = FOUNTAIN_BASE_RADIUS[strength];
+    const enclosedLayerCap = FOUNTAIN_ENCLOSED_LAYER_CAPS[strength];
+    const enclosedTotalCap = FOUNTAIN_ENCLOSED_TOTAL_CAPS[strength];
     const visited = new Set<number>([ctx.packWaterIdx(sx, sy, sz)]);
+    const checkedNotEnclosed = new Set<number>();
     const perLevelCount = new Map<number, number>();
     let totalGround = 0;
     let totalFall = 0;
+    let enclosedTotal = 0;
 
     const fallQueue: QueueEntry[] = [];
     let fallHead = 0;
@@ -144,21 +161,119 @@ export function solveWaterFlow(ctx: WaterSystemContext): boolean {
       return true;
     };
 
-    // 1. Source emits a 1-3-1 (`+`) cross + straight down
-    if (sy > 1) {
-      const underSpring = ctx.getBlock(sx, sy - 1, sz);
-      if (underSpring === 'air' || underSpring === 'water_flow') {
-        claimFall(sx, sy - 1, sz, 1, false);
+    const markNotEnclosed = (seen: Set<number>): null => {
+      for (const id of seen) checkedNotEnclosed.add(id);
+      return null;
+    };
+
+    const findEnclosedLayer = (startX: number, y: number, startZ: number): [number, number][] | null => {
+      if (y < 1 || !ctx.inBounds(startX, y, startZ)) return null;
+      const startIdx = ctx.packWaterIdx(startX, y, startZ);
+      if (checkedNotEnclosed.has(startIdx)) return null;
+      const startBlock = ctx.getBlock(startX, y, startZ);
+      if (startBlock !== 'air' && startBlock !== 'water_flow' && startBlock !== 'water') return null;
+
+      const comp: [number, number][] = [[startX, startZ]];
+      const compSeen = new Set<number>([startIdx]);
+      let head = 0;
+      while (head < comp.length) {
+        const [cx, cz] = comp[head++];
+        for (let d = 0; d < 4; d++) {
+          const nx = cx + dirs[d][0];
+          const nz = cz + dirs[d][1];
+          if (!ctx.inBounds(nx, y, nz)) {
+            return markNotEnclosed(compSeen);
+          }
+          const nb = ctx.getBlock(nx, y, nz);
+          if (isSolidBlock(nb)) continue;
+          if (nb === 'air' || nb === 'water_flow' || nb === 'water') {
+            const nIdx = ctx.packWaterIdx(nx, y, nz);
+            if (!compSeen.has(nIdx)) {
+              if (comp.length + 1 > enclosedLayerCap) {
+                checkedNotEnclosed.add(nIdx);
+                return markNotEnclosed(compSeen);
+              }
+              compSeen.add(nIdx);
+              comp.push([nx, nz]);
+            }
+          } else {
+            return markNotEnclosed(compSeen);
+          }
+        }
       }
-    }
-    for (let d = 0; d < 4; d++) {
-      const nx = sx + dirs[d][0];
-      const nz = sz + dirs[d][1];
-      const below = sy > 1 ? ctx.getBlock(nx, sy - 1, nz) : 'stone';
-      if (below === 'air' || below === 'water_flow') {
-        claimFall(nx, sy, nz, 0, false);
-      } else {
-        claimGround(nx, sy, nz);
+      return comp;
+    };
+
+    const claimEnclosedCell = (x: number, y: number, z: number): void => {
+      const idx = ctx.packWaterIdx(x, y, z);
+      const alreadyClaimed = visited.has(idx);
+      visited.add(idx);
+      const b = ctx.getBlock(x, y, z);
+      if ((b === 'air' || b === 'water_flow') && !alreadyClaimed && enclosedTotal < enclosedTotalCap) {
+        desiredFlow.add(idx);
+        enclosedTotal++;
+      }
+    };
+
+    const fillEnclosedFromLayer = (topY: number, topCells: [number, number][]): void => {
+      for (let i = 0; i < topCells.length; i++) {
+        claimEnclosedCell(topCells[i][0], topY, topCells[i][1]);
+      }
+      let currentLayer = topCells;
+      for (let cy = topY - 1; cy >= 1 && currentLayer.length > 0 && enclosedTotal < enclosedTotalCap; cy--) {
+        const nextLayer: [number, number][] = [];
+        const handledOnLayer = new Set<number>();
+        for (let i = 0; i < currentLayer.length; i++) {
+          const [px, pz] = currentLayer[i];
+          const b = ctx.getBlock(px, cy, pz);
+          if (b !== 'air' && b !== 'water_flow' && b !== 'water') continue;
+          const idx = ctx.packWaterIdx(px, cy, pz);
+          if (handledOnLayer.has(idx)) continue;
+
+          const subComp = findEnclosedLayer(px, cy, pz);
+          if (subComp !== null) {
+            for (let j = 0; j < subComp.length; j++) {
+              const [cx, cz] = subComp[j];
+              handledOnLayer.add(ctx.packWaterIdx(cx, cy, cz));
+              claimEnclosedCell(cx, cy, cz);
+              nextLayer.push([cx, cz]);
+            }
+          } else {
+            handledOnLayer.add(idx);
+            if (b === 'air' || b === 'water_flow') {
+              const below = cy > 1 ? ctx.getBlock(px, cy - 1, pz) : 'stone';
+              if (below === 'air' || below === 'water_flow') {
+                claimFall(px, cy, pz, 1, false);
+              } else {
+                claimGround(px, cy, pz, true);
+              }
+            }
+          }
+        }
+        currentLayer = nextLayer;
+      }
+    };
+
+    // 1. Tightly enclosed basins fill completely downward; otherwise emit a 1-3-1 (`+`) cross + straight down
+    const enclosedTop = findEnclosedLayer(sx, sy, sz);
+    if (enclosedTop !== null) {
+      fillEnclosedFromLayer(sy, enclosedTop);
+    } else {
+      if (sy > 1) {
+        const underSpring = ctx.getBlock(sx, sy - 1, sz);
+        if (underSpring === 'air' || underSpring === 'water_flow') {
+          claimFall(sx, sy - 1, sz, 1, false);
+        }
+      }
+      for (let d = 0; d < 4; d++) {
+        const nx = sx + dirs[d][0];
+        const nz = sz + dirs[d][1];
+        const below = sy > 1 ? ctx.getBlock(nx, sy - 1, nz) : 'stone';
+        if (below === 'air' || below === 'water_flow') {
+          claimFall(nx, sy, nz, 0, false);
+        } else {
+          claimGround(nx, sy, nz);
+        }
       }
     }
 
@@ -170,6 +285,14 @@ export function solveWaterFlow(ctx: WaterSystemContext): boolean {
         const rem = entry.idx - y * layer;
         const z = Math.floor(rem / ctx.worldWidthX);
         const x = rem - z * ctx.worldWidthX;
+
+        if (y < sy && enclosedTotal < enclosedTotalCap && !checkedNotEnclosed.has(entry.idx)) {
+          const enclosedCatch = findEnclosedLayer(x, y, z);
+          if (enclosedCatch !== null) {
+            fillEnclosedFromLayer(y, enclosedCatch);
+            continue;
+          }
+        }
 
         const below = y > 1 ? ctx.getBlock(x, y - 1, z) : 'stone';
         if (below === 'air' || below === 'water_flow') {

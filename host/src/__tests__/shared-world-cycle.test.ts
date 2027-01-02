@@ -798,4 +798,100 @@ describe('WorldSimulation Water, Clouds, Day/Night & Bedtime', () => {
     const flowCheck = sim.canPlaceBlock(p.id, sx + 1, sy, sz, 'stone');
     expect(flowCheck.ok).toBe(true);
   });
+
+  it('fills tightly enclosed multi-layer basins completely including deeper layers and spout-fed pools', () => {
+    const sim = new WorldSimulation(42, { sizeChunks: 3, walkableClouds: false });
+    // Clear test arena
+    for (let x = 2; x <= 40; x++) {
+      for (let z = 2; z <= 40; z++) {
+        for (let y = 1; y <= 10; y++) {
+          sim.setBlock(x, y, z, y === 1 ? 'stone' : 'air');
+        }
+      }
+    }
+
+    // 1. Deep enclosed 3x3 diving pool (4 blocks deep: y=2..5) even at strength 1
+    for (let x = 4; x <= 8; x++) {
+      for (let z = 4; z <= 8; z++) {
+        const isWall = x === 4 || x === 8 || z === 4 || z === 8;
+        for (let y = 2; y <= 5; y++) {
+          sim.setBlock(x, y, z, isWall ? 'stone' : 'air');
+        }
+      }
+    }
+    sim.setBlock(6, 5, 6, 'water');
+    sim.fountainStrengths.set('6,5,6', 1);
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+
+    let pool3x3Flow = 0;
+    for (let x = 5; x <= 7; x++) {
+      for (let z = 5; z <= 7; z++) {
+        for (let y = 2; y <= 5; y++) {
+          if (x === 6 && y === 5 && z === 6) continue;
+          expect(sim.getBlock(x, y, z)).toBe('water_flow');
+          pool3x3Flow++;
+        }
+      }
+    }
+    expect(pool3x3Flow).toBe(3 * 3 * 4 - 1);
+
+    // 2. Deep enclosed 5x5 pool (3 blocks deep: y=2..4) at default strength 2
+    for (let x = 12; x <= 18; x++) {
+      for (let z = 4; z <= 10; z++) {
+        const isWall = x === 12 || x === 18 || z === 4 || z === 10;
+        for (let y = 2; y <= 4; y++) {
+          sim.setBlock(x, y, z, isWall ? 'stone' : 'air');
+        }
+      }
+    }
+    sim.setBlock(15, 4, 7, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+
+    let pool5x5Flow = 0;
+    for (let x = 13; x <= 17; x++) {
+      for (let z = 5; z <= 9; z++) {
+        for (let y = 2; y <= 4; y++) {
+          if (x === 15 && y === 4 && z === 7) continue;
+          expect(sim.getBlock(x, y, z)).toBe('water_flow');
+          pool5x5Flow++;
+        }
+      }
+    }
+    expect(pool5x5Flow).toBe(5 * 5 * 3 - 1);
+
+    // 3. Spout above a sunken enclosed 3x3 basin (y=2..4 walled, source at y=6)
+    for (let x = 22; x <= 26; x++) {
+      for (let z = 4; z <= 8; z++) {
+        const isWall = x === 22 || x === 26 || z === 4 || z === 8;
+        for (let y = 2; y <= 4; y++) {
+          sim.setBlock(x, y, z, isWall ? 'stone' : 'air');
+        }
+      }
+    }
+    sim.setBlock(24, 6, 6, 'water');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+
+    let sunkenFlow = 0;
+    for (let x = 23; x <= 25; x++) {
+      for (let z = 5; z <= 7; z++) {
+        for (let y = 2; y <= 4; y++) {
+          expect(sim.getBlock(x, y, z)).toBe('water_flow');
+          sunkenFlow++;
+        }
+      }
+    }
+    expect(sunkenFlow).toBe(3 * 3 * 3);
+
+    // 4. Breaching top wall of 3x3 pool breaks top enclosure while keeping deeper walled layers full
+    sim.setBlock(6, 5, 4, 'air');
+    for (let i = 0; i < WATER_TICK_INTERVAL * 2; i++) sim.tick(TICK_INTERVAL_MS);
+    expect(sim.getBlock(5, 5, 5)).toBe('air');
+    for (let x = 5; x <= 7; x++) {
+      for (let z = 5; z <= 7; z++) {
+        for (let y = 2; y <= 4; y++) {
+          expect(sim.getBlock(x, y, z)).toBe('water_flow');
+        }
+      }
+    }
+  });
 });
